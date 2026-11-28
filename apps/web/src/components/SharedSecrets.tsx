@@ -120,14 +120,16 @@ export function SharedSecrets() {
             <span>Host</span>
             <DesignInput className="mono" value={draft.host} onChange={(e) => setDraft({ ...draft, host: e.target.value })} placeholder="registry.npmjs.org" />
           </label>
-          <label>
-            <span>Header</span>
-            <DesignInput className="mono" value={draft.header} onChange={(e) => setDraft({ ...draft, header: e.target.value })} placeholder="Authorization" />
-          </label>
-          <label>
-            <span>Prefix</span>
-            <DesignInput className="mono" value={draft.prefix} onChange={(e) => setDraft({ ...draft, prefix: e.target.value })} placeholder="Bearer " />
-          </label>
+          <div className="env-row">
+            <label>
+              <span>Header</span>
+              <DesignInput className="mono" value={draft.header} onChange={(e) => setDraft({ ...draft, header: e.target.value })} placeholder="Authorization" />
+            </label>
+            <label>
+              <span>Prefix</span>
+              <DesignInput className="mono" value={draft.prefix} onChange={(e) => setDraft({ ...draft, prefix: e.target.value })} placeholder="Bearer " />
+            </label>
+          </div>
           <label>
             <span>Value</span>
             <DesignInput

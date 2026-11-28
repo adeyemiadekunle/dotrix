@@ -943,9 +943,13 @@
    the corner cards. */
 @media (max-width: 640px) {
   .agents-panel.sheet {
+    top: calc(var(--top-h, 48px) + 8px);
     left: 12px;
+    right: 12px;
+    bottom: auto;
     width: auto;
-    max-height: min(560px, 70vh);
+    max-height: min(560px, calc(100vh - var(--top-h, 48px) - 84px));
+    transform-origin: top right;
   }
   :root {
     --launcher-b: calc(68px + env(safe-area-inset-bottom, 0px)); /* above the bottom navigation */
@@ -1794,6 +1798,13 @@ body.resizing-row * {
 }
 .home-table-scroll {
   overflow-x: auto;
+}
+.home-table-scroll .perm-t th,
+.home-table-scroll .perm-t td {
+  padding: 8px 6px;
+}
+.home-table-scroll .prog {
+  min-width: 44px;
 }
 .home-table-hint {
   display: flex;
@@ -4715,14 +4726,27 @@ textarea.onb2-input {
 }
 .agents-launcher.inline {
   position: static;
-  height: 32px;
-  min-width: 32px;
+  height: 30px;
+  min-width: 30px;
   padding: 0 6px;
+  gap: 5px;
+  border: 1px solid var(--border);
   box-shadow: none;
   flex: none;
 }
+.agents-launcher.inline:hover {
+  transform: none;
+  background: var(--surface-2);
+}
 .agents-launcher.inline .al-faces > span:not(:first-child) {
   display: none;
+}
+.agents-launcher.inline .al-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
 }
 :root:has(.agents-launcher.inline) {
   --launcher-h: 0px;
@@ -5762,19 +5786,40 @@ textarea.onb2-input {
   flex: 0 0 auto;
   min-width: 0;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px 0;
+  gap: 4px;
+  padding: 6px 10px 0;
   background: var(--bg-side);
   border-bottom: 1px solid var(--border);
 }
 .session-tab-strip {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   align-self: end;
   gap: 3px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.session-tab-new {
+  flex-shrink: 0;
+  margin-bottom: 4px;
+  color: var(--text-2);
+}
+.session-tab-new:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.cs-head.cs-meta {
+  min-height: 38px;
+  height: 38px;
+  padding: 0 14px;
+}
+@media (max-width: 640px) {
+  .cs-head.cs-meta {
+    height: auto;
+    min-height: 38px;
+    padding: 4px 12px;
+  }
 }
 .session-tab {
   display: flex;
@@ -5789,6 +5834,12 @@ textarea.onb2-input {
   color: var(--text-2);
   font-size: 12px;
   white-space: nowrap;
+  overflow: hidden;
+}
+.session-tab .trunc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .session-tab svg,
 .session-tab .sdot {
@@ -5801,6 +5852,9 @@ textarea.onb2-input {
   background: var(--surface-2);
 }
 .session-tab[aria-current] {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1px;
   border-color: var(--border);
   border-bottom-color: var(--bg);
   background: var(--bg);
@@ -5820,6 +5874,7 @@ textarea.onb2-input {
 }
 .session-tab-popup {
   width: min(360px, calc(100vw - 24px));
+  background: var(--surface);
 }
 .session-tab-popup [data-slot="popover-viewport"] {
   display: grid;
@@ -5844,34 +5899,76 @@ textarea.onb2-input {
 }
 @media (max-width: 640px) {
   .session-tab-bar {
-    gap: 4px;
+    gap: 2px;
     padding-inline: 6px;
   }
   .session-tab {
     max-width: 190px;
   }
+  .session-tab-new,
   .session-tab-actions .ibtn {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 32px;
+    min-height: 32px;
   }
 }
 
-/* A project's environment form (components/EditEnvironment.tsx): a dialog, a bottom sheet on phones. */
+/* Keep @dotrix/ui Dialog above the agents launcher (73) and below select popovers (140) / toasts (100). */
+[data-slot="dialog-overlay"] {
+  z-index: 74;
+}
+[data-slot="dialog-content"] {
+  z-index: 75;
+}
+
+.env-edit-wrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+.env-edit-btn {
+  width: 100%;
+  max-width: 280px;
+  min-height: 36px;
+  justify-content: center;
+}
+
+/* A project's environment form (components/EditEnvironment.tsx): a compact UI dialog. */
 .env-sheet {
-  max-width: 560px;
+  max-width: min(460px, calc(100vw - 24px));
+  max-height: min(82vh, 660px);
+}
+.env-sheet .modal-b {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 16px 14px;
+  gap: 10px;
+  overflow-y: auto;
+}
+.env-sheet .modal-f {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
 }
 .env-sheet-h {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 8px;
-  padding: 14px 16px 4px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--border);
 }
 .env-sheet-h h2 {
   flex: 1;
   margin: 0;
   text-align: center;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-md);
   font-weight: 600;
+}
+.env-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 .env-field {
   display: flex;
@@ -5913,6 +6010,12 @@ textarea.onb2-input {
 .env-pick:hover {
   background: var(--surface-2);
 }
+.env-pick:focus-visible,
+.env-secret:focus-visible,
+.env-more:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
 .env-secrets {
   display: flex;
   flex-direction: column;
@@ -5921,6 +6024,7 @@ textarea.onb2-input {
   list-style: none;
   border: 1px solid var(--border);
   border-radius: 8px;
+  overflow: hidden;
 }
 .env-secrets li {
   display: flex;
@@ -5952,6 +6056,10 @@ textarea.onb2-input {
   gap: 10px;
   max-width: 520px;
   margin-top: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
 }
 .env-shared-form label {
   display: flex;
@@ -5984,15 +6092,22 @@ textarea.onb2-input {
   font: inherit;
   font-size: var(--fs-sm);
   cursor: pointer;
+  border-radius: 4px;
 }
 .env-save {
-  flex: 1;
+  width: 100%;
   justify-content: center;
-  min-height: 40px;
+  min-height: 34px;
 }
 @media (max-width: 640px) {
+  .env-sheet {
+    max-height: 85dvh;
+  }
+  .env-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .env-sheet .env-save {
-    min-height: 48px;
+    min-height: 40px;
     border-radius: 999px;
   }
 }

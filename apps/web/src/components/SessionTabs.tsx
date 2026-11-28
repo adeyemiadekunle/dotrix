@@ -85,13 +85,14 @@ export function SessionTabs({
           </ActionButton>
         ))}
       </div>
+      <ActionButton className="ibtn ibtn-sm session-tab-new" onClick={onNew} aria-label={newLabel} title={newLabel}>
+        <Ic n="plus" s={15} />
+      </ActionButton>
+      <span className="sp" />
       <div className="session-tab-actions">
-        <ActionButton className="ibtn ibtn-sm" onClick={onNew} aria-label={newLabel} title={newLabel}>
-          <Ic n="plus" s={17} />
-        </ActionButton>
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger render={<ActionButton className="ibtn ibtn-sm" />} aria-label={browse} title={browse}>
-            <Ic n="chevron-down" s={17} />
+            <Ic n="chevron-down" s={15} />
           </PopoverTrigger>
           <PopoverPopup className="session-tab-popup" align="end" sideOffset={8} collisionPadding={12} aria-label={browse}>
             <Input className="input search-sm" placeholder={find} aria-label={find} value={query} onChange={(event) => setQuery(event.target.value)} />
