@@ -11,6 +11,7 @@ export type CodingRun = Schemas["CodingRunRead"];
 type CodingRunStatus = Schemas["CodingRunStatus"];
 export type CodingSession = Schemas["CodingSessionRead"];
 type ApprovalMode = NonNullable<Schemas["CodingRunCreate"]["approval_mode"]>;
+export type CodingHelper = NonNullable<Schemas["CodingRunCreate"]["helper"]>;
 
 const path = (scope: Scope) => ({ workspace_id: scope.workspaceId, project_id: scope.projectId });
 const runsKey = (scope: Scope | undefined, issueKey?: string | null) => ["coding-runs", scope?.projectId, issueKey];
@@ -97,9 +98,11 @@ export function useStartCoding(
   agent: Schemas["CodingAgent"] | null = null,
   model: string | null = null,
   workMode: "plan" | "build" = "build",
+  effort: string | null = null,
 ) {
-  return useCodingMutation(scope, issueKey, (s, { note, baseBranch }: { note: string | null; baseBranch?: string }) => {
-    const body = { approval_mode: approvalMode, location, agent, model, work_mode: workMode };
+  return useCodingMutation(scope, issueKey, (s, { note, baseBranch, helper }: { note: string | null; baseBranch?: string; helper?: CodingHelper | null }) => {
+    // Effort: one of the model's levels, or `default` (none sent). A worker (Code's /explore, /test, …) starts the turn.
+    const body = { approval_mode: approvalMode, location, agent, model, work_mode: workMode, effort: effort ?? "default", helper: helper ?? null };
     return issueKey
       ? unwrap(
           api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/issues/{key}/runs", {
@@ -298,7 +301,19 @@ export function useFollowUp(scope: Scope | undefined, sessionId: string, issueKe
   return useCodingMutation(
     scope,
     issueKey,
-    (s, request: string | { message: string; work_mode: "plan" | "build"; source_plan_id?: string; step_by_step?: boolean }) =>
+    (
+      s,
+      request:
+        | string
+        | {
+            message: string;
+            work_mode: "plan" | "build";
+            source_plan_id?: string;
+            step_by_step?: boolean;
+            effort?: string | null;
+            helper?: CodingHelper | null;
+          },
+    ) =>
       unwrap(
         api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions/{session_id}/turns", {
           params: { path: { ...path(s), session_id: sessionId } },

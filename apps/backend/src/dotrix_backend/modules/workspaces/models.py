@@ -55,6 +55,9 @@ class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # The network limit (coding/network.py): the most any project's network policy may allow besides the model
     # API, {"presets": [...], "hosts": [...]}; owners and admins set it. None: no limit.
     sandbox_network: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Kai's workers' models and effort levels (coding/workers.py): {name: {"model": ..., "effort": ...}}; a project's
+    # override the workspace's field by field. New coding sessions pin them.
+    coding_workers: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # What this workspace may store in uploads, in MB (storage.py); null follows the deployment's
     # `workspace_storage_mb`, 0 is unlimited. Set by the operator in the admin console.
     storage_limit_mb: Mapped[int | None] = mapped_column()

@@ -184,7 +184,7 @@ class CodingTool(Protocol):
     resumes: bool  # its conversation carries over between turns (saved, and restored in a fresh sandbox)
     browser: bool  # it can use the sandbox's browser (Playwright MCP)
 
-    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None) -> list[str]: ...
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]: ...
     def session_args(self, session: uuid.UUID, resumed: bool) -> list[str]: ...
     # Shell, run in the sandbox: the session's conversation as base64 on stdout, and back from stdin.
     def save_state(self, session: uuid.UUID) -> str: ...
@@ -351,7 +351,7 @@ class ClaudeCode(_NoUsageCommand):
     def model(self, settings: Settings) -> str | None:
         return settings.coding_claude_model
 
-    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None) -> list[str]:
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
         """`browser`: give it the browser (a sandbox with the coding image; not the local one).
 
         Not `--bare`: it offers only Bash, Edit and Read, whatever `--tools` says, so no subagents. What `--bare`
@@ -368,7 +368,7 @@ class ClaudeCode(_NoUsageCommand):
             "env", *CLAUDE_ENV,
             "claude", "-p", "--setting-sources", "", "--disable-slash-commands", "--output-format", "stream-json",
             "--verbose", "--permission-mode", "dontAsk", "--tools", CLAUDE_TOOLS, "--allowedTools", allowed,
-            "--disallowedTools", "WebFetch,WebSearch", "--strict-mcp-config", "--agents", claude_agents(workers()),
+            "--disallowedTools", "WebFetch,WebSearch", "--strict-mcp-config", "--agents", claude_agents(workers(tuning=tuning)),
         ]
         if browser or research is not None:
             argv += ["--mcp-config", json.dumps(coding_mcp(browser, browser_engine, research))]
@@ -480,7 +480,7 @@ class Codex(_NoUsageCommand):
     def model(self, settings: Settings) -> str | None:
         return settings.coding_codex_model
 
-    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None) -> list[str]:
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
         # `project_doc_max_bytes=0`: the repository's AGENTS.md is data, never Codex's instructions (it would
         # otherwise reach the model as `<INSTRUCTIONS>`; checked on 0.166.0 and 0.169.0 against a scripted model).
         # Its subagents (`multi_agent`, on by default) inherit this sandbox and are capped (`codex_settings`); checked
@@ -682,7 +682,7 @@ class OpenCode:
         self.provider_type = f"dotrix-opencode-{provider.opencode}"  # infra/coding/dotrix-opencode-*.yaml
 
     def _env(self, model: str | None = None, *, browser: bool = False, browser_engine: str = "playwright", research: tuple[str, bool] | None = None,
-             effort: str | None = None) -> list[str]:
+             effort: str | None = None, tuning: dict | None = None) -> list[str]:
         """Its settings, before every command (`env …`): the same in each sandbox, OpenShell's too,
         which passes the sandbox nothing but the key. None of them is a secret."""
         from dotrix_engine.coding_helpers import opencode_agents, workers
@@ -692,7 +692,7 @@ class OpenCode:
             "permission": {tool: "deny" for tool in OPENCODE_DENIED},
             "autoupdate": False,
             # Kai's workers beside OpenCode's own `general` and `explore`, which its `subagent` tool starts (2.3.0).
-            "agents": opencode_agents(workers(), OPENCODE_DENIED),
+            "agents": opencode_agents(workers(tuning=tuning), OPENCODE_DENIED, self.opencode_provider.opencode),
         }
         # Always the provider's own API: nothing in the worker's environment redirects the key.
         if endpoint := PROVIDERS[self.provider].base_url:
@@ -701,7 +701,10 @@ class OpenCode:
             # The pinned CLI's built-in catalogue may predate a platform-configured model.
             options = OPENCODE_EFFORT[self.provider](effort) if effort and self.provider in OPENCODE_EFFORT else None
             config.setdefault("provider", {}).setdefault(self.opencode_provider.opencode, {})["models"] = {
-                model.partition(":")[2]: {"options": options} if options else {}
+                model.partition(":")[2]: {"options": options} if options else {},
+                # A worker's own model, described like Kai's (the pinned CLI's catalogue may not list it).
+                **{w["model"].partition(":")[2]: {} for w in workers(tuning=tuning)
+                   if w.get("model") and w["model"] != model},
             }
         if servers := coding_mcp(browser, browser_engine, research)["mcpServers"]:
             config["mcp"] = {name: {"type": "local", "command": [server["command"], *server["args"]]}
@@ -716,8 +719,9 @@ class OpenCode:
     def _shell(self, args: str) -> str:
         return "env " + " ".join(shlex.quote(pair) for pair in self._env()) + f" opencode {args}"
 
-    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None) -> list[str]:
-        argv = ["env", *self._env(model, browser=browser, browser_engine=browser_engine, research=research, effort=effort),
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
+        argv = ["env", *self._env(model, browser=browser, browser_engine=browser_engine, research=research, effort=effort,
+                                  tuning=tuning),
                 "opencode", "run", "--standalone", "--format", "json", "--auto"]
         if model:
             argv += ["-m", f"{self.opencode_provider.opencode}/{model.partition(':')[2] or model}"]
@@ -928,7 +932,7 @@ class Fx:
     def _base_url(self) -> str:
         return FX_ENDPOINTS[self.provider]  # always the provider's own API
 
-    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None) -> list[str]:
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
         name = (model or "").partition(":")[2] or (model or "")
         argv = ["node", self.driver, "--base-url", self._base_url(), "--key-env", self.key_env, "--model", name]
         if body := FX_EFFORT.get(self.provider):
@@ -950,12 +954,14 @@ class Fx:
     def steer_args(self, run: uuid.UUID) -> list[str]:
         return ["--steer-dir", run.hex]
 
-    def profile_args(self, contract: str, pinned: str | None, *, plan: bool = False) -> list[str]:
-        """The driver's arguments for Kai's profile: the contract and Kai's workers (`workers.WORKERS`), which a
-        new session starts with, and the digest Dotrix recorded for this session, which a resumed one must match."""
-        from .workers import READ, WORKERS
+    def profile_args(self, contract: str, pinned: str | None, *, plan: bool = False, tuning: dict | None = None) -> list[str]:
+        """The driver's arguments for Kai's profile: the contract and Kai's workers (`workers.WORKERS`, with the
+        session's tuned models and effort levels), which a new session starts with, and the digest Dotrix recorded for
+        this session, which a resumed one must match (and whose saved workers it keeps)."""
+        from dotrix_engine.coding_helpers import workers
 
-        workers_list = [w for w in WORKERS if set(w["tools"]) <= set(READ)] if plan else list(WORKERS)
+        workers_list = [{**w, **({"model": _bare(w["model"])} if w.get("model") else {})}
+                        for w in workers(commands=not plan, tuning=tuning)]
         encoded = base64.b64encode(contract.encode()).decode()
         workers = base64.b64encode(json.dumps(workers_list).encode()).decode()
         return ["--profile", encoded, "--workers", workers,

@@ -5077,6 +5077,14 @@ textarea.onb2-input {
   .cmp-pill-label-compact {
     display: none;
   }
+  /* The effort picker keeps only its gauge; its menu still names every level. */
+  .dotrix-composer .cmp-effort-trigger [data-slot="select-value"] {
+    display: none;
+  }
+  /* With it, the mode chip keeps only its icon too (Build's hammer, Plan's list), so the row still fits. */
+  .dotrix-composer:has(.cmp-effort-trigger) .cmp-footer-left > .cmp-status-badge.accent > span {
+    display: none;
+  }
   .cmp-toolbar {
     gap: 6px;
   }

@@ -333,6 +333,7 @@ class CodingService:
                                  approval=data.approval_mode, location=data.location,
                                  requested_agent=data.agent, requested_model=data.model, effort=data.effort)
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         run.thread_id, run.plan_id = thread_id, plan_id
         run.origin_run_id = origin_run_id
         await self._attach_plan(access, run, plan_id)
@@ -352,6 +353,7 @@ class CodingService:
             base_branch=data.base_branch, source_sha=source_sha,
         )
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         return await self._settle(access, run)
 
     async def start_for_assignment(self, access: ProjectAccess, key: str) -> CodingRunRead | None:
@@ -410,6 +412,7 @@ class CodingService:
             keep_effort=data.effort is None,
         )
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         later: list[int] = []  # step by step: the plan's other tasks, queued as turns of their own
         if data.source_plan_id:
             selected = next((t for t in turns if t.id == data.source_plan_id and t.plan_result), None)
@@ -482,6 +485,32 @@ class CodingService:
                 return list(pinned)
         await self.session.refresh(project, ["sandbox_network"])
         return allowed_hosts(await self.session.get(Workspace, project.workspace_id), project)
+
+    def _ask_helper(self, run: CodingRun, helper: str | None) -> None:
+        """A turn the person started with one of Kai's workers: the brief asks Kai to hand it over."""
+        if helper is None:
+            return
+        from .workers import READ, WORKERS, helper_note
+
+        worker = next(w for w in WORKERS if w["name"] == helper)
+        if run.work_mode == "plan" and not set(worker["tools"]) <= set(READ):
+            raise Unprocessable(f"A Plan turn runs no commands, so it has no {helper} worker")
+        run.brief = with_task(run.brief, helper_note(helper, run.agent))
+
+    async def _session_workers(
+        self, project: Project, session_id: uuid.UUID | None, user_id: uuid.UUID, agent: CodingAgent, model: str | None,
+    ) -> dict | None:
+        """Kai's workers' models and levels as the session pinned them at its first turn (workers.py), kept by
+        every follow-up; a new session pins what its project and workspace choose now, as its engine takes it."""
+        from .workers import pin
+
+        if session_id is not None:
+            return await self.session.scalar(select(CodingRun.workers_snapshot).where(
+                CodingRun.session_id == session_id, CodingRun.workspace_id == project.workspace_id,
+            ).order_by(CodingRun.turn).limit(1))
+        await self.session.refresh(project, ["coding_workers"])
+        return await pin(self.session, self.secrets, await self.session.get(Workspace, project.workspace_id), project,
+                         user_id, agent, model)
 
     async def _session_secrets(self, project: Project, session_id: uuid.UUID | None) -> list[dict]:
         """The host secrets a turn's session pinned (secrets.py; names, hosts, headers, no values): its first pinned
@@ -682,6 +711,7 @@ class CodingService:
             run.branch, run.pr_number, run.pr_url, run.pr_state = carry.branch, carry.pr_number, carry.pr_url, carry.pr_state
             run.base_branch = carry.base_branch
         run.network_snapshot = await self._session_network(project, session_id)
+        run.workers_snapshot = await self._session_workers(project, session_id, member.user_id, agent, model)
         run.secret_snapshot = await self._session_secrets(project, session_id)
         if location is CodingLocation.CLOUD and run.secret_snapshot:
             from .secrets import brief_note

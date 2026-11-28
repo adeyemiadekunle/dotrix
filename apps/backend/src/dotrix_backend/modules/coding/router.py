@@ -70,6 +70,7 @@ from .secrets import (
 )
 from .service import CodingService
 from .stream import follow_session
+from .workers import CodingWorkers, CodingWorkersRead, CodingWorkersUpdate
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/projects/{project_id}/coding",
@@ -486,6 +487,41 @@ async def set_project_sandbox_network(
     """Set this project's network policy (presets and hosts: exact, *.domain, either with :port). 409 when an entry
     is outside the workspace's limit. New sessions pin it; running sessions keep theirs. Owners and admins; audited."""
     return await SandboxNetwork(session).set_project(access.member, access.project, data)
+
+
+@workspace_router.get("/workers")
+async def get_workspace_coding_workers(
+    member: Annotated[Membership, Depends(require_permission(Permission.VIEW))], session: SessionDep, request: Request,
+) -> CodingWorkersRead:
+    """Kai's workers (explorer, tester, triage, reviewer) and the model and effort level the workspace gives each."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).workspace(member)
+
+
+@workspace_router.put("/workers", responses=errors(403, 422))
+async def set_workspace_coding_workers(
+    data: CodingWorkersUpdate, member: WorkspaceSettingsEditor, session: SessionDep, request: Request,
+) -> CodingWorkersRead:
+    """Give each of Kai's workers a model and an effort level (null: Kai's own). A session uses a worker's model only on
+    its own provider, and what its engine takes; new sessions pin it, running ones keep theirs. Owners and admins;
+    audited."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).set_workspace(member, data)
+
+
+@router.get("/workers")
+async def get_project_coding_workers(access: ProjectViewer, session: SessionDep, request: Request) -> CodingWorkersRead:
+    """This project's choice for Kai's workers, over the workspace's (each field it leaves empty is the workspace's)."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).project(
+        access.member, access.project)
+
+
+@router.put("/workers", responses=errors(403, 422))
+async def set_project_coding_workers(
+    data: CodingWorkersUpdate, access: ProjectNetworkEditor, session: SessionDep, request: Request,
+) -> CodingWorkersRead:
+    """Set this project's models and effort levels for Kai's workers, over the workspace's. New sessions pin them.
+    Owners and admins; audited."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).set_project(
+        access.member, access.project, data)
 
 
 @router.get("/issues/{key}/outcomes")

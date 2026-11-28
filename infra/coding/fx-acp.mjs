@@ -247,6 +247,7 @@ if (continuing) {
   }
 }
 const agentsDir = join(fxHome, "agents");
+const workerModels = new Set();
 rmSync(agentsDir, { recursive: true, force: true });
 for (const worker of workerProfiles ?? []) {
   const name = String(worker?.name ?? "");
@@ -263,8 +264,24 @@ for (const worker of workerProfiles ?? []) {
     if (!Number.isSafeInteger(worker[key]) || worker[key] < 1) fail("Kai's workers couldn't be set up");
     settings[key] = worker[key];
   }
+  // A worker's own model (on this turn's provider: the one key fx has) and effort, when the person tuned them.
+  if (worker.model !== undefined) {
+    if (typeof worker.model !== "string" || !/^[\w./:@-]{1,100}$/.test(worker.model)) fail("Kai's workers couldn't be set up");
+    settings.model = worker.model;
+    workerModels.add(worker.model);
+  }
+  if (worker.effort !== undefined) {
+    if (typeof worker.effort !== "string" || !efforts || !Object.hasOwn(efforts, worker.effort)) fail("Kai's workers couldn't be set up");
+    settings.effort = worker.effort;
+  }
   writeFileSync(join(dir, "profile.json"), JSON.stringify(settings), { mode: 0o600 });
   writeFileSync(join(dir, "prompt.md"), `${String(worker.prompt ?? "")}\n`, { mode: 0o600 });
+}
+if (workerModels.size) {
+  // fx only runs a model its provider describes: each worker's model, like the turn's.
+  const written = JSON.parse(readFileSync(join(fxHome, "settings.json"), "utf8"));
+  for (const name of workerModels) written.providers.dotrix.model_metadata[name] ??= { ...written.providers.dotrix.model_metadata[model] };
+  writeFileSync(join(fxHome, "settings.json"), JSON.stringify(written), { mode: 0o600 });
 }
 
 const fxEnv = { ...process.env, FX_AUTO_UPGRADE: "0", FX_PROJECT_CONFIG: "0", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1" };

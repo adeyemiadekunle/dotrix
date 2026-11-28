@@ -1179,6 +1179,71 @@ async def test_a_turn_runs_at_an_effort_level_its_model_takes(db_client: AsyncCl
     assert cleared.json()["effort"] is None
 
 
+async def test_kai_s_workers_are_tuned_per_workspace_and_project_and_pinned_by_the_session(
+    db_client: AsyncClient, coding, db_session,
+) -> None:
+    from dotrix_backend.modules.audit.models import AuditEvent
+    from dotrix_backend.modules.coding.models import CodingRun
+
+    ada, bob, ws, kun, _, _ = coding
+    settings = db_client._transport.app.state.settings  # type: ignore[attr-defined]
+    settings.coding_agent = "auto"
+    await _save_key(db_client, ada.headers, "openai", "test-openai-personal-provider-key")
+    base = f"{ws}/projects/{kun['id']}"
+    listed = (await db_client.get(f"{ws}/coding/workers", headers=ada.headers)).json()
+    assert [w["name"] for w in listed["workers"]] == ["explorer", "tester", "triage", "reviewer"]
+    assert {w["name"]: w["runs_commands"] for w in listed["workers"]} == {
+        "explorer": False, "tester": True, "triage": True, "reviewer": False}
+    assert (await db_client.put(f"{ws}/coding/workers", json={"workers": {"explorer": {"model": "openai:nope"}}},
+                                headers=ada.headers)).status_code == 422
+    assert (await db_client.put(f"{ws}/coding/workers", json={"workers": {"builder": {}}}, headers=ada.headers)).status_code == 422
+    saved = await db_client.put(f"{ws}/coding/workers", headers=ada.headers, json={"workers": {
+        "explorer": {"model": "openai:gpt-5.4-mini", "effort": "low"},
+        "reviewer": {"model": "anthropic:claude-haiku-5-5"},  # another provider: an OpenAI session leaves it out
+    }})
+    assert saved.status_code == 200, saved.text
+    project = await db_client.put(f"{base}/coding/workers", headers=ada.headers,
+                                  json={"workers": {"explorer": {"effort": "medium"}, "tester": {"effort": "xhigh"}}})
+    shown = {w["name"]: w for w in project.json()["workers"]}
+    assert (shown["explorer"]["model"], shown["explorer"]["effort"], shown["explorer"]["workspace_effort"]) == (
+        "openai:gpt-5.4-mini", "medium", "low")
+    assert await db_session.scalar(select(AuditEvent.id).where(AuditEvent.action == "coding_workers.updated").limit(1))
+
+    issue = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Workers"}, headers=ada.headers)).json()
+    run = (await db_client.post(f"{base}/coding/issues/{issue['key']}/runs", json={"model": "openai:gpt-5.5"},
+                                headers=ada.headers)).json()
+    assert run["agent"] == "fx"
+    pinned = await db_session.scalar(select(CodingRun.workers_snapshot).where(CodingRun.id == uuid.UUID(run["id"])))
+    assert pinned == {"explorer": {"model": "openai:gpt-5.4-mini", "effort": "medium"}, "tester": {"effort": "xhigh"}}
+
+    # A change now is for new sessions: this one keeps what it pinned.
+    await db_client.put(f"{base}/coding/workers", json={"workers": {}}, headers=ada.headers)
+    await db_client.put(f"{ws}/coding/workers", json={"workers": {}}, headers=ada.headers)
+    await db_client.post(f"{base}/coding/runs/{run['id']}/decision", json={"decision": "reject"}, headers=ada.headers)
+    follow = (await db_client.post(f"{base}/coding/sessions/{run['session_id']}/turns", json={"message": "Again"},
+                                   headers=ada.headers)).json()
+    kept = await db_session.scalar(select(CodingRun.workers_snapshot).where(CodingRun.id == uuid.UUID(follow["id"])))
+    assert kept == pinned
+
+    # Codex gives its helpers no model or level of their own.
+    await db_client.put(f"{ws}/coding/workers", json={"workers": {"explorer": {"model": "openai:gpt-5.4-mini"}}}, headers=ada.headers)
+    other = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Codex"}, headers=ada.headers)).json()
+    codex = (await db_client.post(f"{base}/coding/issues/{other['key']}/runs", json={"model": "openai:gpt-5.5", "agent": "codex"},
+                                  headers=ada.headers)).json()
+    assert await db_session.scalar(select(CodingRun.workers_snapshot).where(CodingRun.id == uuid.UUID(codex["id"]))) is None
+    # /triage in Code: the turn's brief hands the request to that worker; a Plan turn has none that runs commands.
+    asked = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Flaky"}, headers=ada.headers)).json()
+    triage = await db_client.post(f"{base}/coding/issues/{asked['key']}/runs", json={"helper": "triage"}, headers=ada.headers)
+    assert triage.status_code == 201 and "asked for your triage worker" in triage.json()["brief"]
+    fresh = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Plan"}, headers=ada.headers)).json()
+    planned = await db_client.post(f"{base}/coding/issues/{fresh['key']}/runs", json={"helper": "tester", "work_mode": "plan"},
+                                   headers=ada.headers)
+    assert planned.status_code == 422 and "no tester worker" in planned.text
+    if bob is not None:  # a member who isn't an owner or admin reads but doesn't change them
+        assert (await db_client.get(f"{ws}/coding/workers", headers=bob.headers)).status_code == 200
+        assert (await db_client.put(f"{ws}/coding/workers", json={"workers": {}}, headers=bob.headers)).status_code in (403, 404)
+
+
 async def test_approval_needs_the_recorded_tools_key_even_if_another_tool_is_available(db_client: AsyncClient, coding) -> None:
     ada, _, ws, kun, _, _ = coding
     await _save_key(db_client, ada.headers, "openai", "test-openai-personal-provider-key")

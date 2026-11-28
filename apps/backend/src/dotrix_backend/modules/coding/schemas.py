@@ -69,6 +69,9 @@ class CodingRunCreate(BaseModel):
     effort: str | None = Field(default=None, max_length=24, pattern=r"^[a-z][a-z0-9_-]*$", description=(
         "How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, …), or `default` "
         "to send none and leave it to the provider"))
+    helper: Literal["explorer", "tester", "triage", "reviewer"] | None = Field(default=None, description=(
+        "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the "
+        "request and reports what it found. A Plan turn takes only those that read"))
 
 
 class StandaloneCodingCreate(CodingRunCreate):
@@ -99,6 +102,9 @@ class CodingFollowUp(BaseModel):
     effort: str | None = Field(default=None, max_length=24, pattern=r"^[a-z][a-z0-9_-]*$", description=(
         "How hard the model thinks this turn: one of its levels, or `default` to send none; otherwise the "
         "session's last turn's"))
+    helper: Literal["explorer", "tester", "triage", "reviewer"] | None = Field(default=None, description=(
+        "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the "
+        "request and reports what it found. A Plan turn takes only those that read"))
 
 
 class CodingDecision(BaseModel):
