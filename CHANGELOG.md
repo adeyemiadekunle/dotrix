@@ -38,6 +38,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Added `DOTRIX_SPECIALIST_CONCURRENCY` (default `4`, max `6`) and `SpecialistTask.allow_partial_dependencies` so Nova can fan out up to four independent read-only specialists in parallel and opt downstream tasks into proceeding when an upstream dependency returns `status="partial"`.
 
 ### Changed
+- Document conversion no longer installs or loads markitdown's file-type model (magika: onnxruntime, sympy, numpy) or pandas. Its PDF, Word, PowerPoint, HTML and CSV converters are kept in `dotrix_engine/_vendor/markitdown` (MIT) and give the same Markdown; `.xlsx` is read with openpyxl (`12`, not `12.0`; an empty cell stays empty, not `NaN`); JSON and XML pass through as text (XML kept only its text before). Nothing is imported until a document is converted: the API starts with 87 MB less memory (269 MB) and 0.5 to 1.3 s sooner, an idle worker uses 81 MB less (241 MB), and the Python packages are 208 MB smaller (the backend image 1.17 GB, from 1.58 GB).
 - `@dotrix/ui`'s chart (`components/chart.tsx`) follows shadcn/ui's current new-york-v4 registry: the chart's container gets an initial size before it measures itself (no zero-size first render), and tooltip values and names use Recharts 3's types.
 - The backend image is 1.58 GB, down from 2.37 GB: uv's download cache is a build cache mount instead of 533 MB in a layer, and the Docker CLI the worker no longer uses is gone. `deploy/README.md` records the measured image, start time, memory and throughput.
 
@@ -85,6 +86,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Fixed native local Code in the standalone CLI on macOS and Windows: their launchers ran the sandbox bridge with `sys.executable`, which in a frozen build is the `dotrix` program rather than Python, so the bridge never started. The CLI now runs it as its own `dotrix _bridge` command (`dotrix_cli/frozen_entry.py`), and the release builds check that it starts.
 
 ### Removed
+- Old Excel files (`.xls`, Excel 97–2003) can't be uploaded any more; the refusal says to save them as `.xlsx`.
 
 - Removed the Docker sandbox (`DOTRIX_CODING_SANDBOX=docker`): the container and egress proxy per run on the worker's own Docker, its gVisor requirement and settings (`DOTRIX_CODING_DOCKER_RUNTIME`, `DOTRIX_CODING_MEMORY`, `DOTRIX_CODING_EGRESS_DNS`), the Docker socket proxy in both compose files, and `infra/coding/egress-proxy.mjs`. Kai's cloud turns run in Docker Cloud in staging and production and in OpenShell in development. `docker` is no longer an accepted value; the old variables are ignored. The Dokploy compose file now defaults to `docker-cloud`, and the local Docker stack (`pnpm docker:up`) to `off`, since its worker has no OpenShell gateway. The live coding tests run in the sandbox `DOTRIX_LIVE_CODING_SANDBOX` names (the Live models workflow: Docker Cloud).
 

@@ -28,6 +28,9 @@ dev = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Third-party code kept as it was published, so it can be compared with (and updated from) upstream.
+extend-exclude = ["packages/engine/src/dotrix_engine/_vendor"]
+force-exclude = true  # so the pre-commit hook, which names files, skips them too
 
 [tool.ruff.lint]
 # Explicit so a Ruff upgrade can't silently change what CI enforces.

@@ -323,7 +323,7 @@ packages/engine/src/dotrix_engine/
 ├── permissions.py               FR-41 folder matrix and per-agent issue rules
 ├── layout.py, rules/, templates.py, skills.py   the .dotrix/ skeleton, default agent rules (base + role files), folder templates, skills
 ├── graph.py                     references in text for the project graph (issue keys, paths, ADRs, Supersedes, Affected modules)
-├── ingest.py                    any document -> Markdown (markitdown)
+├── ingest.py                    any document -> Markdown: PDF, Word, PowerPoint, HTML, CSV through markitdown's converters (kept in `_vendor/markitdown`, MIT, without magika or pandas), .xlsx with openpyxl, text formats as they are; nothing loads until a document is converted
 ├── code.py                      reading a repo checkout: code_tree, code_search (git grep), code_read; repo text wrapped as data
 ├── dependencies.py              a repo's direct dependencies from manifests and their lockfiles (npm, pnpm, yarn, Python, Cargo, Go), nothing run
 ├── inventory.py                 a repo's inventory without a model: every tracked path classified (kinds, the 12 knowledge domains, pending / excluded / unsupported / inaccessible with why); `POLICY_VERSION`
