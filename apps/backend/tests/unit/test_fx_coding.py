@@ -69,10 +69,18 @@ def test_fx_command_reaches_one_provider_with_its_key_by_name(monkeypatch) -> No
     settings = _settings(coding_fx_driver="/opt/dotrix/fx-acp.mjs")
     tool = tool_for(CodingAgent.FX, "xai:grok-4.7", settings)
     assert tool is not None
-    assert tool.command("xai:grok-4.7") == [
+    argv = tool.command("xai:grok-4.7")
+    assert argv[:8] == [
         "node", "/opt/dotrix/fx-acp.mjs", "--base-url", "https://api.x.ai/v1", "--key-env", "XAI_API_KEY",
         "--model", "grok-4.7",
     ]
+    # Every level with xAI's request field (the same each turn, so a kept engine stays), and none asked for.
+    assert argv[8] == "--efforts" and argv[10:] == ["--effort", "auto"]
+    assert json.loads(base64.b64decode(argv[9]))["high"] == {"reasoning_effort": "high"}
+    assert tool.command("xai:grok-4.7", effort="low")[-2:] == ["--effort", "low"]
+    # NVIDIA publishes no levels: nothing about effort reaches fx.
+    assert "--efforts" not in tool_for(CodingAgent.FX, "nvidia:nvidia/nemotron-3-ultra-550b-a55b", settings).command(
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b")
     assert tool.sandbox_env("secret") == {"XAI_API_KEY": "secret"}
     assert (tool.api_host, tool.provider_type) == ("api.x.ai", "dotrix-fx-xai")
     monkeypatch.setenv("XAI_BASE_URL", "https://proxy.example/xai/")  # never followed

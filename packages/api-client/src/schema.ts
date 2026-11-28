@@ -5294,8 +5294,8 @@ export interface paths {
         };
         /**
          * Get My Models
-         * @description Your own model keys (last four characters only) and your default model for new
-         *     conversations. Your own key pays for your runs in every workspace.
+         * @description Your own model keys (last four characters only), your default model for new conversations, and the
+         *     effort levels each model takes. Your own key pays for your runs in every workspace.
          */
         get: operations["get_my_models"];
         /**
@@ -5341,7 +5341,8 @@ export interface paths {
         /**
          * Save My Model Key
          * @description Connect or replace your own key for a supported model provider; stored
-         *     encrypted, never shown again. 503 `encryption_not_configured` when the server can't store keys.
+         *     encrypted, never shown again. Its models' effort levels are then read from the provider with it.
+         *     503 `encryption_not_configured` when the server can't store keys.
          */
         put: operations["save_my_model_key"];
         post?: never;
@@ -7130,6 +7131,13 @@ export interface components {
              * @description The model a new session starts on: your default model when you can code on it
              */
             default_model?: string | null;
+            /**
+             * Efforts
+             * @description The effort levels each of `models` takes (a model left out takes none): what its provider reports for your key, else its documentation
+             */
+            efforts?: {
+                [key: string]: components["schemas"]["ModelEffortRead"];
+            };
         };
         /**
          * CodingBreakdown
@@ -7396,6 +7404,11 @@ export interface components {
             approval_mode?: components["schemas"]["ApprovalMode"] | null;
             /** @description Where it codes: `cloud` (a sandbox on the platform) or `local` (your own computer, through `dotrix runner` in a checkout of the project). A follow-up stays where its session is unless told. */
             location?: components["schemas"]["CodingLocation"] | null;
+            /**
+             * Effort
+             * @description How hard the model thinks this turn: one of its levels, or `default` to send none; otherwise the session's last turn's
+             */
+            effort?: string | null;
         };
         /**
          * CodingInputCreate
@@ -7528,6 +7541,11 @@ export interface components {
              * @description The provider:model to code on; otherwise your default model
              */
             model?: string | null;
+            /**
+             * Effort
+             * @description How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, …), or `default` to send none and leave it to the provider
+             */
+            effort?: string | null;
         };
         /** CodingRunRead */
         CodingRunRead: {
@@ -7564,6 +7582,11 @@ export interface components {
             agent: components["schemas"]["CodingAgent"];
             /** Model */
             model: string | null;
+            /**
+             * Effort
+             * @description The effort level this turn asked for; null: none sent
+             */
+            effort?: string | null;
             /**
              * Session Id
              * Format: uuid
@@ -8479,6 +8502,19 @@ export interface components {
          * @enum {string}
          */
         EdgeOrigin: "derived" | "person" | "agent";
+        /** EffortLevelRead */
+        EffortLevelRead: {
+            /**
+             * Name
+             * @description The level as the provider names it, sent as is: low, medium, high, xhigh, max, …
+             */
+            name: string;
+            /**
+             * Label
+             * @description What people see, e.g. Extra high for xhigh
+             */
+            label: string;
+        };
         /** EmailInviteCreate */
         EmailInviteCreate: {
             /**
@@ -9601,6 +9637,19 @@ export interface components {
             /** Can Store Keys */
             can_store_keys: boolean;
         };
+        /** ModelEffortRead */
+        ModelEffortRead: {
+            /**
+             * Levels
+             * @description The levels this model accepts, lowest first
+             */
+            levels: components["schemas"]["EffortLevelRead"][];
+            /**
+             * Default
+             * @description The provider's level when none is sent, where it says
+             */
+            default?: string | null;
+        };
         /** ModelKeyRead */
         ModelKeyRead: {
             /**
@@ -10159,6 +10208,13 @@ export interface components {
              * @description The models you can pick from
              */
             models: string[];
+            /**
+             * Efforts
+             * @description The effort levels of each model that has any, from its provider's models API for your key where it publishes them, else from its documentation. A model left out takes no effort level
+             */
+            efforts?: {
+                [key: string]: components["schemas"]["ModelEffortRead"];
+            };
             /** Default Coding Tool */
             default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx") | null;
         };
@@ -12071,6 +12127,11 @@ export interface components {
              * @description The provider:model to code on; otherwise your default model
              */
             model?: string | null;
+            /**
+             * Effort
+             * @description How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, …), or `default` to send none and leave it to the provider
+             */
+            effort?: string | null;
             /**
              * Base Branch
              * @description Existing GitHub branch; defaults to the repository's default

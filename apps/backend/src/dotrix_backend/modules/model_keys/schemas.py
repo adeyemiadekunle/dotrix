@@ -33,12 +33,25 @@ class ModelKeyRead(BaseModel):
     models: list[str] = Field(description="The models of this provider agents can be given")
 
 
+class EffortLevelRead(BaseModel):
+    name: str = Field(description="The level as the provider names it, sent as is: low, medium, high, xhigh, max, …")
+    label: str = Field(description="What people see, e.g. Extra high for xhigh")
+
+
+class ModelEffortRead(BaseModel):
+    levels: list[EffortLevelRead] = Field(description="The levels this model accepts, lowest first")
+    default: str | None = Field(default=None, description="The provider's level when none is sent, where it says")
+
+
 class PersonalModelsRead(BaseModel):
     """Your own keys and default model (Account → Models)."""
 
     keys: list[ModelKeyRead] = Field(description="Each provider: whether you've connected your own key")
     default_model: str | None = Field(description="Your default model for new conversations; null: the project's")
     models: list[str] = Field(description="The models you can pick from")
+    efforts: dict[str, ModelEffortRead] = Field(default_factory=dict, description=(
+        "The effort levels of each model that has any, from its provider's models API for your key where it "
+        "publishes them, else from its documentation. A model left out takes no effort level"))
     default_coding_tool: Literal["claude-code", "codex", "opencode", "fx"] | None = None
 
 

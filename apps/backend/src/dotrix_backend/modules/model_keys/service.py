@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dotrix_backend.core import model_effort
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import NotFound, Unprocessable
 from dotrix_backend.core.model_providers import PROVIDERS
@@ -16,7 +17,14 @@ from dotrix_backend.modules.auth.models import User
 from dotrix_backend.modules.workspaces.models import Membership
 
 from .models import UserModelKey
-from .schemas import DefaultModelSave, ModelKeyRead, ModelKeySave, PersonalModelsRead
+from .schemas import (
+    DefaultModelSave,
+    EffortLevelRead,
+    ModelEffortRead,
+    ModelKeyRead,
+    ModelKeySave,
+    PersonalModelsRead,
+)
 
 
 def _now() -> datetime:
@@ -31,6 +39,11 @@ def _provider(name: str) -> str:
 
 def _catalogue(settings: Settings) -> list[str]:
     return list(dict.fromkeys([*settings.models, settings.default_model]))
+
+
+def effort_read(effort: model_effort.Effort) -> ModelEffortRead:
+    return ModelEffortRead(levels=[EffortLevelRead(name=level, label=model_effort.label(level)) for level in effort.levels],
+                           default=effort.default)
 
 
 @dataclass
@@ -77,12 +90,43 @@ class PersonalKeys:
 
     async def read(self, user: User, settings: Settings) -> PersonalModelsRead:
         rows = await self._rows(user.id)
+        found = model_effort.efforts(_catalogue(settings), {p: row.efforts for p, row in rows.items() if row.efforts})
         return PersonalModelsRead(
             keys=[self._read(name, rows.get(name), settings) for name in PROVIDERS],
             default_model=user.default_model,
             default_coding_tool=user.default_coding_tool,
             models=_catalogue(settings),
+            efforts={model: effort_read(effort) for model, effort in found.items()},
         )
+
+    async def efforts(self, user_id: uuid.UUID, models: list[str]) -> dict[str, model_effort.Effort]:
+        """The levels each of these models takes for this person (their keys' reports, else the table)."""
+        rows = await self._rows(user_id)
+        return model_effort.efforts(models, {p: row.efforts for p, row in rows.items() if row.efforts})
+
+    async def stale_efforts(self, user_id: uuid.UUID) -> list[str]:
+        """Providers whose models list is worth reading again: never read, or more than a day ago."""
+        cutoff = _now() - timedelta(hours=model_effort.REFRESH_HOURS)
+        return [p for p, row in (await self._rows(user_id)).items() if p in model_effort.FETCHED
+                and (row.efforts_checked_at is None or row.efforts_checked_at < cutoff)]
+
+    async def refresh_efforts(self, user_id: uuid.UUID, provider: str, client=None) -> bool:
+        """Read the provider's models list with this person's key and keep each model's levels. A failure keeps
+        what was there (and is tried again on the next read a day later)."""
+        row = (await self._rows(user_id)).get(provider)
+        if row is None or provider not in model_effort.FETCHED or not self.secrets.configured:
+            return False
+        key = self.secrets.decrypt(row.encrypted)
+        saved = row.credential_saved_at
+        found = await model_effort.fetch(provider, (key or "").strip(), client) if key else None
+        await self.session.refresh(row)
+        if row.credential_saved_at != saved:  # replaced meanwhile: the new key's own read will follow
+            return False
+        row.efforts_checked_at = _now()
+        if found is not None:
+            row.efforts = model_effort.to_store(found)
+        await self.session.commit()
+        return found is not None
 
     async def save(self, user: User, provider: str, data: ModelKeySave, settings: Settings) -> PersonalModelsRead:
         provider = _provider(provider)
@@ -96,6 +140,7 @@ class PersonalKeys:
             row.encrypted, row.last4 = token, data.api_key[-4:]
             row.updated_at = row.credential_saved_at = saved_at
             row.limit_reached_at = row.limit_message = None
+            row.efforts = row.efforts_checked_at = None  # another key may see other models
         await self.session.commit()
         return await self.read(user, settings)
 

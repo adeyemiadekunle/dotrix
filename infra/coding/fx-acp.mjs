@@ -73,6 +73,10 @@ const profile = arg("--profile") ? Buffer.from(arg("--profile"), "base64").toStr
 const pinnedDigest = arg("--profile-digest") ?? null;
 const steerName = arg("--steer-dir");
 const workerArg = arg("--workers") ? JSON.parse(Buffer.from(arg("--workers"), "base64").toString("utf8")) : null;
+// The model's effort levels, each with the request fields that ask for it (fx's `reasoning_efforts`), and this turn's
+// level (`auto`: send none). The same levels every turn, so a kept engine stays; the level is set on the session.
+const efforts = arg("--efforts") ? JSON.parse(Buffer.from(arg("--efforts"), "base64").toString("utf8")) : null;
+const effort = arg("--effort") ?? null;
 const fxBin = process.env.DOTRIX_FX_BIN || "fx";
 
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
@@ -191,7 +195,7 @@ writeFileSync(
         protocol: "openai-chat-completions",
         base_url: providerUrl,
         auth: { type: "bearer", env: keyEnv },
-        model_metadata: { [model]: { supports_tool_use: true } },
+        model_metadata: { [model]: { supports_tool_use: true, ...(efforts ? { reasoning_efforts: efforts } : {}) } },
       },
     },
     models: { dotrix: model },
@@ -275,7 +279,18 @@ if (setting.status !== 0 || setting.stdout.trim() !== "false") fail("The coding 
 // MCP servers or workers stop it, with what it runs, and a new one starts. The model is the provider's default in the
 // settings above, not `--model` (that names an AI Gateway model).
 const HOST_KEY = createHash("sha256")
-  .update(JSON.stringify({ baseUrl, keyEnv, model, fxBin, mcpServers, workers: workerProfiles ?? null, ...(planMode ? { planMode: true } : {}) }))
+  .update(
+    JSON.stringify({
+      baseUrl,
+      keyEnv,
+      model,
+      fxBin,
+      mcpServers,
+      workers: workerProfiles ?? null,
+      ...(efforts ? { efforts } : {}),
+      ...(planMode ? { planMode: true } : {}),
+    }),
+  )
   .digest("hex");
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -677,6 +692,8 @@ try {
   sessionId = session.id;
   send({ host: { session: sessionId } });
   await call("session/set_mode", { sessionId, modeId: planMode ? "ask" : "full-access" });
+  // This turn's effort, on a new or kept session alike (a kept one may have had another level last turn).
+  if (efforts && effort) await call("session/set_config_option", { sessionId, configId: "effort", value: effort });
   emit({
     type: "started",
     model,

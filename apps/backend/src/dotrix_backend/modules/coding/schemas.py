@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from dotrix_backend.modules.model_keys.schemas import ModelEffortRead
 from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
 
 from .models import (
@@ -44,6 +45,9 @@ class CodingAvailability(BaseModel):
     default_tool: CodingAgent | None = None
     models: list[str] = Field(default_factory=list, description="Every model you can code on here (a new session picks one)")
     default_model: str | None = Field(default=None, description="The model a new session starts on: your default model when you can code on it")
+    efforts: dict[str, ModelEffortRead] = Field(default_factory=dict, description=(
+        "The effort levels each of `models` takes (a model left out takes none): what its provider reports for "
+        "your key, else its documentation"))
 
 
 _APPROVAL = ("`manual` (waits for an approver; the default) or `accept_edits` / `auto` (starts at once, approved "
@@ -62,6 +66,9 @@ class CodingRunCreate(BaseModel):
     agent: CodingAgent | None = Field(default=None, description="The engine for this session; otherwise the one for its model "
                                       "(your preferred engine when it can run it, else the model's provider's own)")
     model: str | None = Field(default=None, max_length=100, description="The provider:model to code on; otherwise your default model")
+    effort: str | None = Field(default=None, max_length=24, pattern=r"^[a-z][a-z0-9_-]*$", description=(
+        "How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, …), or `default` "
+        "to send none and leave it to the provider"))
 
 
 class StandaloneCodingCreate(CodingRunCreate):
@@ -89,6 +96,9 @@ class CodingFollowUp(BaseModel):
     message: str = Field(min_length=1, max_length=5_000, description="What to do in this turn")
     approval_mode: ApprovalMode | None = Field(default=None, description=_APPROVAL)
     location: CodingLocation | None = Field(default=None, description=_LOCATION)
+    effort: str | None = Field(default=None, max_length=24, pattern=r"^[a-z][a-z0-9_-]*$", description=(
+        "How hard the model thinks this turn: one of its levels, or `default` to send none; otherwise the "
+        "session's last turn's"))
 
 
 class CodingDecision(BaseModel):
@@ -176,6 +186,7 @@ class CodingRunRead(BaseModel):
     issue_key: str
     agent: CodingAgent
     model: str | None
+    effort: str | None = Field(default=None, description="The effort level this turn asked for; null: none sent")
     session_id: uuid.UUID = Field(description="The session this run is a turn of (its first turn's id)")
     turn: int
     origin: CodingOrigin = Field(description="`start`, `assigned` (the issue was assigned to a coding tool), or `follow_up`")

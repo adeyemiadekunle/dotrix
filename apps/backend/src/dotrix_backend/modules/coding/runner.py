@@ -1042,6 +1042,7 @@ class CodingWorker:
             if skill_run is None or not self._holds(skill_run) or skill_run.status is not CodingRunStatus.RUNNING:
                 raise _ReconciliationRequired()
             skill_snapshot = skill_run.skill_snapshot or {}
+            effort = skill_run.effort  # the level this turn asked for, sent by the engine (None: the provider's own)
             # The session's environment: its variables are set for the tool and every command it runs.
             environment = dict(skill_run.environment_snapshot) if skill_run.environment_snapshot else None
             tool_capabilities = describe(skill_run, self.settings)
@@ -1149,14 +1150,15 @@ class CodingWorker:
         try:
             plan_extra = extra + (["--plan"] if getattr(tool, "takes_profile", False) and "--plan" not in extra else [])
             browser_argv = (
-                tool.command(model, browser=True, browser_engine=self.settings.coding_browser_engine)
+                tool.command(model, browser=True, browser_engine=self.settings.coding_browser_engine, effort=effort)
                 if browser
-                else tool.command(model, browser=False)
+                else tool.command(model, browser=False, effort=effort)
             )
             if research is not None:
-                browser_argv = tool.command(model, browser=browser, browser_engine=self.settings.coding_browser_engine, research=research)
+                browser_argv = tool.command(model, browser=browser, browser_engine=self.settings.coding_browser_engine,
+                                            research=research, effort=effort)
                 research_job = asyncio.create_task(serve_research(box, research[0], self.settings, cancel))
-            command = readonly_command(tool.command(model, browser=False) + plan_extra) if plan_mode else browser_argv + extra
+            command = readonly_command(tool.command(model, browser=False, effort=effort) + plan_extra) if plan_mode else browser_argv + extra
             command = with_variables(command, environment)
             result = await box.exec(
                 command,

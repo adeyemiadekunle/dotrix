@@ -1,6 +1,8 @@
 """Personal model keys and workspace-scoped access checks."""
 from __future__ import annotations
 
+import time
+import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -11,8 +13,11 @@ from dotrix_backend.api.deps import (
     SettingsDep,
     require_permission,
 )
+from dotrix_backend.core import model_effort
 from dotrix_backend.core.crypto import Secrets
+from dotrix_backend.core.jobs import Jobs, get_jobs
 from dotrix_backend.core.openapi import errors
+from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.agents.llm import available_models
 from dotrix_backend.modules.workspaces.models import Membership
 from dotrix_backend.modules.workspaces.permissions import Permission
@@ -36,6 +41,24 @@ def get_secrets(request: Request) -> Secrets:
 
 
 SecretsDep = Annotated[Secrets, Depends(get_secrets)]
+JobsDep = Annotated[Jobs, Depends(get_jobs)]
+_ASKED: dict[tuple[uuid.UUID, str], float] = {}  # in this process: a refresh queued in the last 10 minutes
+
+
+async def _refresh_efforts(jobs: Jobs, settings: Settings, user_id: uuid.UUID, providers: list[str], *, now: bool = False) -> None:
+    """Queue a read of each provider's models list for its effort levels (once per 10 minutes each, unless the key
+    was just saved). A queue that's away only delays it to the next read."""
+    if not settings.model_effort_fetch_enabled:
+        return
+    for provider in providers:
+        asked = _ASKED.get((user_id, provider))
+        if not now and asked and time.monotonic() - asked < 600:
+            continue
+        _ASKED[(user_id, provider)] = time.monotonic()
+        try:
+            await jobs.enqueue("refresh_model_efforts", user_id=str(user_id), provider=provider)
+        except Exception:  # noqa: BLE001 - effort levels are a nicety; the table stands in
+            _ASKED.pop((user_id, provider), None)
 
 
 @router.get("/model-access")
@@ -70,10 +93,15 @@ async def set_my_code_mode(data: CodeModeSave, user: CurrentUser, session: Sessi
 
 
 @me_router.get("/models")
-async def get_my_models(user: CurrentUser, session: SessionDep, settings: SettingsDep, secrets: SecretsDep) -> PersonalModelsRead:
-    """Your own model keys (last four characters only) and your default model for new
-    conversations. Your own key pays for your runs in every workspace."""
-    return await PersonalKeys(session, secrets).read(user, settings)
+async def get_my_models(
+    user: CurrentUser, session: SessionDep, settings: SettingsDep, secrets: SecretsDep, jobs: JobsDep,
+) -> PersonalModelsRead:
+    """Your own model keys (last four characters only), your default model for new conversations, and the
+    effort levels each model takes. Your own key pays for your runs in every workspace."""
+    keys = PersonalKeys(session, secrets)
+    read = await keys.read(user, settings)
+    await _refresh_efforts(jobs, settings, user.id, await keys.stale_efforts(user.id))
+    return read
 
 
 @me_router.put("/models", responses=errors(422))
@@ -96,11 +124,16 @@ async def set_my_coding_tool(
 
 @me_router.put("/model-keys/{provider}", responses=errors(404, 422, 503))
 async def save_my_model_key(
-    provider: str, data: ModelKeySave, user: CurrentUser, session: SessionDep, settings: SettingsDep, secrets: SecretsDep
+    provider: str, data: ModelKeySave, user: CurrentUser, session: SessionDep, settings: SettingsDep, secrets: SecretsDep,
+    jobs: JobsDep,
 ) -> PersonalModelsRead:
     """Connect or replace your own key for a supported model provider; stored
-    encrypted, never shown again. 503 `encryption_not_configured` when the server can't store keys."""
-    return await PersonalKeys(session, secrets).save(user, provider, data, settings)
+    encrypted, never shown again. Its models' effort levels are then read from the provider with it.
+    503 `encryption_not_configured` when the server can't store keys."""
+    read = await PersonalKeys(session, secrets).save(user, provider, data, settings)
+    if provider in model_effort.FETCHED:
+        await _refresh_efforts(jobs, settings, user.id, [provider], now=True)
+    return read
 
 
 @me_router.delete("/model-keys/{provider}", responses=errors(404))

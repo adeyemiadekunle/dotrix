@@ -128,6 +128,8 @@ class CodingRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     )
     agent: Mapped[CodingAgent] = mapped_column(str_enum(CodingAgent, 16))
     model: Mapped[str | None] = mapped_column(String(100))  # the tool's own default when null
+    # The effort level this turn asked for (core/model_effort.py: one of its model's levels); null sends none.
+    effort: Mapped[str | None] = mapped_column(String(24))
     status: Mapped[CodingRunStatus] = mapped_column(str_enum(CodingRunStatus, 24), index=True)
     # The approval mode this turn was asked in (workspaces/approval_modes.py): Manual waits for an
     # approver; Accept edits and Auto start at once, approved by whoever asked.
