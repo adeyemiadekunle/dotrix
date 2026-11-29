@@ -1975,13 +1975,13 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
             }
             sendActions={
               <>
-                {location === "cloud" && <EffortPick value={effort} effort={effortLevels} onChange={setEffort} />}
                 <ComposerModel
                   model={model}
                   models={models.map((m): [string, string] => [m, modelName(m)])}
                   onChange={setChosenModel}
                   empty={location === "local" ? "Model managed locally" : "No models connected"}
                 />
+                {location === "cloud" && <EffortPick value={effort} effort={effortLevels} onChange={setEffort} />}
               </>
             }
             sendButton={
@@ -2817,10 +2817,10 @@ export function Session({ cs }: { cs: CodingSession }) {
                   header={helper && !working ? <WorkerChip worker={helper} onRemove={() => setHelper(null)} /> : undefined}
                   sendActions={
                     <>
+                      <ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />
                       {!working && cs.location !== "local" && (
                         <EffortPick value={followEffort} effort={followEffortLevels} onChange={(value) => setNextEffort(value)} />
                       )}
-                      <ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />
                     </>
                   }
                   sendButton={
