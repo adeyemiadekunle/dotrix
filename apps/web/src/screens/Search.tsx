@@ -79,7 +79,7 @@ export function Search() {
         <input
           className="input input-lg"
           id="search-page-q"
-          placeholder="Search tasks, projects, people, files, documents, and comments"
+          placeholder="Search workspace…"
           value={q}
           onChange={(e) => setSearch(e.target.value)}
           style={{ paddingLeft: 34, fontSize: 15 }}

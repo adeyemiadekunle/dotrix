@@ -78,10 +78,6 @@ export function SharedSecrets() {
           </button>
         )}
       </div>
-      <p className="faint" style={{ marginTop: 6 }}>
-        A token kept once for the workspace, such as a private registry's. A project uses it only when its environment references it by name, and its host must
-        be in that project's network access. Kai only ever sees a placeholder.
-      </p>
       {error && <div className="alert danger">{error}</div>}
       {items.length > 0 && (
         <ul className="env-secrets" aria-label="Workspace secrets" style={{ maxWidth: 520 }}>

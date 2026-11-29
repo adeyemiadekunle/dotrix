@@ -416,9 +416,7 @@ function WorktreeBranch({ worktree }: { worktree: string }) {
           .finally(() => setPending(false));
       }}
     >
-      <p className="faint">
-        Git switches this worktree to the new branch and keeps your edits ready to commit. Start a new Code session if you want Kai to continue coding.
-      </p>
+      <p className="faint">Switches this worktree to a new branch, keeping your edits.</p>
       <label>
         Branch name <input className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required disabled={pending} />
       </label>
@@ -437,7 +435,6 @@ export function FilesEmpty() {
     <div className="kp-files-empty">
       <Ic n="file-code" s={22} />
       <b>Select a file to view</b>
-      <span>Pick any file from the tree on the left.</span>
     </div>
   );
 }

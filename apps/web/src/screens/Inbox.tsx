@@ -330,9 +330,6 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
             </div>
             {cs.status === "awaiting_approval" ? (
               <div className="change-f">
-                <span className="faint" style={{ fontSize: 12 }}>
-                  It works on a branch and opens a pull request; a person merges.
-                </span>
                 <span className="sp" />
                 <ActionButton className="btn btn-sm btn-secondary" onClick={() => decideCoding(cs, false)}>
                   Reject
@@ -407,15 +404,7 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
       )}
       {r.status === "changes_ready" && (r.ci_sensitive ?? []).length > 0 && <CiSensitiveNote files={r.ci_sensitive ?? []} />}
       <div className="change-f">
-        {waiting ? (
-          <span className="faint" style={{ fontSize: 12 }}>
-            {r.status === "awaiting_approval"
-              ? "It works on its own branch and opens a pull request; a person merges."
-              : "Nothing is pushed until someone accepts them."}
-          </span>
-        ) : (
-          <span className="badge">{r.status.replace(/_/g, " ")}</span>
-        )}
+        {!waiting && <span className="badge">{r.status.replace(/_/g, " ")}</span>}
         <span className="sp" />
         {waiting && r.can_decide && (
           <>
@@ -560,12 +549,7 @@ export function Inbox() {
                 </div>
               ))
             ) : (
-              <Empty
-                icon="inbox"
-                title="You're all caught up."
-                text="Mentions, assignments, and comments show up here, and so does anything an agent wants you to approve."
-                cls="sm"
-              >
+              <Empty icon="inbox" title="You're all caught up." text="Mentions, assignments, and agent approvals appear here." cls="sm">
                 {S.ui.inboxUnread && (
                   <ActionButton className="btn btn-secondary btn-sm" onClick={() => ((S.ui.inboxUnread = false), render())}>
                     Show all
@@ -583,11 +567,7 @@ export function Inbox() {
               <AgentDetail n={shown} onBack={onBack} />
             )
           ) : (
-            <SelectPrompt
-              icon="mail-open"
-              title="Select a notification"
-              text="Reply to a comment, approve or reject an agent's changes, steer its plan, or follow up on a finding."
-            />
+            <SelectPrompt icon="mail-open" title="Select a notification" text="Choose an item to view details." />
           )}
         </div>
       </div>

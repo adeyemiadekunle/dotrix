@@ -484,17 +484,10 @@ function ProjectAgentModels({ projectId, control }: { projectId: string; control
       }}
     >
       <legend style={{ fontWeight: 600, marginBottom: 8 }}>Agent models</legend>
-      <p className="muted" style={{ fontSize: 12.5 }}>
-        Choose a project default and an optional model for specialist work. Individual agent or personal model settings take precedence. Already queued
-        specialist tasks keep their selected model. Each person needs a personal key for the model providers their agents use.
-      </p>
       <label className="field" style={{ display: "flex", gap: 8 }}>
-        <input type="checkbox" checked={form.routing} aria-describedby={`${listId}-routing-help`} onChange={(e) => set({ routing: e.target.checked })} />
+        <input type="checkbox" checked={form.routing} onChange={(e) => set({ routing: e.target.checked })} />
         Automatic model routing
       </label>
-      <p className="muted" id={`${listId}-routing-help`} style={{ fontSize: 12.5 }}>
-        Route architecture, reviews, and project-changing tasks to the conversation/project model; use the specialist model for routine tasks.
-      </p>
       <datalist id={listId}>
         {(options.data ?? []).map((option) => (
           <option key={option.id} value={option.id}>
@@ -582,11 +575,7 @@ function ProjectModal({ m }: { m: Modal }) {
   };
   return (
     <>
-      <H
-        id="project"
-        title={m.edit ? "Project settings" : "New project"}
-        sub={m.edit ? undefined : "Projects hold tasks, files, and conversations for one body of work."}
-      />
+      <H id="project" title={m.edit ? "Project settings" : "New project"} />
       <form
         className="modal-b"
         onSubmit={(e) => {
@@ -1068,9 +1057,7 @@ function LiveShareModal({ m }: { m: Modal }) {
                 ]}
               />
               <div className="faint" style={{ fontSize: 11.5, paddingLeft: 4 }}>
-                {p.private
-                  ? "Owners, admins, and the people added. Taking someone off unassigns their issues here."
-                  : "Every member can open it; guests can't."}
+                {p.private ? "Owners, admins, and the people added." : "All members (excludes guests)."}
               </div>
             </div>
           </div>
@@ -1137,7 +1124,7 @@ function InviteModal() {
   };
   return (
     <>
-      <H id="invite" title={"Invite to " + D().ws.name} sub="Invited people get an email with a link to join." />
+      <H id="invite" title={"Invite to " + D().ws.name} />
       <form
         className="modal-b"
         onSubmit={(e) => {
@@ -1158,13 +1145,11 @@ function InviteModal() {
             value={emails}
             onChange={(e) => ((m.draft = e.target.value), setEmails(e.target.value))}
           />
-          {err ? (
+          {err && (
             <span className="err">
               <Ic n="circle-alert" s={12} />
               {err}
             </span>
-          ) : (
-            <span className="hint">Separate multiple addresses with commas.</span>
           )}
         </div>
         <div className="row" style={{ gap: 12 }}>
@@ -1185,16 +1170,11 @@ function InviteModal() {
         {personal ? (
           <div className="alert warn">
             <Ic n="info" s={14} />
-            <span>A personal workspace is just for you. Create a Team workspace to invite people and assign tasks.</span>
+            <span>A personal workspace is just for you. Create a Team workspace to invite people.</span>
           </div>
-        ) : (
-          <div className="alert info">
-            <Ic n="info" s={14} />
-            <span>
-              <b>Guests</b> can only see projects they&apos;re added to and can&apos;t create projects.
-            </span>
-          </div>
-        )}
+        ) : role === "Guest" ? (
+          <div className="hint">Guests only see projects they&apos;re added to.</div>
+        ) : null}
       </form>
       <div className="modal-f">
         <button
@@ -1432,7 +1412,7 @@ function SaveViewModal({ m }: { m: Modal }) {
   };
   return (
     <>
-      <H id="saveView" title="Save view" sub="Save the current filters as a tab on this project." />
+      <H id="saveView" title="Save view" />
       <form
         className="modal-b"
         onSubmit={(e) => {
@@ -1464,13 +1444,10 @@ function SaveViewModal({ m }: { m: Modal }) {
         </div>
         {nf ? (
           <div className="hint">
-            {nf} filter{nf > 1 ? "s" : ""} will be saved with this view.
+            {nf} filter{nf > 1 ? "s" : ""} saved with this view.
           </div>
         ) : (
-          <div className="alert info">
-            <Ic n="info" s={14} />
-            <span>No filters are active — the view will show all tasks. You can add filters after saving.</span>
-          </div>
+          <div className="hint">No active filters (shows all tasks).</div>
         )}
       </form>
       <div className="modal-f">

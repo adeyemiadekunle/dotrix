@@ -69,7 +69,7 @@ export function ModelGate({ children }: { children: ReactNode }) {
               <Ic n="key-round" s={14} />
             </span>
             <span className="model-nudge-copy">
-              <b>Model key optional right now.</b> Connect your API key whenever you&apos;re ready to use Chat and Code — tasks and docs work without one.
+              <b>No model key connected.</b> Add an API key when you&apos;re ready to use Chat and Code.
             </span>
             <div className="model-nudge-acts">
               <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-models" })}>
@@ -125,11 +125,7 @@ export function ModelGate({ children }: { children: ReactNode }) {
 
         <div className="model-gate-head">
           <h1>{d ? "Connect a model to continue" : "Checking your models…"}</h1>
-          <p>
-            {d
-              ? "Bring your own API key to unlock Nova in Chat and Kai in Code. Your key is stored encrypted and billed only to your provider account."
-              : "Checking your connected model providers."}
-          </p>
+          {d && <p>Add your API key to use Chat and Code.</p>}
         </div>
 
         {access.error && (
@@ -180,7 +176,6 @@ export function ModelGate({ children }: { children: ReactNode }) {
                 onChange={(e) => setKey(e.target.value)}
                 aria-label="Model API key"
               />
-              <span className="model-gate-hint">Private to your account · Never exposed to teammates or client logs</span>
             </div>
 
             {error && (
@@ -196,21 +191,6 @@ export function ModelGate({ children }: { children: ReactNode }) {
             </button>
           </form>
         )}
-
-        <div className="model-gate-perks">
-          <span>
-            <Ic n="shield-check" s={13} />
-            Encrypted at rest
-          </span>
-          <span>
-            <Ic n="sliders-horizontal" s={13} />
-            Switch models anytime
-          </span>
-          <span>
-            <Ic n="folder-kanban" s={13} />
-            Projects stay unlocked
-          </span>
-        </div>
 
         <div className="model-gate-foot">
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

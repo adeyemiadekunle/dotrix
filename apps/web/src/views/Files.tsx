@@ -88,7 +88,7 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
         <label className="dropzone" data-dropzone={pid} style={{ marginBottom: 16 }}>
           <Ic n="upload-cloud" s={18} />
           <span>
-            Drop files here or <span className="link">browse</span> — documents are also converted for the agents to read
+            Drop files here or <span className="link">browse</span>
           </span>
           <input type="file" multiple hidden onChange={(e) => handleFiles(e.target.files, { project: pid })} />
         </label>
@@ -121,7 +121,7 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
           <Empty
             icon={filtered ? "search-x" : "folder-open"}
             title={filtered ? "No results found" : "No files yet"}
-            text={filtered ? "No files match your search." : "Upload designs, documents, and assets to share them with the project."}
+            text={filtered ? "No files match your search." : "Upload files to share with this project."}
           />
         ) : view === "grid" ? (
           <div className="fgrid">

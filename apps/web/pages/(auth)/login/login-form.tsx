@@ -88,7 +88,7 @@ export function LoginForm({
         forDevice
           ? "Sign in to your dotrix account; you'll approve the device next."
           : mode === "link"
-            ? "We'll email you a link: it signs you in, or creates your account if you're new."
+            ? "We'll email you a one-time sign-in link."
             : "Sign in to your dotrix account."
       }
       footer={footer}

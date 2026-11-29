@@ -29,12 +29,6 @@ export function BaselineReview({ scope, projectKey }: { scope: Scope | undefined
         </button>
       </div>
       <div className="panel-b">
-        <p>1. Take an inventory. 2. Explain the repository. 3. Read the cited wiki pages and add project context. 4. Review before planning changes.</p>
-        <p className="muted">
-          Repository access and read files do not prove full understanding. Code cannot establish your goals, requirements or the reasons behind past decisions.
-          Add these below or in Knowledge; observations and inferences in wiki pages must stay distinct.
-        </p>
-        <p className="faint">Confirming the baseline does not approve implementation. Normal change approvals and the human merge decision still apply.</p>
         {query.isLoading && <p role="status">Loading baseline…</p>}
         {query.isError && <p role="alert">{errorMessage(query.error)}</p>}
         {baseline && (
@@ -63,7 +57,7 @@ export function BaselineReview({ scope, projectKey }: { scope: Scope | undefined
               <div>
                 <b>Latest shared review: {baseline.review.decision}</b>
                 <p style={{ whiteSpace: "pre-wrap" }}>{baseline.review.notes || "No additional notes."}</p>
-                <small>Reviewed {new Date(baseline.review.created_at).toLocaleString()}; applies only to its saved evidence revision.</small>
+                <small>Reviewed {new Date(baseline.review.created_at).toLocaleString()}</small>
               </div>
             )}
             {scope && allowed("knowledge:write") && (
@@ -72,10 +66,6 @@ export function BaselineReview({ scope, projectKey }: { scope: Scope | undefined
                   Shared goals, constraints, corrections and open questions
                   <textarea className="textarea" maxLength={8000} value={notes} disabled={save.isPending} onChange={(e) => setNotes(e.target.value)} />
                 </label>
-                <p className="faint">
-                  Leave blank to keep the current shared context. Enter a revised version to replace it. These notes are shared with people who can see this
-                  project. Your private conversations stay private. Existing requirements and decisions are not overwritten.
-                </p>
                 <label>
                   <input
                     type="checkbox"
@@ -83,7 +73,7 @@ export function BaselineReview({ scope, projectKey }: { scope: Scope | undefined
                     disabled={save.isPending || query.isFetching}
                     onChange={(e) => setAck(e.target.checked ? baseline.digest : null)}
                   />{" "}
-                  I reviewed the cited pages, coverage gaps and exclusions; this confirms the reviewed scope, not complete understanding.
+                  I reviewed the cited pages, coverage gaps, and exclusions.
                 </label>
                 <div className="row" style={{ marginTop: 12, gap: 8 }}>
                   <button
@@ -101,7 +91,7 @@ export function BaselineReview({ scope, projectKey }: { scope: Scope | undefined
                     Save corrections and context
                   </button>
                 </div>
-                {save.isError && <p role="alert">{errorMessage(save.error)} The draft is retained; reload the evidence before retrying a changed baseline.</p>}
+                {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
               </>
             )}
             {baseline.current && !query.isError && !query.isFetching && (

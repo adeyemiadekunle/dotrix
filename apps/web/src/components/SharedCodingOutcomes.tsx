@@ -32,15 +32,11 @@ export function SharedCodingOutcomes({ scope, issueKey }: { scope: Scope | undef
               {outcome.commit_sha ? ` · ${outcome.commit_sha.slice(0, 8)}` : ""}
             </span>
           </div>
-          <p className="muted" style={{ fontSize: 12.5, margin: "8px 0" }}>
-            {outcome.pr_state === "merged"
-              ? "The PR was merged on GitHub. A person confirms whether the task is complete."
-              : outcome.pr_state === "closed"
-                ? "This PR was closed without merging; it does not establish completion."
-                : outcome.pr_state === "open"
-                  ? "Published changes are not merged work. The task keeps its own status."
-                  : "GitHub PR state is not confirmed here. The task keeps its own status."}
-          </p>
+          {outcome.pr_state === "merged" && (
+            <p className="muted" style={{ fontSize: 12.5, margin: "8px 0" }}>
+              The PR was merged on GitHub.
+            </p>
+          )}
           <p className="faint" style={{ fontSize: 12 }}>
             CI for this commit: {outcome.ci_state === "passed" ? "passed" : outcome.ci_state === "failed" ? "failed" : "not confirmed"}.
           </p>

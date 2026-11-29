@@ -224,10 +224,6 @@ export function EditEnvironment({
             <div className="faint">Loading…</div>
           ) : view === "secret" ? (
             <>
-              <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
-                The sandbox never holds the value: Kai's commands see a placeholder in the variable, and the sandbox's proxy puts the real value into the header
-                on requests to this host only. The host must be in the saved network access.
-              </p>
               {(shared.length > 0 || secret.shared) && (
                 <EnvField label="Source">
                   <SelectField
@@ -242,10 +238,7 @@ export function EditEnvironment({
                 </EnvField>
               )}
               {secret.shared ? (
-                <EnvField
-                  label="Workspace secret"
-                  help="Its host, header and value come from the workspace, and a new value there reaches this project's next turns. Its host must be in this project's network access."
-                >
+                <EnvField label="Workspace secret">
                   <SelectField
                     aria-label="Workspace secret"
                     value={secret.name}
@@ -258,7 +251,7 @@ export function EditEnvironment({
                   />
                 </EnvField>
               ) : (
-                <EnvField label="Variable name" id="secret-name" help="What Kai's commands read, such as NPM_TOKEN.">
+                <EnvField label="Variable name" id="secret-name">
                   <DesignInput
                     id="secret-name"
                     className="mono"
@@ -271,7 +264,7 @@ export function EditEnvironment({
               )}
               {!secret.shared && (
                 <>
-                  <EnvField label="Host" id="secret-host" help="One host, such as registry.npmjs.org or registry.example.com:8443.">
+                  <EnvField label="Host" id="secret-host">
                     <DesignInput
                       id="secret-host"
                       className="mono"
@@ -290,7 +283,7 @@ export function EditEnvironment({
                         placeholder="Authorization"
                       />
                     </EnvField>
-                    <EnvField label="Prefix" id="secret-prefix" help="Text before the value, such as “Bearer ” (with its space), or nothing.">
+                    <EnvField label="Prefix" id="secret-prefix">
                       <DesignInput
                         id="secret-prefix"
                         className="mono"
@@ -300,11 +293,7 @@ export function EditEnvironment({
                       />
                     </EnvField>
                   </div>
-                  <EnvField
-                    label="Value"
-                    id="secret-value"
-                    help={editing ? "Leave it empty to keep the saved value. Values are never shown again." : "Values are never shown again."}
-                  >
+                  <EnvField label="Value" id="secret-value" help={editing ? "Leave blank to keep saved value." : undefined}>
                     <DesignInput
                       id="secret-value"
                       type="password"
@@ -318,25 +307,16 @@ export function EditEnvironment({
               )}
               <label className="env-check">
                 <input type="checkbox" checked={secret.setupOnly} onChange={(e) => setSecret({ ...secret, setupOnly: e.target.checked })} />
-                <span>
-                  Setup only
-                  <span className="faint" style={{ display: "block", fontSize: 12 }}>
-                    Given only to the setup script and removed before Kai runs; Kai's brief doesn't name it. Needs a setup script.
-                  </span>
-                </span>
+                <span>Setup only</span>
               </label>
             </>
           ) : view === "network" ? (
             <>
-              <p className="faint" style={{ margin: 0 }}>
-                Kai's sandboxes reach only the model API and what you allow here. Each host is somewhere an agent could also send your code.
-                {network.limited && (
-                  <>
-                    {" "}
-                    Within the workspace's limit: <span className="mono">{(network.limit ?? []).join(", ") || "no hosts"}</span>.
-                  </>
-                )}
-              </p>
+              {network.limited && (
+                <p className="faint" style={{ margin: 0 }}>
+                  Workspace limit: <span className="mono">{(network.limit ?? []).join(", ") || "no hosts"}</span>
+                </p>
+              )}
               <EnvField label="Package registries">
                 {Object.entries(available).map(([key, preset]) => (
                   <label key={key} className="env-check">
@@ -354,16 +334,7 @@ export function EditEnvironment({
                   </label>
                 ))}
               </EnvField>
-              <EnvField
-                label="Other hosts"
-                id="env-hosts"
-                help={
-                  <>
-                    One per line: <span className="mono">api.example.com</span>, <span className="mono">*.example.com</span> or{" "}
-                    <span className="mono">registry.example.com:8443</span> (443 if none). HTTPS only.
-                  </>
-                }
-              >
+              <EnvField label="Other hosts" id="env-hosts" help="One per line (HTTPS only).">
                 <DesignTextarea
                   id="env-hosts"
                   className="textarea mono"
@@ -402,7 +373,6 @@ export function EditEnvironment({
                     />
                   </>
                 }
-                help="Runs in a fresh cloud sandbox before Kai starts. Use frozen installs; a script that changes repository files fails the turn."
               >
                 <DesignTextarea
                   id="env-setup"
@@ -414,17 +384,7 @@ export function EditEnvironment({
                   placeholder={"#!/bin/bash\nnpm ci"}
                 />
               </EnvField>
-              <EnvField
-                label="Environment variables"
-                id="env-vars"
-                help={
-                  parsed.error ? (
-                    <span className="env-err">{parsed.error}</span>
-                  ) : (
-                    "One KEY=value per line, in .env format. Anyone who uses this environment can see these values, and so can Kai: put tokens under Secrets."
-                  )
-                }
-              >
+              <EnvField label="Environment variables" id="env-vars" help={parsed.error ? <span className="env-err">{parsed.error}</span> : undefined}>
                 <DesignTextarea
                   id="env-vars"
                   className="textarea mono"
@@ -449,7 +409,6 @@ export function EditEnvironment({
                     Add secret
                   </button>
                 }
-                help="Tokens for one host each, such as a private registry's. Kai only ever sees a placeholder. Cloud sessions only."
               >
                 {secrets.length === 0 ? (
                   <div className="faint" style={{ fontSize: 13 }}>
@@ -480,7 +439,7 @@ export function EditEnvironment({
                             {s.missing ? "Workspace secret deleted" : s.host}
                             {s.shared && !s.missing && " · workspace"}
                             {s.phase === "setup" && " · setup only"}
-                            {!s.missing && !s.allowed && " · not in network access, so not sent"}
+                            {!s.missing && !s.allowed && " · host not allowed"}
                           </span>
                         </button>
                         <button type="button" className="ibtn" aria-label={`Delete ${s.name}`} onClick={() => removeSecret(s.name)}>
@@ -497,11 +456,7 @@ export function EditEnvironment({
               </button>
               {more && (
                 <>
-                  <EnvField
-                    label="Verification script"
-                    id="env-verify"
-                    help="Must pass before changes can be accepted. Runs with the repository read-only; write test artifacts to $TMPDIR."
-                  >
+                  <EnvField label="Verification script" id="env-verify">
                     <DesignTextarea
                       id="env-verify"
                       className="textarea mono"
@@ -512,7 +467,7 @@ export function EditEnvironment({
                       placeholder="npm test"
                     />
                   </EnvField>
-                  <EnvField label="Coding image" help="Custom images must be approved by the server operator and pinned by digest. OpenShell only for now.">
+                  <EnvField label="Coding image">
                     <SelectField
                       title={form.image ?? "Platform coding image"}
                       aria-label="Coding image"
@@ -539,10 +494,6 @@ export function EditEnvironment({
                   </EnvField>
                 </>
               )}
-              <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
-                New cloud sessions use this version; sessions already running keep theirs. Coding on a person's computer uses that computer's own setup, and
-                only the network access applies there.
-              </p>
             </>
           )}
         </div>

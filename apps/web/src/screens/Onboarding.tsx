@@ -480,7 +480,7 @@ export function Onboarding() {
                     autoFocus
                   />
                   <span className="onb2-hint">
-                    Manage projects and assign tasks to your team. Members can use Chat and Codes to help with their work.{" "}
+                    Collaborate with your team.{" "}
                     <button type="button" className="link" onClick={() => setWorkspaceKind("personal")}>
                       Just me
                     </button>
@@ -488,7 +488,7 @@ export function Onboarding() {
                 </label>
               ) : (
                 <p className="onb2-hint">
-                  Your projects start in your own private workspace, where you can assign tasks to Kai.
+                  Private workspace.
                   {orgs && (
                     <>
                       {" "}
@@ -565,7 +565,7 @@ export function Onboarding() {
             if (intention && workspace) move("project");
           }}
         >
-          <Head title="How do you want to start?" sub="Pick what fits today. You can connect code or change direction later." />
+          <Head title="How do you want to start?" />
           <fieldset className="onb2-fields" disabled={busy}>
             <legend className="sr-only">Starting point</legend>
             <div className="onb2-choices">
@@ -680,15 +680,7 @@ export function Onboarding() {
         <>
           <Head
             title={project ? `${project.name} is saved` : addingProject || !!projects.data?.length ? "Create a project" : "Create your first project"}
-            sub={
-              project
-                ? project.description || "Continue where you left off."
-                : intention === "idea"
-                  ? "A working title is enough. Explore it with Nova before deciding what to build."
-                  : intention === "new"
-                    ? "Name it and describe the goal. The repository comes next."
-                    : "Give the repository a home in Dotrix. You'll pick it on GitHub next."
-            }
+            sub={project ? project.description || undefined : undefined}
           />
           {projectId && projects.isLoading ? (
             <p role="status">Loading your saved project…</p>
@@ -740,9 +732,7 @@ export function Onboarding() {
                     }}
                     placeholder="APP"
                   />
-                  <span className="onb2-hint">
-                    Tasks are numbered {key || "APP"}-1, {key || "APP"}-2… 2–10 letters or digits.
-                  </span>
+                  <span className="onb2-hint">Task prefix (e.g. {key || "APP"}-1) · 2–10 characters</span>
                 </label>
                 {duplicateKey && <p role="alert">A project with this key is already saved. Continue setting it up below, or choose a different key.</p>}
                 <label className="field">
@@ -824,24 +814,7 @@ export function Onboarding() {
       )}
       {current === "github" && (
         <>
-          <Head
-            title="Connect GitHub"
-            sub={`Bring ${project?.name ?? "your project"}'s code in. Signing in with GitHub doesn't grant repository access; this does.`}
-          />
-          <ul className="onb2-features">
-            <li>
-              <b>Kai codes on a branch</b>
-              <span>Approved tasks become pull requests in your repository.</span>
-            </li>
-            <li>
-              <b>Answers from your code</b>
-              <span>Nova and the specialists read the repository and cite the files.</span>
-            </li>
-            <li>
-              <b>Reviews before you merge</b>
-              <span>Juno reviews each pull request. The merge is always yours.</span>
-            </li>
-          </ul>
+          <Head title="Connect GitHub" sub={`Connect a repository to ${project?.name ?? "your project"}.`} />
           {github.isLoading && <p role="status">Checking GitHub…</p>}
           {github.isError && (
             <p role="alert">
@@ -851,9 +824,7 @@ export function Onboarding() {
               </button>
             </p>
           )}
-          {github.data && !github.data.configured && (
-            <p className="onb2-hint">GitHub isn&apos;t set up on this server yet. Start with documents; you can connect a repository later.</p>
-          )}
+          {github.data && !github.data.configured && <p className="onb2-hint">GitHub isn&apos;t set up on this server yet.</p>}
           {github.data?.configured && (
             <div className="onb2-fields">
               {!!repos.data?.length && (
@@ -952,10 +923,7 @@ export function Onboarding() {
       )}
       {current === "model" && (
         <>
-          <Head
-            title="Connect your model"
-            sub="Your own provider key powers Nova, the specialists and Kai. It's stored encrypted and used only for your runs."
-          />
+          <Head title="Connect your model" sub="Encrypted personal API key used only for your runs." />
           {models.isError && (
             <p role="alert">
               {errorMessage(models.error)}{" "}
@@ -1049,7 +1017,7 @@ export function Onboarding() {
         <>
           <Head
             title={discussionStart === "idea" ? "Your idea has a home" : "Your project is saved"}
-            sub={`${project?.name ?? "Your project"} is in ${workspace?.name ?? "your workspace"}. Here's what's ready, and a good first step.`}
+            sub={`${project?.name ?? "Your project"} · ${workspace?.name ?? "your workspace"}`}
           />
           {project && workspace && <ProjectReadiness workspaceId={workspace.id} projectId={project.id} slug={workspace.slug} projectKey={project.key} />}
           {project?.repo_url && (
@@ -1108,11 +1076,11 @@ export function Onboarding() {
   );
 }
 
-function Head({ title, sub }: { title: string; sub: string }) {
+function Head({ title, sub }: { title: string; sub?: string }) {
   return (
     <header className="onb2-head">
       <h1>{title}</h1>
-      <p>{sub}</p>
+      {sub && <p>{sub}</p>}
     </header>
   );
 }
