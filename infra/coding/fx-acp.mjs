@@ -546,17 +546,34 @@ function onUpdate(update) {
 const hooks = { fx: { hooks: { captureContent: true } } };
 // A `subagent` message naming one of Kai's workers must start it as that worker (`profile`), or fx would run a
 // general helper under the worker's name with all of Kai's tools. A message to one already started that way is its
-// next instruction; a helper of Kai's own (a name that isn't a worker's) is allowed as it is.
+// next instruction (fx refuses a profile then), on this turn or a later one: the names are kept with the session.
+// Closing one forgets it, since a message to its name would start a new one. A helper of Kai's own (a name that
+// isn't a worker's) is allowed as it is.
 const workerNames = new Set((workerProfiles ?? []).map((w) => String(w?.name ?? "")));
-const startedWorkers = new Set();
+const startedWorkers = new Set(continuing && Array.isArray(kept.startedWorkers) ? kept.startedWorkers.map(String) : []);
+function keepStarted() {
+  if (!sessionFile) return;
+  try {
+    const record = JSON.parse(readFileSync(sessionFile, "utf8"));
+    record.startedWorkers = [...startedWorkers];
+    writeFileSync(sessionFile, JSON.stringify(record), { mode: 0o600 });
+  } catch {
+    // No record yet (the session didn't open): nothing to keep, and the turn goes on.
+  }
+}
 function refusedWorker(input) {
   if (!input || typeof input !== "object") return null;
   const request = input.request && typeof input.request === "object" ? input.request : input;
-  if ((request.action ?? "message") !== "message") return null;
+  const action = request.action ?? "message";
   const agent = String(request.agent ?? "");
+  if (action === "close" && startedWorkers.delete(agent)) keepStarted();
+  if (action !== "message") return null;
   const profile = request.profile == null ? null : String(request.profile);
   if (profile && workerNames.has(profile)) {
-    startedWorkers.add(agent);
+    if (!startedWorkers.has(agent)) {
+      startedWorkers.add(agent);
+      keepStarted();
+    }
     return null;
   }
   if (workerNames.has(agent) && !startedWorkers.has(agent)) {
@@ -692,6 +709,7 @@ async function open() {
   const systemPrompt = profile && profile.trim() ? [{ type: "text", text: profile }] : undefined;
   const created = await call("session/new", { cwd, mcpServers, ...(systemPrompt ? { systemPrompt } : {}), _meta: hooks });
   if (!created?.sessionId) throw new Error("session/new returned no session");
+  startedWorkers.clear(); // a new session has none of the old one's helpers
   const profileDigest = systemPrompt ? digestOf(profile, workerProfiles) : null;
   const record = {
     fxSession: created.sessionId,

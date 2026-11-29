@@ -61,6 +61,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Code turns now render Kai's streamed `text` events live while a turn is running (up to 4,000 characters on `fx` turns) and replace them with the final summary when the turn completes.
 
 ### Fixed
+- Kai can message a worker it started with its profile on later turns of the session. The driver kept those workers' names only for the turn, so a later message to one (which fx takes only without a profile) was refused, and the worker couldn't be reached again. The names are now kept with the session (`fx-acp.mjs`, `startedWorkers` in the session's record) and forgotten when Kai closes the worker, whose name then needs its profile again. Checked with the real fx `0.0.18-kai.2` across a kept host, a fresh host restoring the session, and a close.
 
 - Fixed Chat on the fx engine failing to start on Windows. libfx has no native addon there, and its WebAssembly build needs JavaScript Promise Integration, which Node 24 turns on only with `--experimental-wasm-jspi`; the Chat host now passes that flag on Windows.
 
