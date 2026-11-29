@@ -107,7 +107,7 @@ const ORDER: Record<Presence["state"], number> = { needs: 0, blocked: 1, working
 
 /** The button at the bottom right: up to three faces (whoever needs you first, then whoever is
  * working, else the team's first), and how many wait on you. Escape closes the panel. */
-export function AgentsLauncher() {
+export function AgentsLauncher({ inline = false }: { inline?: boolean } = {}) {
   const all = useTeam();
   const open = agentsShown();
   const waiting = all.filter((p) => p.state === "needs" || p.state === "blocked").length;
@@ -120,19 +120,19 @@ export function AgentsLauncher() {
   }, [open]);
   return (
     <ActionButton
-      className={`agents-launcher ${open ? "on" : ""}`}
+      className={`agents-launcher ${inline ? "inline" : ""} ${open ? "on" : ""}`}
       onClick={toggleAgents}
       aria-expanded={open}
       aria-controls="agents-panel"
       aria-label={open ? "Close the agents panel" : waiting ? `Agents: ${waiting} waiting on you` : "Agents"}
     >
       {open ? (
-        <Ic n="x" s={18} />
+        <Ic n="x" s={inline ? 15 : 18} />
       ) : (
         <span className="al-faces" aria-hidden>
           {faces.map((p) => (
             <span key={p.id}>
-              <Face c={p.c} size={28} mood={p.mood} />
+              <Face c={p.c} size={inline ? 22 : 28} mood={p.mood} />
             </span>
           ))}
         </span>

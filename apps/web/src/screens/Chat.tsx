@@ -1242,7 +1242,7 @@ function Composer({
   );
 }
 
-function Conversation({ id, projectId, title }: { id: string; projectId: string | null; title: string }) {
+function Conversation({ id, projectId }: { id: string; projectId: string | null }) {
   const { items: agents } = useAgents();
   const ws = wsId();
   const p = proj(projectId ?? "");
@@ -1322,17 +1322,7 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
   return (
     <div className="conv">
       <div className="conv-main">
-        <SessionHeader>
-          <ActionButton className="ibtn ibtn-sm cs-back" onClick={() => open("")} aria-label="Back to conversations">
-            <Ic n="arrow-left" s={15} />
-          </ActionButton>
-          <b className="trunc" style={{ fontWeight: 600, fontSize: 13.5 }}>
-            {title || (runs[0] ? (runs[0].title ?? runTitle(runs[0])) : "")}
-          </b>
-          <span className="sp" />
-          <ActionButton className="ibtn ibtn-sm" onClick={() => copyText(location.href)} aria-label="Copy link to conversation" data-tip="Copy link">
-            <Ic n="link" s={14} />
-          </ActionButton>
+        <SessionHeader className="cs-meta">
           {p ? (
             <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
               <PIcon p={p} s={12} />
@@ -1344,6 +1334,10 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
               {about.join(", ") || "General"}
             </span>
           )}
+          <span className="sp" />
+          <ActionButton className="ibtn ibtn-sm" onClick={() => copyText(location.href)} aria-label="Copy link to conversation" data-tip="Copy link">
+            <Ic n="link" s={14} />
+          </ActionButton>
           <span className="chat-faces hide-m" aria-label="Agents in this conversation">
             {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
               const ag = agents.find((x) => x.handle === h);
@@ -2581,10 +2575,7 @@ export function Session({ cs }: { cs: CodingSession }) {
   return (
     <div className="conv">
       <div className="conv-main">
-        <SessionHeader>
-          <ActionButton className="ibtn ibtn-sm cs-back" onClick={() => openCoding("")} aria-label="Back to sessions" data-tip="Sessions">
-            <Ic n="arrow-left" s={15} />
-          </ActionButton>
+        <SessionHeader className="cs-meta">
           <div className="cs-title-wrap">
             <button
               className={`cs-title ${menu === "title" ? "on" : ""}`}
@@ -2592,9 +2583,10 @@ export function Session({ cs }: { cs: CodingSession }) {
               onClick={() => setMenu(menu === "title" ? null : "title")}
               aria-haspopup="menu"
               aria-expanded={menu === "title"}
+              aria-label="Session actions"
             >
-              <span className="trunc">{cs.title ?? cs.issue_title}</span>
-              <Ic n="chevron-down" s={14} />
+              <span className={`badge ${c}`}>{label}</span>
+              <Ic n="chevron-down" s={13} />
             </button>
             {menu === "title" && (
               <div className="pop cs-menu" role="menu" aria-label="Session">
@@ -2623,7 +2615,6 @@ export function Session({ cs }: { cs: CodingSession }) {
               </div>
             )}
           </div>
-          <span className={`badge ${c}`}>{label}</span>
           {cs.thread_id && (
             // Started from a conversation: its outcome goes back there (it stays private to whoever started it).
             <span className="cs-from" data-tip="Started from a conversation">
@@ -3210,14 +3201,7 @@ function DemoConversation({ id }: { id: string }) {
   return (
     <div className="conv">
       <div className="conv-main">
-        <SessionHeader>
-          <ActionButton className="ibtn ibtn-sm cs-back" onClick={() => open("")} aria-label="Back to conversations">
-            <Ic n="arrow-left" s={15} />
-          </ActionButton>
-          <b className="trunc" style={{ fontWeight: 600, fontSize: 13.5 }}>
-            {thread.title}
-          </b>
-          <span className="sp" />
+        <SessionHeader className="cs-meta">
           {p ? (
             <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
               <PIcon p={p} s={12} />
@@ -3330,7 +3314,7 @@ function Conversations({ search }: { search: URLSearchParams }) {
           <DemoConversation key={threadId} id={threadId} />
         ) : threadId ? (
           thread ? (
-            <Conversation key={thread.id} id={thread.id} projectId={thread.projectId} title={thread.title} />
+            <Conversation key={thread.id} id={thread.id} projectId={thread.projectId} />
           ) : failed ? (
             <Pending text="The conversation couldn't be loaded." onRetry={retry} />
           ) : (

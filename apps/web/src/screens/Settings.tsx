@@ -1916,8 +1916,8 @@ function SandboxNetworkSettings() {
               </span>
             </div>
           )}
-          <div className="row" style={{ gap: 8, marginTop: 12 }}>
-            <ActionButton className="btn btn-primary btn-sm" onClick={() => setEditing(true)} disabled={isLive() && !environment.data}>
+          <div className="env-edit-wrap">
+            <ActionButton className="btn btn-primary env-edit-btn" onClick={() => setEditing(true)} disabled={isLive() && !environment.data}>
               Edit environment
             </ActionButton>
           </div>

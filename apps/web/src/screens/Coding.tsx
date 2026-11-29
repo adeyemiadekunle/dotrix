@@ -324,11 +324,7 @@ function DemoSession({ id }: { id: string }) {
   return (
     <div className="conv">
       <div className="conv-main">
-        <SessionHeader>
-          <ActionButton className="ibtn ibtn-sm cs-back" onClick={() => openCoding("")} aria-label="Back to sessions">
-            <Ic n="arrow-left" s={16} />
-          </ActionButton>
-          <b className="trunc cs-demo-title">{title}</b>
+        <SessionHeader className="cs-meta">
           <span className={`badge ${statusColor}`}>{statusLabel}</span>
           <span className="sp" />
           {files.length > 0 && (

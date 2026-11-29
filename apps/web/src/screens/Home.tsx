@@ -334,12 +334,12 @@ export function Home() {
                   aria-label={tableOverflow ? "Project progress, scroll to see more columns" : "Project progress"}
                   tabIndex={tableOverflow ? 0 : undefined}
                 >
-                  <table className="perm-t" style={{ minWidth: 520 }}>
+                  <table className="perm-t" style={{ minWidth: 500 }}>
                     <thead>
                       <tr>
                         <th style={{ paddingLeft: 14 }}>Project</th>
                         <th style={{ textAlign: "left" }}>Status</th>
-                        <th style={{ textAlign: "left", width: "18%" }}>Progress</th>
+                        <th style={{ textAlign: "left", width: "15%" }}>Progress</th>
                         <th>Open</th>
                         <th>Overdue</th>
                         <th style={{ textAlign: "left" }}>Due</th>
@@ -353,8 +353,8 @@ export function Home() {
                         const ov = pts.filter(isOver).length;
                         return (
                           <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => go("project", { id: p.key, tab: "overview" })}>
-                            <td style={{ paddingLeft: 14, whiteSpace: "nowrap" }}>
-                              <span className="row">
+                            <td style={{ paddingLeft: 14, maxWidth: 175 }}>
+                              <span className="row" style={{ minWidth: 0 }}>
                                 <PIcon p={p} s={14} />
                                 <b className="trunc" style={{ fontWeight: 500 }}>
                                   {p.name}

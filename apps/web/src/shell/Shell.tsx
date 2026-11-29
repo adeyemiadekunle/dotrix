@@ -53,7 +53,9 @@ const css = (o: Record<string, string | number>) => o as CSSProperties;
 // Below 900px the sidebar is a drawer (280px wide): always with its labels, whatever the
 // collapsed setting says (that's for the wide layout).
 const NARROW = "(max-width: 900px)";
+const PHONE = "(max-width: 640px)";
 const narrow = () => typeof window !== "undefined" && window.matchMedia(NARROW).matches;
+const isPhone = () => typeof window !== "undefined" && window.matchMedia(PHONE).matches;
 /** The sidebar shows icons only: collapsed, on a wide screen. */
 const sideCollapsed = () => S.ui.collapsed && !narrow();
 
@@ -112,9 +114,9 @@ export function Shell({ children }: { children: ReactNode }) {
       render();
     }
   }, [at]);
-  // Crossing the narrow breakpoint changes what "collapsed" means: re-render.
+  // Crossing the narrow/phone breakpoints changes sidebar collapse and launcher placement: re-render.
   useEffect(() => {
-    const mqs = [window.matchMedia(NARROW), window.matchMedia("(min-width: 1200px)")];
+    const mqs = [window.matchMedia(NARROW), window.matchMedia(PHONE), window.matchMedia("(min-width: 1200px)")];
     const onChange = () => render();
     mqs.forEach((mq) => mq.addEventListener("change", onChange));
     return () => mqs.forEach((mq) => mq.removeEventListener("change", onChange));
@@ -124,6 +126,7 @@ export function Shell({ children }: { children: ReactNode }) {
     else if (navWasOpen.current) navTrigger.current?.focus();
     navWasOpen.current = u.mnav;
   }, [u.mnav]);
+  const phone = isPhone();
   return (
     <>
       <a className="skip" href="#main-content">
@@ -134,7 +137,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <SideTip />
         {u.mnav && <div className="side-scrim" onClick={() => ((S.ui.mnav = false), render())} />}
         <main className="main" id="main">
-          <Topbar openNavigation={openNavigation} />
+          <Topbar openNavigation={openNavigation} inlineAgents={phone && !inSessionArea()} />
           <UpdateBar />
           {!agentsShown() && <Notices />}
           {u.offline && (
@@ -159,7 +162,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <AgentsPanel />
           </>
         )}
-        {!inSessionArea() && <AgentsLauncher />}
+        {!inSessionArea() && !phone && <AgentsLauncher />}
         <BottomNav openNavigation={openNavigation} />
       </div>
       <PopLayer />
@@ -491,7 +494,7 @@ function Crumbs() {
   );
 }
 
-function Topbar({ openNavigation }: { openNavigation: (e: MouseEvent<HTMLButtonElement>) => void }) {
+function Topbar({ openNavigation, inlineAgents }: { openNavigation: (e: MouseEvent<HTMLButtonElement>) => void; inlineAgents: boolean }) {
   const unread = useNotifs().items.some((n) => !n.read);
   return (
     <header className="topbar">
@@ -505,6 +508,7 @@ function Topbar({ openNavigation }: { openNavigation: (e: MouseEvent<HTMLButtonE
         <span className="lbltxt">Search or jump to…</span>
         <span className="kbd">{MOD}K</span>
       </button>
+      {inlineAgents && <AgentsLauncher inline />}
       <button className="ibtn" onClick={() => go("inbox")} data-tip="Inbox" aria-label="Inbox" style={{ position: "relative" }}>
         <Ic n="bell" s={16} />
         {unread && (

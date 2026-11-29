@@ -1,6 +1,7 @@
 import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
 import { Input as DesignInput } from "@dotrix/ui/components/input";
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
 import { SelectField } from "@dotrix/ui/components/select";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ic } from "../core/icons";
@@ -197,34 +198,37 @@ export function EditEnvironment({
   const close = () => (view === "main" ? onClose() : setView("main"));
   const title = view === "network" ? "Network access" : view === "secret" ? (editing ? "Edit secret" : "Add secret") : "Edit environment";
   return (
-    <div>
-      {/* Above the agents launcher (73), below popovers (80) and toasts (100). */}
-      <div className="scrim enter" onClick={onClose} style={{ zIndex: 74 }} />
-      <div
-        className="modal-wrap"
-        style={{ zIndex: 75 }}
-        onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-        onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), close())}
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        ref={dialog}
+        showCloseButton={false}
+        className="env-sheet flex! flex-col gap-0 overflow-hidden p-0"
+        onEscapeKeyDown={(e) => {
+          if (view !== "main") {
+            e.preventDefault();
+            setView("main");
+          }
+        }}
       >
-        <div ref={dialog} className="modal enter env-sheet" role="dialog" aria-modal="true" aria-labelledby="env-sheet-title">
-          <div className="env-sheet-h">
-            <button className="ibtn" onClick={close} aria-label={view === "main" ? "Close" : "Back"}>
-              <Ic n={view === "main" ? "x" : "chevron-left"} s={18} />
-            </button>
-            <h2 id="env-sheet-title">{title}</h2>
-            <span aria-hidden style={{ width: 32 }} />
-          </div>
-          <div className="modal-b">
-            {loadError ? (
-              <div className="alert danger">{loadError}</div>
-            ) : !form || !loaded ? (
-              <div className="faint">Loading…</div>
-            ) : view === "secret" ? (
-              <>
-                <p className="faint" style={{ margin: 0 }}>
-                  The sandbox never holds the value: Kai's commands see a placeholder in the variable, and the sandbox's proxy puts the real value into the
-                  header on requests to this host only. The host must be in the saved network access.
-                </p>
+        <DialogHeader className="env-sheet-h">
+          <button type="button" className="ibtn ibtn-sm" onClick={close} aria-label={view === "main" ? "Close" : "Back"}>
+            <Ic n={view === "main" ? "x" : "chevron-left"} s={16} />
+          </button>
+          <DialogTitle>{title}</DialogTitle>
+          <span aria-hidden style={{ width: 28 }} />
+        </DialogHeader>
+        <div className="modal-b">
+          {loadError ? (
+            <div className="alert danger">{loadError}</div>
+          ) : !form || !loaded ? (
+            <div className="faint">Loading…</div>
+          ) : view === "secret" ? (
+            <>
+              <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
+                The sandbox never holds the value: Kai's commands see a placeholder in the variable, and the sandbox's proxy puts the real value into the header
+                on requests to this host only. The host must be in the saved network access.
+              </p>
+              {(shared.length > 0 || secret.shared) && (
                 <EnvField label="Source">
                   <SelectField
                     aria-label="Source"
@@ -232,49 +236,51 @@ export function EditEnvironment({
                     onValueChange={(value) => setSecret({ ...secret, shared: value === "shared", name: editing ? secret.name : "" })}
                     options={[
                       { value: "own", label: "Its own value" },
-                      ...(shared.length || secret.shared ? [{ value: "shared", label: "A workspace secret" }] : []),
+                      { value: "shared", label: "A workspace secret" },
                     ]}
                   />
                 </EnvField>
-                {secret.shared ? (
-                  <EnvField
-                    label="Workspace secret"
-                    help="Its host, header and value come from the workspace, and a new value there reaches this project's next turns. Its host must be in this project's network access."
-                  >
-                    <SelectField
-                      aria-label="Workspace secret"
-                      value={secret.name}
-                      disabled={editing}
-                      onValueChange={(value) => setSecret({ ...secret, name: value })}
-                      options={[
-                        ...(secret.name && !shared.some((x) => x.name === secret.name) ? [{ value: secret.name, label: `${secret.name} (missing)` }] : []),
-                        ...shared.map((x) => ({ value: x.name, label: `${x.name} · ${x.host}` })),
-                      ]}
-                    />
-                  </EnvField>
-                ) : (
-                  <EnvField label="Variable name" id="secret-name" help="What Kai's commands read, such as NPM_TOKEN.">
+              )}
+              {secret.shared ? (
+                <EnvField
+                  label="Workspace secret"
+                  help="Its host, header and value come from the workspace, and a new value there reaches this project's next turns. Its host must be in this project's network access."
+                >
+                  <SelectField
+                    aria-label="Workspace secret"
+                    value={secret.name}
+                    disabled={editing}
+                    onValueChange={(value) => setSecret({ ...secret, name: value })}
+                    options={[
+                      ...(secret.name && !shared.some((x) => x.name === secret.name) ? [{ value: secret.name, label: `${secret.name} (missing)` }] : []),
+                      ...shared.map((x) => ({ value: x.name, label: `${x.name} · ${x.host}` })),
+                    ]}
+                  />
+                </EnvField>
+              ) : (
+                <EnvField label="Variable name" id="secret-name" help="What Kai's commands read, such as NPM_TOKEN.">
+                  <DesignInput
+                    id="secret-name"
+                    className="mono"
+                    value={secret.name}
+                    disabled={editing}
+                    onChange={(e) => setSecret({ ...secret, name: e.target.value.toUpperCase() })}
+                    placeholder="NPM_TOKEN"
+                  />
+                </EnvField>
+              )}
+              {!secret.shared && (
+                <>
+                  <EnvField label="Host" id="secret-host" help="One host, such as registry.npmjs.org or registry.example.com:8443.">
                     <DesignInput
-                      id="secret-name"
+                      id="secret-host"
                       className="mono"
-                      value={secret.name}
-                      disabled={editing}
-                      onChange={(e) => setSecret({ ...secret, name: e.target.value.toUpperCase() })}
-                      placeholder="NPM_TOKEN"
+                      value={secret.host}
+                      onChange={(e) => setSecret({ ...secret, host: e.target.value })}
+                      placeholder="registry.npmjs.org"
                     />
                   </EnvField>
-                )}
-                {!secret.shared && (
-                  <>
-                    <EnvField label="Host" id="secret-host" help="One host, such as registry.npmjs.org or registry.example.com:8443.">
-                      <DesignInput
-                        id="secret-host"
-                        className="mono"
-                        value={secret.host}
-                        onChange={(e) => setSecret({ ...secret, host: e.target.value })}
-                        placeholder="registry.npmjs.org"
-                      />
-                    </EnvField>
+                  <div className="env-row">
                     <EnvField label="Header" id="secret-header">
                       <DesignInput
                         id="secret-header"
@@ -293,270 +299,270 @@ export function EditEnvironment({
                         placeholder="Bearer "
                       />
                     </EnvField>
-                    <EnvField
-                      label="Value"
+                  </div>
+                  <EnvField
+                    label="Value"
+                    id="secret-value"
+                    help={editing ? "Leave it empty to keep the saved value. Values are never shown again." : "Values are never shown again."}
+                  >
+                    <DesignInput
                       id="secret-value"
-                      help={editing ? "Leave it empty to keep the saved value. Values are never shown again." : "Values are never shown again."}
-                    >
-                      <DesignInput
-                        id="secret-value"
-                        type="password"
-                        autoComplete="off"
-                        className="mono"
-                        value={secret.value}
-                        onChange={(e) => setSecret({ ...secret, value: e.target.value })}
-                      />
-                    </EnvField>
-                  </>
-                )}
-                <label className="env-check">
-                  <input type="checkbox" checked={secret.setupOnly} onChange={(e) => setSecret({ ...secret, setupOnly: e.target.checked })} />
-                  <span>
-                    Setup only
-                    <span className="faint" style={{ display: "block", fontSize: 12 }}>
-                      Given only to the setup script and removed before Kai runs; Kai's brief doesn't name it. Needs a setup script.
-                    </span>
+                      type="password"
+                      autoComplete="off"
+                      className="mono"
+                      value={secret.value}
+                      onChange={(e) => setSecret({ ...secret, value: e.target.value })}
+                    />
+                  </EnvField>
+                </>
+              )}
+              <label className="env-check">
+                <input type="checkbox" checked={secret.setupOnly} onChange={(e) => setSecret({ ...secret, setupOnly: e.target.checked })} />
+                <span>
+                  Setup only
+                  <span className="faint" style={{ display: "block", fontSize: 12 }}>
+                    Given only to the setup script and removed before Kai runs; Kai's brief doesn't name it. Needs a setup script.
                   </span>
-                </label>
-              </>
-            ) : view === "network" ? (
-              <>
-                <p className="faint" style={{ margin: 0 }}>
-                  Kai's sandboxes reach only the model API and what you allow here. Each host is somewhere an agent could also send your code.
-                  {network.limited && (
-                    <>
-                      {" "}
-                      Within the workspace's limit: <span className="mono">{(network.limit ?? []).join(", ") || "no hosts"}</span>.
-                    </>
-                  )}
-                </p>
-                <EnvField label="Package registries">
-                  {Object.entries(available).map(([key, preset]) => (
-                    <label key={key} className="env-check">
-                      <input
-                        type="checkbox"
-                        checked={presets.includes(key)}
-                        onChange={(e) => setPresets(e.target.checked ? [...presets, key] : presets.filter((p) => p !== key))}
-                      />
-                      <span>
-                        {preset.label}
-                        <span className="mono faint" style={{ display: "block", fontSize: 12 }}>
-                          {preset.hosts.join(", ")}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </EnvField>
-                <EnvField
-                  label="Other hosts"
-                  id="env-hosts"
-                  help={
-                    <>
-                      One per line: <span className="mono">api.example.com</span>, <span className="mono">*.example.com</span> or{" "}
-                      <span className="mono">registry.example.com:8443</span> (443 if none). HTTPS only.
-                    </>
-                  }
-                >
-                  <DesignTextarea
-                    id="env-hosts"
-                    className="textarea mono"
-                    rows={4}
-                    value={hosts}
-                    onChange={(e) => setHosts(e.target.value)}
-                    placeholder="api.example.com"
-                  />
-                </EnvField>
-              </>
-            ) : (
-              <>
-                <EnvField label="Name" id="env-name">
-                  <DesignInput id="env-name" value={form.name} maxLength={100} onChange={(e) => change({ name: e.target.value })} />
-                </EnvField>
-                <EnvField label="Network access">
-                  <button type="button" className="env-pick" onClick={() => setView("network")} aria-label="Network access">
-                    <span>{networkSummary(presets, typedHosts, available)}</span>
-                    <Ic n="chevron-right" s={16} />
-                  </button>
-                </EnvField>
-                <EnvField
-                  label="Setup script"
-                  id="env-setup"
-                  action={
-                    <>
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => file.current?.click()}>
-                        Choose file
-                      </button>
-                      <input
-                        ref={file}
-                        type="file"
-                        accept=".sh,.bash,text/x-shellscript,text/plain"
-                        hidden
-                        onChange={(e) => (void chooseFile(e.target.files?.[0]), (e.target.value = ""))}
-                      />
-                    </>
-                  }
-                  help="Runs in a fresh cloud sandbox before Kai starts. Use frozen installs; a script that changes repository files fails the turn."
-                >
-                  <DesignTextarea
-                    id="env-setup"
-                    className="textarea mono"
-                    rows={5}
-                    value={form.setup_script}
-                    onChange={(e) => change({ setup_script: e.target.value })}
-                    maxLength={16000}
-                    placeholder={"#!/bin/bash\nnpm ci"}
-                  />
-                </EnvField>
-                <EnvField
-                  label="Environment variables"
-                  id="env-vars"
-                  help={
-                    parsed.error ? (
-                      <span className="env-err">{parsed.error}</span>
-                    ) : (
-                      "One KEY=value per line, in .env format. Anyone who uses this environment can see these values, and so can Kai: put tokens under Secrets."
-                    )
-                  }
-                >
-                  <DesignTextarea
-                    id="env-vars"
-                    className="textarea mono"
-                    rows={4}
-                    value={variables}
-                    onChange={(e) => setVariables(e.target.value)}
-                    placeholder="LOG_LEVEL=debug"
-                    aria-invalid={Boolean(parsed.error)}
-                  />
-                </EnvField>
-                <EnvField
-                  label="Secrets"
-                  action={
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => {
-                        setSecret(NEW_SECRET);
-                        setView("secret");
-                      }}
-                    >
-                      Add secret
-                    </button>
-                  }
-                  help="Tokens for one host each, such as a private registry's. Kai only ever sees a placeholder. Cloud sessions only."
-                >
-                  {secrets.length === 0 ? (
-                    <div className="faint" style={{ fontSize: 13 }}>
-                      None
-                    </div>
-                  ) : (
-                    <ul className="env-secrets" aria-label="Secrets">
-                      {secrets.map((s) => (
-                        <li key={s.name}>
-                          <button
-                            type="button"
-                            className="env-secret"
-                            onClick={() => {
-                              setSecret({
-                                name: s.name,
-                                host: s.shared ? "" : (s.host ?? ""),
-                                header: s.shared ? "Authorization" : (s.header ?? "Authorization"),
-                                prefix: s.shared ? "Bearer " : (s.prefix ?? ""),
-                                value: "",
-                                shared: Boolean(s.shared),
-                                setupOnly: s.phase === "setup",
-                              });
-                              setView("secret");
-                            }}
-                          >
-                            <span className="mono">{s.name}</span>
-                            <span className="faint">
-                              {s.missing ? "Workspace secret deleted" : s.host}
-                              {s.shared && !s.missing && " · workspace"}
-                              {s.phase === "setup" && " · setup only"}
-                              {!s.missing && !s.allowed && " · not in network access, so not sent"}
-                            </span>
-                          </button>
-                          <button type="button" className="ibtn" aria-label={`Delete ${s.name}`} onClick={() => removeSecret(s.name)}>
-                            <Ic n="trash-2" s={15} />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </EnvField>
-                <button type="button" className="env-more" onClick={() => setMore(!more)} aria-expanded={more}>
-                  <Ic n={more ? "chevron-down" : "chevron-right"} s={14} />
-                  More settings
-                </button>
-                {more && (
+                </span>
+              </label>
+            </>
+          ) : view === "network" ? (
+            <>
+              <p className="faint" style={{ margin: 0 }}>
+                Kai's sandboxes reach only the model API and what you allow here. Each host is somewhere an agent could also send your code.
+                {network.limited && (
                   <>
-                    <EnvField
-                      label="Verification script"
-                      id="env-verify"
-                      help="Must pass before changes can be accepted. Runs with the repository read-only; write test artifacts to $TMPDIR."
-                    >
-                      <DesignTextarea
-                        id="env-verify"
-                        className="textarea mono"
-                        rows={3}
-                        value={form.verify_script}
-                        onChange={(e) => change({ verify_script: e.target.value })}
-                        maxLength={16000}
-                        placeholder="npm test"
-                      />
-                    </EnvField>
-                    <EnvField label="Coding image" help="Custom images must be approved by the server operator and pinned by digest. OpenShell only for now.">
-                      <SelectField
-                        title={form.image ?? "Platform coding image"}
-                        aria-label="Coding image"
-                        value={form.image ?? ""}
-                        onValueChange={(value) => change({ image: value || null })}
-                        options={[
-                          { value: "", label: "Platform coding image" },
-                          ...(form.image && !(form.available_images ?? []).includes(form.image)
-                            ? [{ value: form.image, label: `No longer approved: ${form.image}` }]
-                            : []),
-                          ...(form.available_images ?? []).map((image) => ({ value: image, label: image })),
-                        ]}
-                      />
-                    </EnvField>
-                    <EnvField label="Time limit per script" id="env-timeout" help="10–900 seconds">
-                      <DesignInput
-                        id="env-timeout"
-                        type="number"
-                        min={10}
-                        max={900}
-                        value={form.timeout_seconds}
-                        onChange={(e) => change({ timeout_seconds: Number(e.target.value) })}
-                      />
-                    </EnvField>
+                    {" "}
+                    Within the workspace's limit: <span className="mono">{(network.limit ?? []).join(", ") || "no hosts"}</span>.
                   </>
                 )}
-                <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
-                  New cloud sessions use this version; sessions already running keep theirs. Coding on a person's computer uses that computer's own setup, and
-                  only the network access applies there.
-                </p>
-              </>
-            )}
-          </div>
-          <div className="modal-f">
-            {view === "network" ? (
-              <ActionButton className="btn btn-primary env-save" onClick={() => setView("main")}>
-                Done
-              </ActionButton>
-            ) : view === "secret" ? (
-              <ActionButton className="btn btn-primary env-save" disabled={busy || !secretReady} onClick={saveSecret}>
-                Save secret
-              </ActionButton>
-            ) : (
-              <ActionButton className="btn btn-primary env-save" disabled={!form || busy || Boolean(parsed.error)} onClick={save}>
-                Save changes
-              </ActionButton>
-            )}
-          </div>
+              </p>
+              <EnvField label="Package registries">
+                {Object.entries(available).map(([key, preset]) => (
+                  <label key={key} className="env-check">
+                    <input
+                      type="checkbox"
+                      checked={presets.includes(key)}
+                      onChange={(e) => setPresets(e.target.checked ? [...presets, key] : presets.filter((p) => p !== key))}
+                    />
+                    <span>
+                      {preset.label}
+                      <span className="mono faint" style={{ display: "block", fontSize: 12 }}>
+                        {preset.hosts.join(", ")}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </EnvField>
+              <EnvField
+                label="Other hosts"
+                id="env-hosts"
+                help={
+                  <>
+                    One per line: <span className="mono">api.example.com</span>, <span className="mono">*.example.com</span> or{" "}
+                    <span className="mono">registry.example.com:8443</span> (443 if none). HTTPS only.
+                  </>
+                }
+              >
+                <DesignTextarea
+                  id="env-hosts"
+                  className="textarea mono"
+                  rows={3}
+                  value={hosts}
+                  onChange={(e) => setHosts(e.target.value)}
+                  placeholder="api.example.com"
+                />
+              </EnvField>
+            </>
+          ) : (
+            <>
+              <EnvField label="Name" id="env-name">
+                <DesignInput id="env-name" value={form.name} maxLength={100} onChange={(e) => change({ name: e.target.value })} />
+              </EnvField>
+              <EnvField label="Network access">
+                <button type="button" className="env-pick" onClick={() => setView("network")} aria-label="Network access">
+                  <span>{networkSummary(presets, typedHosts, available)}</span>
+                  <Ic n="chevron-right" s={16} />
+                </button>
+              </EnvField>
+              <EnvField
+                label="Setup script"
+                id="env-setup"
+                action={
+                  <>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => file.current?.click()}>
+                      Choose file
+                    </button>
+                    <input
+                      ref={file}
+                      type="file"
+                      accept=".sh,.bash,text/x-shellscript,text/plain"
+                      hidden
+                      onChange={(e) => (void chooseFile(e.target.files?.[0]), (e.target.value = ""))}
+                    />
+                  </>
+                }
+                help="Runs in a fresh cloud sandbox before Kai starts. Use frozen installs; a script that changes repository files fails the turn."
+              >
+                <DesignTextarea
+                  id="env-setup"
+                  className="textarea mono"
+                  rows={3}
+                  value={form.setup_script}
+                  onChange={(e) => change({ setup_script: e.target.value })}
+                  maxLength={16000}
+                  placeholder={"#!/bin/bash\nnpm ci"}
+                />
+              </EnvField>
+              <EnvField
+                label="Environment variables"
+                id="env-vars"
+                help={
+                  parsed.error ? (
+                    <span className="env-err">{parsed.error}</span>
+                  ) : (
+                    "One KEY=value per line, in .env format. Anyone who uses this environment can see these values, and so can Kai: put tokens under Secrets."
+                  )
+                }
+              >
+                <DesignTextarea
+                  id="env-vars"
+                  className="textarea mono"
+                  rows={3}
+                  value={variables}
+                  onChange={(e) => setVariables(e.target.value)}
+                  placeholder="LOG_LEVEL=debug"
+                  aria-invalid={Boolean(parsed.error)}
+                />
+              </EnvField>
+              <EnvField
+                label="Secrets"
+                action={
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => {
+                      setSecret(NEW_SECRET);
+                      setView("secret");
+                    }}
+                  >
+                    Add secret
+                  </button>
+                }
+                help="Tokens for one host each, such as a private registry's. Kai only ever sees a placeholder. Cloud sessions only."
+              >
+                {secrets.length === 0 ? (
+                  <div className="faint" style={{ fontSize: 13 }}>
+                    None
+                  </div>
+                ) : (
+                  <ul className="env-secrets" aria-label="Secrets">
+                    {secrets.map((s) => (
+                      <li key={s.name}>
+                        <button
+                          type="button"
+                          className="env-secret"
+                          onClick={() => {
+                            setSecret({
+                              name: s.name,
+                              host: s.shared ? "" : (s.host ?? ""),
+                              header: s.shared ? "Authorization" : (s.header ?? "Authorization"),
+                              prefix: s.shared ? "Bearer " : (s.prefix ?? ""),
+                              value: "",
+                              shared: Boolean(s.shared),
+                              setupOnly: s.phase === "setup",
+                            });
+                            setView("secret");
+                          }}
+                        >
+                          <span className="mono">{s.name}</span>
+                          <span className="faint">
+                            {s.missing ? "Workspace secret deleted" : s.host}
+                            {s.shared && !s.missing && " · workspace"}
+                            {s.phase === "setup" && " · setup only"}
+                            {!s.missing && !s.allowed && " · not in network access, so not sent"}
+                          </span>
+                        </button>
+                        <button type="button" className="ibtn" aria-label={`Delete ${s.name}`} onClick={() => removeSecret(s.name)}>
+                          <Ic n="trash-2" s={15} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </EnvField>
+              <button type="button" className="env-more" onClick={() => setMore(!more)} aria-expanded={more}>
+                <Ic n={more ? "chevron-down" : "chevron-right"} s={14} />
+                More settings
+              </button>
+              {more && (
+                <>
+                  <EnvField
+                    label="Verification script"
+                    id="env-verify"
+                    help="Must pass before changes can be accepted. Runs with the repository read-only; write test artifacts to $TMPDIR."
+                  >
+                    <DesignTextarea
+                      id="env-verify"
+                      className="textarea mono"
+                      rows={3}
+                      value={form.verify_script}
+                      onChange={(e) => change({ verify_script: e.target.value })}
+                      maxLength={16000}
+                      placeholder="npm test"
+                    />
+                  </EnvField>
+                  <EnvField label="Coding image" help="Custom images must be approved by the server operator and pinned by digest. OpenShell only for now.">
+                    <SelectField
+                      title={form.image ?? "Platform coding image"}
+                      aria-label="Coding image"
+                      value={form.image ?? ""}
+                      onValueChange={(value) => change({ image: value || null })}
+                      options={[
+                        { value: "", label: "Platform coding image" },
+                        ...(form.image && !(form.available_images ?? []).includes(form.image)
+                          ? [{ value: form.image, label: `No longer approved: ${form.image}` }]
+                          : []),
+                        ...(form.available_images ?? []).map((image) => ({ value: image, label: image })),
+                      ]}
+                    />
+                  </EnvField>
+                  <EnvField label="Time limit per script" id="env-timeout" help="10–900 seconds">
+                    <DesignInput
+                      id="env-timeout"
+                      type="number"
+                      min={10}
+                      max={900}
+                      value={form.timeout_seconds}
+                      onChange={(e) => change({ timeout_seconds: Number(e.target.value) })}
+                    />
+                  </EnvField>
+                </>
+              )}
+              <p className="faint" style={{ margin: 0, fontSize: 12.5 }}>
+                New cloud sessions use this version; sessions already running keep theirs. Coding on a person's computer uses that computer's own setup, and
+                only the network access applies there.
+              </p>
+            </>
+          )}
         </div>
-      </div>
-    </div>
+        <DialogFooter className="modal-f">
+          {view === "network" ? (
+            <ActionButton className="btn btn-primary env-save" onClick={() => setView("main")}>
+              Done
+            </ActionButton>
+          ) : view === "secret" ? (
+            <ActionButton className="btn btn-primary env-save" disabled={busy || !secretReady} onClick={saveSecret}>
+              Save secret
+            </ActionButton>
+          ) : (
+            <ActionButton className="btn btn-primary env-save" disabled={!form || busy || Boolean(parsed.error)} onClick={save}>
+              Save changes
+            </ActionButton>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
