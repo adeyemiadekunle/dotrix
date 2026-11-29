@@ -32,14 +32,25 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
     return (
       <AuthCard
         title="This link is incomplete"
-        footer={<Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"}>Back to sign in</Link>}
+        footer={
+          <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+            Back to sign in
+          </Link>
+        }
       >
         <p className="text-muted-foreground text-sm">Open the link from your email again, or ask for a new one.</p>
       </AuthCard>
     );
   }
   return (
-    <AuthCard title="Sign in to dotrix" footer={<Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"}>Sign in another way</Link>}>
+    <AuthCard
+      title="Sign in to dotrix"
+      footer={
+        <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+          Sign in another way
+        </Link>
+      }
+    >
       <div className="grid gap-4">
         <FormError message={error ? `${error.replace(/\.$/, "")}. Ask for a new link from the sign-in page.` : null} />
         <Button className="w-full" disabled={pending} onClick={() => void signIn()}>
