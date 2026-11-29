@@ -37,7 +37,8 @@ FRAME_LIMIT = 24 * 1024 * 1024
 SAFE_HEADERS = {'accept', 'content-type', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id', 'anthropic-version', 'anthropic-beta'}
 
 
-SYSTEM_DIRS = ('/usr', '/bin', '/lib', '/lib64')
+# /etc/alternatives: Debian's update-alternatives links (/usr/bin/python3 may be one), which dangle without it.
+SYSTEM_DIRS = ('/usr', '/bin', '/lib', '/lib64', '/etc/alternatives')
 # The public CA certificates, which a sandbox with an allowlist (network_allow) needs to check the hosts it reaches.
 CERT_DIRS = ('/etc/ssl', '/etc/ca-certificates', '/etc/pki')
 
@@ -101,7 +102,7 @@ def _linux_bwrap() -> str | None:
         return None
     for binary in bundled.bwrap_candidates():
         try:
-            result = subprocess.run([binary, *filesystem_args(), '--', '/bin/true'],
+            result = subprocess.run([binary, *filesystem_args(), '--', '/usr/bin/python3', '-c', ''],
                 env={'PATH': '/usr/bin:/bin'}, capture_output=True, timeout=10)
         except (OSError, subprocess.SubprocessError):
             continue

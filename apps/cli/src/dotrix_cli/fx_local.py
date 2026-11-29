@@ -78,8 +78,10 @@ def prepare_profile(root: Path, environ: dict[str, str], *, expected_model: str 
     settings = {key: saved[key] for key in PROVIDER_SETTINGS if key in saved}
     settings.update({
         # The repository is data, never configuration (fx's project_config; FX_PROJECT_CONFIG in fx_native too).
+        # fx asks under `bash` for a shell call but lists `shell` to the model only with a rule of that name; with
+        # "*": "deny" and no `shell` rule, the model never sees the tool.
         "permission_mode": "ask", "auto_upgrade": False, "context": False, "project_config": False, "max_subagents": 2, "session_titles": False,
-        "permission": {"*": "deny", "web_search": "deny", "bash": "ask", "toolbox": "allow", "subagent": "deny", "read": "ask", "glob": "ask", "grep": "ask", "edit": "ask",
+        "permission": {"*": "deny", "web_search": "deny", "bash": "ask", "shell": "ask", "toolbox": "allow", "subagent": "deny", "read": "ask", "glob": "ask", "grep": "ask", "edit": "ask",
                        "read_tool_result": "allow", "capability_search": "allow", "mcp_browser_*": "ask"},
     })
     if environ.get("DOTRIX_CODING_WEB_TOOLS", "").lower() in ("1", "true"):
