@@ -20,15 +20,16 @@ MAX_VALUE = 4096
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 # What the sandbox, the coding tools, the shell or the network read: a variable must not change them.
 RESERVED = frozenset({
-    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "PWD", "OLDPWD", "IFS", "ENV", "BASH_ENV", "CDPATH", "PS4", "TERM",
-    "LANG", "LANGUAGE", "TMPDIR", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
-    "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE", "NODE_OPTIONS", "NODE_USE_ENV_PROXY",
-    "PYTHONSTARTUP", "PYTHONHOME", "PYTHONINSPECT", "PERL5OPT", "RUBYOPT", "JAVA_TOOL_OPTIONS", "XDG_CONFIG_HOME",
-    "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "PLAYWRIGHT_BROWSERS_PATH",
+    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "PWD", "OLDPWD", "IFS", "ENV", "BASH_ENV", "CDPATH", "PS4",
+    "PROMPT_COMMAND", "TERM", "LANG", "LANGUAGE", "TMPDIR", "TZ", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+    "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+    "NODE_OPTIONS", "NODE_PATH", "NODE_USE_ENV_PROXY", "PYTHONPATH", "PYTHONSTARTUP", "PYTHONHOME", "PYTHONINSPECT",
+    "PYTHONUSERBASE", "PERL5OPT", "RUBYOPT", "JAVA_TOOL_OPTIONS", "GCONV_PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+    "XDG_CACHE_HOME", "XDG_STATE_HOME", "PLAYWRIGHT_BROWSERS_PATH",
 })
-RESERVED_PREFIXES = ("DOTRIX_", "LC_", "LD_", "DYLD_", "GIT_", "SSH_", "ANTHROPIC_", "OPENAI_", "CODEX_", "CLAUDE_",
-                     "OPENCODE_", "FX_", "GOOGLE_", "GEMINI_", "XAI_", "DEEPSEEK_", "MISTRAL_", "GROQ_", "OPENROUTER_",
-                     "NVIDIA_", "AI_GATEWAY_", "VERCEL_", "AWS_", "AZURE_", "GH_", "GITHUB_", "KAI_")
+RESERVED_PREFIXES = ("DOTRIX_", "LC_", "LD_", "DYLD_", "GIT_", "SSH_", "BASH_FUNC_", "ANTHROPIC_", "OPENAI_", "CODEX_",
+                     "CLAUDE_", "OPENCODE_", "FX_", "GOOGLE_", "GEMINI_", "XAI_", "DEEPSEEK_", "MISTRAL_", "GROQ_",
+                     "OPENROUTER_", "NVIDIA_", "AI_GATEWAY_", "VERCEL_", "AWS_", "AZURE_", "GH_", "GITHUB_", "KAI_")
 # Parts of a name (split at `_`) that say it holds a secret: `NPM_TOKEN`, `STRIPE_KEY`, `DB_PASSWORD`.
 SECRET_PARTS = frozenset({"TOKEN", "TOKENS", "SECRET", "SECRETS", "PASSWORD", "PASSWD", "PASS", "PWD", "KEY", "KEYS",
                           "APIKEY", "CREDENTIAL", "CREDENTIALS", "AUTH", "COOKIE", "PRIVATE"})
@@ -94,7 +95,7 @@ def with_variables(argv: list[str], environment: dict | None) -> list[str]:
     configured = profile(environment)
     if not configured.enabled or not configured.variables:
         return argv
-    return ["env", *[f"{name}={value}" for name, value in configured.variables.items()], *argv]
+    return ["env", *[f"{name}={value}" for name, value in configured.variables.items()], "--", *argv]
 
 
 def require_approved_image(image: str | None, approved: list[str]) -> None:

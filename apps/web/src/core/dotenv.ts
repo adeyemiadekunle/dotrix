@@ -15,14 +15,20 @@ export function parseDotenv(text: string): DotenvResult {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return { variables, error: `Line ${i + 1} isn't KEY=value` };
     let value = body.slice(eq + 1).trim();
     if (value.length >= 2 && (value[0] === '"' || value[0] === "'") && value.endsWith(value[0]!)) value = value.slice(1, -1);
-    if (name in variables) return { variables, error: `${name} is set twice` };
-    variables[name] = value;
+    if (Object.hasOwn(variables, name)) return { variables, error: `${name} is set twice` };
+    Object.defineProperty(variables, name, { value, enumerable: true, writable: true, configurable: true });
   }
   return { variables };
 }
 
 export function formatDotenv(variables: Record<string, string>): string {
   return Object.entries(variables)
-    .map(([name, value]) => `${name}=${value}`)
+    .map(([name, value]) => {
+      const needsQuotes =
+        value !== value.trim() || (value.length >= 2 && ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))));
+      if (!needsQuotes) return `${name}=${value}`;
+      const quote = value.startsWith('"') && value.endsWith('"') ? "'" : '"';
+      return `${name}=${quote}${value}${quote}`;
+    })
     .join("\n");
 }

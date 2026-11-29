@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { getHighlighter, resolveHighlightLang } from "@dotrix/ui/lib/highlighter";
 
 /** One coloured run of a line: its text and both themes' colours (`--shiki-light`, `--shiki-dark`). */
 export interface HighlightToken {
@@ -34,11 +35,13 @@ export function useHighlight(text: string, language: string | undefined): Highli
     let cancelled = false;
     void (async () => {
       try {
-        const shiki = await import("shiki");
-        if (!(language in shiki.bundledLanguages) && !(language in shiki.bundledLanguagesAlias)) return;
+        const canonical = resolveHighlightLang(language);
+        if (!canonical) return;
+        const highlighter = await getHighlighter(canonical);
+        if (!highlighter) return;
         // Shiki reads the text as data; the tokens carry only its text and colours.
-        const { tokens } = await shiki.codeToTokens(text, {
-          lang: language as never,
+        const { tokens } = highlighter.codeToTokens(text, {
+          lang: canonical,
           themes: { light: "github-light", dark: "github-dark" },
           defaultColor: false,
         });

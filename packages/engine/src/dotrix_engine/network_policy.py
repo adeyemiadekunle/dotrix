@@ -68,13 +68,18 @@ class Entry:
 
 
 def valid_host(host: str) -> bool:
-    """A DNS name with at least two labels. An address isn't one."""
+    """A DNS name with at least two labels and a non-numeric TLD (rejects IPv4/octal/shorthand addresses)."""
     try:
         ipaddress.ip_address(host)
         return False
     except ValueError:
         pass
-    return 0 < len(host) <= 253 and "." in host and all(_LABEL.fullmatch(label) for label in host.split("."))
+    if not (0 < len(host) <= 253 and "." in host):
+        return False
+    labels = host.split(".")
+    # RFC 3696 §2: the rightmost label (TLD) must contain at least one ASCII letter so octal/hex/shorthand IPv4
+    # forms such as `0177.0.0.1`, `127.1`, or `0251.0376.0251.0376` can never pass as host names.
+    return any("a" <= ch <= "z" for ch in labels[-1]) and all(_LABEL.fullmatch(label) for label in labels)
 
 
 def parse_entry(raw: str) -> Entry:
@@ -149,4 +154,9 @@ def permits(entries: Iterable[Entry], host: str, port: int) -> bool:
 
 
 def digest(entries: Iterable[str]) -> str:
-    return hashlib.sha256("\n".join(sorted(entries)).encode()).hexdigest()[:16]
+    raw = list(entries)
+    try:
+        canonical = sorted(str(entry) for entry in parse(raw, limit=None))
+    except InvalidEntry:
+        canonical = sorted(raw)
+    return hashlib.sha256("\n".join(canonical).encode()).hexdigest()[:16]
