@@ -836,7 +836,8 @@ class OpenCode:
 # How each engine asks a provider for an effort level (core/model_effort.py), checked on the pinned binaries against
 # a recording model API (2026-11-28): Claude Code's `--effort` (`output_config.effort`), Codex's
 # `model_reasoning_effort` (`reasoning.effort`), OpenCode's per-model options below, and fx's `reasoning_efforts`
-# (each level's request fields; fx on Anthropic goes through its OpenAI-compatible endpoint, which ignores effort).
+# (each level's request fields; fx on Anthropic speaks Anthropic's own Messages API, `FX_PROTOCOLS`, since its
+# OpenAI-compatible endpoint ignores effort).
 EFFORT_NAMES = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 OPENCODE_EFFORT: dict[str, Any] = {
     "anthropic": lambda level: {"effort": level},
@@ -845,6 +846,7 @@ OPENCODE_EFFORT: dict[str, Any] = {
     **{name: (lambda level: {"reasoningEffort": level}) for name in ("openai", "xai", "deepseek", "groq")},
 }
 FX_EFFORT: dict[str, Any] = {
+    "anthropic": lambda level: {"output_config": {"effort": level}},
     "openrouter": lambda level: {"reasoning": {"effort": level}},
     **{name: (lambda level: {"reasoning_effort": level}) for name in ("openai", "xai", "deepseek", "groq")},
 }
@@ -859,6 +861,11 @@ def takes_effort(agent: CodingAgent, provider: str) -> bool:
         CodingAgent.FX: provider in FX_EFFORT,
     }.get(agent, False)
 
+
+# The API fx speaks to a provider where it isn't the OpenAI-compatible one: Anthropic's Messages API takes an effort
+# level and keeps Claude's thinking between turns. fx sends the key as `Authorization: Bearer`, which both sandboxes
+# already inject for fx. A session keeps the protocol it started with (fx-acp.mjs saves it with the session).
+FX_PROTOCOLS = {"anthropic": "anthropic-messages"}
 
 FX_ENDPOINTS = {
     "openai": "https://api.openai.com/v1",
@@ -935,6 +942,8 @@ class Fx:
     def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
         name = (model or "").partition(":")[2] or (model or "")
         argv = ["node", self.driver, "--base-url", self._base_url(), "--key-env", self.key_env, "--model", name]
+        if protocol := FX_PROTOCOLS.get(self.provider):
+            argv += ["--protocol", protocol]
         if body := FX_EFFORT.get(self.provider):
             # Every level name with this provider's request field (fx's `reasoning_efforts`): the same for each turn,
             # so the session's engine is kept when the level changes; `--effort` picks this turn's (none: `auto`).

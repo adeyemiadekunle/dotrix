@@ -99,6 +99,7 @@ re-run on the current pins in Docker Cloud.
 - [ ] **Steering and background tasks** on a real fx cloud turn: a steer is delivered mid-turn, a background command keeps running between turns, and the reaper records its end.
 - [ ] **Effort levels on a paid model** for each engine: a turn at a level the model lists completes, and the provider's usage shows the level took effect (more or fewer reasoning tokens). Checked so far only against a recording model API.
 - [ ] **Each provider's models API** answers with the person's key for effort levels (Anthropic, xAI, OpenRouter, DeepSeek): the parsers follow the documented shapes and haven't read a real response.
+- [ ] **fx on Anthropic's Messages API with a real key**: Anthropic accepts the API key as `Authorization: Bearer` on `/v1/messages` (how fx sends it), a turn at each level completes, and a resumed turn keeps the protocol. A wrong key answers "invalid x-api-key" either way, which suggests it does; only a real key settles it.
 - [ ] **Tuned workers on a paid model**: a turn on fx and on Claude Code starts a worker that runs on its own model and level, and `/explore`, `/test`, `/triage`, `/review` hand the request to that worker.
 - [ ] **Parallel builds.** Keep `DOTRIX_CODING_PARALLEL` off until the paid engines pass under the read-only Plan wrapper, crash, recovery and cancellation hold under load, and Docker Cloud and OpenShell are compatible.
 

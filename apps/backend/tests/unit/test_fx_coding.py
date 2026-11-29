@@ -213,6 +213,13 @@ FAKE_FX = textwrap.dedent('''
                 update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "send-1", "status": "completed"})
                 send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
                 continue
+            if msg["params"]["prompt"][0]["text"].startswith("worker_perm "):  # fx asks before a subagent call
+                waiting = mid
+                raw = json.loads(msg["params"]["prompt"][0]["text"].split(" ", 1)[1])
+                send({"jsonrpc": "2.0", "id": 999, "method": "session/request_permission", "params": {
+                    "sessionId": sid, "toolCall": {"toolCallId": "s1", "name": "subagent", "kind": "other", "rawInput": raw},
+                    "options": [{"optionId": "allow_once", "kind": "allow_once"}, {"optionId": "reject_once", "kind": "reject_once"}]}})
+                continue
             if "ask_perm" in msg["params"]["prompt"][0]["text"]:
                 waiting = mid
                 send({"jsonrpc": "2.0", "id": 999, "method": "session/request_permission",
@@ -310,7 +317,7 @@ def test_model_recovery_needing_input_cannot_finish_as_success(fake_fx) -> None:
     assert "session/cancel" in [call["method"] for call in _calls(fake_fx)]
 
 
-def test_the_driver_runs_a_turn_in_full_access_with_our_provider_settings(fake_fx) -> None:
+def test_the_driver_runs_a_turn_with_every_tool_allowed_and_our_provider_settings(fake_fx) -> None:
     events = _drive(fake_fx, "Fix the tests")
     assert [e["type"] for e in events] == ["started", "text", "tool", "tool_result", "text", "done"]
     assert events[1]["text"] == "Looking now." and events[4]["text"] == "Done."
@@ -322,7 +329,8 @@ def test_the_driver_runs_a_turn_in_full_access_with_our_provider_settings(fake_f
     calls = _calls(fake_fx)
     assert [c["method"] for c in calls] == ["initialize", "session/new", "session/set_mode", "session/prompt"]
     assert {"method": "environment", "params": {"FX_PROJECT_CONFIG": "0"}} in _logged(fake_fx)
-    assert calls[2]["params"] == {"sessionId": "fx-session-1", "modeId": "full-access"}
+    # "ask", so fx asks before a worker starts (full-access skips its rules); every other tool is allowed.
+    assert calls[2]["params"] == {"sessionId": "fx-session-1", "modeId": "ask"}
     assert calls[3]["params"]["prompt"] == [{"type": "text", "text": "Fix the tests"}]
     home = Path(fake_fx["HOME"])
     settings = json.loads((home / ".fx" / "settings.json").read_text())
@@ -331,7 +339,8 @@ def test_the_driver_runs_a_turn_in_full_access_with_our_provider_settings(fake_f
     assert settings["models"] == {"dotrix": "gpt-6.1"} and settings["auto_upgrade"] is False
     # The repository is data: fx takes none of its .fx.json, .fx/agents, skills, .mcp.json or AGENTS.md.
     assert settings["project_config"] is False
-    assert json.loads((home / ".fx" / "dotrix" / "s1.json").read_text()) == {"fxSession": "fx-session-1", "profileDigest": None}
+    assert json.loads((home / ".fx" / "dotrix" / "s1.json").read_text()) == {"fxSession": "fx-session-1", "profileDigest": None,
+                                                                                "protocol": "openai-chat-completions"}
 
     # The parsed lines, as Codes shows them.
     tool, usage = Fx(FX_PROVIDERS["openai"]), Usage()
@@ -793,6 +802,51 @@ def test_a_worker_level_fx_cant_send_stops_the_turn(fake_fx) -> None:
     args = Fx(FX_PROVIDERS["openai"]).profile_args(CONTRACT, None, tuning={"explorer": {"effort": "low"}})
     events = _drive(fake_fx, "Fix the tests", *args)  # no --efforts: fx would refuse the profile
     assert events[-1]["type"] == "error" and "workers" in json.dumps(events[-1])
+
+
+def test_fx_on_anthropic_speaks_the_messages_api_and_a_session_keeps_its_protocol(fake_fx) -> None:
+    """Anthropic's OpenAI-compatible endpoint ignores effort, so fx speaks its Messages API there (checked with the real
+    fx 0.0.18-kai.2 against a recording Anthropic API: `output_config.effort` per turn). A session saved before keeps
+    the API it started on, since fx won't resume a session on another one."""
+    argv = tool_for(CodingAgent.FX, "anthropic:claude-opus-5-5", _settings()).command("anthropic:claude-opus-5-5", effort="high")
+    assert argv[argv.index("--protocol") + 1] == "anthropic-messages"
+    assert json.loads(base64.b64decode(argv[argv.index("--efforts") + 1]))["high"] == {"output_config": {"effort": "high"}}
+    assert "--protocol" not in tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()).command("openai:gpt-6.1")
+
+    settings_file = Path(fake_fx["HOME"]) / ".fx" / "settings.json"
+    record = Path(fake_fx["HOME"]) / ".fx" / "dotrix" / "s1.json"
+    _drive(fake_fx, "Fix the tests", "--protocol", "anthropic-messages")
+    assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "anthropic-messages"
+    assert json.loads(record.read_text())["protocol"] == "anthropic-messages"
+    _drive(fake_fx, "Again", "--resume")  # no --protocol this time: the session's own
+    assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "anthropic-messages"
+    saved = json.loads(record.read_text())
+    saved.pop("protocol")
+    record.write_text(json.dumps(saved))  # a session from before protocols were recorded
+    _drive(fake_fx, "Once more", "--resume", "--protocol", "anthropic-messages")
+    assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "openai-chat-completions"
+    assert _drive(fake_fx, "x", "--protocol", "smtp")[-1]["type"] == "error"
+
+
+@pytest.mark.parametrize(("request_", "allowed"), [
+    ({"action": "message", "agent": "explorer", "message": "Where is main?"}, False),  # a worker's name, no profile
+    ({"action": "message", "agent": "explorer", "profile": "explorer", "message": "Where is main?"}, True),
+    ({"action": "message", "agent": "scout", "message": "Where is main?"}, True),  # a helper of Kai's own
+    ({"request": {"action": "message", "agent": "tester", "message": "Run them"}}, False),  # nested, as fx may send it
+    ({"action": "cancel", "agent": "explorer"}, True),  # anything but starting one
+])
+def test_a_worker_starts_only_with_its_profile(fake_fx, request_, allowed) -> None:
+    """Checked with the real fx 0.0.18-kai.2: in "ask" mode it asks before each `subagent` call; a message naming one
+    of Kai's workers without its profile would run a general helper with all of Kai's tools under that name."""
+    events = _drive(fake_fx, "worker_perm " + json.dumps(request_), *_profile())
+    answer = next(c for c in _logged(fake_fx) if c["method"] is None and "result" in c)
+    assert answer["result"]["outcome"]["optionId"] == ("allow_once" if allowed else "reject_once")
+    warnings = [e for e in events if e["type"] == "warning"]
+    assert bool(warnings) is not allowed
+    if warnings:
+        assert "without its profile" in warnings[0]["message"]
+    settings = json.loads((Path(fake_fx["HOME"]) / ".fx" / "settings.json").read_text())
+    assert settings["permission"] == {"*": "allow", "subagent": "ask"} and settings["permission_mode"] == "ask"
 
 
 @pytest.mark.parametrize("drop_profile", [False, True])
