@@ -407,10 +407,10 @@ def key_injection(tool: CodingTool) -> dict[str, str]:
     """How the tool sends its key to its model API: the header Docker writes the real key into, and the
     shape of the placeholder the tool holds instead (some check a key's prefix before sending it)."""
     host = tool.api_host
-    if tool.agent is CodingAgent.FX:  # fx speaks the OpenAI-compatible API to every provider
-        header, value = "Authorization", "Bearer %s"
-    elif host == "api.anthropic.com":
+    if host == "api.anthropic.com":  # Claude Code, and fx (`tools.FX_KEY_HEADERS`), on either of Anthropic's APIs
         header, value = "x-api-key", "%s"
+    elif tool.agent is CodingAgent.FX:  # fx: the provider's OpenAI-compatible API
+        header, value = "Authorization", "Bearer %s"
     elif host == "generativelanguage.googleapis.com":
         header, value = "x-goog-api-key", "%s"
     else:

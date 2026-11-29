@@ -14,8 +14,8 @@ credentials:
     description: Anthropic API key used by fx
     env_vars: [ANTHROPIC_API_KEY]
     required: true
-    auth_style: bearer
-    header_name: authorization
+    auth_style: header
+    header_name: x-api-key
 discovery:
   credentials: [api_key]
 endpoints:
