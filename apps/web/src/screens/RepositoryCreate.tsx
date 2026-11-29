@@ -58,7 +58,7 @@ export function RepositoryCreate({
       <p>
         Organisations only. For personal accounts,{" "}
         <a href="https://github.com/new" target="_blank" rel="noreferrer">
-          create on GitHub
+          create the repository on GitHub
         </a>{" "}
         with a README, grant the GitHub App access, then refresh.
       </p>

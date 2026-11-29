@@ -62,7 +62,7 @@ export function GitHubIssueImport({ scope, projectKey }: { scope: Scope | undefi
           <h2>Import GitHub Issues</h2>
         </div>
         <div className="panel-b">
-          <p className="muted">One-time import of GitHub issues (up to 50 per page; pull requests excluded; does not sync afterward).</p>
+          <p className="muted">This is a one-time import (up to 50 per page; pull requests excluded; does not sync afterward).</p>
           {!scope ? (
             <p>Sample imports are read-only. Sign in to import into your project.</p>
           ) : (
