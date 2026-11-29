@@ -1829,36 +1829,38 @@ function SandboxNetworkSettings() {
           <CodingWorkersSettings canEdit={allowed("workspace:manage")} />
         </>
       ) : (
-        <div className="sblock">
-          <h2>Environment</h2>
-          {isLive() && environment.error && <div className="alert danger">{environment.error}</div>}
-          <SRow t="Name" d={env?.name ?? "Project environment"} />
-          <SRow t="Network access" d={networkSummary(data.presets, data.hosts, available)} />
-          <SRow t="Setup script" d={setupLines ? `${setupLines} ${setupLines === 1 ? "line" : "lines"}` : "None"} />
-          <SRow t="Environment variables" d={variableCount ? `${variableCount} set` : "None"} />
-          <SRow t="Secrets" d={secretCount ? `${secretCount} set` : "None"} />
-          {(data.outside_limit ?? []).length > 0 && (
-            <div className="alert warn" style={{ margin: "8px 0" }}>
-              <span>
-                Outside the workspace's limit, so not reached: <span className="mono">{(data.outside_limit ?? []).join(", ")}</span>
-              </span>
+        <>
+          <div className="sblock">
+            <h2>Environment</h2>
+            {isLive() && environment.error && <div className="alert danger">{environment.error}</div>}
+            <SRow t="Name" d={env?.name ?? "Project environment"} />
+            <SRow t="Network access" d={networkSummary(data.presets, data.hosts, available)} />
+            <SRow t="Setup script" d={setupLines ? `${setupLines} ${setupLines === 1 ? "line" : "lines"}` : "None"} />
+            <SRow t="Environment variables" d={variableCount ? `${variableCount} set` : "None"} />
+            <SRow t="Secrets" d={secretCount ? `${secretCount} set` : "None"} />
+            {(data.outside_limit ?? []).length > 0 && (
+              <div className="alert warn" style={{ margin: "8px 0" }}>
+                <span>
+                  Outside the workspace's limit, so not reached: <span className="mono">{(data.outside_limit ?? []).join(", ")}</span>
+                </span>
+              </div>
+            )}
+            <div className="env-edit-wrap">
+              <ActionButton className="btn btn-primary env-edit-btn" onClick={() => setEditing(true)} disabled={isLive() && !environment.data}>
+                Edit environment
+              </ActionButton>
             </div>
-          )}
-          <div className="env-edit-wrap">
-            <ActionButton className="btn btn-primary env-edit-btn" onClick={() => setEditing(true)} disabled={isLive() && !environment.data}>
-              Edit environment
-            </ActionButton>
+            {editing && (
+              <EditEnvironment
+                projectId={scope}
+                network={data}
+                onClose={() => (setEditing(false), secretList.reload())}
+                onSaved={() => (loaded.reload(), environment.reload())}
+              />
+            )}
           </div>
-          {editing && (
-            <EditEnvironment
-              projectId={scope}
-              network={data}
-              onClose={() => (setEditing(false), secretList.reload())}
-              onSaved={() => (loaded.reload(), environment.reload())}
-            />
-          )}
           <CodingWorkersSettings key={scope} projectId={scope} canEdit={allowed("workspace:manage")} />
-        </div>
+        </>
       )}
     </>
   );

@@ -62,18 +62,13 @@ export function CodingWorkersSettings({ projectId, canEdit }: { projectId?: stri
   return (
     <div className="sblock">
       <h2>Kai&apos;s workers</h2>
-      <p className="faint" style={{ marginTop: 6 }}>
-        The helpers Kai can hand part of a turn to, and what each runs on. A session uses a worker&apos;s model only when it&apos;s on the session&apos;s own
-        provider, and its level only where the engine can send one; otherwise the worker runs as Kai does. New sessions use these; running ones keep theirs.
-        {project ? " Anything left on the workspace's choice follows it." : ""}
-      </p>
       {error && <div className="alert danger">{error}</div>}
       {(data?.workers ?? []).map((w) => {
         const current = draft[w.name] ?? { model: "", effort: "" };
         const runsOn = current.model || (project ? w.workspace_model : null) || "";
         const levels = runsOn ? data?.efforts?.[runsOn]?.levels : undefined;
         const inherited = project ? (w.workspace_model ? modelName(w.workspace_model) : "Kai's model") : "Kai's model";
-        const inheritedEffort = project && w.workspace_effort ? w.workspace_effort : "Its model's own";
+        const inheritedEffort = project && w.workspace_effort ? w.workspace_effort : "Default";
         return (
           <div key={w.name} className="env-worker" style={{ display: "grid", gap: 6, padding: "10px 0", borderTop: "1px solid var(--line)" }}>
             <div>
@@ -83,9 +78,6 @@ export function CodingWorkersSettings({ projectId, canEdit }: { projectId?: stri
                   Runs commands
                 </span>
               )}
-              <div className="faint" style={{ fontSize: 12.5 }}>
-                {w.description}
-              </div>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <SelectField
