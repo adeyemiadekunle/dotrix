@@ -8,9 +8,9 @@ const ago = (minutes: number) => new Date(now - minutes * minute).toISOString();
 const health: Health = {
   generated_at: ago(0),
   version: "0.4.0",
-  api_revision: "sample-api",
+  api_revision: "a1b2c3d4",
   operations: {
-    worker_revision: "sample-worker",
+    worker_revision: "e5f6a7b8",
     worker_heartbeat_at: ago(0.5),
     email_last_accepted_at: ago(12),
     email_retries_today: 1,
@@ -110,7 +110,7 @@ const audit: AuditEvent[] = Array.from({ length: 32 }, (_, index) => {
     action: actions[index % actions.length],
     workspace: index % 3 === 0 ? "field-notes" : "harbor-studio",
     actor_type: actor,
-    actor_user_id: actor === "user" ? "sample-person" : null,
+    actor_user_id: actor === "user" ? "0190a4f2-8c1e-7b20-9a3d-4c8f1e2b7a90" : null,
     agent: actor === "agent" ? (index % actions.length === 0 ? "Kai" : "Nova") : null,
     created_at: ago(index * 95 + 4),
   };

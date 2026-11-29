@@ -82,6 +82,7 @@ function checks(h: Health, now: number): Check[] {
   const workerTone: Tone = h.jobs !== "worker" ? "muted" : h.queue_pending > 0 && (workerIdle == null || workerIdle > 120) ? "bad" : "good";
   const dependencyTone: Record<DependencyCheck["state"], Tone> = { ok: "good", degraded: "warn", down: "bad", off: "good" };
   const dependencyLabel: Record<string, string> = {
+    database: "PostgreSQL",
     redis: "Redis",
     workers: "Worker check-in",
     storage: "File storage",
@@ -172,11 +173,11 @@ function checks(h: Health, now: number): Check[] {
     ...extra,
     {
       id: "db",
-      label: "Database",
+      label: "Database latency",
       icon: <DatabaseIcon size={18} />,
       tone: h.database_ms > 250 ? "warn" : "good",
       value: `${h.database_ms} ms`,
-      detail: "to answer a query",
+      detail: "query round-trip",
     },
     {
       id: "queue",
@@ -425,16 +426,12 @@ export function Overview({ go }: { go: (page: string) => void }) {
         <Card title="Runs per day" aside={<Segmented label="Window" value={days} options={DAYS} onChange={setDays} />}>
           {trends.isError ? <Failed error={trends.error} /> : !trends.data ? <Loading /> : <RunsChart days={t} />}
           <p className="note">
-            Chat runs and coding turns started each day (UTC).{" "}
             <button type="button" className="link" onClick={() => go("failures")}>
               See what failed
             </button>
           </p>
         </Card>
-        <Card title="Tokens per day">
-          {!trends.data ? <Loading /> : <TokensChart days={t} />}
-          <p className="note">Input and output tokens of the runs started each day, chat and coding together.</p>
-        </Card>
+        <Card title="Tokens per day">{!trends.data ? <Loading /> : <TokensChart days={t} />}</Card>
       </div>
       <Card title="Sign-ups per day">{!trends.data ? <Loading /> : <SignupsChart days={t} />}</Card>
       <GrowthCards />
@@ -510,7 +507,7 @@ export function Runs() {
 
   return (
     <>
-      <PageHead title="Runs" sub="Every chat run and coding turn, newest first. Named by workspace, project and issue, never by what was asked.">
+      <PageHead title="Runs">
         <Segmented
           label="Kind"
           value={kind}
@@ -591,7 +588,7 @@ export function FailuresPage() {
   const total = d ? d.messages.reduce((s, g) => s + g.count, 0) : 0;
   return (
     <>
-      <PageHead title="Failures" sub="What went wrong, grouped by the error the platform recorded, most frequent first.">
+      <PageHead title="Failures">
         <Segmented label="Window" value={days} options={DAYS} onChange={setDays} />
       </PageHead>
       {q.isPending ? (
@@ -647,7 +644,7 @@ export function CodingPage() {
   const sum = (k: keyof CodingRow) => rows.reduce((s, r) => s + (r[k] as number), 0);
   return (
     <>
-      <PageHead title="Coding" sub="Kai's turns by engine and by where they ran: how they ended, how long they took, and what they cost.">
+      <PageHead title="Coding">
         <Segmented label="Window" value={days} options={DAYS} onChange={setDays} />
       </PageHead>
       <div className="tiles">
@@ -726,10 +723,7 @@ export function ResourcesPage() {
   const slowest = rows.reduce<number | null>((m, p) => (p.ready_seconds == null ? m : Math.max(m ?? 0, p.ready_seconds)), null);
   return (
     <>
-      <PageHead
-        title="Resources"
-        sub="What each backend process costs to run: memory, CPU, how long it took to start and how long it has been up. Each process reports every 30 seconds."
-      />
+      <PageHead title="Resources" />
       {q.isPending ? (
         <Loading />
       ) : q.isError ? (
@@ -858,7 +852,7 @@ export function ModelsPage() {
   );
   return (
     <>
-      <PageHead title="Models" sub="Which providers and models people's own keys are used on: runs, failures, provider limits, tokens and estimated cost.">
+      <PageHead title="Models">
         <Segmented label="Window" value={days} options={DAYS} onChange={setDays} />
       </PageHead>
       {q.isPending ? (
@@ -1007,7 +1001,7 @@ export function WorkspacesPage() {
   const rows = (q.data ?? []).filter((w) => !term || w.name.toLowerCase().includes(term) || w.slug.includes(term));
   return (
     <>
-      <PageHead title="Workspaces" sub="Workspaces by how much they used dotrix: runs, failures, tokens and coding cost. Click a heading to sort.">
+      <PageHead title="Workspaces">
         <input
           className="input"
           type="search"
@@ -1091,7 +1085,7 @@ export function AuditPage() {
   };
   return (
     <>
-      <PageHead title="Audit log" sub="What happened, by whom and in which workspace. Details stay in the workspace: they can carry what people wrote.">
+      <PageHead title="Audit log">
         <input
           className="input mono"
           placeholder="Action starts with…"
@@ -1117,15 +1111,28 @@ export function AuditPage() {
             { value: "system", label: "System" },
           ]}
         />
-        <input className="input" type="date" value={since} max={until || undefined} onChange={(e) => filter(setSince)(e.target.value)} aria-label="From date" />
-        <input
-          className="input"
-          type="date"
-          value={until}
-          min={since || undefined}
-          onChange={(e) => filter(setUntil)(e.target.value)}
-          aria-label="Up to date"
-        />
+        <label className="date-field">
+          <span>From</span>
+          <input
+            className="input"
+            type="date"
+            value={since}
+            max={until || undefined}
+            onChange={(e) => filter(setSince)(e.target.value)}
+            aria-label="From date"
+          />
+        </label>
+        <label className="date-field">
+          <span>To</span>
+          <input
+            className="input"
+            type="date"
+            value={until}
+            min={since || undefined}
+            onChange={(e) => filter(setUntil)(e.target.value)}
+            aria-label="Up to date"
+          />
+        </label>
       </PageHead>
       <div className="fchips">
         {AUDIT_FILTERS.map((f) => (
@@ -1202,7 +1209,7 @@ export function AdminsPage({ meId }: { meId: string }) {
 
   return (
     <>
-      <PageHead title="Admins" sub="Who can sign in to this console. Owners manage admins; viewers can only read." />
+      <PageHead title="Admins" />
       <Card title="Invite an admin">
         <form
           className="ad-invite"
@@ -1252,82 +1259,84 @@ export function AdminsPage({ meId }: { meId: string }) {
         ) : admins.isPending ? (
           <Loading />
         ) : (
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>Admin</th>
-                <th>Role</th>
-                <th>Last sign-in</th>
-                <th>State</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {admins.data.map((a) => {
-                const me = a.id === meId;
-                return (
-                  <tr key={a.id}>
-                    <td>
-                      <b>{a.name}</b> <span className="mono dim">{a.email}</span>
-                      {me && <span className="tag">you</span>}
-                    </td>
-                    <td>{ROLE_LABEL[a.role]}</td>
-                    <td>{a.last_sign_in_at ? <span title={when(a.last_sign_in_at)}>{ago(a.last_sign_in_at, now)}</span> : "never"}</td>
-                    <td>
-                      {a.disabled_at ? <Pill tone="warn">Disabled</Pill> : <Pill tone="good">Active</Pill>}{" "}
-                      {a.two_factor ? <span className="tag">2FA</span> : <span className="tag">no 2FA yet</span>}
-                    </td>
-                    <td className="ad-row-actions">
-                      <button
-                        className="link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const role: AdminRole = a.role === "owner" ? "viewer" : "owner";
-                          if (window.confirm(`Make ${a.email} ${role === "owner" ? "an owner" : "a viewer"}?`)) change.mutate({ id: a.id, body: { role } });
-                        }}
-                      >
-                        {a.role === "owner" ? "Make viewer" : "Make owner"}
-                      </button>
-                      <button
-                        className="link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const disabled = !a.disabled_at;
-                          if (!disabled || window.confirm(`Disable ${a.email}? They are signed out everywhere.`))
-                            change.mutate({ id: a.id, body: { disabled } });
-                        }}
-                      >
-                        {a.disabled_at ? "Enable" : "Disable"}
-                      </button>
-                      {a.two_factor && !me && (
+          <div className="table-wrap">
+            <table className="ad-table">
+              <thead>
+                <tr>
+                  <th>Admin</th>
+                  <th>Role</th>
+                  <th>Last sign-in</th>
+                  <th>State</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {admins.data.map((a) => {
+                  const me = a.id === meId;
+                  return (
+                    <tr key={a.id}>
+                      <td>
+                        <b>{a.name}</b> <span className="mono dim">{a.email}</span>
+                        {me && <span className="tag">you</span>}
+                      </td>
+                      <td>{ROLE_LABEL[a.role]}</td>
+                      <td>{a.last_sign_in_at ? <span title={when(a.last_sign_in_at)}>{ago(a.last_sign_in_at, now)}</span> : "never"}</td>
+                      <td>
+                        {a.disabled_at ? <Pill tone="warn">Disabled</Pill> : <Pill tone="good">Active</Pill>}{" "}
+                        {a.two_factor ? <span className="tag">2FA</span> : <span className="tag">no 2FA yet</span>}
+                      </td>
+                      <td className="ad-row-actions">
                         <button
                           className="link"
                           type="button"
                           disabled={busy}
-                          onClick={() =>
-                            window.confirm(`Reset the two-factor sign-in of ${a.email}? They are signed out and set it up again at their next sign-in.`) &&
-                            resetTwoFactor.mutate(a.id)
-                          }
+                          onClick={() => {
+                            const role: AdminRole = a.role === "owner" ? "viewer" : "owner";
+                            if (window.confirm(`Make ${a.email} ${role === "owner" ? "an owner" : "a viewer"}?`)) change.mutate({ id: a.id, body: { role } });
+                          }}
                         >
-                          Reset 2FA
+                          {a.role === "owner" ? "Make viewer" : "Make owner"}
                         </button>
-                      )}
-                      <button
-                        className="link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => window.confirm(`Remove ${a.email}? Their account is deleted and they are signed out.`) && remove.mutate(a.id)}
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        <button
+                          className="link"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const disabled = !a.disabled_at;
+                            if (!disabled || window.confirm(`Disable ${a.email}? They are signed out everywhere.`))
+                              change.mutate({ id: a.id, body: { disabled } });
+                          }}
+                        >
+                          {a.disabled_at ? "Enable" : "Disable"}
+                        </button>
+                        {a.two_factor && !me && (
+                          <button
+                            className="link"
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              window.confirm(`Reset the two-factor sign-in of ${a.email}? They are signed out and set it up again at their next sign-in.`) &&
+                              resetTwoFactor.mutate(a.id)
+                            }
+                          >
+                            Reset 2FA
+                          </button>
+                        )}
+                        <button
+                          className="link"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => window.confirm(`Remove ${a.email}? Their account is deleted and they are signed out.`) && remove.mutate(a.id)}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
       <Card title="Pending invites" flush>
@@ -1338,22 +1347,24 @@ export function AdminsPage({ meId }: { meId: string }) {
         ) : invites.data.length === 0 ? (
           <Empty>No invites waiting.</Empty>
         ) : (
-          <table className="ad-table">
-            <tbody>
-              {invites.data.map((i) => (
-                <tr key={i.id}>
-                  <td className="mono">{i.email}</td>
-                  <td>{ROLE_LABEL[i.role]}</td>
-                  <td>expires {ago(i.expires_at, now)}</td>
-                  <td className="ad-row-actions">
-                    <button className="link" type="button" disabled={revoke.isPending} onClick={() => revoke.mutate(i.id)}>
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="ad-table">
+              <tbody>
+                {invites.data.map((i) => (
+                  <tr key={i.id}>
+                    <td className="mono">{i.email}</td>
+                    <td>{ROLE_LABEL[i.role]}</td>
+                    <td>expires {ago(i.expires_at, now)}</td>
+                    <td className="ad-row-actions">
+                      <button className="link" type="button" disabled={revoke.isPending} onClick={() => revoke.mutate(i.id)}>
+                        Revoke
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </>
@@ -1433,7 +1444,7 @@ export function TrailPage() {
   });
   return (
     <>
-      <PageHead title="Admin activity" sub="Who signed in to this console, who failed to, and what changed on admin accounts. Never passwords or links.">
+      <PageHead title="Admin activity">
         <input
           className="input mono"
           placeholder="Action starts with…"
