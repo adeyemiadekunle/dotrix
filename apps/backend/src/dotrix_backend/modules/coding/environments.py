@@ -89,13 +89,17 @@ def profile(value: dict | None) -> EnvironmentRead:
 
 
 def with_variables(argv: list[str], environment: dict | None) -> list[str]:
-    """`argv` with the environment's variables set (`env NAME=value … argv`), the same on every sandbox kind."""
+    """`argv` with the environment's variables set (`env -- NAME=value … argv`), the same on every sandbox kind.
+
+    `--` goes straight after `env`: option parsing ends before the assignments, so a `--` after them would be run as
+    the command (exit 127).
+    """
     if not environment:
         return argv
     configured = profile(environment)
     if not configured.enabled or not configured.variables:
         return argv
-    return ["env", *[f"{name}={value}" for name, value in configured.variables.items()], "--", *argv]
+    return ["env", "--", *[f"{name}={value}" for name, value in configured.variables.items()], *argv]
 
 
 def require_approved_image(image: str | None, approved: list[str]) -> None:

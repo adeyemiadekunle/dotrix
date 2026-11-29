@@ -1,7 +1,6 @@
 @layer ui-sdk;
 
 @import "tailwindcss" source(none);
-@import "@ui-sdk/core/web.css" layer(components);
 @import "tw-animate-css";
 /* The design's stylesheet (see below). */
 @import "./design.css";

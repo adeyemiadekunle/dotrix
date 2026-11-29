@@ -260,7 +260,7 @@ async def test_variables_are_checked_pinned_and_set_for_setup_kai_and_verificati
     assert result["status"] == "changes_ready", result.get("error")
     steps = [e["text"] for e in result["events"]]
     assert "Environment setup passed" in steps and "Environment verification passed" in steps
-    assert claude.argv[0] == "env" and set(claude.argv[1:3]) == {"REFUND_LIMIT=7", "AUTHOR_NAME=Ada"}  # Kai's commands too
+    assert claude.argv[:2] == ["env", "--"] and set(claude.argv[2:4]) == {"REFUND_LIMIT=7", "AUTHOR_NAME=Ada"}  # Kai's commands too
     stored = await db_session.get(CodingRun, run["id"])
     assert stored.environment_snapshot["variables"] == {"REFUND_LIMIT": "7", "AUTHOR_NAME": "Ada"}
 

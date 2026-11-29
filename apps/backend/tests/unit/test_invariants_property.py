@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import random
+import subprocess
 from types import SimpleNamespace
 
 import pytest
@@ -229,4 +230,6 @@ def test_environment_variable_safety_invariants():
 
     env = {"revision": 1, "enabled": True, "variables": {"NODE_ENV": "test"}}
     wrapped = with_variables(["-v", "echo", "hi"], env)
-    assert wrapped == ["env", "NODE_ENV=test", "--", "-v", "echo", "hi"]
+    assert wrapped == ["env", "--", "NODE_ENV=test", "-v", "echo", "hi"]
+    ran = subprocess.run(with_variables(["sh", "-c", 'printf %s "$NODE_ENV"'], env), capture_output=True, text=True)
+    assert (ran.returncode, ran.stdout) == (0, "test")
