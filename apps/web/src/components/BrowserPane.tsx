@@ -428,11 +428,7 @@ export function BrowserPane({
           {!active.initial && (
             <div className="browser-empty muted">
               <Ic n="globe" s={22} />
-              <p>Open your running app or any web page here.</p>
-              <p className="faint">
-                Pages here don't share your everyday browser's sign-ins.{" "}
-                {settings?.keepCookies ? "Cookies are kept after you quit dotrix." : "Cookies are cleared when you quit dotrix."}
-              </p>
+              <p>Enter a URL above to browse.</p>
             </div>
           )}
           {settings &&

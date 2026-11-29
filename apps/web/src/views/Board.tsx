@@ -168,9 +168,6 @@ function CardComposer() {
         aria-label="New task name"
       />
       <div className="row">
-        <span className="faint" style={{ fontSize: 11 }}>
-          Enter to add · Esc to cancel
-        </span>
         <span className="sp" />
         <button className="btn btn-sm btn-ghost" onClick={cancelComposer}>
           Cancel

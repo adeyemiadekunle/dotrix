@@ -141,11 +141,7 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
       <div className="page knowledge-documents">
         {!files.length ? (
           <div className="panel">
-            <Empty
-              icon="book-open"
-              title="No documents yet"
-              text="The project's requirements, decisions, and research live here, kept current by the agents. Upload documents under Files, or ask in Chat."
-            >
+            <Empty icon="book-open" title="No documents yet" text="Upload files or create documents in Chat.">
               <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                 <ActionButton className="btn btn-primary btn-sm" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
                   <Ic n="message-square" s={13} />

@@ -53,7 +53,6 @@ export function SignupForm({ next, github = false, signupError }: { next?: strin
   return (
     <AuthCard
       title="Create your account"
-      description="You get a personal workspace to start in."
       footer={
         <span>
           Already have an account?{" "}

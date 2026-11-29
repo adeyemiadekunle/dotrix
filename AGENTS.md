@@ -3,6 +3,7 @@
 Read [CLAUDE.md](CLAUDE.md) before any change: it has the repo map, commands, rules, conventions, implementation status, and detailed product direction. Keep this file's summary aligned with it when those decisions change.
 
 - Before using `ui-sdk`, follow the `ui-sdk` skill if installed, and read `node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` by heading, and read `rendering.md` next to it.
+- **Keep UI copy concise — no embedded guides or instructional text.** Do not add usage guides, instructional paragraphs, verbose info banners, redundant section leads, or unnecessary helper labels/descriptions to screens, dialogs, forms, or settings rows; usage guides belong in Dotrix documentation. Keep only short labels, placeholders, validation/error messages, confirmations, essential brief safety warnings, and accessibility labels.
 
 ## Product direction
 

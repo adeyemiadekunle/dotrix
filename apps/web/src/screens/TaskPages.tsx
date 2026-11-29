@@ -21,7 +21,6 @@ export function WorkspaceTasks() {
       <div className="ph">
         <div>
           <h1>Tasks</h1>
-          <p>Across your projects</p>
         </div>
       </div>
       <ViewToolbar k={k} />
@@ -225,11 +224,7 @@ function Archived() {
         </div>
       ) : (
         <div className="panel">
-          <Empty
-            icon="archive"
-            title="No archived tasks"
-            text="Archive finished or abandoned tasks to keep boards focused. They wait here until you restore them."
-          />
+          <Empty icon="archive" title="No archived tasks" text="Archived tasks appear here." />
         </div>
       )}
       <p className="faint" style={{ fontSize: 12, marginTop: 10 }}>

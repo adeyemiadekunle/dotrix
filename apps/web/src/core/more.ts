@@ -311,7 +311,7 @@ export function archiveProject(id: string) {
   S.ui.pop = null;
   confirmDlg({
     title: `Archive ${p.name}?`,
-    body: "The project will be hidden from the sidebar and project lists. Tasks, files, and comments are kept, and you can restore it from Archive.",
+    body: "Hidden from navigation. All data is kept and can be restored from Settings → Projects.",
     ok: "Archive project",
     icon: "archive",
     run: () => {

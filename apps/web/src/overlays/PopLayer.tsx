@@ -1033,7 +1033,7 @@ function FilterBuilder({ p }: { p: P }) {
           })}
         </div>
       ) : (
-        <p className="fb-empty">No filters applied. Combine filters to narrow the task list, e.g. Status is In Progress and Assignee is Sarah.</p>
+        <p className="fb-empty">No filters applied.</p>
       )}
       <Sep />
       <div className="fb-add">
@@ -1115,9 +1115,7 @@ function LiveSessionMenu({ cs, workspaceId }: { cs: CodingSession; workspaceId: 
           onClick={act(() =>
             confirmDlg({
               title: "Delete this session's sandbox?",
-              body:
-                (cs.sandbox === "asleep" ? "It's asleep and would be deleted after 7 days anyway. " : "") +
-                "Installed dependencies and anything not committed go. The session, its branch, pull request, and conversation stay; the next turn starts a fresh sandbox.",
+              body: "Uncommitted files and installed packages will be removed. The session, branch, and PR stay.",
               ok: "Delete sandbox",
               danger: true,
               run: () =>
@@ -1137,7 +1135,7 @@ function LiveSessionMenu({ cs, workspaceId }: { cs: CodingSession; workspaceId: 
         onClick={act(() =>
           confirmDlg({
             title: "Delete this session?",
-            body: "Its turns, screenshots, and saved conversation are deleted. The branch and pull request stay on GitHub.",
+            body: "Deletes turns and history. The branch and PR stay on GitHub.",
             ok: "Delete",
             danger: true,
             run: () =>

@@ -169,11 +169,8 @@ export function Home() {
       <div className="ph">
         <div>
           <h1>{firstName ? `${greeting()}, ${firstName}` : greeting()}</h1>
-          <p>
-            <span className="num">
-              {WDL[TODAY.getDay()]}, {MONL[TODAY.getMonth()]} {TODAY.getDate()}
-            </span>{" "}
-            · Here&apos;s what&apos;s happening across your workspace.
+          <p className="num">
+            {WDL[TODAY.getDay()]}, {MONL[TODAY.getMonth()]} {TODAY.getDate()}
           </p>
         </div>
         <div className="acts">
@@ -498,11 +495,6 @@ export function Home() {
             <section className="panel">
               <div className="panel-h">
                 <h2>Workload</h2>
-                <div className="acts">
-                  <span className="faint" style={{ fontSize: 11.5 }}>
-                    Open tasks per person
-                  </span>
-                </div>
               </div>
               <div className="panel-b">
                 {load.map((l) => (

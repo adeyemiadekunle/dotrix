@@ -656,11 +656,7 @@ function CodingSection({ t }: { t: Task }) {
             </button>
           </div>
         </div>
-      ) : (
-        <p className="faint" style={{ fontSize: 12.5, margin: "4px 0" }}>
-          {CODING_AGENT.name}, the coding agent, can work on this in a sandbox and open a pull request. Someone who may approve agent changes starts it.
-        </p>
-      )}
+      ) : null}
       <SharedCodingOutcomes scope={scope} issueKey={t.key} />
     </div>
   );

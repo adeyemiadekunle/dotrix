@@ -165,21 +165,15 @@ function SkillRow({
             style={{ fontSize: 12.5 }}
             aria-label={`${item.name} markdown`}
           />
-          {editable ? (
+          {editable && (
             <div className="row" style={{ marginTop: 8, gap: 8 }}>
               <ActionButton className="btn btn-primary btn-sm" disabled={busy || !changed} onClick={() => void runSave(draft, `${item.name} saved`)}>
                 Save
               </ActionButton>
               <span className="faint" style={{ fontSize: 12 }}>
-                Save empty text to remove this workspace skill.
+                Clear text and save to remove.
               </span>
             </div>
-          ) : (
-            <p className="faint" style={{ fontSize: 12, marginTop: 6 }}>
-              {item.origin === "bundle"
-                ? "Reviewed bundle pinned by SHA-256. Enable it to make its guidance available across this workspace."
-                : "Built-in skill. Override per workspace or in a project's agent-rules/skills/ folder if needed."}
-            </p>
           )}
         </div>
       )}
@@ -224,8 +218,7 @@ export function SkillsCatalog({
         <div style={{ minWidth: 0, flex: 1 }}>
           <h1>Skills</h1>
           <p>
-            {enabledCount} enabled · {data.items.length} total across built-ins, reviewed bundles, and workspace skills. Skills provide procedures on demand
-            without granting tool permissions.
+            {enabledCount} of {data.items.length} enabled
           </p>
         </div>
         <div className="acts" style={{ flexShrink: 0 }}>

@@ -1522,7 +1522,6 @@ function NewChat({
           </h2>
           <div className="ns-source">
             <div className="ns-field">
-              <span className="ns-field-label">Chat context</span>
               <SelectField
                 aria-label="Chat context"
                 className="w-full"
@@ -2889,9 +2888,6 @@ export function Session({ cs }: { cs: CodingSession }) {
                     </ol>
                   </div>
                   <div className="change-f">
-                    <span className="faint" style={{ fontSize: 12 }}>
-                      Answer below: your reply is the next turn. Anything queued waits until then.
-                    </span>
                     <span className="sp" />
                     <ActionButton className="btn btn-sm btn-primary" onClick={() => box.current?.focus()}>
                       Answer
@@ -2925,9 +2921,6 @@ export function Session({ cs }: { cs: CodingSession }) {
                         <TraceList title="Open questions" items={planQuestions} icon="question" />
                       </div>
                       <div className="change-f">
-                        <span className="faint" style={{ fontSize: 12 }}>
-                          Build all at once, or one task per turn.
-                        </span>
                         <span className="sp" />
                         {planTasks.length > 1 && (
                           <ActionButton
@@ -2971,9 +2964,6 @@ export function Session({ cs }: { cs: CodingSession }) {
                     <b style={{ fontWeight: 500 }}>Waiting for someone who may approve agent changes</b>
                   </div>
                   <div className="change-f">
-                    <span className="faint" style={{ fontSize: 12 }}>
-                      It works on its own branch and opens a pull request; a person merges.
-                    </span>
                     <span className="sp" />
                     {latest.can_decide && (
                       <>
@@ -3001,7 +2991,7 @@ export function Session({ cs }: { cs: CodingSession }) {
                 <div className="change" role="group" aria-label="Changes waiting to be accepted">
                   <div className="change-h">
                     <Ic n="shield-check" s={14} />
-                    <b style={{ fontWeight: 500 }}>Changes ready: nothing is pushed until someone accepts them</b>
+                    <b style={{ fontWeight: 500 }}>Changes ready for review</b>
                     <span className="sp" />
                     <LineCounts files={latest.files_changed} onClick={() => openChanges(latest.id)} tip="Open the changes" />
                   </div>
@@ -3021,8 +3011,7 @@ export function Session({ cs }: { cs: CodingSession }) {
                   {(latest.ci_sensitive ?? []).length > 0 && <CiSensitiveNote files={latest.ci_sensitive ?? []} />}
                   <div className="change-f">
                     <span className="faint" style={{ fontSize: 12 }}>
-                      Accepted, they're pushed to {latest.branch ? <InlineCode>{latest.branch}</InlineCode> : "a new branch"} and the pull request is opened or
-                      updated.
+                      Pushes to {latest.branch ? <InlineCode>{latest.branch}</InlineCode> : "a new branch"}
                     </span>
                     <span className="sp" />
                     {latest.can_stop && !latest.can_decide && (

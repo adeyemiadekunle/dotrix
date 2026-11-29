@@ -331,7 +331,6 @@ function StorageUsage() {
             {line.note}
           </span>
         )}
-        <span className="hint">Counts uploaded documents and task attachments.</span>
       </div>
     </div>
   );
@@ -546,17 +545,17 @@ function LiveAgent({ handle }: { handle: string }) {
       <SRow t="Name">
         <DesignInput className="input" style={{ width: 220 }} value={v.name} readOnly aria-label="Name" />
       </SRow>
-      <SRow t="Description" d="One line, shown in Chat's agent picker.">
+      <SRow t="Description">
         <DesignInput className="input" style={{ width: 320 }} value={v.description} readOnly aria-label="Description" />
       </SRow>
       {handle === "coding-agent" ? (
-        <SRow t="Coding tool and model" d="Kai uses your coding preferences and credentials.">
+        <SRow t="Coding tool and model">
           <ActionButton className="btn btn-secondary" onClick={() => go("settings", { sec: "my-models" })}>
             Your models
           </ActionButton>
         </SRow>
       ) : (
-        <SRow t="Model" d="Which model this agent uses. Specialists use the project's specialist model when unset.">
+        <SRow t="Model">
           <SelectField
             style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
             value={v.model ?? ""}
@@ -572,7 +571,7 @@ function LiveAgent({ handle }: { handle: string }) {
       )}
       {handle !== "coding-agent" && (
         <>
-          <SRow t="Token budget" d="Tokens one run it leads may use; empty uses the project's.">
+          <SRow t="Token budget">
             <DesignInput
               className="input"
               inputMode="numeric"
@@ -587,9 +586,6 @@ function LiveAgent({ handle }: { handle: string }) {
           </SRow>
           <div className="sblock">
             <h2>Tools</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              From the catalogue. Writes wait for approval unless an owner allows them below.
-            </p>
             {cat.data.tools
               .filter((tool) => ag.available_tools.includes(tool.id))
               .map((t) => (
@@ -600,13 +596,9 @@ function LiveAgent({ handle }: { handle: string }) {
           </div>
           <div className="sblock">
             <h2>Without asking</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              Only owners can let an agent act without asking; each change is recorded as approved by the owner who saved this version. Closing issues and
-              coding always wait for a person, folder access still applies, and a run makes at most a few changes this way.
-            </p>
             {live.ws?.unattended_paused && (
               <div className="alert warn" style={{ marginBottom: 8 }}>
-                Paused for this workspace: every change waits for approval until an owner resumes it.
+                Paused — all changes require approval until resumed.
               </div>
             )}
             {cat.data.tools
@@ -762,7 +754,7 @@ function Agents() {
           <span className="badge">Built-in</span>
           {sel.customised && <span className="badge">Customised</span>}
         </div>
-        <SRow t="Model" d="Which model this agent uses; the project's model when unset.">
+        <SRow t="Model">
           <SelectField
             style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
             value={sel.model ?? ""}
@@ -774,7 +766,7 @@ function Agents() {
             ]}
           />
         </SRow>
-        <SRow t="Tools" d="From the catalogue. Writes wait for approval unless an owner allows them.">
+        <SRow t="Tools">
           <span className="row" style={{ gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
             {sel.tools.map((t) => (
               <span key={t} className="badge mono">
@@ -785,9 +777,6 @@ function Agents() {
         </SRow>
         <div className="sblock">
           <h2>Without asking</h2>
-          <p className="muted" style={{ fontSize: 13 }}>
-            Changes an owner lets this agent make without waiting for approval. &ldquo;Always allow&rdquo; on a waiting change sets one here.
-          </p>
           {Object.values(ACTION_OF).map(([act, what]) => (
             <SRow key={act} t={what[0]!.toUpperCase() + what.slice(1)}>
               <SelectField
@@ -942,14 +931,7 @@ function UnattendedPause() {
   const paused = isLive() ? !!live.ws?.unattended_paused : demo;
   return (
     <div className="panel" style={{ padding: "4px 14px", marginBottom: 12 }}>
-      <SRow
-        t="Pause changes without approval"
-        d={
-          paused
-            ? "Every agent asks before every change, whatever its contract allows."
-            : "Agents make the changes their contracts allow without waiting. Pause to make every change ask."
-        }
-      >
+      <SRow t="Pause changes without approval" d={paused ? "All agent changes require approval." : undefined}>
         <Tog
           on={paused}
           set={(on) => (isLive() ? void unattendedPaused(on) : setDemo(on))}
@@ -963,9 +945,9 @@ function UnattendedPause() {
 }
 
 const CAPS: [string, string, string][] = [
-  ["manual", "Manual", "Every change waits for a yes."],
-  ["accept_edits", "Accept edits", "What people ask for goes through, and coding starts at once."],
-  ["auto", "Auto", "Accept edits, and checkpoints don't pause."],
+  ["manual", "Manual", "Approve every change."],
+  ["accept_edits", "Accept edits", "Auto-approve requested edits."],
+  ["auto", "Auto", "Auto-approve edits and checkpoints."],
 ];
 
 /** The highest approval mode people may work in (only those who may approve agent changes go above Manual). */
@@ -975,14 +957,7 @@ function ApprovalCap({ role }: { role: string | undefined }) {
   const paused = isLive() && !!live.ws?.unattended_paused;
   const at = CAPS.findIndex(([v]) => v === cap);
   return (
-    <SRow
-      t="Highest approval mode"
-      d={
-        paused
-          ? "Paused: everyone works in Manual until changes without approval are resumed."
-          : `${CAPS[Math.max(at, 0)][2]} Only people who may approve agent changes go above Manual; closing issues, merging, and agent rules always need a person.`
-      }
-    >
+    <SRow t="Highest approval mode" d={paused ? "Paused (Manual only)." : CAPS[Math.max(at, 0)][2]}>
       <SelectField
         aria-label="Highest approval mode"
         style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
@@ -1012,9 +987,7 @@ function KeyRow({ k, canEdit, onSave, onRemove }: { k: KeyLook; canEdit: boolean
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const state = k.connected
-    ? `Connected · key ending ${k.last4}${k.updated_at ? ` · added ${ago(Date.parse(k.updated_at))}` : ""}`
-    : "Not connected · add your own key to use this provider";
+  const state = k.connected ? `Connected · key ending ${k.last4}${k.updated_at ? ` · added ${ago(Date.parse(k.updated_at))}` : ""}` : "Not connected";
   const save = () => {
     if (!value.trim()) return;
     setBusy(true);
@@ -1064,8 +1037,7 @@ function KeyRow({ k, canEdit, onSave, onRemove }: { k: KeyLook; canEdit: boolean
         <div className="alert warn" style={{ marginTop: 6 }}>
           <Ic n="triangle-alert" s={15} />
           <div>
-            <b>Limit reached {ago(Date.parse(k.limit_reached_at))}.</b> {k.label} refused a run: {k.limit_message} Runs on its models stop until the limit
-            resets; choose a smaller model in Your agents, or use a key with more room.
+            <b>Limit reached {ago(Date.parse(k.limit_reached_at))}.</b> {k.limit_message}
           </div>
         </div>
       )}
@@ -1097,14 +1069,7 @@ function CodeModeSettings() {
   if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
   if (!data) return <div className="faint">Loading Code Mode…</div>;
   return (
-    <SRow
-      t="Code Mode"
-      d={
-        data.available
-          ? "Let Nova combine reads and filter results in a script. Applies to new chat turns. Experimental; savings depend on the model and task."
-          : "Code Mode is not enabled on this server."
-      }
-    >
+    <SRow t="Code Mode" d={data.available ? "Experimental." : "Not enabled on this server."}>
       <Tog
         label="Code Mode"
         on={data.available && data.enabled}
@@ -1154,10 +1119,6 @@ function MyModels() {
       <div className="sblock" style={{ marginTop: 0 }}>
         <h2>Your keys</h2>
         {!isLive() && <p className="hint">Sample settings · Sign in to connect your own model keys.</p>}
-        <p className="muted" style={{ fontSize: 13 }}>
-          Your own provider keys pay for your chat, coding, and scheduled runs in every workspace. Stored encrypted; only the last four characters are shown.
-          Every person connects their own key.
-        </p>
         {d.keys.map((k) => (
           <KeyRow
             key={k.provider}
@@ -1172,10 +1133,7 @@ function MyModels() {
       </div>
       <div className="sblock">
         <h2>Your default model</h2>
-        <SRow
-          t="New conversations and coding sessions"
-          d="The model your new conversations and Kai's new coding sessions start on, when you have its provider key."
-        >
+        <SRow t="New conversations and coding sessions">
           <SelectField
             style={{ width: "auto", minWidth: 220, maxWidth: "100%" }}
             value={d.default_model ?? ""}
@@ -1193,10 +1151,7 @@ function MyModels() {
       </div>
       <div className="sblock">
         <h2>Kai&apos;s coding engine</h2>
-        <SRow
-          t="Runs the model you pick"
-          d="Kai codes on the model you pick for a session (your default model to start). Auto runs Anthropic models on Claude Code, OpenAI's on Codex, and the rest on OpenCode. A preferred engine is used wherever it can run the model. Existing sessions keep theirs."
-        >
+        <SRow t="Preferred engine">
           <SelectField
             style={{ width: "auto", minWidth: 220, maxWidth: "100%" }}
             aria-label="Kai's coding engine"
@@ -1297,10 +1252,6 @@ function MyAgents() {
   if (!prefs.data || !ms.data) return <div className="faint">Loading…</div>;
   return (
     <>
-      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-        Within limits: your touches can&apos;t change what an agent may do, read, or change, and automations don&apos;t use them. A model of your own needs your
-        key for it.
-      </p>
       {agents.map((a) => (
         <MyAgentRow
           key={a.handle}
@@ -1406,16 +1357,10 @@ function RulesEditor({
     <>
       <div className="sblock" style={{ marginTop: 0 }}>
         <h2>Rules for every project</h2>
-        <p className="muted" style={{ fontSize: 13 }}>
-          Layered under each project's own <span className="mono">agent-rules/</span>, so a project's rules win.
-        </p>
         <VersionedText title="Rules" content={base?.content ?? ""} version={base?.version ?? 0} save={(t, b) => saveRule(t, b)} />
       </div>
       <div className="sblock">
         <h2>Skills</h2>
-        <p className="muted" style={{ fontSize: 13 }}>
-          Procedures every project's agents can read when the work calls for one. A project's own skill of the same name wins.
-        </p>
         {items.map((x) => (
           <div key={x.name}>
             <SRow
@@ -1438,7 +1383,7 @@ function RulesEditor({
             )}
           </div>
         ))}
-        {!items.length && <p className="faint">No workspace skills yet. Each project starts with its own in agent-rules/skills/.</p>}
+        {!items.length && <p className="faint">No workspace skills yet.</p>}
         <div style={{ marginTop: 12 }}>
           <ActionButton
             className="btn btn-secondary btn-sm"
@@ -1679,7 +1624,7 @@ function GitHubContent({
     return (
       <div className="alert info">
         <Ic n="info" s={15} />
-        <span>The GitHub App isn't set up on this server yet. Its owner registers it and adds its keys; then connect accounts here.</span>
+        <span>The GitHub App isn't set up on this server yet.</span>
       </div>
     );
   return (
@@ -1719,9 +1664,7 @@ function GitHubContent({
             )}
           </SRow>
         ))}
-        {!s.installations.length && (
-          <p className="faint">No GitHub accounts yet. Install the app on an account to connect its repositories, private ones too.</p>
-        )}
+        {!s.installations.length && <p className="faint">No GitHub accounts connected.</p>}
         {admin && s.install_url && (
           <div style={{ marginTop: 12 }}>
             <ActionButton className="btn btn-secondary" onClick={onInstall}>
@@ -1827,15 +1770,8 @@ function SandboxNetworkSettings() {
   const setupLines = (env?.setup_script ?? "").split("\n").filter((l) => l.trim() && !l.startsWith("#!")).length;
   return (
     <>
-      <div className="alert info" style={{ marginBottom: 16 }}>
-        <Ic n="shield-check" s={15} />
-        <span>
-          Each project has an environment: its network access, setup script, environment variables and secrets. Kai's sandboxes reach only the model API and the
-          hosts a project allows; each is somewhere an agent could also send your code. A new coding session keeps the version it started with.
-        </span>
-      </div>
       <div className="sblock" style={{ marginTop: 0 }}>
-        <SRow t="Settings for" d={workspace ? "What applies to all projects: a limit on network access, and workspace secrets" : "This project's environment"}>
+        <SRow t="Settings for">
           <SelectField
             style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
             value={scope}
@@ -1848,14 +1784,7 @@ function SandboxNetworkSettings() {
       {workspace ? (
         <>
           <div className="sblock" style={{ marginTop: 0 }}>
-            <SRow
-              t="Limit network access for all projects"
-              d={
-                isLimited
-                  ? "Projects choose only from the hosts below. Lowering it applies to running sessions' next turns."
-                  : "Each project chooses its own hosts."
-              }
-            >
+            <SRow t="Limit network access for all projects">
               <Tog on={isLimited} set={(on) => setLimited(on)} label="Limit network access for all projects" />
             </SRow>
           </div>
@@ -1872,8 +1801,7 @@ function SandboxNetworkSettings() {
               <div className="sblock">
                 <h2>Other hosts</h2>
                 <p className="faint" style={{ marginTop: 0 }}>
-                  One per line: an exact name such as <span className="mono">api.example.com</span>, <span className="mono">*.example.com</span> for that
-                  domain's hosts, or either with a port such as <span className="mono">registry.example.com:8443</span> (443 if none). HTTPS only.
+                  One per line (HTTPS only).
                 </p>
                 <DesignTextarea
                   className="textarea mono"
@@ -1901,36 +1829,38 @@ function SandboxNetworkSettings() {
           <CodingWorkersSettings canEdit={allowed("workspace:manage")} />
         </>
       ) : (
-        <div className="sblock">
-          <h2>Environment</h2>
-          {isLive() && environment.error && <div className="alert danger">{environment.error}</div>}
-          <SRow t="Name" d={env?.name ?? "Project environment"} />
-          <SRow t="Network access" d={networkSummary(data.presets, data.hosts, available)} />
-          <SRow t="Setup script" d={setupLines ? `${setupLines} ${setupLines === 1 ? "line" : "lines"}` : "None"} />
-          <SRow t="Environment variables" d={variableCount ? `${variableCount} set` : "None"} />
-          <SRow t="Secrets" d={secretCount ? `${secretCount} set` : "None"} />
-          {(data.outside_limit ?? []).length > 0 && (
-            <div className="alert warn" style={{ margin: "8px 0" }}>
-              <span>
-                Outside the workspace's limit, so not reached: <span className="mono">{(data.outside_limit ?? []).join(", ")}</span>
-              </span>
+        <>
+          <div className="sblock">
+            <h2>Environment</h2>
+            {isLive() && environment.error && <div className="alert danger">{environment.error}</div>}
+            <SRow t="Name" d={env?.name ?? "Project environment"} />
+            <SRow t="Network access" d={networkSummary(data.presets, data.hosts, available)} />
+            <SRow t="Setup script" d={setupLines ? `${setupLines} ${setupLines === 1 ? "line" : "lines"}` : "None"} />
+            <SRow t="Environment variables" d={variableCount ? `${variableCount} set` : "None"} />
+            <SRow t="Secrets" d={secretCount ? `${secretCount} set` : "None"} />
+            {(data.outside_limit ?? []).length > 0 && (
+              <div className="alert warn" style={{ margin: "8px 0" }}>
+                <span>
+                  Outside the workspace's limit, so not reached: <span className="mono">{(data.outside_limit ?? []).join(", ")}</span>
+                </span>
+              </div>
+            )}
+            <div className="env-edit-wrap">
+              <ActionButton className="btn btn-primary env-edit-btn" onClick={() => setEditing(true)} disabled={isLive() && !environment.data}>
+                Edit environment
+              </ActionButton>
             </div>
-          )}
-          <div className="env-edit-wrap">
-            <ActionButton className="btn btn-primary env-edit-btn" onClick={() => setEditing(true)} disabled={isLive() && !environment.data}>
-              Edit environment
-            </ActionButton>
+            {editing && (
+              <EditEnvironment
+                projectId={scope}
+                network={data}
+                onClose={() => (setEditing(false), secretList.reload())}
+                onSaved={() => (loaded.reload(), environment.reload())}
+              />
+            )}
           </div>
-          {editing && (
-            <EditEnvironment
-              projectId={scope}
-              network={data}
-              onClose={() => (setEditing(false), secretList.reload())}
-              onSaved={() => (loaded.reload(), environment.reload())}
-            />
-          )}
           <CodingWorkersSettings key={scope} projectId={scope} canEdit={allowed("workspace:manage")} />
-        </div>
+        </>
       )}
     </>
   );
@@ -1956,7 +1886,7 @@ function GitHub() {
   const sampleAction = () => toast("Sign in to connect your GitHub account. Sample connections are read-only.", { kind: "info" });
   return (
     <>
-      <p className="muted">Sample GitHub connections. Your live workspace uses your own installations and repository permissions.</p>
+      <p className="muted">Sample GitHub connections (read-only).</p>
       <GitHubContent
         status={{
           configured: true,
@@ -2098,7 +2028,7 @@ function Profile() {
         </label>
         <DesignInput aria-label="Email" className="input" id="pf-email" value={me()!.email} disabled />
         {emailVerified ? (
-          <span className="hint">Verified. Contact a workspace owner to change your sign-in email.</span>
+          <span className="hint">Verified.</span>
         ) : (
           <span className="hint row" style={{ gap: 8, flexWrap: "wrap" }}>
             <span>Not verified yet. Confirm your email to protect your account.</span>
@@ -2121,7 +2051,7 @@ function Profile() {
       </div>
       <div className="sblock" style={{ marginTop: 4 }}>
         <h2>Sign-in methods</h2>
-        <SRow t="Password" d={!isLive() || methods.data?.password ? "Set" : "Not set: you sign in with an email link or GitHub"}>
+        <SRow t="Password" d={!isLive() || methods.data?.password ? "Set" : "Not set"}>
           <ActionButton type="button" className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "password" })}>
             {!isLive() || methods.data?.password ? "Change" : "Set one"}
           </ActionButton>
@@ -2223,7 +2153,7 @@ function Password() {
         </div>
       )}
       <form onSubmit={submit} className="col" style={{ gap: 14, maxWidth: 400 }}>
-        {hasPassword ? (
+        {hasPassword && (
           <div className="field">
             <label className="label" htmlFor="pw-cur">
               Current password
@@ -2238,11 +2168,6 @@ function Password() {
               onChange={(e) => setCur(e.target.value)}
             />
             <Err k="cur" />
-          </div>
-        ) : (
-          <div className="alert info">
-            <Ic n="info" s={14} />
-            <span>You don't have a password yet: set one to sign in with your email and a password too.</span>
           </div>
         )}
         <div className="field">
@@ -2313,66 +2238,40 @@ function LiveNotifs({ sec }: { sec: string }) {
   switch (sec) {
     case "notif-email":
       return (
-        <>
-          <SRow
-            t="Email me"
-            d="What you get in the app, by email too: as it happens (a run's changes together), a daily digest at 08:00 UTC of what's unread, or never."
-          >
-            <SelectField
-              style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
-              value={v.email}
-              onValueChange={(value) => put({ email: value as NotifSettings["email"] })}
-              aria-label="Email me"
-              options={[
-                { value: "immediately", label: "As it happens" },
-                { value: "daily", label: "Daily digest" },
-                { value: "off", label: "Never" },
-              ]}
-            />
-          </SRow>
-          <p className="faint" style={{ fontSize: 12.5, marginTop: 12 }}>
-            Which kinds reach you follows Mentions, Task assignments, and Agents. Emails go only to a verified address.
-          </p>
-        </>
-      );
-    case "notif-mentions":
-      return (
-        <SRow t="@mentions in comments and chat" d="When someone picks you after typing @.">
-          {T("mention", "Mentions")}
+        <SRow t="Email me">
+          <SelectField
+            style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
+            value={v.email}
+            onValueChange={(value) => put({ email: value as NotifSettings["email"] })}
+            aria-label="Email me"
+            options={[
+              { value: "immediately", label: "As it happens" },
+              { value: "daily", label: "Daily digest" },
+              { value: "off", label: "Never" },
+            ]}
+          />
         </SRow>
       );
+    case "notif-mentions":
+      return <SRow t="@mentions in comments and chat">{T("mention", "Mentions")}</SRow>;
     case "notif-assign":
       return (
         <>
-          <SRow t="When I'm assigned a task" d="Not when you assign yourself.">
-            {T("assigned", "Assignments")}
-          </SRow>
-          <SRow t="When I'm watching a task and it changes" d="Its changes and comments, not your own.">
-            {T("watching", "Watching")}
-          </SRow>
+          <SRow t="When I'm assigned a task">{T("assigned", "Assignments")}</SRow>
+          <SRow t="When I'm watching a task and it changes">{T("watching", "Watching")}</SRow>
         </>
       );
     default:
       return (
         <>
-          <SRow t="Changes waiting for approval" d="Always on: an agent's change never goes through without someone deciding.">
+          <SRow t="Changes waiting for approval" d="Always on">
             {always("Approvals")}
           </SRow>
-          <SRow t="Plans to steer" d="When an agent pauses before an expensive step.">
-            {always("Checkpoints")}
-          </SRow>
-          <SRow t="Findings" d="When a review or research run finds something.">
-            {T("finding", "Findings")}
-          </SRow>
-          <SRow t="Decisions on my requests" d="When someone else approves or rejects a change you asked for.">
-            {T("decided", "Decisions")}
-          </SRow>
-          <SRow t="Kai's turns" d="When a coding turn you asked for opens or updates its pull request, finishes without changes, or fails.">
-            {T("coding", "Coding turns")}
-          </SRow>
-          <SRow t="Wiki pages out of date" d="When a push changes code that the project's wiki pages cite (if you edit documents).">
-            {T("stale", "Out-of-date pages")}
-          </SRow>
+          <SRow t="Plans to steer">{always("Checkpoints")}</SRow>
+          <SRow t="Findings">{T("finding", "Findings")}</SRow>
+          <SRow t="Decisions on my requests">{T("decided", "Decisions")}</SRow>
+          <SRow t="Kai's turns">{T("coding", "Coding turns")}</SRow>
+          <SRow t="Wiki pages out of date">{T("stale", "Out-of-date pages")}</SRow>
         </>
       );
   }
@@ -2444,15 +2343,15 @@ function LiveSessions() {
       <div className="sblock">
         <h2>Tokens</h2>
         <p className="muted" style={{ fontSize: 13 }}>
-          Let something other than this browser act as you: the CLI gets one when you run{" "}
+          Personal access tokens for{" "}
           <ActionButton
             className="btn btn-ghost btn-sm mono"
             style={{ padding: "0 4px", height: "auto" }}
             onClick={() => void copy("dotrix login", "Command copied")}
           >
             dotrix login
-          </ActionButton>
-          , and a script or CI job uses one in <span className="mono">DOTRIX_TOKEN</span>. A token can do what you can, and expires after 90 days.
+          </ActionButton>{" "}
+          or <span className="mono">DOTRIX_TOKEN</span>. Expire after 90 days.
         </p>
         {made && (
           <div className="alert ok" style={{ marginBottom: 12 }}>
@@ -2487,7 +2386,7 @@ function LiveSessions() {
             </ActionButton>
           </SRow>
         ))}
-        {cli.data && !cli.data.length && <p className="faint">No tokens. Nothing but your browsers is signed in as you.</p>}
+        {cli.data && !cli.data.length && <p className="faint">No tokens.</p>}
         <div style={{ marginTop: 12 }}>
           <ActionButton className="btn btn-secondary btn-sm" onClick={create}>
             <Ic n="plus" s={13} />
@@ -2578,14 +2477,11 @@ function BrowserSettingsPage() {
   const on = settings?.enabled ?? false;
   return (
     <>
-      {!bridge && <p className="hint">Sample settings · Open Dotrix in the desktop app to use the Browser pane on this computer.</p>}
-      <SRow t="Browser pane" d="Open your running app or any web page beside a coding session, in a profile apart from dotrix and your everyday browser.">
+      {!bridge && <p className="hint">Sample settings · Available in the desktop app.</p>}
+      <SRow t="Browser pane">
         <Tog on={on} set={(v) => change(() => bridge!.setEnabled(v), { enabled: v })()} label="Browser pane" disabled={!settings} />
       </SRow>
-      <SRow
-        t={`Let ${CODING_AGENT.name} use the browser`}
-        d={`On a turn coding on this computer, ${CODING_AGENT.name} can open your running app in a tab of its own to check its change. Its tab opens only pages on this computer.`}
-      >
+      <SRow t={`Let ${CODING_AGENT.name} use the browser`}>
         <Tog
           on={on && (settings?.kaiAllowed ?? false)}
           set={(v) => change(() => bridge!.setKaiAllowed(v), { kaiAllowed: v })()}
@@ -2593,7 +2489,7 @@ function BrowserSettingsPage() {
           disabled={!on}
         />
       </SRow>
-      <SRow t="Keep cookies after quitting" d="Off, pages in the pane are signed out each time you quit dotrix.">
+      <SRow t="Keep cookies after quitting">
         <Tog
           on={on && (settings?.keepCookies ?? false)}
           set={(v) => change(() => bridge!.setKeepCookies(v), { keepCookies: v })()}
@@ -2601,7 +2497,7 @@ function BrowserSettingsPage() {
           disabled={!on}
         />
       </SRow>
-      <SRow t="Browsing data" d="Cookies, storage and cache saved by pages in the pane.">
+      <SRow t="Browsing data">
         <ActionButton
           className="btn btn-sm"
           onClick={() => {
@@ -2643,13 +2539,10 @@ function AppCommands() {
     <div className="sblock">
       <h2>Start your app for {CODING_AGENT.name}</h2>
       <p className="faint" style={{ marginTop: 0 }}>
-        On a turn coding on this computer, {CODING_AGENT.name} can start your app in its own copy of the repository with the command you save here, and open it
-        in the browser to check its change. {CODING_AGENT.name} can't change the command, but the command runs the code {CODING_AGENT.name} just wrote, on this
-        computer and without a sandbox, so it can read and change your files like any program you run: save one only for a project you trust it to run. Its
-        environment carries none of your keys or tokens, and it stops when the turn ends.
+        Runs locally without a sandbox — only add commands for trusted repositories.
       </p>
       {!runners.length ? (
-        <p className="muted">No folders code on this computer yet. Pick one when you start a coding session on this computer.</p>
+        <p className="muted">No local folders linked yet.</p>
       ) : (
         runners.map((runner) => (
           <AppCommand
@@ -2741,11 +2634,11 @@ function AppCommand({
             disabled={loading || busy}
           />
         </div>
-        <div className="d" style={{ marginTop: 6 }}>
-          {badPort
-            ? "The port is a number from 1024 to 65535."
-            : "Leave the port empty if the app reads the PORT variable; give it if the app always listens on one port."}
-        </div>
+        {badPort && (
+          <div className="d" style={{ marginTop: 6, color: "var(--red)" }}>
+            The port is a number from 1024 to 65535.
+          </div>
+        )}
       </div>
       <div className="row" style={{ gap: 6, marginTop: 22 }}>
         <ActionButton
@@ -2776,7 +2669,7 @@ function Body({ sec }: { sec: string }) {
     case "datetime":
       return (
         <>
-          <SRow t="Time zone" d="Used for due dates and reminders.">
+          <SRow t="Time zone">
             <Sel
               k="tz"
               v={Pr.tz}
@@ -2809,7 +2702,7 @@ function Body({ sec }: { sec: string }) {
               ]}
             />
           </SRow>
-          <SRow t="Start week on" d="Affects calendars and the timeline.">
+          <SRow t="Start week on">
             <Sel
               k="weekStart"
               v={Pr.weekStart}
@@ -2886,7 +2779,7 @@ function Body({ sec }: { sec: string }) {
       const arch = d.projects.filter((p) => p.archived);
       return (
         <>
-          <SRow t="Default project view" d="The tab that opens when you open a project.">
+          <SRow t="Default project view">
             <Sel
               k="defaultTab"
               v={P().defaultTab ?? "board"}
@@ -2918,7 +2811,7 @@ function Body({ sec }: { sec: string }) {
               ))
             ) : (
               <p className="faint" style={{ padding: "12px 0" }}>
-                No archived projects. Archived projects are hidden from the sidebar but keep all their tasks.
+                No archived projects.
               </p>
             )}
           </div>
@@ -2937,19 +2830,16 @@ function Body({ sec }: { sec: string }) {
           </SRow>
           <div className="sblock">
             <h2>What members can do with the agents</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              Off by default: a member's request that would change something waits for an owner or admin.
-            </p>
-            <SRow t="Edit documents" d="Change the project's knowledge directly.">
+            <SRow t="Edit documents">
               <PTog k="mEditDocs" def={false} />
             </SRow>
-            <SRow t="Approve agents' changes" d="Approve or reject what an agent proposes.">
+            <SRow t="Approve agents' changes">
               <PTog k="mApprove" def={false} />
             </SRow>
-            <SRow t="Start coding" d="Ask Kai, the coding agent, to work on a task.">
+            <SRow t="Start coding">
               <PTog k="mCoding" def={false} />
             </SRow>
-            <SRow t="Choose the agents' model" d="Bigger models cost more.">
+            <SRow t="Choose the agents' model">
               <PTog k="mModel" def={false} />
             </SRow>
           </div>
@@ -2982,19 +2872,19 @@ function Body({ sec }: { sec: string }) {
     case "notif-email":
       return (
         <>
-          <SRow t="Mentions" d="When someone @mentions you.">
+          <SRow t="Mentions">
             <NTog k="email_mention" />
           </SRow>
-          <SRow t="Assignments" d="When a task is assigned to you.">
+          <SRow t="Assignments">
             <NTog k="email_assign" />
           </SRow>
-          <SRow t="Comments" d="On tasks you created or are assigned.">
+          <SRow t="Comments">
             <NTog k="email_comment" />
           </SRow>
-          <SRow t="Agents' changes" d="When an agent's change waits for you, and when yours are decided.">
+          <SRow t="Agents' changes">
             <NTog k="email_approval" def />
           </SRow>
-          <SRow t="Daily digest" d="A summary of what's unread, every weekday at 8:00.">
+          <SRow t="Daily digest">
             <NTog k="email_digest" />
           </SRow>
         </>
@@ -3005,7 +2895,7 @@ function Body({ sec }: { sec: string }) {
           <SRow t="@mentions in comments, chat, and descriptions">
             <NTog k="mention_all" />
           </SRow>
-          <SRow t="@workspace mentions" d="Announcements to everyone.">
+          <SRow t="@workspace mentions">
             <NTog k="mention_ws" />
           </SRow>
         </>
@@ -3030,19 +2920,19 @@ function Body({ sec }: { sec: string }) {
     case "notif-agents":
       return (
         <>
-          <SRow t="Changes waiting for approval" d="Always on: an agent's change never goes through without someone deciding.">
+          <SRow t="Changes waiting for approval" d="Always on">
             <Tog on set={() => toast("Approvals always come through", { kind: "info" })} label="Approvals" />
           </SRow>
-          <SRow t="Plans to steer" d="When an agent pauses before an expensive step.">
+          <SRow t="Plans to steer">
             <Tog on set={() => toast("Checkpoints always come through", { kind: "info" })} label="Checkpoints" />
           </SRow>
-          <SRow t="Findings" d="When a review or research run finds something.">
+          <SRow t="Findings">
             <NTog k="findings" def />
           </SRow>
-          <SRow t="Decisions on my requests" d="When someone else approves or rejects a change you asked for.">
+          <SRow t="Decisions on my requests">
             <NTog k="decided" def />
           </SRow>
-          <SRow t="Kai's turns" d="When a coding turn you asked for opens or updates its pull request, finishes without changes, or fails.">
+          <SRow t="Kai's turns">
             <NTog k="coding" def />
           </SRow>
         </>
@@ -3061,7 +2951,7 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="sblock">
             <h2>Accent color</h2>
-            <SRow t="Accent" d="Used for primary buttons, focus rings, and selection.">
+            <SRow t="Accent">
               <div className="swatches" role="radiogroup" aria-label="Accent color">
                 {ACCENTS.map(([k, c]) => (
                   <button
@@ -3082,13 +2972,13 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="sblock">
             <h2>Density</h2>
-            <SRow t="Sidebar density" d="Compact fits more projects on screen.">
+            <SRow t="Sidebar density">
               <Seg k="side" opts={["comfortable", "compact"]} />
             </SRow>
-            <SRow t="Task display" d="Row height in lists and card padding on boards.">
+            <SRow t="Task display">
               <Seg k="density" opts={["comfortable", "compact"]} />
             </SRow>
-            <SRow t="Motion" d="Reduce animations for drawers, modals, and transitions.">
+            <SRow t="Motion">
               <Sel
                 k="motion"
                 v={Pr.motion}
@@ -3101,7 +2991,7 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="gh">Personal defaults</div>
           <CodeModeSettings />
-          <SRow t="Open on launch" d="The page you see when dotrix opens.">
+          <SRow t="Open on launch">
             <Sel
               k="home"
               v={Pr.home}
@@ -3113,7 +3003,7 @@ function Body({ sec }: { sec: string }) {
               ]}
             />
           </SRow>
-          <SRow t="Open tasks in" d="Side panel keeps your place in the list.">
+          <SRow t="Open tasks in">
             <Sel
               k="openTasks"
               v={Pr.openTasks}
@@ -3193,9 +3083,6 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="sblock">
             <h2>Tokens</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              Let something other than this browser act as you: the CLI after <span className="mono">dotrix login</span>, or a script or CI job.
-            </p>
             {[
               ["terminal", "dotrix CLI on MacBook Pro", "last used 2 hours ago · expires Jan 3"],
               ["key-round", "CI (dtx_…7f3a)", "last used yesterday · expires Dec 11"],
@@ -3223,26 +3110,7 @@ function Body({ sec }: { sec: string }) {
 }
 
 const LEADS: Record<string, string> = {
-  workspace: "Your workspace name, address, and identity.",
-  language: "Language and regional formats.",
-  datetime: "How dates and times appear across the workspace.",
   members: `people have access to this workspace.`,
-  projects: "Defaults for new projects and archived work.",
-  permissions: "Review role permissions and change optional grants for Team Members.",
-  agents: "The agents every project uses: what they may do, their model, and their instructions. Versioned and audited.",
-  rules: "Rules every agent follows, and skills they can use, across every project.",
-  automations: "Agents that run on a schedule or when something happens. Their changes still wait for approval.",
-  github: "The GitHub App's installations, and the repository each project reads code from.",
-  sandbox: "The hosts Kai's sandboxes may reach besides the model API. Owners and admins; every change is audited.",
-  audit: "Everything people and agents changed, who asked, and who approved.",
-  "notif-email": "Choose what reaches you, and where.",
-  profile: "How you appear to others in the workspace.",
-  preferences: "Personal defaults for how you work.",
-  "my-models": "Your own model keys and the model you start conversations on.",
-  "my-agents": "How you like each agent to work, for the conversations you start. Only you see these.",
-  password: "Use a long password you don't use anywhere else.",
-  sessions: "Browsers and apps signed in to your account, and the tokens that act as you.",
-  browser: "The Browser pane beside a coding session in the desktop app. These settings are this computer's.",
 };
 
 // Old sec ids fold into a page: Agents holds Rules and Automations, Notifications holds the
@@ -3345,8 +3213,8 @@ export function Settings() {
         <div className="set-in" key={sec}>
           {title && (
             <>
-              <h1>{title[1]}</h1>
-              <p className="lead">{lead}</p>
+              <h1 style={lead ? undefined : { marginBottom: 20 }}>{title[1]}</h1>
+              {lead && <p className="lead">{lead}</p>}
             </>
           )}
           {SEC_TABS[page] && (

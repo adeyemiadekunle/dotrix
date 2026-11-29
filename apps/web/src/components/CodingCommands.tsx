@@ -8,11 +8,11 @@ export type WorkerName = "explorer" | "tester" | "triage" | "reviewer";
 
 /** What `/` offers in Code's message box: Kai's workers, then picking an issue. */
 export const SLASH_COMMANDS: { cmd: string; worker?: WorkerName; label: string; hint: string; commands?: boolean }[] = [
-  { cmd: "explore", worker: "explorer", label: "Explore", hint: "Find where things are and how they work; changes nothing" },
-  { cmd: "test", worker: "tester", label: "Test", hint: "Run the tests, linters and builds and report what failed", commands: true },
-  { cmd: "triage", worker: "triage", label: "Triage", hint: "Reproduce a failure and find where it starts; doesn't fix it", commands: true },
-  { cmd: "review", worker: "reviewer", label: "Review", hint: "Review a change against the issue; changes nothing" },
-  { cmd: "issue", label: "Issue", hint: "Link one of your issues" },
+  { cmd: "explore", worker: "explorer", label: "Explore", hint: "Explore codebase (read-only)" },
+  { cmd: "test", worker: "tester", label: "Test", hint: "Run tests, linters, and builds", commands: true },
+  { cmd: "triage", worker: "triage", label: "Triage", hint: "Reproduce and trace a failure", commands: true },
+  { cmd: "review", worker: "reviewer", label: "Review", hint: "Review changes against the issue" },
+  { cmd: "issue", label: "Issue", hint: "Link an issue" },
 ];
 
 const workerLabel = (worker: WorkerName) => SLASH_COMMANDS.find((c) => c.worker === worker)?.label ?? worker;
@@ -48,7 +48,7 @@ export function EffortPick({ value, effort, onChange }: { value: string | null; 
     );
   }
   return (
-    <span className="cmp-approval-wrap" data-tip="How hard the model thinks: higher is slower and uses more of your key">
+    <span className="cmp-approval-wrap" data-tip="Effort">
       <Select value={value ?? "default"} onValueChange={(next) => onChange(next === "default" ? null : next)}>
         <SelectTrigger size="sm" variant="ghost" aria-label="Effort" className="cmp-approval-trigger cmp-effort-trigger">
           <Ic n="gauge" s={12} />
@@ -70,7 +70,7 @@ export function EffortPick({ value, effort, onChange }: { value: string | null; 
 /** The worker a turn starts with, above the message box; × takes it off. */
 export function WorkerChip({ worker, onRemove }: { worker: WorkerName; onRemove: () => void }) {
   return (
-    <span className="cmp-chip" title={`Kai hands this to its ${workerLabel(worker).toLowerCase()} worker`}>
+    <span className="cmp-chip" title={workerLabel(worker)}>
       <Ic n="users" s={12} />
       <span className="trunc">/{SLASH_COMMANDS.find((c) => c.worker === worker)?.cmd}</span>
       <ActionButton className="ibtn ibtn-xs" onClick={onRemove} aria-label={`Remove /${SLASH_COMMANDS.find((c) => c.worker === worker)?.cmd}`}>

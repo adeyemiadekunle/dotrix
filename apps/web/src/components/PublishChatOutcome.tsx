@@ -107,13 +107,11 @@ export function PublishChatOutcome({ scope, runId, reply }: { scope: Scope; runI
           >
             Share to project…
           </button>
-          <span className="faint">Preview a document or task before sharing.</span>
         </div>
       )}
       {open && (
         <section className="panel" aria-label="Publish selected outcome">
           <div className="panel-b">
-            <p>Share an agreed outcome with people who can access this project. Only the content below is published; your conversation stays private.</p>
             {!preview ? (
               <>
                 <div className="field">
@@ -190,9 +188,6 @@ export function PublishChatOutcome({ scope, runId, reply }: { scope: Scope; runI
                 {(document.isError || predecessor.isError || files.isError || issues.isError) && (
                   <p role="alert">Could not load shared context. Reload it before selecting a link.</p>
                 )}
-                <p className="faint">
-                  Remove private details, secrets and transcript links. Include the agreed scope, rationale and any open questions a teammate needs.
-                </p>
                 <button
                   className="btn btn-sm btn-primary"
                   disabled={
@@ -214,8 +209,7 @@ export function PublishChatOutcome({ scope, runId, reply }: { scope: Scope; runI
             ) : (
               <>
                 <p>
-                  <b>Destination:</b> {destination === "task" ? "A new unassigned task, To do" : `A new document in ${destination}/`}. Existing documents are
-                  preserved.
+                  <b>Destination:</b> {destination === "task" ? "A new unassigned task, To do" : `A new document in ${destination}/`}.
                 </p>
                 <p>
                   <b>Visibility:</b> People with access to this project.
@@ -234,21 +228,12 @@ export function PublishChatOutcome({ scope, runId, reply }: { scope: Scope; runI
                       <Markdown>{file.content}</Markdown>
                     </details>
                   ))}
-                {reviewed.predecessor && (
-                  <p role="note">
-                    The previous decision's text is retained. A new version appends a “Superseded by” link to this new decision. If it changes before
-                    publication, you must review it again.
-                  </p>
-                )}
-                <p className="faint">
-                  This is a human publication. It does not start coding, approve agent changes, or mark implementation complete. Documents can be corrected
-                  later in Knowledge with version history.
-                </p>
+                {reviewed.predecessor && <p role="note">The previous decision's text is retained with a “Superseded by” link.</p>}
                 <label>
                   <input type="checkbox" checked={acknowledged} disabled={save.isPending} onChange={(e) => setAcknowledged(e.target.checked)} /> I reviewed this
                   content and want to share it with the project.
                 </label>
-                {save.isError && <p role="alert">{errorMessage(save.error)} Your draft is retained. Retry the same publication safely.</p>}
+                {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
                 <div className="row" style={{ gap: 8, marginTop: 12 }}>
                   <button
                     className="btn btn-sm btn-secondary"

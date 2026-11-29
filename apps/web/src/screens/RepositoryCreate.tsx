@@ -56,11 +56,11 @@ export function RepositoryCreate({
     <section aria-label="Create repository">
       <h2>Start a new repository</h2>
       <p>
-        For a personal GitHub account,{" "}
+        Organisations only. For personal accounts,{" "}
         <a href="https://github.com/new" target="_blank" rel="noreferrer">
           create the repository on GitHub
         </a>{" "}
-        with a README, grant the GitHub App access, then refresh and select it here. Dotrix can create repositories directly in organisations only.
+        with a README, grant the GitHub App access, then refresh.
       </p>
       {!!organisations.length && (
         <>
@@ -112,8 +112,7 @@ export function RepositoryCreate({
           {stage === "confirm" && (
             <>
               <p>
-                Create <strong>{fullName}</strong> as a <strong>{privateRepo ? "private" : "public"}</strong> repository with a README? Creating it does not
-                connect it to this project.
+                Create <strong>{fullName}</strong> ({privateRepo ? "private" : "public"}, with README)?
               </p>
               <button className="btn btn-primary" disabled={busy || !installation || !!existing} onClick={() => void create()}>
                 {busy ? "Creating repository…" : "Confirm creation"}
@@ -126,8 +125,7 @@ export function RepositoryCreate({
           {stage === "uncertain" && (
             <>
               <p role="alert">
-                {error} Creation was not confirmed. Check {fullName} on GitHub and refresh the repository list before trying again. A repository already created
-                there is not deleted by leaving setup.
+                {error} Creation was not confirmed. Check {fullName} on GitHub and refresh before retrying.
               </p>
               <button
                 className="btn btn-secondary"
@@ -149,10 +147,8 @@ export function RepositoryCreate({
               </button>
             </>
           )}
-          {existing && (
-            <p role="status">{existing.full_name} already exists. Select it in the repository list to connect it; no new repository will be created.</p>
-          )}
-          {stage === "created" && <p role="status">Repository created. Review the selected repository, then choose Use repository to connect it.</p>}
+          {existing && <p role="status">{existing.full_name} already exists — select it above.</p>}
+          {stage === "created" && <p role="status">Repository created. Choose Use repository to connect it.</p>}
         </>
       )}
     </section>

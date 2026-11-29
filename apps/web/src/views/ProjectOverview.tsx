@@ -72,7 +72,7 @@ export function ProjectOverview({ p }: { p: Project }) {
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
                   <span className="muted" style={{ fontSize: 13 }}>
-                    No project purpose saved yet. Capture the problem, intended users, and goal so you and your agents share context.
+                    No project purpose yet.
                   </span>
                   {allowed("projects:manage") && (
                     <button className="btn btn-secondary btn-sm" onClick={() => editProject(p.id)}>
@@ -87,11 +87,7 @@ export function ProjectOverview({ p }: { p: Project }) {
           {isLive() && p.repo && (
             <section className="panel" aria-label="Repository baseline">
               <div className="panel-b">
-                <h2>Understand this repository</h2>
-                <p>
-                  Inventory the code, review cited explanations and add goals that code cannot establish. Confirm the baseline’s limits before planning
-                  substantial changes.
-                </p>
+                <h2>Repository baseline</h2>
                 <button className="btn btn-secondary" onClick={() => go("project", { id: p.key, tab: "knowledge" }, { search: "view=coverage" })}>
                   Review repository baseline
                 </button>
@@ -248,7 +244,7 @@ export function ProjectOverview({ p }: { p: Project }) {
                   </div>
                 ))
               ) : (
-                <span className="faint">Ask for a summary of what changed, what&apos;s blocked, and what&apos;s due.</span>
+                <span className="faint">No conversations yet.</span>
               )}
             </div>
           </section>

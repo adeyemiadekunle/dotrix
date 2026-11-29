@@ -111,18 +111,18 @@ export function ProjectReadiness({
 
       <div className="panel-b readiness-body">
         {!workspaceId ? (
-          <p className="readiness-sample">Illustrative sample. Sign in to see readiness from your saved project and personal model access.</p>
+          <p className="readiness-sample">Illustrative sample. Sign in to see project readiness.</p>
         ) : (
           <>
             {readiness.isPending && (
               <p className="muted" role="status" style={{ margin: 0 }}>
-                Loading saved readiness…
+                Loading readiness…
               </p>
             )}
             {readiness.isError && (
               <div className="alert danger" role="alert">
                 <Ic n="triangle-alert" s={15} />
-                <span>Readiness could not be loaded: {errorMessage(readiness.error)}. Project work remains available.</span>
+                <span>Couldn't load readiness: {errorMessage(readiness.error)}</span>
               </div>
             )}
             {data && !readiness.isError && (
@@ -194,7 +194,6 @@ export function ProjectReadiness({
                 </details>
               </>
             )}
-            <p className="readiness-foot">Saved state, not a live integration test. You can manage tasks and knowledge without connecting a model.</p>
           </>
         )}
       </div>

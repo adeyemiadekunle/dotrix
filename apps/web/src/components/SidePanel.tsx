@@ -870,9 +870,7 @@ function ReviewPanel({
           </p>
         )}
         {!run ? (
-          <p className="muted">
-            {loading ? "Loading Juno's review…" : failed ? "The review is unavailable." : "No review yet. Juno's progress and findings will appear here."}
-          </p>
+          <p className="muted">{loading ? "Loading Juno's review…" : failed ? "The review is unavailable." : "No review yet."}</p>
         ) : (
           <>
             <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
@@ -880,12 +878,9 @@ function ReviewPanel({
               {superseded && <span className="badge">Superseded by a later coding turn</span>}
             </div>
             {detailTab === "summary" ? (
-              <>
-                <div className="md">
-                  <Markdown>{run.reply || run.error || "Juno is reviewing the recorded evidence…"}</Markdown>
-                </div>
-                <p className="faint">Juno's review is separate from human acceptance, passing checks, and merging.</p>
-              </>
+              <div className="md">
+                <Markdown>{run.reply || run.error || "Juno is reviewing the recorded evidence…"}</Markdown>
+              </div>
             ) : detailTab === "findings" ? (
               findings.length ? (
                 findings.map(({ item, outputId }, index) => {
@@ -958,7 +953,7 @@ function ReviewPanel({
                   );
                 })
               ) : (
-                <p className="muted">No findings recorded. This does not establish that all checks passed.</p>
+                <p className="muted">No findings.</p>
               )
             ) : (
               <>
@@ -968,7 +963,7 @@ function ReviewPanel({
                   <dt>Coding turn</dt>
                   <dd className="mono">{text(context?.coding_run_id) || "Not linked to a coding turn"}</dd>
                   <dt>Verification</dt>
-                  <dd>{text(context?.verification) || "Independent check results are unavailable; reported results remain unchecked."}</dd>
+                  <dd>{text(context?.verification) || "Not verified independently."}</dd>
                 </dl>
                 {(run.sources ?? []).map((source) => (
                   <p key={source.label}>

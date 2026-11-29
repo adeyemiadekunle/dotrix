@@ -43,11 +43,6 @@ export function ActivityPage() {
       <div className="ph">
         <div>
           <h1>Activity</h1>
-          <p>
-            {solo
-              ? "Everything that's changed across your projects, by you and your agents."
-              : "Everything that's changed across the workspace, by people and agents."}
-          </p>
         </div>
       </div>
       <div className="row" style={{ gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
@@ -102,7 +97,7 @@ export function ActivityPage() {
         </div>
       ) : (
         <div className="panel">
-          <Empty icon="activity" title="No activity yet" text="Changes to tasks, documents, projects, and agent work will appear here as you build.">
+          <Empty icon="activity" title="No activity yet" text="Project and agent updates appear here.">
             <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
               {visibleProjects.length > 0 ? (
                 <>

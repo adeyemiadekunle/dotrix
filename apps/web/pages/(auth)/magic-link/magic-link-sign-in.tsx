@@ -39,11 +39,7 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
     );
   }
   return (
-    <AuthCard
-      title="Sign in to dotrix"
-      description="You opened a sign-in link from your email."
-      footer={<Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"}>Sign in another way</Link>}
-    >
+    <AuthCard title="Sign in to dotrix" footer={<Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"}>Sign in another way</Link>}>
       <div className="grid gap-4">
         <FormError message={error ? `${error.replace(/\.$/, "")}. Ask for a new link from the sign-in page.` : null} />
         <Button className="w-full" disabled={pending} onClick={() => void signIn()}>

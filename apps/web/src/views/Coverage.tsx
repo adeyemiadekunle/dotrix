@@ -88,11 +88,7 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
           </p>
         )}
         {!c?.snapshot ? (
-          <Empty
-            icon="git-branch"
-            title="No inventory yet"
-            text="Connect the project's GitHub repository (project settings → Repository). Every tracked file is then listed and classified after each push, without running anything."
-          />
+          <Empty icon="git-branch" title="No inventory yet" text="Connect the project's GitHub repository (project settings → Repository)." />
         ) : (
           <>
             <div className="row muted" style={{ gap: 10, flexWrap: "wrap", fontSize: 12.5, marginBottom: 12 }}>
@@ -108,11 +104,6 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
                 </button>
               ))}
             </div>
-            <p className="faint" style={{ fontSize: 12, margin: "0 0 12px" }}>
-              {c.discovery_complete
-                ? "Every path in scope has been read or is listed with why not. Gaps below can remain: the code alone can't say every requirement."
-                : "Listing is complete; reading isn't. A read file isn't proof its meaning was understood."}
-            </p>
             <div className="panel" role="table" aria-label="Domain coverage">
               {(c.domains ?? []).map((d) => (
                 <div key={d.domain} className="row" role="row" style={{ padding: "8px 14px", gap: 10, borderTop: "1px solid var(--border)" }}>
@@ -150,8 +141,8 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
                         {p.stale.length
                           ? p.stale.map((s) => `${s.path} (${STALE_WORDS[s.why]})`).join(", ")
                           : p.citations
-                            ? `${p.citations} citations, all read at this commit`
-                            : "No source citations; review assumptions and missing evidence"}
+                            ? `${p.citations} citations`
+                            : "No source citations"}
                       </div>
                     </div>
                     {canExplain && p.stale.length > 0 && (
