@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
+import { getHighlighter, resolveHighlightLang } from "@dotrix/ui/lib/highlighter";
 import { cn } from "@dotrix/ui/lib/utils";
 import { Button } from "@dotrix/ui/components/button";
 
@@ -25,11 +26,13 @@ function CodeBlock({ code, language, className }: { code: string; language?: str
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
-        const shiki = await import("shiki");
-        if (!(lang in shiki.bundledLanguages) && !(lang in shiki.bundledLanguagesAlias)) return;
+        const canonical = resolveHighlightLang(lang);
+        if (!canonical) return;
+        const highlighter = await getHighlighter(canonical);
+        if (!highlighter) return;
         // Shiki escapes the code itself; the HTML it returns is only its own markup.
-        const html = await shiki.codeToHtml(code, {
-          lang,
+        const html = highlighter.codeToHtml(code, {
+          lang: canonical,
           themes: { light: "github-light", dark: "github-dark" },
           defaultColor: false,
         });

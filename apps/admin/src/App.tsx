@@ -20,6 +20,7 @@ import {
   OctagonAlertIcon,
   type LucideIcon,
 } from "lucide-react";
+import { DotrixMark } from "@dotrix/ui/components/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 
@@ -78,14 +79,7 @@ const NAV_GROUPS: { title?: string; pages: AdminPage[] }[] = [
 ];
 
 function Mark({ size = 20 }: { size?: number }) {
-  const dots = [3, 10, 17].flatMap((y) => [3, 10, 17].map((x) => [x, y] as const));
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-      {dots.map(([x, y]) => (
-        <circle key={`${x}${y}`} cx={x} cy={y} r={x === 10 && y === 10 ? 3.2 : 1.7} fill="var(--brand)" opacity={x === 10 && y === 10 ? 1 : 0.62} />
-      ))}
-    </svg>
-  );
+  return <DotrixMark size={size} color="var(--brand)" />;
 }
 
 function usePage(): [string, (p: string) => void] {
@@ -139,12 +133,8 @@ function Login({ onAuth }: { onAuth: () => void }) {
         </span>
         <div>
           <h1>{first ? "Create the first admin account" : "Sign in to the console"}</h1>
-          <p className="ad-auth-sub">
-            {first
-              ? "This form is open only until the first account exists. The account is separate from any dotrix app account."
-              : "For whoever operates dotrix. A dotrix app account doesn't sign in here."}
-          </p>
-          {first && boot.data?.token_required && <p className="ad-auth-sub">Ask whoever deployed dotrix for the setup token (DOTRIX_ADMIN_BOOTSTRAP_TOKEN).</p>}
+          <p className="ad-auth-sub">{first ? "Operator account setup." : "Operator sign-in only."}</p>
+          {first && boot.data?.token_required && <p className="ad-auth-sub">Setup token required (DOTRIX_ADMIN_BOOTSTRAP_TOKEN).</p>}
         </div>
         {auth.isError && (
           <p className="ad-auth-error" role="alert">

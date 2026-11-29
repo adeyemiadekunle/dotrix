@@ -660,7 +660,7 @@ function Terminal() {
                 <span className="p">$</span> dotrix login
               </span>
               <span className="term-line" style={{ ["--i" as string]: 1 }}>
-                <span className="ok">✓</span> <span className="term-dim">Signed in as tanjim@acme.dev</span>
+                <span className="ok">✓</span> <span className="term-dim">Signed in as hello@dotrix.app</span>
               </span>
               <span className="term-line" style={{ ["--i" as string]: 2 }}>
                 <span className="p">$</span> dotrix link

@@ -120,6 +120,6 @@ def test_each_engine_sends_the_level_its_own_way() -> None:
 def test_which_engines_can_send_effort_to_which_providers() -> None:
     assert takes_effort(CodingAgent.CLAUDE_CODE, "anthropic") and not takes_effort(CodingAgent.CODEX, "anthropic")
     assert takes_effort(CodingAgent.OPENCODE, "anthropic")
-    # fx reaches Anthropic through its OpenAI-compatible endpoint, which ignores effort.
-    assert not takes_effort(CodingAgent.FX, "anthropic") and takes_effort(CodingAgent.FX, "openai")
+    # fx speaks Anthropic's own Messages API, which takes the level (its OpenAI-compatible endpoint ignores it).
+    assert takes_effort(CodingAgent.FX, "anthropic") and takes_effort(CodingAgent.FX, "openai")
     assert not any(takes_effort(agent, "nvidia") or takes_effort(agent, "mistral") for agent in CodingAgent)

@@ -87,39 +87,66 @@ const LUCIDE = path.dirname(require.resolve("lucide-static/icons/check.svg"));
 export function iconSubset(srcDir: string): Plugin {
   const id = "virtual:icons";
   const resolved = "\0" + id;
+  // Read the Lucide directory once instead of calling fs.existsSync() thousands of times per build.
+  const available = new Set(
+    fs
+      .readdirSync(LUCIDE)
+      .filter((name) => name.endsWith(".svg"))
+      .map((name) => name.slice(0, -4)),
+  );
+  const svgCache = new Map<string, string>();
   const walk = (dir: string): string[] =>
     fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
       const p = path.join(dir, e.name);
       return e.isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(e.name) ? [p] : [];
     });
-  const file = (name: string) => path.join(LUCIDE, `${name}.svg`);
+  const readGlyph = async (glyph: string): Promise<string> => {
+    const cached = svgCache.get(glyph);
+    if (cached !== undefined) return cached;
+    // The elements inside the <svg> (a 24-unit box, stroked with currentColor; see Ic).
+    const body = (await fs.promises.readFile(path.join(LUCIDE, `${glyph}.svg`), "utf8"))
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .trim()
+      .replace(/^<svg[^>]*>/, "")
+      .replace(/<\/svg>\s*$/, "")
+      .trim();
+    svgCache.set(glyph, body);
+    return body;
+  };
   return {
     name: "lucide-subset",
-    resolveId: (s) => (s === id ? resolved : null),
-    load(s) {
-      if (s !== resolved) return null;
-      const text = walk(srcDir)
-        .map((f) => fs.readFileSync(f, "utf8"))
-        .join("\n");
-      const out: Record<string, string> = {};
-      for (const [, name] of text.matchAll(/['"`]([a-z][a-z0-9]*(?:-[a-z0-9]+)*)['"`]/g)) {
-        if (out[name!] !== undefined) continue;
-        const glyph = CUSTOM[name!] ? name! : (ALIASES[name!] ?? name!);
-        if (CUSTOM[glyph]) {
-          out[name!] = CUSTOM[glyph]!;
-          continue;
+    resolveId: {
+      filter: { id: /^virtual:icons$/ },
+      handler: (s) => (s === id ? resolved : null),
+    },
+    load: {
+      filter: { id: /^\0virtual:icons$/ },
+      async handler(s) {
+        if (s !== resolved) return null;
+        const out: Record<string, string> = {};
+        const seen = new Set<string>();
+        const needed: Array<[string, string]> = [];
+        const sources = await Promise.all(walk(srcDir).map((f) => fs.promises.readFile(f, "utf8")));
+        for (const text of sources) {
+          for (const [, name] of text.matchAll(/['"`]([a-z][a-z0-9]*(?:-[a-z0-9]+)*)['"`]/g)) {
+            if (seen.has(name!)) continue;
+            seen.add(name!);
+            const glyph = CUSTOM[name!] ? name! : (ALIASES[name!] ?? name!);
+            if (CUSTOM[glyph]) {
+              out[name!] = CUSTOM[glyph]!;
+              continue;
+            }
+            if (!available.has(glyph)) continue;
+            needed.push([name!, glyph]);
+          }
         }
-        if (!fs.existsSync(file(glyph))) continue;
-        // The elements inside the <svg> (a 24-unit box, stroked with currentColor; see Ic).
-        out[name!] = fs
-          .readFileSync(file(glyph), "utf8")
-          .replace(/<!--[\s\S]*?-->/g, "")
-          .trim()
-          .replace(/^<svg[^>]*>/, "")
-          .replace(/<\/svg>\s*$/, "")
-          .trim();
-      }
-      return `export const ICONS = ${JSON.stringify(out)};`;
+        await Promise.all(
+          needed.map(async ([name, glyph]) => {
+            out[name] = await readGlyph(glyph);
+          }),
+        );
+        return `export const ICONS = ${JSON.stringify(out)};`;
+      },
     },
     // A new icon name in a file: the module's list changes too.
     handleHotUpdate(ctx) {

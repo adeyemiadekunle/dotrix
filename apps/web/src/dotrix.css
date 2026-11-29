@@ -673,7 +673,7 @@
   position: fixed;
   right: 20px;
   bottom: var(--launcher-b);
-  z-index: 73;
+  z-index: 48;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -908,6 +908,12 @@
   background: var(--amber);
   box-shadow: 0 0 0 2px var(--surface);
 }
+.page mark {
+  background: color-mix(in srgb, var(--amber) 24%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
 /* The panel: at the bottom right, above the launcher, over the page, as tall as its agents need.
    A click outside, Escape, or the launcher closes it. */
 .agents-panel.sheet {
@@ -916,7 +922,7 @@
   bottom: calc(var(--launcher-b) + var(--launcher-h, 0px));
   width: min(340px, calc(100vw - 32px));
   max-height: min(560px, calc(100vh - 96px - var(--launcher-h, 0px)));
-  z-index: 72;
+  z-index: 47;
   border: 0;
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -929,7 +935,7 @@
   display: block;
   position: fixed;
   inset: 0;
-  z-index: 71;
+  z-index: 46;
 }
 @media (max-width: 900px) {
   .agents-launcher {

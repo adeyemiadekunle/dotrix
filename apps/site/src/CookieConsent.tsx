@@ -87,8 +87,7 @@ export function useCookieConsent() {
             Cookie preferences
           </h2>
           <p>
-            Essential cookies keep sign-in working and remember this choice. If you accept, Cloudflare Web Analytics measures visits and page views.{" "}
-            <a href="/privacy#cookies">Privacy policy</a>
+            Essential cookies keep sign-in working. Optional Cloudflare Web Analytics measures visits. <a href="/privacy#cookies">Privacy policy</a>
           </p>
         </div>
         <div className="cookie-actions">
