@@ -210,6 +210,17 @@ body {
 .page-tools .input {
   width: 220px;
 }
+.date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.date-field .input {
+  width: auto;
+}
 
 /* Cards */
 .card {
@@ -299,7 +310,8 @@ body {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 1px;
-  background: var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--r-lg);
   overflow: hidden;
   box-shadow: var(--shadow-card);
@@ -310,6 +322,7 @@ body {
   gap: 3px;
   padding: 14px 16px;
   background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
   min-width: 0;
 }
 .hc-icon {
@@ -858,15 +871,25 @@ body {
     grid-column: 1 / -1;
     grid-row: 2;
     flex-direction: row;
-    align-items: end;
-    gap: 8px;
+    align-items: center;
+    gap: 6px;
     overflow-x: auto;
+    scrollbar-width: none;
+    padding-inline: 2px 18px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+  .ad-side nav::-webkit-scrollbar {
+    display: none;
   }
   .ad-nav-group {
     flex: none;
   }
+  .ad-nav-group h2 {
+    display: none;
+  }
   .ad-nav-group + .ad-nav-group {
-    padding-inline-start: 8px;
+    padding-inline-start: 6px;
     border-inline-start: 1px solid var(--border);
   }
   .ad-nav-group ul {

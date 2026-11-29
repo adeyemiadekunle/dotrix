@@ -139,12 +139,8 @@ function Login({ onAuth }: { onAuth: () => void }) {
         </span>
         <div>
           <h1>{first ? "Create the first admin account" : "Sign in to the console"}</h1>
-          <p className="ad-auth-sub">
-            {first
-              ? "This form is open only until the first account exists. The account is separate from any dotrix app account."
-              : "For whoever operates dotrix. A dotrix app account doesn't sign in here."}
-          </p>
-          {first && boot.data?.token_required && <p className="ad-auth-sub">Ask whoever deployed dotrix for the setup token (DOTRIX_ADMIN_BOOTSTRAP_TOKEN).</p>}
+          <p className="ad-auth-sub">{first ? "Operator account setup." : "Operator sign-in only."}</p>
+          {first && boot.data?.token_required && <p className="ad-auth-sub">Setup token required (DOTRIX_ADMIN_BOOTSTRAP_TOKEN).</p>}
         </div>
         {auth.isError && (
           <p className="ad-auth-error" role="alert">

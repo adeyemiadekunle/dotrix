@@ -100,8 +100,12 @@ const STATUS_TONE: Record<string, Tone> = {
   rejected: "muted",
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  pr_opened: "PR opened",
+};
+
 export function Status({ status }: { status: string }) {
-  return <Pill tone={STATUS_TONE[status] ?? "muted"}>{words(status)}</Pill>;
+  return <Pill tone={STATUS_TONE[status] ?? "muted"}>{STATUS_LABEL[status] ?? words(status)}</Pill>;
 }
 
 export function Tile({ label, value, foot, tone }: { label: string; value: ReactNode; foot?: ReactNode; tone?: Tone }) {
