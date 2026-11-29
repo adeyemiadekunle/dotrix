@@ -20,6 +20,7 @@ import {
   OctagonAlertIcon,
   type LucideIcon,
 } from "lucide-react";
+import { DotrixMark } from "@dotrix/ui/components/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 
@@ -78,14 +79,7 @@ const NAV_GROUPS: { title?: string; pages: AdminPage[] }[] = [
 ];
 
 function Mark({ size = 20 }: { size?: number }) {
-  const dots = [3, 10, 17].flatMap((y) => [3, 10, 17].map((x) => [x, y] as const));
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-      {dots.map(([x, y]) => (
-        <circle key={`${x}${y}`} cx={x} cy={y} r={x === 10 && y === 10 ? 3.2 : 1.7} fill="var(--brand)" opacity={x === 10 && y === 10 ? 1 : 0.62} />
-      ))}
-    </svg>
-  );
+  return <DotrixMark size={size} color="var(--brand)" />;
 }
 
 function usePage(): [string, (p: string) => void] {

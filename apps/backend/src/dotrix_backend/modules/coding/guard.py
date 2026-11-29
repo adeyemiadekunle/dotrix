@@ -11,6 +11,7 @@ whose patch or summary carries the run's own model key is refused (`leaks`).
 from __future__ import annotations
 
 import base64
+import posixpath
 from fnmatch import fnmatch
 from pathlib import PurePosixPath
 
@@ -37,22 +38,47 @@ CI_SENSITIVE = (
 )
 
 
+_CI_CONFIG_LOWER = frozenset(name.lower() for name in CI_CONFIG)
+_CI_CONFIG_DIRS_LOWER = frozenset(name.lower() for name in CI_CONFIG_DIRS)
+_CI_SENSITIVE_LOWER = tuple(pattern.lower() for pattern in CI_SENSITIVE)
+
+
+def _normalized_parts(path: str) -> tuple[tuple[str, ...], str, bool]:
+    """Normalize a repo-relative path across separators, leading slashes, dot segments, and case."""
+    slashed = path.replace("\\", "/")
+    raw_parts = [part for part in slashed.split("/") if part]
+    if ".." in raw_parts:
+        return tuple(raw_parts), slashed, True
+    normalized = posixpath.normpath(slashed).lstrip("/")
+    if normalized == ".":
+        return (), "", False
+    parts = PurePosixPath(normalized).parts
+    return parts, normalized, False
+
+
 def refused(path: str) -> str | None:
     """Why a changed path isn't allowed in a coding run's PR, or None."""
-    parts = PurePosixPath(path).parts
-    if ".dotrix" in parts:
+    parts, normalized, has_parent = _normalized_parts(path)
+    if has_parent:
+        return f"{path}: path traversal ('..') isn't allowed in coding runs"
+    lower_parts = tuple(part.lower() for part in parts)
+    if ".dotrix" in lower_parts:
         return f"{path}: .dotrix/ stays on the platform, never in a code repo"
-    if ".git" in parts:
+    if ".git" in lower_parts:
         return f"{path}: git's own folder"
-    if parts and (parts[0] in CI_CONFIG_DIRS or path in CI_CONFIG):
+    if lower_parts and (lower_parts[0] in _CI_CONFIG_DIRS_LOWER or normalized.lower() in _CI_CONFIG_LOWER):
         return f"{path}: CI configuration isn't changed by coding runs (it would run with the repo's secrets)"
     return None
 
 
 def ci_sensitive(paths: list[str]) -> list[str]:
     """The changed files CI may run (build scripts, test setup): for a person to review first."""
-    return [path for path in paths if any(fnmatch(part, pattern) for part in PurePosixPath(path).parts
-                                          for pattern in CI_SENSITIVE)]
+    matched: list[str] = []
+    for path in paths:
+        parts, _, _ = _normalized_parts(path)
+        if any(fnmatch(part.lower(), pattern) for part in parts for pattern in _CI_SENSITIVE_LOWER):
+            matched.append(path)
+    return matched
 
 
 def needs_a_person(approval_mode: str, paths: list[str]) -> tuple[bool, list[str]]:

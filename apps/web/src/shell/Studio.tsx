@@ -1,6 +1,6 @@
 // The workspace app (the render loop): your preferences on
 // <html>, the page title, the shell with the screen for the URL, and the overlay layers.
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 import { hasSession } from "@/lib/api";
 
@@ -17,28 +17,36 @@ import { ModalLayer } from "../overlays/Modals";
 import { installDragDrop } from "../core/dragdrop";
 import { installKeyboard } from "../core/keyboard";
 import { Palette } from "../overlays/Palette";
-import { Chat } from "../screens/Chat";
-import { Coding } from "../screens/Coding";
-import { MemberPage, Members } from "../screens/Members";
-import { Settings } from "../screens/Settings";
 import { ModelGate } from "../screens/ModelSetup";
 import { Home } from "../screens/Home";
-import { Inbox } from "../screens/Inbox";
-import { Project } from "../screens/Project";
-import { Projects } from "../screens/Projects";
-import { ActivityPage } from "../screens/Activity";
 import { Search } from "../screens/Search";
-import { Skills } from "../screens/Skills";
-import { MyTasks, WorkspaceTasks } from "../screens/TaskPages";
 import { Empty } from "../ui/helpers";
 import { ROUTE_NAMES, Shell, routeName } from "./Shell";
+
+// Code-split secondary workspace screens so the initial bundle stays lean and only loads
+// heavy views (Chat, Coding, Settings, Project, Docs/Graph) when navigated to.
+const lazyScreen = <T extends Record<string, unknown>, K extends keyof T>(loader: () => Promise<T>, key: K) =>
+  lazy(() => loader().then((m) => ({ default: m[key] as ComponentType })));
+
+const Chat = lazyScreen(() => import("../screens/Chat"), "Chat");
+const Coding = lazyScreen(() => import("../screens/Coding"), "Coding");
+const Members = lazyScreen(() => import("../screens/Members"), "Members");
+const MemberPage = lazyScreen(() => import("../screens/Members"), "MemberPage");
+const Settings = lazyScreen(() => import("../screens/Settings"), "Settings");
+const Inbox = lazyScreen(() => import("../screens/Inbox"), "Inbox");
+const Project = lazyScreen(() => import("../screens/Project"), "Project");
+const Projects = lazyScreen(() => import("../screens/Projects"), "Projects");
+const ActivityPage = lazyScreen(() => import("../screens/Activity"), "ActivityPage");
+const Skills = lazyScreen(() => import("../screens/Skills"), "Skills");
+const MyTasks = lazyScreen(() => import("../screens/TaskPages"), "MyTasks");
+const WorkspaceTasks = lazyScreen(() => import("../screens/TaskPages"), "WorkspaceTasks");
 
 // A real workspace's pending invites join its members once it loads (Members, Settings).
 onLoaded.push(() => void loadInvites());
 // A run that stopped at its model's limit since: say so, with Continue.
 onLoaded.push(limitToasts);
 
-const SCREENS: Partial<Record<Route, () => ReactNode>> = {
+const SCREENS: Partial<Record<Route, ComponentType>> = {
   home: Home,
   mytasks: MyTasks,
   tasks: WorkspaceTasks,
@@ -227,7 +235,9 @@ export function Studio() {
     <>
       <Shell>
         <ModelGate>
-          <Screen />
+          <Suspense fallback={null}>
+            <Screen />
+          </Suspense>
         </ModelGate>
       </Shell>
       <Drawer />
