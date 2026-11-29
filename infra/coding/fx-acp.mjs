@@ -69,6 +69,13 @@ const model = arg("--model");
 // level; Anthropic's OpenAI-compatible endpoint ignores it). A session keeps the one it started with.
 const PROTOCOLS = new Set(["openai-chat-completions", "anthropic-messages"]);
 const askedProtocol = arg("--protocol") ?? "openai-chat-completions";
+// The header the provider reads the key from, when it isn't `Authorization: Bearer`: Anthropic's `x-api-key`.
+// fx sends it from the key's variable (`headers`, with `auth: none`), and the sandbox writes the key into it.
+const keyHeader = arg("--key-header");
+if (keyHeader !== undefined && keyHeader !== "x-api-key") {
+  process.stdout.write(`${JSON.stringify({ type: "error", message: "The coding engine's provider settings were refused" })}\n`);
+  process.exit(1);
+}
 if (!PROTOCOLS.has(askedProtocol)) {
   process.stdout.write(`${JSON.stringify({ type: "error", message: "The coding engine's provider settings were refused" })}\n`);
   process.exit(1);
@@ -297,6 +304,10 @@ for (const worker of workerProfiles ?? []) {
   const written = JSON.parse(readFileSync(join(fxHome, "settings.json"), "utf8"));
   for (const name of workerModels) written.providers.dotrix.model_metadata[name] ??= { ...written.providers.dotrix.model_metadata[model] };
   written.providers.dotrix.protocol = protocol;
+  if (keyHeader) {
+    written.providers.dotrix.auth = { type: "none" };
+    written.providers.dotrix.headers = { [keyHeader]: { env: keyEnv } };
+  }
   writeFileSync(join(fxHome, "settings.json"), JSON.stringify(written), { mode: 0o600 });
 }
 
@@ -322,6 +333,7 @@ const HOST_KEY = createHash("sha256")
       workers: workerProfiles ?? null,
       ...(efforts ? { efforts } : {}),
       ...(protocol !== "openai-chat-completions" ? { protocol } : {}),
+      ...(keyHeader ? { keyHeader } : {}),
       ...(planMode ? { planMode: true } : {}),
     }),
   )

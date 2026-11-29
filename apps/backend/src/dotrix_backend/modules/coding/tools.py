@@ -863,9 +863,12 @@ def takes_effort(agent: CodingAgent, provider: str) -> bool:
 
 
 # The API fx speaks to a provider where it isn't the OpenAI-compatible one: Anthropic's Messages API takes an effort
-# level and keeps Claude's thinking between turns. fx sends the key as `Authorization: Bearer`, which both sandboxes
-# already inject for fx. A session keeps the protocol it started with (fx-acp.mjs saves it with the session).
+# level and keeps Claude's thinking between turns. A session keeps the protocol it started with (fx-acp.mjs saves it
+# with the session).
 FX_PROTOCOLS = {"anthropic": "anthropic-messages"}
+# The header a provider reads its key from, when it isn't `Authorization: Bearer` (on either API): fx sends it from the
+# key's variable, and both sandboxes write the key into it (`docker_cloud.key_injection`, dotrix-fx-anthropic.yaml).
+FX_KEY_HEADERS = {"anthropic": "x-api-key"}
 
 FX_ENDPOINTS = {
     "openai": "https://api.openai.com/v1",
@@ -944,6 +947,8 @@ class Fx:
         argv = ["node", self.driver, "--base-url", self._base_url(), "--key-env", self.key_env, "--model", name]
         if protocol := FX_PROTOCOLS.get(self.provider):
             argv += ["--protocol", protocol]
+        if header := FX_KEY_HEADERS.get(self.provider):
+            argv += ["--key-header", header]
         if body := FX_EFFORT.get(self.provider):
             # Every level name with this provider's request field (fx's `reasoning_efforts`): the same for each turn,
             # so the session's engine is kept when the level changes; `--effort` picks this turn's (none: `auto`).

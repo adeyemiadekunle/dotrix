@@ -812,11 +812,20 @@ def test_fx_on_anthropic_speaks_the_messages_api_and_a_session_keeps_its_protoco
     assert argv[argv.index("--protocol") + 1] == "anthropic-messages"
     assert json.loads(base64.b64decode(argv[argv.index("--efforts") + 1]))["high"] == {"output_config": {"effort": "high"}}
     assert "--protocol" not in tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()).command("openai:gpt-6.1")
+    # Anthropic reads the key from `x-api-key` (fx sends it from the key's variable; the sandbox writes the key there).
+    assert argv[argv.index("--key-header") + 1] == "x-api-key"
+    assert "--key-header" not in tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()).command("openai:gpt-6.1")
+    from dotrix_backend.modules.coding.docker_cloud import key_injection
+
+    assert key_injection(tool_for(CodingAgent.FX, "anthropic:claude-opus-5-5", _settings()))["header"] == "x-api-key"
+    assert key_injection(tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()))["header"] == "Authorization"
 
     settings_file = Path(fake_fx["HOME"]) / ".fx" / "settings.json"
     record = Path(fake_fx["HOME"]) / ".fx" / "dotrix" / "s1.json"
-    _drive(fake_fx, "Fix the tests", "--protocol", "anthropic-messages")
-    assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "anthropic-messages"
+    _drive(fake_fx, "Fix the tests", "--protocol", "anthropic-messages", "--key-header", "x-api-key")
+    provider = json.loads(settings_file.read_text())["providers"]["dotrix"]
+    assert provider["protocol"] == "anthropic-messages"
+    assert provider["auth"] == {"type": "none"} and provider["headers"] == {"x-api-key": {"env": "OPENAI_API_KEY"}}
     assert json.loads(record.read_text())["protocol"] == "anthropic-messages"
     _drive(fake_fx, "Again", "--resume")  # no --protocol this time: the session's own
     assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "anthropic-messages"
@@ -826,6 +835,7 @@ def test_fx_on_anthropic_speaks_the_messages_api_and_a_session_keeps_its_protoco
     _drive(fake_fx, "Once more", "--resume", "--protocol", "anthropic-messages")
     assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "openai-chat-completions"
     assert _drive(fake_fx, "x", "--protocol", "smtp")[-1]["type"] == "error"
+    assert _drive(fake_fx, "x", "--key-header", "cookie")[-1]["type"] == "error"
 
 
 @pytest.mark.parametrize(("request_", "allowed"), [
