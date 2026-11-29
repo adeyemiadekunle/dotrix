@@ -859,6 +859,25 @@ def test_a_worker_starts_only_with_its_profile(fake_fx, request_, allowed) -> No
     assert settings["permission"] == {"*": "allow", "subagent": "ask"} and settings["permission_mode"] == "ask"
 
 
+def test_a_worker_started_with_its_profile_takes_messages_on_later_turns_until_closed(fake_fx) -> None:
+    """A worker stays open between turns, and fx refuses a profile on a message to one already started, so the names
+    started with their profile are kept with the session (checked with the real fx 0.0.18-kai.2: a message on the next
+    turn, and after a fresh host restored the session, went through; after `close`, the name needs its profile)."""
+    def answer() -> str:  # the driver's answer to the turn's permission request
+        return next(c for c in reversed(_logged(fake_fx)) if c["method"] is None and "result" in c)["result"]["outcome"]["optionId"]
+
+    _drive(fake_fx, "worker_perm " + json.dumps({"action": "message", "agent": "explorer", "profile": "explorer",
+                                                  "message": "Where is main?"}), *_profile())
+    assert answer() == "allow_once"
+    later = {"action": "message", "agent": "explorer", "message": "And the tests?"}
+    events = _drive(fake_fx, "worker_perm " + json.dumps(later), "--resume", *_profile(), "--profile-digest", _digest())
+    assert answer() == "allow_once" and not [e for e in events if e["type"] == "warning"]
+    _drive(fake_fx, "worker_perm " + json.dumps({"action": "close", "agent": "explorer"}), "--resume", *_profile(),
+           "--profile-digest", _digest())
+    events = _drive(fake_fx, "worker_perm " + json.dumps(later), "--resume", *_profile(), "--profile-digest", _digest())
+    assert answer() == "reject_once" and [e for e in events if e["type"] == "warning"]
+
+
 @pytest.mark.parametrize("drop_profile", [False, True])
 def test_saved_workers_changed_since_the_session_started_never_run(fake_fx, drop_profile) -> None:
     _drive(fake_fx, "Fix the tests", *_profile())
