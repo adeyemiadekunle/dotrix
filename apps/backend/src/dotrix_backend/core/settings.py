@@ -301,6 +301,13 @@ class Settings(DatabaseSettings):
     # (agents/llm.py `thinking_options`): Anthropic's effort (low … max; Haiku 5.5 rarely thinks at its
     # default, medium), OpenAI's reasoning effort. A provider left out keeps its own defaults and shows none.
     chat_thinking_effort: dict[str, str] = {"anthropic": "high", "openai": "medium"}
+    # Read each provider's models list with a person's own key for the effort levels its models take
+    # (core/model_effort.py), when the key is saved and daily. None: on, except in tests (no network there).
+    model_effort_fetch: bool | None = None
+
+    @property
+    def model_effort_fetch_enabled(self) -> bool:
+        return self.model_effort_fetch if self.model_effort_fetch is not None else self.env != "test"
     # USD per million tokens, (input, cached input, cache write, output), for coding engines that report
     # tokens but no cost (Codex, fx); added to and replacing core/model_prices.py's PRICES.
     model_prices: dict[str, list[float]] = {}

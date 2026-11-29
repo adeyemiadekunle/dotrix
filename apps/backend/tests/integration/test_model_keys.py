@@ -184,3 +184,43 @@ def test_limit_errors_are_told_apart() -> None:
     except ValueError as outer:
         assert "RESOURCE_EXHAUSTED" in (limit_error(outer) or "")
     assert limit_error(ValueError("bad request: missing field")) is None
+
+
+async def test_effort_levels_come_from_the_provider_for_your_key(world, db_client, db_session) -> None:
+    import httpx
+
+    from dotrix_backend.modules.model_keys.service import PersonalKeys
+
+    _, ada, cat, _, _ = await world()
+    await db_client.put("/v1/me/model-keys/anthropic", json={"api_key": KEY}, headers=ada.headers)
+    efforts = (await db_client.get("/v1/me/models", headers=ada.headers)).json()["efforts"]
+    # Before the provider has been asked: its documentation's levels.
+    assert efforts["anthropic:claude-opus-5-5"]["default"] == "medium"
+    assert [level["label"] for level in efforts["anthropic:claude-opus-5-5"]["levels"]] == ["Low", "Medium", "High", "Extra high", "Max"]
+    assert not any(model.startswith("nvidia:") or model.startswith("mistral:") for model in efforts)
+
+    asked: list[str] = []
+
+    def models_api(request: httpx.Request) -> httpx.Response:
+        asked.append(request.headers["x-api-key"])
+        return httpx.Response(200, json={"data": [
+            {"id": "claude-opus-5-5", "capabilities": {"effort": {"supported": True, "low": {"supported": True},
+                                                                  "high": {"supported": True}, "max": {"supported": False}}}},
+            {"id": "claude-sonnet-5", "capabilities": {"effort": {"supported": False}}},
+        ], "has_more": False})
+
+    secrets = db_client._transport.app.state.secrets  # type: ignore[attr-defined]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(models_api)) as client:
+        assert await PersonalKeys(db_session, secrets).refresh_efforts(ada.id, "anthropic", client)
+    assert asked == [KEY]  # the person's own key, and only theirs
+    efforts = (await db_client.get("/v1/me/models", headers=ada.headers)).json()["efforts"]
+    assert [level["name"] for level in efforts["anthropic:claude-opus-5-5"]["levels"]] == ["low", "high"]
+    assert "anthropic:claude-sonnet-5" not in efforts  # it said: no levels
+    assert "anthropic:claude-haiku-5-5" in efforts  # not in its answer: the documentation's
+    assert "anthropic:claude-opus-5-5" in (await db_client.get("/v1/me/models", headers=cat.headers)).json()["efforts"]
+
+    # A new key may see other models: what the old one was told is dropped.
+    await db_client.put("/v1/me/model-keys/anthropic", json={"api_key": KEY[:-4] + "ABCD"}, headers=ada.headers)
+    row = await db_session.scalar(select(UserModelKey).where(UserModelKey.user_id == ada.id))
+    await db_session.refresh(row)
+    assert row.efforts is None and row.efforts_checked_at is None

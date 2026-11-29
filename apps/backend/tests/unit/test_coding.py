@@ -730,7 +730,7 @@ def test_claude_code_starts_kai_s_workers_and_lists_them_with_its_background_tas
     argv = tool.command(None)
     assert "Agent" in _flag(argv, "--tools").split(",") and "Agent" in _flag(argv, "--allowedTools").split(",")
     agents = json.loads(_flag(argv, "--agents"))
-    assert set(agents) == {"explorer", "tester", "reviewer"}
+    assert set(agents) == {"explorer", "tester", "triage", "reviewer"}
     assert agents["explorer"]["tools"] == ["Read", "Glob", "Grep"]
     assert agents["tester"]["tools"] == ["Bash", "Read", "Glob", "Grep"]
     assert agents["explorer"]["maxTurns"] == 30 and agents["explorer"]["prompt"].startswith("You are one of Kai's workers.")
@@ -804,7 +804,7 @@ def test_opencode_starts_kai_s_workers_under_their_own_permissions() -> None:
     argv = tool.command("nvidia:test")
     config = json.loads(next(a.partition("=")[2] for a in argv if a.startswith("OPENCODE_CONFIG_CONTENT=")))
     agents = config["agents"]
-    assert set(agents) == {"explorer", "tester", "reviewer"} and agents["explorer"]["mode"] == "subagent"
+    assert set(agents) == {"explorer", "tester", "triage", "reviewer"} and agents["explorer"]["mode"] == "subagent"
     rules = agents["explorer"]["permissions"]
     assert rules[0] == {"action": "*", "resource": "*", "effect": "deny"}
     allowed = [r["action"] for r in rules if r["effect"] == "allow"]

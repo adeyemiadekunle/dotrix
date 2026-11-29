@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dotrix_backend.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, WorkspaceScopedMixin
@@ -38,3 +40,7 @@ class UserModelKey(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     credential_saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     limit_reached_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     limit_message: Mapped[str | None] = mapped_column(String(500))
+    # What the provider's models API said each model can do with this key (core/model_effort.py): the bare model id
+    # to {"levels": [...], "default": ...}; None until it first answered. Refreshed when the key is saved and daily.
+    efforts: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    efforts_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

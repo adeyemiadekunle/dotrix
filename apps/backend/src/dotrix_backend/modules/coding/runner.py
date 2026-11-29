@@ -484,6 +484,7 @@ class CodingWorker:
             logger.info("coding run %s: Kai on %s (model %s)%s", run.id, agent.value, model or "default",
                         ", publishing only" if publish_only else "")
             key: str | None = None
+            tuning = dict(run.workers_snapshot or {})  # the session's own models and levels for Kai's workers
             if not publish_only:
                 if self.sandbox is None:
                     raise RunFailed("Cloud coding isn't set up on this server (DOTRIX_CODING_SANDBOX): "
@@ -690,7 +691,7 @@ class CodingWorker:
                 resumed = False
                 claude_session = uuid.uuid4()
             extra = tool.session_args(claude_session, resumed)
-            brief, profile_args = _profile(tool, brief, resumed, profile_digest, plan=plan_mode)
+            brief, profile_args = _profile(tool, brief, resumed, profile_digest, plan=plan_mode, tuning=tuning)
             extra += profile_args
             started = datetime.now(UTC)
             summary, reported = await self._code(run_id, box, tool, model, claude_session, brief, extra,
@@ -1042,6 +1043,8 @@ class CodingWorker:
             if skill_run is None or not self._holds(skill_run) or skill_run.status is not CodingRunStatus.RUNNING:
                 raise _ReconciliationRequired()
             skill_snapshot = skill_run.skill_snapshot or {}
+            effort = skill_run.effort  # the level this turn asked for, sent by the engine (None: the provider's own)
+            tuning = dict(skill_run.workers_snapshot or {})
             # The session's environment: its variables are set for the tool and every command it runs.
             environment = dict(skill_run.environment_snapshot) if skill_run.environment_snapshot else None
             tool_capabilities = describe(skill_run, self.settings)
@@ -1149,14 +1152,15 @@ class CodingWorker:
         try:
             plan_extra = extra + (["--plan"] if getattr(tool, "takes_profile", False) and "--plan" not in extra else [])
             browser_argv = (
-                tool.command(model, browser=True, browser_engine=self.settings.coding_browser_engine)
+                tool.command(model, browser=True, browser_engine=self.settings.coding_browser_engine, effort=effort, tuning=tuning)
                 if browser
-                else tool.command(model, browser=False)
+                else tool.command(model, browser=False, effort=effort, tuning=tuning)
             )
             if research is not None:
-                browser_argv = tool.command(model, browser=browser, browser_engine=self.settings.coding_browser_engine, research=research)
+                browser_argv = tool.command(model, browser=browser, browser_engine=self.settings.coding_browser_engine,
+                                            research=research, effort=effort, tuning=tuning)
                 research_job = asyncio.create_task(serve_research(box, research[0], self.settings, cancel))
-            command = readonly_command(tool.command(model, browser=False) + plan_extra) if plan_mode else browser_argv + extra
+            command = readonly_command(tool.command(model, browser=False, effort=effort, tuning=tuning) + plan_extra) if plan_mode else browser_argv + extra
             command = with_variables(command, environment)
             result = await box.exec(
                 command,
@@ -1919,7 +1923,7 @@ async def end_cut_off_runs(session: AsyncSession, settings: Settings, *, everyth
 
 
 def _profile(
-    tool: CodingTool, brief: str, resumed: bool, pinned: str | None, *, plan: bool = False,
+    tool: CodingTool, brief: str, resumed: bool, pinned: str | None, *, plan: bool = False, tuning: dict | None = None,
 ) -> tuple[str, list[str]]:
     """For an engine that takes a system profile (fx): the brief without Kai's contract, and the arguments that
     give the engine the contract. A new session starts with it; a resumed one keeps the profile it started with,
@@ -1929,7 +1933,8 @@ def _profile(
     task, contract = split_contract(brief)
     if contract is None or (resumed and pinned is None):
         return brief, ["--plan"] if plan else []
-    return task, tool.profile_args(contract, pinned if resumed else None, **({"plan": True} if plan else {}))
+    return task, tool.profile_args(contract, pinned if resumed else None, **({"plan": True} if plan else {}),
+                                   **({"tuning": tuning} if tuning else {}))
 
 
 async def _session_row(session: AsyncSession, run: CodingRun) -> CodingSession:

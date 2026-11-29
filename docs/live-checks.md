@@ -97,6 +97,9 @@ re-run on the current pins in Docker Cloud.
 - [ ] **NVIDIA coding with the browser** for OpenCode and fx in the cloud (`test_live_nvidia_bug_and_browser`).
 - [ ] **The cloud browser** on each engine with a real model: the Playwright MCP server starts, the model uses it, and screenshots are kept per turn.
 - [ ] **Steering and background tasks** on a real fx cloud turn: a steer is delivered mid-turn, a background command keeps running between turns, and the reaper records its end.
+- [ ] **Effort levels on a paid model** for each engine: a turn at a level the model lists completes, and the provider's usage shows the level took effect (more or fewer reasoning tokens). Checked so far only against a recording model API.
+- [ ] **Each provider's models API** answers with the person's key for effort levels (Anthropic, xAI, OpenRouter, DeepSeek): the parsers follow the documented shapes and haven't read a real response.
+- [ ] **Tuned workers on a paid model**: a turn on fx and on Claude Code starts a worker that runs on its own model and level, and `/explore`, `/test`, `/triage`, `/review` hand the request to that worker.
 - [ ] **Parallel builds.** Keep `DOTRIX_CODING_PARALLEL` off until the paid engines pass under the read-only Plan wrapper, crash, recovery and cancellation hold under load, and Docker Cloud and OpenShell are compatible.
 
 ## Chat

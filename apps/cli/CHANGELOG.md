@@ -4,6 +4,7 @@
 
 - A local fx or Claude Code turn's sandboxed commands now reach the hosts in its coding session's network policy, which the platform sends with the turn. `DOTRIX_CODING_NETWORK_ALLOW` can only narrow that list (`none` allows nothing); with a platform that sends none, it applies alone as before. Claude Code's native sandbox now honours it too.
 - Added a staging Windows build that defaults to the Cloudflare pilot URL.
+- `dotrix docs-add` in local mode converts documents without markitdown's file-type model or pandas, so the standalone CLI (and the desktop app that bundles it) no longer carries them; `.xls` files are refused with a hint to save them as `.xlsx`.
 
 ### Added
 

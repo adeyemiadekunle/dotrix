@@ -29,7 +29,7 @@ from dotrix_backend.modules.execution.service import RunDispatcher, record_dispa
 from dotrix_backend.modules.issues.models import AgentAssignee, Issue, IssueStatus, IssueType
 from dotrix_backend.modules.issues.schemas import IssueRead, IssueUpdate
 from dotrix_backend.modules.issues.service import IssueActor, IssueService, can_code_team_issue
-from dotrix_backend.modules.model_keys.service import run_keys
+from dotrix_backend.modules.model_keys.service import PersonalKeys, effort_read, run_keys
 from dotrix_backend.modules.notifications.notify import Notifier
 from dotrix_backend.modules.projects.deps import ProjectAccess
 from dotrix_backend.modules.projects.models import Project
@@ -82,7 +82,16 @@ from .schemas import (
     CodingToolOption,
     StandaloneCodingCreate,
 )
-from .tools import choose_agent, engine_for, kai_models, model_for, models_for, run_key, tool_for
+from .tools import (
+    choose_agent,
+    engine_for,
+    kai_models,
+    model_for,
+    models_for,
+    run_key,
+    takes_effort,
+    tool_for,
+)
 
 MAX_LISTED = 50
 logger = logging.getLogger(__name__)
@@ -154,6 +163,20 @@ class CodingService:
         # default-branch change made since this repository was connected.
         repo.full_name, repo.default_branch = ready.full_name, ready.default_branch
         return ready.commit_sha
+
+    async def _effort(self, user_id: uuid.UUID, model: str | None, effort: str | None, agent: CodingAgent) -> str | None:
+        """The effort level a turn asks for: one of its model's levels for this person that its engine can send, or
+        None to send none."""
+        if effort is None or effort == "default":
+            return None
+        if not model or not takes_effort(agent, model.partition(":")[0]):
+            raise Unprocessable("This model takes no effort level here; choose Default")
+        levels = (await PersonalKeys(self.session, self.secrets).efforts(user_id, [model] if model else [])).get(model or "")
+        if levels is None:
+            raise Unprocessable("This model takes no effort level; choose Default")
+        if effort not in levels.levels:
+            raise Unprocessable(f"Choose one of this model's effort levels: {', '.join(levels.levels)}")
+        return effort
 
     async def _keys(self, project: Project, user_id: uuid.UUID | None) -> dict[str, str]:
         keys = await run_keys(self.session, self.secrets, project.workspace_id, user_id)
@@ -233,8 +256,15 @@ class CodingService:
         if default_model is None and agent is not None:
             fallback = model_for(self.settings, agent, providers, preferred_model=user.default_model if user else None)
             default_model = fallback if fallback in models else next(iter(models), None)
+        preferred = user.default_coding_tool if user else None
+        found = {
+            model: effort for model, effort in
+            (await PersonalKeys(self.session, self.secrets).efforts(user_id, models) if user_id else {}).items()
+            if (engine := engine_for(self.settings, model, providers, preferred)) and takes_effort(engine, model.partition(":")[0])
+        }
         return CodingAvailability(available=reason is None, agent=agent, sandbox=sandbox, reason=reason,
                                   models=models, default_model=default_model,
+                                  efforts={model: effort_read(effort) for model, effort in found.items()},
                                   local_available=local_reason is None, local_runner=runner.name if runner else None,
                                   local_reason=local_reason, tools=tools, default_tool=agent,
                                   local_tools=[CodingAgent(t) for t in runner.tools] if runner else [])
@@ -301,8 +331,9 @@ class CodingService:
         await self._require_base(access.project)
         run = await self._create(access.project, access.member, issue, data.note, CodingOrigin.START,
                                  approval=data.approval_mode, location=data.location,
-                                 requested_agent=data.agent, requested_model=data.model)
+                                 requested_agent=data.agent, requested_model=data.model, effort=data.effort)
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         run.thread_id, run.plan_id = thread_id, plan_id
         run.origin_run_id = origin_run_id
         await self._attach_plan(access, run, plan_id)
@@ -318,10 +349,11 @@ class CodingService:
         run = await self._create(
             access.project, access.member, None, note, CodingOrigin.START,
             approval=data.approval_mode, location=data.location, requested_agent=data.agent,
-            requested_model=data.model, task_title=" ".join(note.splitlines()[0].split())[:200],
+            requested_model=data.model, effort=data.effort, task_title=" ".join(note.splitlines()[0].split())[:200],
             base_branch=data.base_branch, source_sha=source_sha,
         )
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         return await self._settle(access, run)
 
     async def start_for_assignment(self, access: ProjectAccess, key: str) -> CodingRunRead | None:
@@ -376,9 +408,11 @@ class CodingService:
             approval=data.approval_mode, location=location, selection=selection,
             session_environment=self._session_environment(turns),
             task_title=turns[0].task_title, base_branch=turns[0].base_branch if issue is None else None,
-            source_sha=source_sha,
+            source_sha=source_sha, effort=data.effort if data.effort is not None else previous.effort,
+            keep_effort=data.effort is None,
         )
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         later: list[int] = []  # step by step: the plan's other tasks, queued as turns of their own
         if data.source_plan_id:
             selected = next((t for t in turns if t.id == data.source_plan_id and t.plan_result), None)
@@ -451,6 +485,32 @@ class CodingService:
                 return list(pinned)
         await self.session.refresh(project, ["sandbox_network"])
         return allowed_hosts(await self.session.get(Workspace, project.workspace_id), project)
+
+    def _ask_helper(self, run: CodingRun, helper: str | None) -> None:
+        """A turn the person started with one of Kai's workers: the brief asks Kai to hand it over."""
+        if helper is None:
+            return
+        from .workers import READ, WORKERS, helper_note
+
+        worker = next(w for w in WORKERS if w["name"] == helper)
+        if run.work_mode == "plan" and not set(worker["tools"]) <= set(READ):
+            raise Unprocessable(f"A Plan turn runs no commands, so it has no {helper} worker")
+        run.brief = with_task(run.brief, helper_note(helper, run.agent))
+
+    async def _session_workers(
+        self, project: Project, session_id: uuid.UUID | None, user_id: uuid.UUID, agent: CodingAgent, model: str | None,
+    ) -> dict | None:
+        """Kai's workers' models and levels as the session pinned them at its first turn (workers.py), kept by
+        every follow-up; a new session pins what its project and workspace choose now, as its engine takes it."""
+        from .workers import pin
+
+        if session_id is not None:
+            return await self.session.scalar(select(CodingRun.workers_snapshot).where(
+                CodingRun.session_id == session_id, CodingRun.workspace_id == project.workspace_id,
+            ).order_by(CodingRun.turn).limit(1))
+        await self.session.refresh(project, ["coding_workers"])
+        return await pin(self.session, self.secrets, await self.session.get(Workspace, project.workspace_id), project,
+                         user_id, agent, model)
 
     async def _session_secrets(self, project: Project, session_id: uuid.UUID | None) -> list[dict]:
         """The host secrets a turn's session pinned (secrets.py; names, hosts, headers, no values): its first pinned
@@ -576,6 +636,7 @@ class CodingService:
         selection: tuple[CodingAgent, str | None] | None = None,
         session_environment: tuple[dict | None, str | None] | None = None,
         task_title: str | None = None, base_branch: str | None = None, source_sha: str | None = None,
+        effort: str | None = None, keep_effort: bool = False,
     ) -> CodingRun:
         model: str | None = None
         if agent is not None:  # a revert: the session's engine, on record only (nothing runs it)
@@ -608,6 +669,12 @@ class CodingService:
             # The mode this turn was asked in, as far as the workspace and the person allow.
             approval_mode=effective(approval, member).value,
         )
+        try:
+            run.effort = await self._effort(member.user_id, model, effort, agent)
+        except Unprocessable:
+            if not keep_effort:
+                raise
+            run.effort = None  # the session's level is no longer offered (another key, say): the provider's own
         if location is CodingLocation.CLOUD:
             from .environments import profile, require_approved_image
 
@@ -644,6 +711,7 @@ class CodingService:
             run.branch, run.pr_number, run.pr_url, run.pr_state = carry.branch, carry.pr_number, carry.pr_url, carry.pr_state
             run.base_branch = carry.base_branch
         run.network_snapshot = await self._session_network(project, session_id)
+        run.workers_snapshot = await self._session_workers(project, session_id, member.user_id, agent, model)
         run.secret_snapshot = await self._session_secrets(project, session_id)
         if location is CodingLocation.CLOUD and run.secret_snapshot:
             from .secrets import brief_note
@@ -1052,7 +1120,7 @@ class CodingService:
         usage = can(access.member, Permission.VIEW_USAGE)
         return CodingRunRead(
             environment_image_id=run.environment_image_id,
-            id=run.id, project_id=run.project_id, issue_key=run.issue_key, agent=run.agent, model=run.model,
+            id=run.id, project_id=run.project_id, issue_key=run.issue_key, agent=run.agent, model=run.model, effort=run.effort,
             session_id=run.session_id, turn=run.turn, origin=run.origin, pr_state=run.pr_state,
             status=run.status, brief=run.brief, note=run.note, repo_full_name=run.repo_full_name,
             base_branch=run.base_branch, base_sha=run.base_sha, branch=run.branch, commit_sha=run.commit_sha,

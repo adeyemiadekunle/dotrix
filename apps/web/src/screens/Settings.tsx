@@ -89,6 +89,7 @@ import { D, S, me, mutate, proj, render, save, visibleProjects, who } from "../d
 import { useAgents, useAudit, useAutomations, useMembers, useProjects } from "../data/lists";
 import { SHORTCUTS } from "../overlays/Modals";
 import { SharedSecrets } from "../components/SharedSecrets";
+import { CodingWorkersSettings } from "../components/CodingWorkersSettings";
 import { EditEnvironment, networkSummary } from "../components/EditEnvironment";
 import { Av, Empty, PIcon } from "../ui/helpers";
 import { toast } from "../ui/toast";
@@ -1897,6 +1898,7 @@ function SandboxNetworkSettings() {
             )}
           </div>
           <SharedSecrets />
+          <CodingWorkersSettings canEdit={allowed("workspace:manage")} />
         </>
       ) : (
         <div className="sblock">
@@ -1927,6 +1929,7 @@ function SandboxNetworkSettings() {
               onSaved={() => (loaded.reload(), environment.reload())}
             />
           )}
+          <CodingWorkersSettings key={scope} projectId={scope} canEdit={allowed("workspace:manage")} />
         </div>
       )}
     </>

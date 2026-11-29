@@ -69,10 +69,18 @@ def test_fx_command_reaches_one_provider_with_its_key_by_name(monkeypatch) -> No
     settings = _settings(coding_fx_driver="/opt/dotrix/fx-acp.mjs")
     tool = tool_for(CodingAgent.FX, "xai:grok-4.7", settings)
     assert tool is not None
-    assert tool.command("xai:grok-4.7") == [
+    argv = tool.command("xai:grok-4.7")
+    assert argv[:8] == [
         "node", "/opt/dotrix/fx-acp.mjs", "--base-url", "https://api.x.ai/v1", "--key-env", "XAI_API_KEY",
         "--model", "grok-4.7",
     ]
+    # Every level with xAI's request field (the same each turn, so a kept engine stays), and none asked for.
+    assert argv[8] == "--efforts" and argv[10:] == ["--effort", "auto"]
+    assert json.loads(base64.b64decode(argv[9]))["high"] == {"reasoning_effort": "high"}
+    assert tool.command("xai:grok-4.7", effort="low")[-2:] == ["--effort", "low"]
+    # NVIDIA publishes no levels: nothing about effort reaches fx.
+    assert "--efforts" not in tool_for(CodingAgent.FX, "nvidia:nvidia/nemotron-3-ultra-550b-a55b", settings).command(
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b")
     assert tool.sandbox_env("secret") == {"XAI_API_KEY": "secret"}
     assert (tool.api_host, tool.provider_type) == ("api.x.ai", "dotrix-fx-xai")
     monkeypatch.setenv("XAI_BASE_URL", "https://proxy.example/xai/")  # never followed
@@ -169,6 +177,8 @@ FAKE_FX = textwrap.dedent('''
             send({"jsonrpc": "2.0", "id": mid, "result": {}})
         elif method == "session/set_mode":
             send({"jsonrpc": "2.0", "id": mid, "result": None})
+        elif method == "session/set_config_option":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": []}})
         elif method == "session/prompt":
             sid = msg["params"]["sessionId"]
             if "recovery" in msg["params"]["prompt"][0]["text"]:
@@ -759,6 +769,30 @@ def test_a_new_session_gets_kai_s_workers_as_fx_profiles_and_a_resumed_one_keeps
     events = _drive(fake_fx, "Now the docs", "--resume", *args, "--profile-digest", _digest())
     assert events[0]["resumed"] is True and events[-1]["type"] == "done"
     assert sorted(p.name for p in agents.iterdir()) == sorted(w["name"] for w in WORKERS)
+
+
+def test_tuned_workers_get_their_own_model_and_level_and_fx_knows_the_model(fake_fx) -> None:
+    """The session's pinned tuning reaches each worker's profile (checked with the real fx 0.0.18-kai.2 against a
+    recording model API: the worker's requests carry its model and level, Kai's its own)."""
+    tool = Fx(FX_PROVIDERS["openai"])
+    tuning = {"explorer": {"model": "openai:gpt-5.4-mini", "effort": "low"}, "tester": {"effort": "high"}}
+    events = _drive(fake_fx, "Fix the tests", *tool.command("openai:gpt-6.1", effort="medium")[8:],
+                    *tool.profile_args(CONTRACT, None, tuning=tuning))
+    assert events[-1]["type"] == "done", events
+    fx_home = Path(fake_fx["HOME"]) / ".fx"
+    explorer = json.loads((fx_home / "agents" / "explorer" / "profile.json").read_text())
+    assert (explorer["model"], explorer["effort"]) == ("gpt-5.4-mini", "low")
+    tester = json.loads((fx_home / "agents" / "tester" / "profile.json").read_text())
+    assert "model" not in tester and tester["effort"] == "high"
+    metadata = json.loads((fx_home / "settings.json").read_text())["providers"]["dotrix"]["model_metadata"]
+    assert metadata["gpt-5.4-mini"]["reasoning_efforts"]["low"] == {"reasoning_effort": "low"}
+    assert metadata["gpt-6.1"]["supports_tool_use"] is True
+
+
+def test_a_worker_level_fx_cant_send_stops_the_turn(fake_fx) -> None:
+    args = Fx(FX_PROVIDERS["openai"]).profile_args(CONTRACT, None, tuning={"explorer": {"effort": "low"}})
+    events = _drive(fake_fx, "Fix the tests", *args)  # no --efforts: fx would refuse the profile
+    assert events[-1]["type"] == "error" and "workers" in json.dumps(events[-1])
 
 
 @pytest.mark.parametrize("drop_profile", [False, True])

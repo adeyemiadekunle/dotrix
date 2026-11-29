@@ -257,7 +257,17 @@ async def discard_coding_sandbox(ctx: JobContext, *, handle: dict) -> None:
     if sandbox is not None and hasattr(sandbox, "discard"):
         await sandbox.discard(handle)
 
+async def refresh_model_efforts(ctx: JobContext, *, user_id: str, provider: str) -> bool:
+    """The effort levels a person's key can use, from its provider's models list (core/model_effort.py)."""
+    from dotrix_backend.core.crypto import Secrets
+    from dotrix_backend.modules.model_keys.service import PersonalKeys
+
+    async with ctx.session_factory() as session:
+        return await PersonalKeys(session, Secrets.from_settings(ctx.settings)).refresh_efforts(uuid.UUID(user_id), provider)
+
+
 JOBS: dict[str, JobFunction] = {
+    "refresh_model_efforts": refresh_model_efforts,
     "deliver_coding_inputs": deliver_coding_inputs,
     "discard_coding_sandbox": discard_coding_sandbox,
     "send_email": send_email,

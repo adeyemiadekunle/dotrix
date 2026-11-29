@@ -108,6 +108,17 @@ import { BackgroundTasks, KaiBackground } from "../components/BackgroundTasks";
 import { SessionDetails, modeName } from "../components/SessionDetails";
 import { useConversationTasks, useReviewRunQueries, useReviewRuns, type SpecialistTask } from "@/lib/team";
 import { SessionTabs } from "../components/SessionTabs";
+import {
+  CommandMenu,
+  EffortPick,
+  matchingCommands,
+  SLASH_COMMANDS,
+  typedTrigger,
+  withoutTrigger,
+  WorkerChip,
+  type ModelEffort,
+  type WorkerName,
+} from "../components/CodingCommands";
 import { ChoiceCard, type Choice } from "../components/ChoiceCard";
 import {
   ChainOfThought,
@@ -928,6 +939,15 @@ function WhereItCodes({
 }
 
 export const SAMPLE_COMPOSER_MODELS = ["openai:gpt-5.4", "anthropic:claude-sonnet-5-5"];
+const LEVEL = (name: string, label: string) => ({ name, label });
+/** The sample models' effort levels, as their providers document them (a real workspace reads them from the provider). */
+const SAMPLE_EFFORTS: Record<string, ModelEffort> = {
+  "openai:gpt-5.4": { levels: [LEVEL("low", "Low"), LEVEL("medium", "Medium"), LEVEL("high", "High"), LEVEL("xhigh", "Extra high")], default: "medium" },
+  "anthropic:claude-sonnet-5-5": {
+    levels: [LEVEL("low", "Low"), LEVEL("medium", "Medium"), LEVEL("high", "High"), LEVEL("xhigh", "Extra high"), LEVEL("max", "Max")],
+    default: "high",
+  },
+};
 
 /** New sessions choose a model; existing sessions keep the model admitted for their run. */
 export function ComposerModel({
@@ -1601,6 +1621,10 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   const [menu, setMenu] = useState<string | null>(null);
   const [menuBtn, setMenuBtn] = useState(false);
   const [hl, setHl] = useState(0);
+  // "/" in the message box: one of Kai's workers to start the turn with, or "/issue" to link an issue.
+  const [cmd, setCmd] = useState<string | null>(null);
+  const [helper, setHelper] = useState<WorkerName | null>(null);
+  const [chosenEffort, setEffort] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -1632,6 +1656,13 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   const models = location === "cloud" ? (avail?.models ?? draftModels) : [];
   const model = location === "cloud" ? ((chosenModel && models.includes(chosenModel) ? chosenModel : avail?.default_model) ?? models[0] ?? null) : null;
   const ready = liveSession && (location === "local" ? avail?.local_available && (avail.local_tools ?? []).length > 0 : avail?.available && !!model);
+  // How hard the model thinks: its own levels (from its provider), Default to start; none for a model without levels.
+  const effortLevels = model ? (liveSession ? avail?.efforts?.[model] : SAMPLE_EFFORTS[model]) : undefined;
+  const effort = chosenEffort && effortLevels?.levels.some((l) => l.name === chosenEffort) ? chosenEffort : null;
+  const commands = cmd === null ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan" });
+  useEffect(() => {
+    if (codingMode === "plan" && helper && SLASH_COMMANDS.find((c) => c.worker === helper)?.commands) setHelper(null);
+  }, [codingMode, helper]);
   // In the desktop app, a folder of this computer's picked here starts its runner (core/desktop.ts).
   const here = desktop();
   const runners = useDesktopRunners();
@@ -1655,29 +1686,39 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   // How much goes through without waiting, as in Chat: your default to start, among the modes you may use.
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
-  const start = useStartCoding(scope, t?.key ?? "", approval, location, null, model, codingMode);
+  const start = useStartCoding(scope, t?.key ?? "", approval, location, null, model, codingMode, location === "cloud" ? effort : null);
   // The issue list opens two ways: typing "@" or "/" (menu is the query) or the Issue button (menuBtn); the button never touches the note.
   const menuOpen = menu !== null || menuBtn;
   const found = !menuOpen ? [] : mine.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes((menu ?? "").toLowerCase())).slice(0, 8);
   const go_ = () => {
     if (!pid || (!t && !note.trim()) || !ready || start.isPending) return;
-    start.mutateAsync({ note: note.trim() || null, baseBranch: branch.trim() }).then(
+    start.mutateAsync({ note: note.trim() || null, baseBranch: branch.trim(), helper }).then(
       (run) => openCoding(`session=${run.session_id}`),
       () => {},
     );
   };
   const onText = (el: HTMLTextAreaElement) => {
     setNote(el.value);
-    const m = el.value.slice(0, el.selectionStart).match(/(?:^|\s)[@/]([\w-]*)$/);
-    setMenu(m ? m[1]! : null);
+    const typed = typedTrigger(el.value.slice(0, el.selectionStart));
+    setMenu(typed?.kind === "issue" ? typed.query : null);
+    setCmd(typed?.kind === "command" ? typed.query : null);
     setMenuBtn(false);
     setHl(0);
   };
   const pick = (id: string) => {
     setTid(id);
-    if (menu !== null) setNote(note.replace(/(^|\s)[@/][\w-]*$/, "$1").replace(/\s+$/, ""));
+    if (menu !== null) setNote(withoutTrigger(note));
     setMenu(null);
     setMenuBtn(false);
+    ref.current?.focus();
+  };
+  const runCommand = (name: string) => {
+    setNote(withoutTrigger(note));
+    setCmd(null);
+    setHl(0);
+    const chosen = SLASH_COMMANDS.find((c) => c.cmd === name);
+    if (chosen?.worker) setHelper(chosen.worker);
+    else setMenuBtn(true); // /issue: the issue list, as the Issue button opens it
     ref.current?.focus();
   };
   const ask = () => {
@@ -1803,16 +1844,21 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
             value={note}
             onSubmit={go_}
             header={
-              t ? (
-                <span className="cmp-chip" title={`${t.key} ${t.title}`}>
-                  <Ic n="square-check" s={12} />
-                  <span className="trunc">
-                    {t.key} {t.title}
-                  </span>
-                  <ActionButton className="ibtn ibtn-xs" onClick={() => setTid("")} aria-label={`Remove ${t.key}`}>
-                    <Ic n="x" s={11} />
-                  </ActionButton>
-                </span>
+              t || helper ? (
+                <>
+                  {t && (
+                    <span className="cmp-chip" title={`${t.key} ${t.title}`}>
+                      <Ic n="square-check" s={12} />
+                      <span className="trunc">
+                        {t.key} {t.title}
+                      </span>
+                      <ActionButton className="ibtn ibtn-xs" onClick={() => setTid("")} aria-label={`Remove ${t.key}`}>
+                        <Ic n="x" s={11} />
+                      </ActionButton>
+                    </span>
+                  )}
+                  {helper && <WorkerChip worker={helper} onRemove={() => setHelper(null)} />}
+                </>
               ) : undefined
             }
             input={
@@ -1822,9 +1868,26 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
                 ref={ref}
                 rows={1}
                 value={note}
-                placeholder={t ? `What should Kai do on ${t.key}?` : "What should Kai do?"}
+                placeholder={t ? `What should Kai do on ${t.key}?` : "What should Kai do? / for commands"}
                 onChange={(e) => onText(e.target)}
                 onKeyDown={(e) => {
+                  if (cmd !== null && commands.length) {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setHl((hl + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);
+                      return;
+                    }
+                    if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
+                      e.preventDefault();
+                      runCommand(commands[hl % commands.length]!.cmd);
+                      return;
+                    }
+                  }
+                  if (e.key === "Escape" && cmd !== null) {
+                    e.stopPropagation();
+                    setCmd(null);
+                    return;
+                  }
                   if (menuOpen && found.length) {
                     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                       e.preventDefault();
@@ -1918,12 +1981,15 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
               </div>
             }
             sendActions={
-              <ComposerModel
-                model={model}
-                models={models.map((m): [string, string] => [m, modelName(m)])}
-                onChange={setChosenModel}
-                empty={location === "local" ? "Model managed locally" : "No models connected"}
-              />
+              <>
+                {location === "cloud" && <EffortPick value={effort} effort={effortLevels} onChange={setEffort} />}
+                <ComposerModel
+                  model={model}
+                  models={models.map((m): [string, string] => [m, modelName(m)])}
+                  onChange={setChosenModel}
+                  empty={location === "local" ? "Model managed locally" : "No models connected"}
+                />
+              </>
             }
             sendButton={
               <>
@@ -1945,6 +2011,12 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
               </>
             }
           />
+          {cmd !== null && (
+            <>
+              <span className="pick-veil" aria-hidden onClick={() => setCmd(null)} />
+              <CommandMenu items={commands} highlighted={hl % Math.max(commands.length, 1)} onHighlight={setHl} onPick={runCommand} />
+            </>
+          )}
           {menuOpen && (
             <>
               <span
@@ -2393,6 +2465,12 @@ export function Session({ cs }: { cs: CodingSession }) {
   // People see Kai; the engine underneath (cs.agent) stays on the run and in the logs.
   const kai = CODING_AGENT.name;
   const [ask, setAsk] = useState("");
+  // The next turn's effort (undefined: the session's last) and worker (from "/"), as in a new session.
+  const [nextEffort, setNextEffort] = useState<string | null | undefined>(undefined);
+  const [helper, setHelper] = useState<WorkerName | null>(null);
+  const [cmd, setCmd] = useState<string | null>(null);
+  const [cmdHl, setCmdHl] = useState(0);
+  const sessionEfforts = useCodingAvailability(cs.location === "local" ? undefined : scope).data?.efforts;
   const [label0, c] = STATUS[cs.status];
   const label = latest ? statusLabel(latest) : label0;
   const busy = BUSY.includes(cs.status) || cs.state === "closed";
@@ -2453,9 +2531,25 @@ export function Session({ cs }: { cs: CodingSession }) {
       return;
     }
     if (busy) return;
-    follow.mutate({ message, work_mode: codingMode });
+    follow.mutate({
+      message,
+      work_mode: codingMode,
+      ...(nextEffort !== undefined ? { effort: nextEffort ?? "default" } : {}),
+      ...(helper ? { helper } : {}),
+    });
     setAsk("");
+    setHelper(null);
   };
+  const followCommands = cmd === null || working ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", issues: false });
+  const runFollowCommand = (name: string) => {
+    setAsk(withoutTrigger(ask));
+    setCmd(null);
+    setCmdHl(0);
+    const chosen = SLASH_COMMANDS.find((c) => c.cmd === name);
+    if (chosen?.worker) setHelper(chosen.worker);
+  };
+  const followEffortLevels = latest?.model ? sessionEfforts?.[latest.model] : undefined;
+  const followEffort = nextEffort !== undefined ? nextEffort : (latest?.effort ?? null);
   const box = useRef<HTMLTextAreaElement>(null);
   // The message box grows with what's typed, up to about eight lines.
   useEffect(() => {
@@ -2641,81 +2735,119 @@ export function Session({ cs }: { cs: CodingSession }) {
                     cancelling: cancelInput.isPending,
                   }))}
               />
-              <ChatComposer
-                value={ask}
-                isDisabled={busy && !working}
-                isStopShown={Boolean(latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim())}
-                onSubmit={send}
-                footerActions={
-                  <div className="cmp-footer-left">
-                    <CodingOptions
-                      mode={codingMode}
-                      setMode={setCodingMode}
-                      local={latest?.location === "local"}
-                      disabled={busy && !(working && inputKind === "queue")}
-                      placement="above"
-                      focusInput={() => box.current?.focus()}
-                    />
-                    <span className="cmp-status-badge accent" aria-label={`Coding mode: ${codingMode === "plan" ? "Plan" : "Build"}`} data-tip="Mode">
-                      <Ic n={codingMode === "plan" ? "list-checks" : "hammer"} s={12} />
-                      <span>{codingMode === "plan" ? "Plan" : "Build"}</span>
-                    </span>
-                    {latest?.approval_mode && (
-                      <span
-                        className={`cmp-status-badge ${latest.approval_mode === "auto" ? "amber" : ""}`}
-                        aria-label={`Approval mode: ${modeName(latest.approval_mode)}`}
-                        data-tip="Approvals"
-                      >
-                        <Ic n="shield-check" s={12} />
-                        <span>{modeName(latest.approval_mode)}</span>
-                      </span>
-                    )}
-                  </div>
-                }
-                input={
-                  <textarea
-                    data-dotrix-control
-                    className="composer-textarea"
-                    ref={box}
-                    rows={1}
-                    placeholder={
-                      cs.state === "closed"
-                        ? "This session is closed"
-                        : working && inputKind === "steer"
-                          ? `Tell ${kai} something while it works`
-                          : working
-                            ? `Queue a message for ${kai}'s next turn`
-                            : (latest?.questions ?? []).length
-                              ? `Answer ${kai}'s questions`
-                              : `Ask ${kai} for a follow-up on the same branch`
-                    }
-                    value={ask}
-                    disabled={busy && !working}
-                    onChange={(e) => setAsk(e.target.value)}
-                    aria-label="Follow-up"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        send();
-                      }
-                    }}
-                  />
-                }
-                sendActions={<ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />}
-                sendButton={
+              <div className="dotrix-composer-wrap" style={{ position: "relative" }}>
+                {cmd !== null && followCommands.length > 0 && (
                   <>
-                    {latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim() ? (
-                      <ChatSendButton isStopShown isDisabled={stop.isPending} onStop={() => stop.mutate(latest.id)} aria-label="Stop coding turn" />
-                    ) : (
-                      <ChatSendButton
-                        status={sendInput.isPending || follow.isPending ? "sending" : busy && !working ? "waiting" : "ready"}
-                        isDisabled={(busy && !working) || !ask.trim() || follow.isPending || sendInput.isPending}
-                        onSend={send}
-                      />
-                    )}
+                    <span className="pick-veil" aria-hidden onClick={() => setCmd(null)} />
+                    <CommandMenu items={followCommands} highlighted={cmdHl % followCommands.length} onHighlight={setCmdHl} onPick={runFollowCommand} />
                   </>
-                }
-              />
+                )}
+                <ChatComposer
+                  value={ask}
+                  isDisabled={busy && !working}
+                  isStopShown={Boolean(latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim())}
+                  onSubmit={send}
+                  footerActions={
+                    <div className="cmp-footer-left">
+                      <CodingOptions
+                        mode={codingMode}
+                        setMode={setCodingMode}
+                        local={latest?.location === "local"}
+                        disabled={busy && !(working && inputKind === "queue")}
+                        placement="above"
+                        focusInput={() => box.current?.focus()}
+                      />
+                      <span className="cmp-status-badge accent" aria-label={`Coding mode: ${codingMode === "plan" ? "Plan" : "Build"}`} data-tip="Mode">
+                        <Ic n={codingMode === "plan" ? "list-checks" : "hammer"} s={12} />
+                        <span>{codingMode === "plan" ? "Plan" : "Build"}</span>
+                      </span>
+                      {latest?.approval_mode && (
+                        <span
+                          className={`cmp-status-badge ${latest.approval_mode === "auto" ? "amber" : ""}`}
+                          aria-label={`Approval mode: ${modeName(latest.approval_mode)}`}
+                          data-tip="Approvals"
+                        >
+                          <Ic n="shield-check" s={12} />
+                          <span>{modeName(latest.approval_mode)}</span>
+                        </span>
+                      )}
+                    </div>
+                  }
+                  input={
+                    <textarea
+                      data-dotrix-control
+                      className="composer-textarea"
+                      ref={box}
+                      rows={1}
+                      placeholder={
+                        cs.state === "closed"
+                          ? "This session is closed"
+                          : working && inputKind === "steer"
+                            ? `Tell ${kai} something while it works`
+                            : working
+                              ? `Queue a message for ${kai}'s next turn`
+                              : (latest?.questions ?? []).length
+                                ? `Answer ${kai}'s questions`
+                                : `Ask ${kai} for a follow-up on the same branch`
+                      }
+                      value={ask}
+                      disabled={busy && !working}
+                      onChange={(e) => {
+                        setAsk(e.target.value);
+                        const typed = typedTrigger(e.target.value.slice(0, e.target.selectionStart));
+                        setCmd(typed?.kind === "command" && !working ? typed.query : null);
+                        setCmdHl(0);
+                      }}
+                      aria-label="Follow-up"
+                      onKeyDown={(e) => {
+                        if (cmd !== null && followCommands.length) {
+                          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                            e.preventDefault();
+                            setCmdHl((cmdHl + (e.key === "ArrowDown" ? 1 : followCommands.length - 1)) % followCommands.length);
+                            return;
+                          }
+                          if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
+                            e.preventDefault();
+                            runFollowCommand(followCommands[cmdHl % followCommands.length]!.cmd);
+                            return;
+                          }
+                        }
+                        if (e.key === "Escape" && cmd !== null) {
+                          e.stopPropagation();
+                          setCmd(null);
+                          return;
+                        }
+                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          send();
+                        }
+                      }}
+                    />
+                  }
+                  header={helper && !working ? <WorkerChip worker={helper} onRemove={() => setHelper(null)} /> : undefined}
+                  sendActions={
+                    <>
+                      {!working && cs.location !== "local" && (
+                        <EffortPick value={followEffort} effort={followEffortLevels} onChange={(value) => setNextEffort(value)} />
+                      )}
+                      <ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />
+                    </>
+                  }
+                  sendButton={
+                    <>
+                      {latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim() ? (
+                        <ChatSendButton isStopShown isDisabled={stop.isPending} onStop={() => stop.mutate(latest.id)} aria-label="Stop coding turn" />
+                      ) : (
+                        <ChatSendButton
+                          status={sendInput.isPending || follow.isPending ? "sending" : busy && !working ? "waiting" : "ready"}
+                          isDisabled={(busy && !working) || !ask.trim() || follow.isPending || sendInput.isPending}
+                          onSend={send}
+                        />
+                      )}
+                    </>
+                  }
+                />
+              </div>
               <div className="kt-foot">
                 <span className="sp" />
                 {cs.location !== "local" && cs.sandbox && (

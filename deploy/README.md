@@ -88,12 +88,12 @@ API replica's and worker's own figures live: memory, CPU, threads, start time an
 
 | What | Measured |
 | --- | --- |
-| Backend image (`deploy/backend.Dockerfile`) | 1.58 GB. It was 2.37 GB with uv's download cache (533 MB) baked into a layer and the unused Docker CLI (40 MB); both are gone. |
-| Of which | Python packages 715 MB (530 MB of packages, the rest bytecode compiled at build time), Node for the fx chat host 125 MB, Debian and Python 137 MB, git and its libraries 92 MB, the `uv` binary 64 MB, the fx host's packages 20 MB |
-| Heaviest dependency | Document conversion (markitdown's PDF, Word, PowerPoint and Excel extras: pandas, onnxruntime through magika, sympy, numpy, pillow, lxml): about 250 MB of the 530 MB |
-| API start to ready | 6.8 s (median of five, `python -m dotrix_backend.serve` to `/health/ready`); 8.3 to 10.3 s for `docker run` of the image. Most of it is importing: `create_app()` alone takes about 8 s |
-| API memory | 355 MB resident at ready, 370 MB after the load below (300 MiB as Docker counts it) |
-| Worker memory | 325 MB resident (272 MiB as Docker counts it) |
+| Backend image (`deploy/backend.Dockerfile`) | 1.17 GB. It was 2.37 GB with uv's download cache (533 MB) baked into a layer and the unused Docker CLI (40 MB), then 1.58 GB until document conversion dropped magika and pandas. |
+| Of which | Python packages 416 MB (334 MB of packages, the rest bytecode compiled at build time; 715 MB before), Node for the fx chat host 125 MB, Debian and Python 137 MB, git and its libraries 92 MB, the `uv` binary 64 MB, the fx host's packages 20 MB |
+| Document conversion | About 100 MB of the Python packages (pdfminer, pdfplumber, pypdfium2, pillow, lxml, python-pptx, openpyxl, mammoth). markitdown's converters are kept in `dotrix_engine/_vendor/markitdown` without its file-type model (magika on onnxruntime, sympy and numpy) and its pandas Excel reader: 208 MB fewer packages than before, and nothing of it loads until a document is converted |
+| API start to ready | 6.4 to 7.3 s (median of three, `python -m dotrix_backend.serve` to `/health/ready`), 0.5 to 1.3 s less than with markitdown loaded at start (6.9 to 8.5 s in the same runs); 8.3 to 10.3 s for `docker run` of the image before that change |
+| API memory | 269 MB resident at ready; 356 MB with markitdown (370 MB after the load below, 300 MiB as Docker counted it) |
+| Worker memory | 241 MB resident after starting; 322 MB with markitdown (272 MiB as Docker counted it) |
 | Idle CPU | API 0.2 %, worker 0.7 % of one core (its sweeps run every 15 seconds) |
 | One API process under load | 20 concurrent clients for 20 s each: `/health` 648 requests/s (p95 95 ms); `/health/ready`, one database query, 308/s; `GET /v1/workspaces` signed in, 241/s (p50 79 ms, p95 115 ms) at 95 % of one core |
 

@@ -24351,6 +24351,182 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/workers": {
+      "get": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Get Project Coding Workers",
+        "description": "This project's choice for Kai's workers, over the workspace's (each field it leaves empty is the workspace's).",
+        "operationId": "get_project_coding_workers",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodingWorkersRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Set Project Coding Workers",
+        "description": "Set this project's models and effort levels for Kai's workers, over the workspace's. New sessions pin them.\nOwners and admins; audited.",
+        "operationId": "set_project_coding_workers",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodingWorkersUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodingWorkersRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/issues/{key}/outcomes": {
       "get": {
         "tags": [
@@ -26013,6 +26189,162 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/coding/workers": {
+      "get": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Get Workspace Coding Workers",
+        "description": "Kai's workers (explorer, tester, triage, reviewer) and the model and effort level the workspace gives each.",
+        "operationId": "get_workspace_coding_workers",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodingWorkersRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Set Workspace Coding Workers",
+        "description": "Give each of Kai's workers a model and an effort level (null: Kai's own). A session uses a worker's model only on\nits own provider, and what its engine takes; new sessions pin it, running ones keep theirs. Owners and admins;\naudited.",
+        "operationId": "set_workspace_coding_workers",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodingWorkersUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodingWorkersRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/github/webhook": {
       "post": {
         "tags": [
@@ -26290,7 +26622,7 @@
           "models"
         ],
         "summary": "Get My Models",
-        "description": "Your own model keys (last four characters only) and your default model for new\nconversations. Your own key pays for your runs in every workspace.",
+        "description": "Your own model keys (last four characters only), your default model for new conversations, and the\neffort levels each model takes. Your own key pays for your runs in every workspace.",
         "operationId": "get_my_models",
         "responses": {
           "200": {
@@ -26439,7 +26771,7 @@
           "models"
         ],
         "summary": "Save My Model Key",
-        "description": "Connect or replace your own key for a supported model provider; stored\nencrypted, never shown again. 503 `encryption_not_configured` when the server can't store keys.",
+        "description": "Connect or replace your own key for a supported model provider; stored\nencrypted, never shown again. Its models' effort levels are then read from the provider with it.\n503 `encryption_not_configured` when the server can't store keys.",
         "operationId": "save_my_model_key",
         "security": [
           {
@@ -31134,6 +31466,14 @@
             ],
             "title": "Default Model",
             "description": "The model a new session starts on: your default model when you can code on it"
+          },
+          "efforts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModelEffortRead"
+            },
+            "type": "object",
+            "title": "Efforts",
+            "description": "The effort levels each of `models` takes (a model left out takes none): what its provider reports for your key, else its documentation"
           }
         },
         "type": "object",
@@ -31701,6 +32041,38 @@
               }
             ],
             "description": "Where it codes: `cloud` (a sandbox on the platform) or `local` (your own computer, through `dotrix runner` in a checkout of the project). A follow-up stays where its session is unless told."
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24,
+                "pattern": "^[a-z][a-z0-9_-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort",
+            "description": "How hard the model thinks this turn: one of its levels, or `default` to send none; otherwise the session's last turn's"
+          },
+          "helper": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "explorer",
+                  "tester",
+                  "triage",
+                  "reviewer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Helper",
+            "description": "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read"
           }
         },
         "type": "object",
@@ -31980,6 +32352,38 @@
             ],
             "title": "Model",
             "description": "The provider:model to code on; otherwise your default model"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24,
+                "pattern": "^[a-z][a-z0-9_-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort",
+            "description": "How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, \u2026), or `default` to send none and leave it to the provider"
+          },
+          "helper": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "explorer",
+                  "tester",
+                  "triage",
+                  "reviewer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Helper",
+            "description": "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read"
           }
         },
         "type": "object",
@@ -32067,6 +32471,18 @@
               }
             ],
             "title": "Model"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort",
+            "description": "The effort level this turn asked for; null: none sent"
           },
           "session_id": {
             "type": "string",
@@ -33380,6 +33796,73 @@
         ],
         "title": "CodingTreeEntry"
       },
+      "CodingWorkersRead": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "workspace",
+              "project"
+            ],
+            "title": "Scope"
+          },
+          "workers": {
+            "items": {
+              "$ref": "#/components/schemas/WorkerRead"
+            },
+            "type": "array",
+            "title": "Workers"
+          },
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models",
+            "description": "The models a worker can be given (a session uses one only on its own provider)"
+          },
+          "efforts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModelEffortRead"
+            },
+            "type": "object",
+            "title": "Efforts",
+            "description": "Each model's levels, as you see them"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "workers",
+          "models"
+        ],
+        "title": "CodingWorkersRead"
+      },
+      "CodingWorkersUpdate": {
+        "properties": {
+          "workers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/WorkerTune"
+            },
+            "propertyNames": {
+              "enum": [
+                "explorer",
+                "tester",
+                "triage",
+                "reviewer"
+              ]
+            },
+            "type": "object",
+            "title": "Workers",
+            "description": "Each worker's model and level; one left out is cleared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workers"
+        ],
+        "title": "CodingWorkersUpdate"
+      },
       "CommentCreate": {
         "properties": {
           "body": {
@@ -34142,6 +34625,26 @@
           "agent"
         ],
         "title": "EdgeOrigin"
+      },
+      "EffortLevelRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The level as the provider names it, sent as is: low, medium, high, xhigh, max, \u2026"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "What people see, e.g. Extra high for xhigh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "label"
+        ],
+        "title": "EffortLevelRead"
       },
       "EmailInviteCreate": {
         "properties": {
@@ -36980,6 +37483,35 @@
         ],
         "title": "ModelAccessRead"
       },
+      "ModelEffortRead": {
+        "properties": {
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/EffortLevelRead"
+            },
+            "type": "array",
+            "title": "Levels",
+            "description": "The levels this model accepts, lowest first"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default",
+            "description": "The provider's level when none is sent, where it says"
+          }
+        },
+        "type": "object",
+        "required": [
+          "levels"
+        ],
+        "title": "ModelEffortRead"
+      },
       "ModelKeyRead": {
         "properties": {
           "provider": {
@@ -38169,6 +38701,14 @@
             "type": "array",
             "title": "Models",
             "description": "The models you can pick from"
+          },
+          "efforts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ModelEffortRead"
+            },
+            "type": "object",
+            "title": "Efforts",
+            "description": "The effort levels of each model that has any, from its provider's models API for your key where it publishes them, else from its documentation. A model left out takes no effort level"
           },
           "default_coding_tool": {
             "anyOf": [
@@ -42563,6 +43103,38 @@
             "title": "Model",
             "description": "The provider:model to code on; otherwise your default model"
           },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24,
+                "pattern": "^[a-z][a-z0-9_-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort",
+            "description": "How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, \u2026), or `default` to send none and leave it to the provider"
+          },
+          "helper": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "explorer",
+                  "tester",
+                  "triage",
+                  "reviewer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Helper",
+            "description": "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read"
+          },
           "base_branch": {
             "anyOf": [
               {
@@ -43494,6 +44066,111 @@
         ],
         "title": "WorkMode",
         "description": "How the person is working in the conversation (dotrix_engine.work_modes). Changes wait for\napproval in every mode; only Build engages Kai (agents/work_modes.py)."
+      },
+      "WorkerRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "runs_commands": {
+            "type": "boolean",
+            "title": "Runs Commands",
+            "description": "It has the shell (a Plan turn leaves it out)"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "What applies here: this scope's, else the workspace's; null: Kai's own"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort"
+          },
+          "workspace_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Model",
+            "description": "The workspace's, which a project's overrides"
+          },
+          "workspace_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace Effort"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "runs_commands",
+          "model",
+          "effort"
+        ],
+        "title": "WorkerRead"
+      },
+      "WorkerTune": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "provider:model; null: Kai's own"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 24,
+                "pattern": "^[a-z][a-z0-9_-]{0,23}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effort",
+            "description": "One of the model's levels; null: its own"
+          }
+        },
+        "type": "object",
+        "title": "WorkerTune"
       },
       "WorkspaceAgentUsage": {
         "properties": {

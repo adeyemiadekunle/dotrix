@@ -491,3 +491,26 @@ export async function sharedSecretDeleted(name: string): Promise<void> {
     }),
   );
 }
+
+// Kai's workers' models and effort levels: the workspace's, and a project's over them (new sessions pin them).
+export type CodingWorkers = Schemas["CodingWorkersRead"];
+type WorkersBody = Schemas["CodingWorkersUpdate"];
+
+export async function codingWorkers(projectId?: string): Promise<CodingWorkers> {
+  if (!projectId) return unwrap(api.GET("/v1/workspaces/{workspace_id}/coding/workers", wsPath()));
+  return unwrap(
+    api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/workers", {
+      params: { path: { workspace_id: live.ws!.id, project_id: projectId } },
+    }),
+  );
+}
+
+export async function codingWorkersSaved(body: WorkersBody, projectId?: string): Promise<CodingWorkers> {
+  if (!projectId) return unwrap(api.PUT("/v1/workspaces/{workspace_id}/coding/workers", { ...wsPath(), body }));
+  return unwrap(
+    api.PUT("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/workers", {
+      params: { path: { workspace_id: live.ws!.id, project_id: projectId } },
+      body,
+    }),
+  );
+}

@@ -90,6 +90,9 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, WorkspaceScopedMixin, Base):
     # workspace's limit.
     sandbox_network: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     coding_environment: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Kai's workers' models and effort levels (coding/workers.py): {name: {"model": ..., "effort": ...}}; a project's
+    # override the workspace's field by field. New coding sessions pin them.
+    coding_workers: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # Bumped on every .dotrix/ change; lets the CLI mirror pull only what changed.
     knowledge_revision: Mapped[int] = mapped_column(default=0, server_default="0")
     # Next issue number (KUN-<n>). Incremented under a row lock; numbers are never reused.

@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
 # Packages whose files beside the code (rules, templates, prompts, tokenizer data) the CLI reads.
-COLLECT = ["dotrix_engine", "dotrix_cli", "deepagents", "tiktoken_ext", "markitdown", "magika"]
+COLLECT = ["dotrix_engine", "dotrix_cli", "deepagents", "tiktoken_ext"]
 
 
 PYINSTALLER = "pyinstaller==6.22.3"

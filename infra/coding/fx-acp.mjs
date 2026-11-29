@@ -73,6 +73,10 @@ const profile = arg("--profile") ? Buffer.from(arg("--profile"), "base64").toStr
 const pinnedDigest = arg("--profile-digest") ?? null;
 const steerName = arg("--steer-dir");
 const workerArg = arg("--workers") ? JSON.parse(Buffer.from(arg("--workers"), "base64").toString("utf8")) : null;
+// The model's effort levels, each with the request fields that ask for it (fx's `reasoning_efforts`), and this turn's
+// level (`auto`: send none). The same levels every turn, so a kept engine stays; the level is set on the session.
+const efforts = arg("--efforts") ? JSON.parse(Buffer.from(arg("--efforts"), "base64").toString("utf8")) : null;
+const effort = arg("--effort") ?? null;
 const fxBin = process.env.DOTRIX_FX_BIN || "fx";
 
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
@@ -191,7 +195,7 @@ writeFileSync(
         protocol: "openai-chat-completions",
         base_url: providerUrl,
         auth: { type: "bearer", env: keyEnv },
-        model_metadata: { [model]: { supports_tool_use: true } },
+        model_metadata: { [model]: { supports_tool_use: true, ...(efforts ? { reasoning_efforts: efforts } : {}) } },
       },
     },
     models: { dotrix: model },
@@ -243,6 +247,7 @@ if (continuing) {
   }
 }
 const agentsDir = join(fxHome, "agents");
+const workerModels = new Set();
 rmSync(agentsDir, { recursive: true, force: true });
 for (const worker of workerProfiles ?? []) {
   const name = String(worker?.name ?? "");
@@ -259,8 +264,24 @@ for (const worker of workerProfiles ?? []) {
     if (!Number.isSafeInteger(worker[key]) || worker[key] < 1) fail("Kai's workers couldn't be set up");
     settings[key] = worker[key];
   }
+  // A worker's own model (on this turn's provider: the one key fx has) and effort, when the person tuned them.
+  if (worker.model !== undefined) {
+    if (typeof worker.model !== "string" || !/^[\w./:@-]{1,100}$/.test(worker.model)) fail("Kai's workers couldn't be set up");
+    settings.model = worker.model;
+    workerModels.add(worker.model);
+  }
+  if (worker.effort !== undefined) {
+    if (typeof worker.effort !== "string" || !efforts || !Object.hasOwn(efforts, worker.effort)) fail("Kai's workers couldn't be set up");
+    settings.effort = worker.effort;
+  }
   writeFileSync(join(dir, "profile.json"), JSON.stringify(settings), { mode: 0o600 });
   writeFileSync(join(dir, "prompt.md"), `${String(worker.prompt ?? "")}\n`, { mode: 0o600 });
+}
+if (workerModels.size) {
+  // fx only runs a model its provider describes: each worker's model, like the turn's.
+  const written = JSON.parse(readFileSync(join(fxHome, "settings.json"), "utf8"));
+  for (const name of workerModels) written.providers.dotrix.model_metadata[name] ??= { ...written.providers.dotrix.model_metadata[model] };
+  writeFileSync(join(fxHome, "settings.json"), JSON.stringify(written), { mode: 0o600 });
 }
 
 const fxEnv = { ...process.env, FX_AUTO_UPGRADE: "0", FX_PROJECT_CONFIG: "0", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1" };
@@ -275,7 +296,18 @@ if (setting.status !== 0 || setting.stdout.trim() !== "false") fail("The coding 
 // MCP servers or workers stop it, with what it runs, and a new one starts. The model is the provider's default in the
 // settings above, not `--model` (that names an AI Gateway model).
 const HOST_KEY = createHash("sha256")
-  .update(JSON.stringify({ baseUrl, keyEnv, model, fxBin, mcpServers, workers: workerProfiles ?? null, ...(planMode ? { planMode: true } : {}) }))
+  .update(
+    JSON.stringify({
+      baseUrl,
+      keyEnv,
+      model,
+      fxBin,
+      mcpServers,
+      workers: workerProfiles ?? null,
+      ...(efforts ? { efforts } : {}),
+      ...(planMode ? { planMode: true } : {}),
+    }),
+  )
   .digest("hex");
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -677,6 +709,8 @@ try {
   sessionId = session.id;
   send({ host: { session: sessionId } });
   await call("session/set_mode", { sessionId, modeId: planMode ? "ask" : "full-access" });
+  // This turn's effort, on a new or kept session alike (a kept one may have had another level last turn).
+  if (efforts && effort) await call("session/set_config_option", { sessionId, configId: "effort", value: effort });
   emit({
     type: "started",
     model,
