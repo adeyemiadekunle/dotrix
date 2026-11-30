@@ -1216,3 +1216,74 @@ async def test_turns_side_by_side_share_the_runner_s_helpers(tmp_path, monkeypat
     release.set()
     await asyncio.gather(*turns)
     assert runner._helpers_taken == runner._helper_turns == 0
+
+
+def test_the_message_being_written_is_kept_live_until_it_is_whole() -> None:
+    """fx's local driver (`delta`) and Claude Code's partial messages: what Kai has written so far, for the
+    heartbeat to send; a whole message (an event) empties it. A helper's words are never Kai's."""
+    out = Outcome()
+    parse_line(json.dumps({"type": "delta", "text": "Look"}), out)
+    parse_line(json.dumps({"type": "delta", "text": "ing"}), out)
+    assert out.live == "Looking" and out.events == []
+    parse_line(json.dumps({"type": "text", "text": "Looking now."}), out)  # fx's whole message
+    assert out.live == "" and out.events[-1] == {"kind": "text", "text": "Looking now."}
+
+    def partial(text: str, parent: str | None = None) -> str:
+        return json.dumps({"type": "stream_event", "parent_tool_use_id": parent,
+                           "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}})
+
+    parse_line(partial("Fixing "), out)
+    parse_line(partial("a helper's words", parent="toolu_1"), out)
+    parse_line(partial("it"), out)
+    assert out.live == "Fixing it"
+    parse_line(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Fixing it."}]}}), out)
+    assert out.live == ""
+
+
+async def test_the_message_kai_is_writing_goes_out_while_it_is_written(tmp_path: Path, monkeypatch) -> None:
+    """While the tool streams its words, heartbeats carry the message so far, a few times a second; once the
+    whole message is an event, an empty `live` clears it."""
+    import shlex
+    import subprocess
+    import sys
+    import time
+
+    origin = tmp_path / "origin"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(origin)], check=True)
+    (origin / "a.txt").write_text("a\n")
+    subprocess.run(["git", "-c", "core.autocrlf=false", "-C", str(origin), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(origin), "-c", "user.email=a@b.c", "-c", "user.name=A", "commit", "-qm", "1"], check=True)
+    checkout = tmp_path / "checkout"
+    subprocess.run(["git", "-c", "core.autocrlf=false", "clone", "-q", str(origin), str(checkout)], check=True)
+
+    started = time.monotonic()
+    beats: list[tuple[float, dict]] = []
+
+    class Api:
+        async def post(self, path: str, body=None):
+            if path.endswith("/heartbeat"):
+                beats.append((time.monotonic() - started, body or {}))
+            return {"stop": False}
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-selected-tool-key")
+    script = (
+        "import json, time\n"
+        "def piece(t): print(json.dumps({'type': 'stream_event', 'event': {'type': 'content_block_delta', "
+        "'delta': {'type': 'text_delta', 'text': t}}}), flush=True)\n"
+        "piece('Looking '); time.sleep(0.8); piece('at a.txt'); time.sleep(0.8)\n"
+        "print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Looking at a.txt'}]}}), flush=True)\n"
+        "time.sleep(1.5)\n"
+    )
+    runner = LocalRunner(api=Api(), repo=checkout, workspace_id="w", project_id="p", runner_id="r1",
+                         command=f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}",
+                         worktrees=tmp_path / "trees", echo=lambda _: None)
+    await runner.work({"run_id": "run-000002", "session_id": "session-2", "project_id": "p", "lease_token": 1, "lease_seconds": 120,
+                       "issue_key": "KUN-2", "turn": 1, "title": "x", "base_branch": "main", "branch": None,
+                       "tool": "claude-code", "brief": "x"})
+    live = [(at, body["live"]) for at, body in beats if "live" in body]
+    assert [text for _, text in live] == ["Looking ", "Looking at a.txt", ""], beats
+    # Each piece went out well before the next one came (0.8 s apart), not at the next events' beat.
+    assert live[1][0] - live[0][0] < 1.4, live
+    # The empty one comes with the whole message, or after it: never before.
+    whole = next(at for at, body in beats if any(e.get("text") == "Looking at a.txt" for e in body.get("events", [])))
+    assert live[2][0] >= whole, (live, whole)

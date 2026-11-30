@@ -36,7 +36,7 @@ def command(browser: bool = False) -> list[str]:
     # each within `--tools` (checked on Claude Code 2.1.323).
     from dotrix_engine.coding_helpers import claude_agents, workers
 
-    argv = ["-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "",
+    argv = ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--setting-sources", "",
             "--strict-mcp-config", "--disable-slash-commands", "--tools", "Read,Edit,Write,Glob,Grep,Bash,Agent",
             "--allowedTools", "Read,Edit,Write,Glob,Grep,Bash,Agent" + (",mcp__browser" if browser else ""),
             "--agents", claude_agents(workers()),

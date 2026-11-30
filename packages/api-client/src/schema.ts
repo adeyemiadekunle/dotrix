@@ -4809,7 +4809,8 @@ export interface paths {
          * Stream Coding Session
          * @description A coding session as it changes, as server-sent events: `turns` (the session's turns, as
          *     `GET .../sessions/{session_id}` returns them) first and each time one moved, within about half
-         *     a second, then `end` once no turn waits or works. The connection closes after ten minutes:
+         *     a second; `live` (`{"run_id", "text"}`) as the working turn's message is written, its text so far
+         *     (empty once it's recorded with the turns); then `end` once no turn waits or works. The connection closes after ten minutes:
          *     open it again. As private as the session; comment lines keep the connection open.
          */
         get: operations["stream_coding_session"];
@@ -11645,6 +11646,11 @@ export interface components {
             steering_open: boolean;
             /** Steering */
             steering?: components["schemas"]["RunnerSteerReport"][];
+            /**
+             * Live
+             * @description The message the agent is writing, so far (empty: it's whole now); left out when unchanged
+             */
+            live?: string | null;
         };
         /** RunnerHeartbeatRead */
         RunnerHeartbeatRead: {

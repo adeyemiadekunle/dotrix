@@ -47,6 +47,8 @@ SBX_SECRETS = {"claude-code": "anthropic", "opencode": "anthropic, openai or ano
 EVENTS_PER_BEAT = 50
 MAX_PENDING = 2000  # steps kept while the platform can't be reached; the oldest go first
 WORKTREE_DAYS = 3  # a finished turn's worktree is removed once untouched this long
+LIVE_SECONDS = 0.3  # the message Kai is writing goes out this often while it changes (a heartbeat carries it)
+LIVE_CHARS = 20_000  # of that message: its end, which is what's being written
 EVENTS_SECONDS = 2.0  # waiting events go out this often (the lease is renewed every third of it regardless)
 STOP_GRACE_SECONDS = 5
 # What Claude Code may use on a turn that nothing isolates: reading, searching and editing files.
@@ -140,7 +142,7 @@ class Tool:
             # sign-in, which local turns rely on).
             own_config_only = ["--setting-sources", "user", "--strict-mcp-config"]
             if isolated:  # In its own microVM the sandbox is the boundary: it may run commands there.
-                return cls(name, ["claude", "-p", "--output-format", "stream-json", "--verbose", *own_config_only,
+                return cls(name, ["claude", "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", *own_config_only,
                                   "--dangerously-skip-permissions", "--agents", claude_agents(workers())])
             # Not isolated, so it may only edit files: no commands on this machine. Only the file tools and its
             # subagents (`Agent`: Kai's workers that read, and its own general-purpose one) are offered (`--tools`,
@@ -149,7 +151,7 @@ class Tool:
             # skills, commands and agents are left out by `--disable-slash-commands` and `own_config_only`, its
             # CLAUDE.md by CLAUDE_CODE_DISABLE_CLAUDE_MDS (`work` sets it), its settings, hooks and `.mcp.json` by
             # `own_config_only` (checked on Claude Code 2.1.323 against a scripted model).
-            argv = ["claude", "-p", "--output-format", "stream-json", "--verbose", *own_config_only,
+            argv = ["claude", "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", *own_config_only,
                     "--disable-slash-commands", "--tools", f"{LOCAL_FILE_TOOLS},Agent",
                     "--agents", claude_agents(workers(commands=False)), "--permission-mode", "acceptEdits"]
             if browser is not None:  # With the desktop app's Browser pane: that one server's tools as well.
@@ -384,6 +386,9 @@ class Outcome:
     # Claude Code: each model call's tokens, its subagents' included (a result counts only its own part of the turn).
     calls: dict[str, tuple[int, int]] = field(default_factory=dict)
     helper_calls: dict[str, str] = field(default_factory=dict)  # Claude Code: each Agent call's subagent
+    # The message Kai is writing now, as the engine streams it (fx's `delta`, Claude Code's partial messages);
+    # emptied once the whole message is an event. The heartbeat sends it so Code shows it as it's written.
+    live: str = ""
 
 
 MAX_STEP = 160
@@ -515,6 +520,13 @@ def helpers_left(out: Outcome) -> None:
 
 def parse_line(line: str, out: Outcome) -> None:
     """One line of the tool's output as events: Claude Code's stream-json, OpenCode's JSON, or text."""
+    before = len(out.events)
+    _parse_line(line, out)
+    if any(event["kind"] == "text" for event in out.events[before:]):
+        out.live = ""  # the message being written is whole now
+
+
+def _parse_line(line: str, out: Outcome) -> None:
     line = line.strip()
     if not line:
         return
@@ -569,6 +581,12 @@ def parse_line(line: str, out: Outcome) -> None:
         out.usage = {"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")}
     elif kind == "turn.failed":
         out.events.append({"kind": "error", "text": str((event.get("error") or {}).get("message") or "The local turn failed")[:4000]})
+    elif kind == "delta" and isinstance(event.get("text"), str):  # fx's local driver: a piece of Kai's message
+        out.live = (out.live + event["text"])[-LIVE_CHARS:]
+    elif kind == "stream_event" and not event.get("parent_tool_use_id"):  # Claude Code's partial messages: Kai's own
+        delta = (event.get("event") or {}).get("delta") or {}
+        if delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
+            out.live = (out.live + delta["text"])[-LIVE_CHARS:]
     elif kind == "steering" and event.get("open") is True:  # fx's local ACP driver: its inbox takes steers now
         out.steering_open = True
     elif kind == "steer" and event.get("state") in STEER_STATES and isinstance(event.get("id"), str):
@@ -1055,7 +1073,8 @@ class LocalRunner:
                 dropped += len(pending) - MAX_PENDING
                 del pending[:len(pending) - MAX_PENDING]
 
-        steering: dict[str, Any] = {"out": None, "inbox": None}  # the working tool's outcome and inbox, once it runs
+        # The working tool's outcome (once it runs), its inbox when it steers, and the live text last sent.
+        steering: dict[str, Any] = {"out": None, "inbox": None, "live": ""}
 
         async def beat(extra: dict[str, Any] | None = None) -> bool:
             nonlocal failed_beats
@@ -1065,6 +1084,8 @@ class LocalRunner:
             if working is not None:
                 reports = working.steering[:100]
                 body["steering_open"] = working.steering_open
+                if working.live != steering["live"]:
+                    body["live"] = working.live
                 if reports:
                     body["steering"] = reports
             try:
@@ -1077,6 +1098,8 @@ class LocalRunner:
                 return False  # the platform may be back before the lease runs out
             failed_beats = 0
             del pending[:EVENTS_PER_BEAT]
+            if "live" in body:
+                steering["live"] = body["live"]
             if working is not None:
                 del working.steering[:len(reports)]
                 for steer in answer.get("steers") or []:
@@ -1263,8 +1286,9 @@ class LocalRunner:
             if turn.browser is not None:
                 pending.append({"kind": "step", "text": "With the Browser pane: it may open this computer's pages there"})
         out = Outcome(root=tree, helper_events=run.get("helper_events") is True)
+        steering["out"] = out  # the heartbeat reads its live text, and its steering when the tool steers
         if "--steer-dir" in tool.argv:
-            steering.update(out=out, inbox=Path(tool.argv[tool.argv.index("--steer-dir") + 1]))
+            steering.update(inbox=Path(tool.argv[tool.argv.index("--steer-dir") + 1]))
         try:
             process = await asyncio.create_subprocess_exec(
                 *argv, cwd=tree, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -1294,9 +1318,10 @@ class LocalRunner:
         last = time.monotonic()
         try:
             while not reading.done():
-                await asyncio.wait({reading}, timeout=min(1.0, beat_every, self.events_seconds))
+                await asyncio.wait({reading}, timeout=min(LIVE_SECONDS, beat_every, self.events_seconds))
                 since = time.monotonic() - last
-                if since >= beat_every or len(pending) >= EVENTS_PER_BEAT or (pending and since >= self.events_seconds):
+                writing = out.live != steering["live"] and since >= LIVE_SECONDS
+                if since >= beat_every or len(pending) >= EVENTS_PER_BEAT or (pending and since >= self.events_seconds) or writing:
                     last = time.monotonic()
                     if await beat():
                         stopped = True

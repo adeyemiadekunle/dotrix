@@ -130,7 +130,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # Jobs that start agent runs (automations, the Reviewer after a coding run) need the
                 # runner, made just above.
                 app.state.jobs.ctx = dataclasses.replace(
-                    job_context, runner=runner, jobs=app.state.jobs, coding=build_coding_worker(settings, sessionmaker, runner, app.state.storage)
+                    job_context, runner=runner, jobs=app.state.jobs, coding=build_coding_worker(settings, sessionmaker, runner, app.state.storage, app.state.redis)
                 )
             loops: list[asyncio.Task[None]] = []
             # What this process costs to run, for the admin console's Resources page (core/process_stats.py).

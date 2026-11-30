@@ -461,6 +461,8 @@ async def run(profile: Path, browser: Path | None = None, steer_dir: Path | None
                         emit("steer", id=steer_id, state="accepted")
                     if kind == "agent_message_chunk" and update.get("content", {}).get("type") == "text":
                         text.append(update["content"]["text"])
+                        if update["content"]["text"]:  # the piece as it comes, for Code to show live
+                            emit("delta", text=update["content"]["text"])
                     elif kind in ("tool_call", "tool_call_update"):
                         identity = str(update.get("toolCallId", ""))
                         if kind == "tool_call" and identity not in calls:

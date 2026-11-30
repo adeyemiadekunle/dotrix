@@ -1,6 +1,7 @@
 """Coding runs on a project's issues: Claude Code or Codex in a sandbox, a PR at the end."""
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Annotated
 
@@ -25,6 +26,7 @@ from dotrix_backend.modules.workspaces.permissions import Permission
 from . import inputs
 from .environments import EnvironmentRead, EnvironmentSave, profile, require_approved_image
 from .files import TurnFiles
+from .live import live_replies
 from .local import LocalRunners
 from .network import SandboxNetwork
 from .outcomes import shared_outcomes
@@ -286,7 +288,8 @@ async def stream_coding_session(
 ) -> StreamingResponse:
     """A coding session as it changes, as server-sent events: `turns` (the session's turns, as
     `GET .../sessions/{session_id}` returns them) first and each time one moved, within about half
-    a second, then `end` once no turn waits or works. The connection closes after ten minutes:
+    a second; `live` (`{"run_id", "text"}`) as the working turn's message is written, its text so far
+    (empty once it's recorded with the turns); then `end` once no turn waits or works. The connection closes after ten minutes:
     open it again. As private as the session; comment lines keep the connection open."""
     await coding.session_turns(access, session_id)
     secrets = request.app.state.secrets
@@ -295,15 +298,17 @@ async def stream_coding_session(
         follow = follow_session(
             request.app.state.runner.session_factory,
             lambda session: CodingService(session, settings, jobs, secrets=secrets, github=github),
-            access, session_id,
+            access, session_id, live=live_replies(request.app.state.redis),
         )
-        async for event, turns in follow:
+        async for event, data in follow:
             if event == "ping":
                 yield ": ping\n\n"
-            elif turns is None:
+            elif data is None:
                 yield f"event: {event}\ndata: {{}}\n\n"
+            elif event == "live":
+                yield f"event: live\ndata: {json.dumps(data)}\n\n"
             else:
-                yield f"event: {event}\ndata: {_TURNS.dump_json(turns).decode()}\n\n"
+                yield f"event: {event}\ndata: {_TURNS.dump_json(data).decode()}\n\n"
 
     return StreamingResponse(
         events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
@@ -361,9 +366,9 @@ async def list_coding_sessions(
 
 
 def get_local_runners(
-    session: SessionDep, settings: SettingsDep, jobs: Annotated[Jobs, Depends(get_jobs)]
+    session: SessionDep, settings: SettingsDep, jobs: Annotated[Jobs, Depends(get_jobs)], request: Request,
 ) -> LocalRunners:
-    return LocalRunners(session, settings, jobs)
+    return LocalRunners(session, settings, jobs, live=live_replies(request.app.state.redis))
 
 
 Runners = Annotated[LocalRunners, Depends(get_local_runners)]

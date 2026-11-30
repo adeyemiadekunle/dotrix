@@ -62,6 +62,7 @@ import {
   isActive as isOpenTurn,
   useCodingAvailability,
   useCodingSession,
+  useCodingLive,
   useCodingSessionStream,
   useCodingSessions,
   useDecideCoding,
@@ -2222,6 +2223,7 @@ function KaiTurn({
   onChanges,
   onShot,
   shotSrc,
+  writing,
 }: {
   turn: CodingRun;
   issueTitle: string;
@@ -2231,12 +2233,17 @@ function KaiTurn({
   onChanges: (turnId: string) => void;
   onShot: (src: string, name: string) => void;
   shotSrc: (runId: string, index: number) => string;
+  writing?: string; // the message Kai is writing now, as it's written (`useCodingLive`)
 }) {
   // output: under its command; background tasks: listed on their own (KaiBackground)
   const steps = turn.events.filter((e) => e.kind !== "text" && !e.kind.startsWith("output") && !e.kind.startsWith("background-"));
-  const liveText = !turn.summary ? turn.events.filter((e) => e.kind === "text" && e.text.trim()).at(-1)?.text : undefined;
-  const replyText = turn.summary || liveText;
   const working = turn.status === "running";
+  const liveText = !turn.summary
+    ? working && writing?.trim()
+      ? writing
+      : turn.events.filter((e) => e.kind === "text" && e.text.trim()).at(-1)?.text
+    : undefined;
+  const replyText = turn.summary || liveText;
   const asked = turn.note || `Work on ${turn.issue_key}${issueTitle ? `: ${issueTitle}` : ""}`;
   const mine = turn.requested_by_id === D().me;
   const added = turn.files_changed.reduce((n, f) => n + Number(f.added ?? 0), 0);
@@ -2373,6 +2380,7 @@ export function Session({ cs }: { cs: CodingSession }) {
   const [codingMode, setCodingMode] = useState<"plan" | "build">("build");
   // The open session is followed as it happens; its turns land in the query above.
   useCodingSessionStream(scope, cs.session_id, turns.some(isOpenTurn));
+  const writing = useCodingLive(cs.session_id);
   const decide = useDecideCoding(scope, cs.issue_key);
   const stop = useStopCoding(scope, cs.issue_key);
   const recover = useRecoverCoding(scope, cs.issue_key);
@@ -2870,6 +2878,7 @@ export function Session({ cs }: { cs: CodingSession }) {
                     onChanges={openChanges}
                     onShot={(src, name) => setShot({ src, name })}
                     shotSrc={shotSrc}
+                    writing={writing[turn.id]}
                   />
                   <BackgroundTasks scope={scope} run={turn} />
                 </Fragment>

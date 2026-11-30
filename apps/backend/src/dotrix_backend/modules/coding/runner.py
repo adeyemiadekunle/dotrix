@@ -75,6 +75,7 @@ from . import guard
 from .brief import split_contract, with_task
 from .environments import with_variables
 from .inputs import accepts_steering, steer_states, take_steers
+from .live import LiveReplies, LiveWriter, live_replies
 from .models import (
     CODING_AGENT_NAME,
     CodingAgent,
@@ -203,6 +204,7 @@ class CodingWorker:
     secrets: Secrets = field(default_factory=lambda: Secrets(None))  # encrypts saved transcripts
     pool: WarmPool = field(default_factory=lambda: WarmPool(30 * 60, 3))  # sessions' sandboxes between turns
     slots: RunSlots = field(default_factory=lambda: RunSlots(2))  # coding runs working at once (0: no limit)
+    live: LiveReplies = field(default_factory=lambda: live_replies(None))  # the message Kai is writing, for Code
     _reaper: asyncio.Task[None] | None = field(default=None, repr=False)
     # Kai's kept commands in each warm fx sandbox: the turn they're recorded on, and each one's state there.
     _kept: dict[uuid.UUID, tuple[uuid.UUID, dict[str, str]]] = field(default_factory=dict, repr=False)
@@ -1062,6 +1064,8 @@ class CodingWorker:
         stop_reason: list[str] = []
         last_flush = time.monotonic()
         inbox_open = asyncio.Event()  # the driver's inbox takes steers from now on
+        # The message Kai is writing, word by word, for Code (a parallel build's tasks aren't shown live).
+        live = LiveWriter(self.live, run_id) if task_key is None else None
 
         async def flush() -> None:
             nonlocal last_flush
@@ -1090,6 +1094,12 @@ class CodingWorker:
             now = datetime.now(UTC).isoformat()
             pending.extend({"at": now, "kind": s.kind, "text": s.text, **({"ref": s.ref} if s.ref else {})}
                            for s in parsed.steps)
+            if live is not None:
+                if parsed.live:
+                    await live.add(parsed.live)
+                if any(s.kind == "text" for s in parsed.steps):  # the message is whole: recorded now, then not live
+                    await flush()
+                    await live.finished()
             summary = parsed.summary or summary
             failed = parsed.failed or failed
             if parsed.profile_digest:
@@ -1183,6 +1193,8 @@ class CodingWorker:
                 checkpointer.cancel()
                 await asyncio.gather(checkpointer, return_exceptions=True)
             await flush()
+            if live is not None:
+                await live.finished()
         if profile_digests and not plan_mode and task_key is None:  # a plan turn's session is thrown away
             await self._record_profile(run_id, profile_digests[-1])
         if result.timed_out:
@@ -1848,7 +1860,7 @@ def pr_body(
 
 def build_coding_worker(
     settings: Settings, session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]], reviewer: Any = None,
-    storage: BlobStorage | None = None,
+    storage: BlobStorage | None = None, redis: Any = None,
 ) -> CodingWorker | None:
     """The coding worker for the process that runs agents (None: coding runs are off). Without a
     sandbox it still pushes what's accepted from local turns (and reverts), when the GitHub App is set up."""
@@ -1863,7 +1875,7 @@ def build_coding_worker(
     return CodingWorker(
         session_factory, settings, sandbox, app if app.configured else None, reviewer=reviewer, storage=storage,
         secrets=Secrets.from_settings(settings), pool=WarmPool(settings.coding_idle_minutes * 60, settings.coding_warm_max),
-        slots=RunSlots(settings.coding_max_runs),
+        slots=RunSlots(settings.coding_max_runs), live=live_replies(redis),
     )
 
 
