@@ -6,6 +6,11 @@
 - Added a staging Windows build that defaults to the Cloudflare pilot URL.
 - `dotrix docs-add` in local mode converts documents without markitdown's file-type model or pandas, so the standalone CLI (and the desktop app that bundles it) no longer carries them; `.xls` files are refused with a hint to save them as `.xlsx`.
 
+### Fixed
+
+- A local fx turn on Linux offers the model its shell. Its profile allowed `bash`, but fx 0.0.18 lists the shell tool only under a `shell` rule, so a real model saw file tools only (a scripted call to the unlisted tool still ran, which hid it).
+- The Linux namespace mounts `/etc/alternatives` read-only, so a `/usr/bin/python3` made by update-alternatives no longer dangles inside it and stops the relay with "native launch failed". The check that a native turn can run now starts `python3` inside the sandbox, refusing such a machine up front.
+
 ### Added
 
 - `dotrix runner` codes one turn per 4 GB of this computer's memory at once by default, 1 to 4 (`--parallel` still sets it), and its turns share six helpers between them.
