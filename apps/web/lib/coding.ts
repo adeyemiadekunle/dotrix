@@ -224,10 +224,28 @@ function keepsRunning(turns: CodingRun[] | undefined): boolean {
   return [...states.values()].includes("background-running");
 }
 
+/** The message Kai is writing in a session's working turn, by turn, as the stream sends it (`live`). */
+const liveKey = (sessionId: string | null | undefined) => ["coding-live", sessionId];
+type LiveTexts = Record<string, string>;
+
+/** What Kai has written so far of the message it's writing in each working turn of a session ("" or absent: none). */
+export function useCodingLive(sessionId: string | null | undefined): LiveTexts {
+  return (
+    useQuery({
+      queryKey: liveKey(sessionId),
+      queryFn: () => ({}) as LiveTexts,
+      enabled: false,
+      staleTime: Infinity,
+      gcTime: 60_000,
+    }).data ?? {}
+  );
+}
+
 /**
  * Follow a session as it happens (Codes' open session): the server sends its turns each time one
- * moves, straight into `useCodingSession`'s data. While a turn waits or works only; a dropped
- * connection goes back to polling until it's open again.
+ * moves, straight into `useCodingSession`'s data, and the message Kai is writing as it's written
+ * (`useCodingLive`). While a turn waits or works only; a dropped connection goes back to polling
+ * until it's open again.
  */
 export function useCodingSessionStream(scope: Scope | undefined, sessionId: string | null | undefined, active: boolean): void {
   const queryClient = useQueryClient();
@@ -239,6 +257,14 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let statuses = "";
+    const messages = new Map<string, number>(); // each turn's recorded messages: a new one replaces its live text
+    const setLive = (runId: string, text: string) =>
+      queryClient.setQueryData<LiveTexts>(liveKey(sessionId), (live) => {
+        const next = { ...(live ?? {}) };
+        if (text) next[runId] = text;
+        else delete next[runId];
+        return next;
+      });
     // An EventSource can't refresh an expired session itself: check it's current first.
     void ensureSession().then(() => {
       if (closed) return;
@@ -251,6 +277,11 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
       stream.addEventListener("turns", (event) => {
         const turns = JSON.parse((event as MessageEvent).data) as CodingRun[];
         queryClient.setQueryData(["coding-session", scope.projectId, sessionId], turns);
+        for (const turn of turns) {
+          const count = turn.events.filter((e) => e.kind === "text").length;
+          if ((messages.get(turn.id) ?? count) < count || turn.status !== "running") setLive(turn.id, "");
+          messages.set(turn.id, count);
+        }
         // A turn moved on: the lists that show its status follow.
         const now = turns.map((turn) => `${turn.id}:${turn.status}`).join();
         if (statuses && statuses !== now) {
@@ -259,6 +290,10 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
           void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         }
         statuses = now;
+      });
+      stream.addEventListener("live", (event) => {
+        const { run_id: runId, text } = JSON.parse((event as MessageEvent).data) as { run_id: string; text: string };
+        setLive(runId, text);
       });
       // Nothing waits or works any more: the server is done, so don't let EventSource reconnect.
       stream.addEventListener("end", () => {

@@ -318,7 +318,17 @@ def test_model_recovery_needing_input_cannot_finish_as_success(fake_fx) -> None:
 
 
 def test_the_driver_runs_a_turn_with_every_tool_allowed_and_our_provider_settings(fake_fx) -> None:
-    events = _drive(fake_fx, "Fix the tests")
+    streamed = _drive(fake_fx, "Fix the tests")
+    # Each message comes as it's written (`delta`), then whole (`text`): the pieces add up to it.
+    pieces: list[str] = []
+    for event in streamed:
+        if event["type"] == "delta":
+            pieces.append(event["text"])
+        elif event["type"] == "text":
+            assert "".join(pieces) == event["text"]
+            pieces = []
+    assert pieces == []
+    events = [e for e in streamed if e["type"] != "delta"]
     assert [e["type"] for e in events] == ["started", "text", "tool", "tool_result", "text", "done"]
     assert events[1]["text"] == "Looking now." and events[4]["text"] == "Done."
     assert events[2] == {"type": "tool", "id": "c1", "name": "shell", "title": "Run", "kind": "execute",

@@ -170,6 +170,9 @@ class Parsed:
     # whether the turn's inbox is open to take them.
     steering: list[tuple[str, str, str | None]] = field(default_factory=list)
     steering_open: bool = False
+    # A piece of the message Kai is writing now, as the engine streams it (its whole message is a "text" step,
+    # later): Code shows it live (`live.py`). Only an engine that streams its words sets it.
+    live: str = ""
 
 
 class CodingTool(Protocol):
@@ -367,7 +370,7 @@ class ClaudeCode(_NoUsageCommand):
         argv = [
             "env", *CLAUDE_ENV,
             "claude", "-p", "--setting-sources", "", "--disable-slash-commands", "--output-format", "stream-json",
-            "--verbose", "--permission-mode", "dontAsk", "--tools", CLAUDE_TOOLS, "--allowedTools", allowed,
+            "--include-partial-messages", "--verbose", "--permission-mode", "dontAsk", "--tools", CLAUDE_TOOLS, "--allowedTools", allowed,
             "--disallowedTools", "WebFetch,WebSearch", "--strict-mcp-config", "--agents", claude_agents(workers(tuning=tuning)),
         ]
         if browser or research is not None:
@@ -400,6 +403,12 @@ class ClaudeCode(_NoUsageCommand):
         elif kind == "system" and event.get("subtype") in ("task_started", "task_notification"):
             if step := _claude_helper(event, usage):
                 out.steps.append(step)
+        elif kind == "stream_event":
+            # Its words as the model writes them (`--include-partial-messages`): Kai's own, not a subagent's. The
+            # whole message follows as an `assistant` event.
+            delta = (event.get("event") or {}).get("delta") or {}
+            if not event.get("parent_tool_use_id") and delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
+                out.live = delta["text"]
         elif kind == "assistant":
             message = event.get("message") or {}
             # A subagent's own messages carry the Agent call that started it: its words are its report's, not Kai's,
@@ -1013,6 +1022,8 @@ class Fx:
                 digest = event.get("profileDigest")
                 if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
                     out.profile_digest = digest
+            case "delta" if isinstance(event.get("text"), str):
+                out.live = event["text"]
             case "text" if str(event.get("text", "")).strip():
                 out.steps.append(Step("text", str(event["text"]).strip()[:4_000]))
             case "warning" if str(event.get("message", "")).strip():  # the turn goes on: the browser didn't start

@@ -3,7 +3,8 @@
 Kai's events are written to the database by whoever codes the turn (a worker, or a person's own
 runner through the API), so the stream reads them from there: a cheap look at the session's turns
 a couple of times a second, and the turns in full only when something moved. Every read checks
-again that the session is still the reader's to see.
+again that the session is still the reader's to see. Between those looks, the working turn's message
+as Kai writes it (`live.py`), which whoever codes the turn keeps outside the database.
 """
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import asyncio
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -18,11 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from dotrix_backend.core.errors import NotFound
 from dotrix_backend.modules.projects.deps import ProjectAccess
 
+from .live import LiveReplies
 from .models import CodingRun, CodingRunStatus
-from .schemas import CodingRunRead
 from .service import CodingService
 
 POLL_SECONDS = 0.5
+LIVE_POLL_SECONDS = 0.15  # the working turn's message as it's written (`live.py`), between those
 PING_SECONDS = 15.0
 # Whatever the cheap look misses (a field it doesn't watch) is sent by this time.
 REFRESH_SECONDS = 10.0
@@ -39,11 +42,14 @@ OPEN = frozenset({
 async def follow_session(
     factory: async_sessionmaker[AsyncSession], service: Callable[[AsyncSession], CodingService],
     access: ProjectAccess, session_id: uuid.UUID, *, poll: float = POLL_SECONDS, lifetime: float = LIFETIME_SECONDS,
-) -> AsyncIterator[tuple[str, list[CodingRunRead] | None]]:
-    """`("turns", turns)` first and whenever the session changed, `("ping", None)` while it's
-    quiet, and `("end", None)` once no turn waits or works (or it's no longer the reader's)."""
+    live: LiveReplies | None = None, live_poll: float = LIVE_POLL_SECONDS,
+) -> AsyncIterator[tuple[str, Any]]:
+    """`("turns", turns)` first and whenever the session changed, `("live", {"run_id", "text"})` as the
+    working turn's message is written (`live.py`; `text` empty once it's recorded), `("ping", None)` while
+    it's quiet, and `("end", None)` once no turn waits or works (or it's no longer the reader's)."""
     seen: tuple[object, ...] | None = None
     started = sent = read = time.monotonic()
+    shown: dict[uuid.UUID, str] = {}  # each working turn's live text as last sent
     while True:
         async with factory() as session:
             rows = (await session.execute(
@@ -67,7 +73,26 @@ async def follow_session(
             return
         if time.monotonic() - started >= lifetime:
             return
-        await asyncio.sleep(poll)
+        working = [row.id for row in rows if row.status is CodingRunStatus.RUNNING]
+        for gone in set(shown) - set(working):
+            del shown[gone]
+        # Between looks at the database: the working turn's message as it's written, more often.
+        until = time.monotonic() + poll
+        while True:
+            if live is not None:
+                for run_id in working:
+                    try:
+                        text = await live.get(run_id) or ""
+                    except Exception:  # best effort: the recorded message still comes with the turns
+                        text = shown.get(run_id, "")
+                    if text != shown.get(run_id, ""):
+                        shown[run_id] = text
+                        sent = time.monotonic()
+                        yield "live", {"run_id": str(run_id), "text": text}
+            left = until - time.monotonic()
+            if left <= 0:
+                break
+            await asyncio.sleep(min(left, live_poll) if live is not None and working else left)
         if time.monotonic() - sent >= PING_SECONDS:
             sent = time.monotonic()
             yield "ping", None

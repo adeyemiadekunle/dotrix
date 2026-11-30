@@ -90,7 +90,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         email = ObservedEmailSender(email, operations)
     ctx["jobs"] = JobContext(
         sessionmaker, settings, email, storage, embedder, checkouts,
-        runner=dispatcher, coding=build_coding_worker(settings, sessionmaker, dispatcher, storage),
+        runner=dispatcher, coding=build_coding_worker(settings, sessionmaker, dispatcher, storage, redis),
         jobs=QueuedJobs(redis, session_factory=sessionmaker),
     )
     runs = RunQueue(redis)

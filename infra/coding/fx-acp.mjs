@@ -2,7 +2,8 @@
 // in the sandbox, and prints what happens as JSON lines for modules/coding/tools.py (`Fx`):
 //
 //   {"type":"started","model":…,"resumed":bool,"profileDigest":…}   the session is ready, with its profile's digest
-//   {"type":"text","text":…}                          a message of the agent's, whole
+//   {"type":"delta","text":…}                         a piece of the message the agent is writing, as it arrives
+//   {"type":"text","text":…}                          a message of the agent's, whole (after its pieces)
 //   {"type":"tool","id":…,"name":…,"title":…,"input":{…}}   a tool call starts
 //   {"type":"tool_result","id":…,"status":"completed"|"failed","output":…}
 //   {"type":"done","stopReason":…,"usage":{…},"final":…}    the turn ended
@@ -482,7 +483,10 @@ function onUpdate(update) {
     case "agent_message_chunk": {
       if (update.messageId && update.messageId !== messageId) flush();
       messageId = update.messageId ?? messageId;
-      if (update.content?.type === "text") message += update.content.text ?? "";
+      if (update.content?.type === "text" && update.content.text) {
+        message += update.content.text;
+        emit({ type: "delta", text: update.content.text });
+      }
       break;
     }
     case "tool_call":

@@ -407,6 +407,9 @@ class RunnerHeartbeat(BaseModel):
     worktree: str | None = Field(default=None, max_length=1024, description="The turn's worktree on this computer")
     steering_open: bool = Field(default=False, description="The turn's inbox takes a person's messages (a runner that steers)")
     steering: list[RunnerSteerReport] = Field(default_factory=list, max_length=100)
+    live: str | None = Field(
+        default=None, max_length=20_000,
+        description="The message the agent is writing, so far (empty: it's whole now); left out when unchanged")
 
 
 class RunnerHeartbeatRead(BaseModel):

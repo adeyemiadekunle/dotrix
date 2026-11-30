@@ -2668,6 +2668,39 @@ async def test_a_session_streams_its_turns_as_they_change(db_client: AsyncClient
     assert (await db_client.get(f"{base}/coding/sessions/{uuid.uuid4()}/stream", headers=ada.headers)).status_code == 404
 
 
+async def test_a_session_streams_the_message_kai_is_writing(db_client: AsyncClient, coding) -> None:
+    """While a turn works, the stream sends the message Kai is writing as it grows (`live`), and an
+    empty one once it's recorded; nothing for a turn that isn't working."""
+    from dotrix_backend.modules.coding.live import live_replies
+
+    ada, _, _, _, _, _ = coding
+    base, run = await _asked(db_client, coding)
+    run_id = uuid.UUID(run["id"])
+    store = live_replies(None)  # the test app codes in its own process: the stream reads this store
+    await store.set(run_id, "Not working yet")  # a turn waiting on approval shows nothing live
+
+    async def work() -> None:
+        await asyncio.sleep(0.8)
+        await _set_run(db_client, run["id"], status=CodingRunStatus.RUNNING)
+        await store.set(run_id, "Looking")
+        await asyncio.sleep(0.4)
+        await store.set(run_id, "Looking at the tests")
+        await asyncio.sleep(0.4)
+        await store.clear(run_id)
+        await asyncio.sleep(0.4)
+        await _set_run(db_client, run["id"], status=CodingRunStatus.NO_CHANGES, summary="Looking at the tests")
+
+    working = asyncio.create_task(work())
+    response = await db_client.get(f"{base}/coding/sessions/{run['session_id']}/stream", headers=ada.headers)
+    await working
+    events = [(block.split("\n")[0].removeprefix("event: "), json.loads(block.split("\n")[1].removeprefix("data: ")))
+              for block in response.text.split("\n\n") if block.startswith("event: ")]
+    live = [data for name, data in events if name == "live"]
+    assert {d["run_id"] for d in live} == {run["id"]}
+    assert [d["text"] for d in live] == ["Looking", "Looking at the tests", ""]
+    assert events[-1][0] == "end"
+
+
 async def test_codes_plan_saves_private_result_without_publication(db_client, coding, github, claude, db_session):
     from dotrix_backend.modules.coding.models import CodingRun
 

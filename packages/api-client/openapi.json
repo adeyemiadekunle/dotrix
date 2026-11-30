@@ -23658,7 +23658,7 @@
           "coding"
         ],
         "summary": "Stream Coding Session",
-        "description": "A coding session as it changes, as server-sent events: `turns` (the session's turns, as\n`GET .../sessions/{session_id}` returns them) first and each time one moved, within about half\na second, then `end` once no turn waits or works. The connection closes after ten minutes:\nopen it again. As private as the session; comment lines keep the connection open.",
+        "description": "A coding session as it changes, as server-sent events: `turns` (the session's turns, as\n`GET .../sessions/{session_id}` returns them) first and each time one moved, within about half\na second; `live` (`{\"run_id\", \"text\"}`) as the working turn's message is written, its text so far\n(empty once it's recorded with the turns); then `end` once no turn waits or works. The connection closes after ten minutes:\nopen it again. As private as the session; comment lines keep the connection open.",
         "operationId": "stream_coding_session",
         "security": [
           {
@@ -41732,6 +41732,19 @@
             "type": "array",
             "maxItems": 100,
             "title": "Steering"
+          },
+          "live": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 20000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live",
+            "description": "The message the agent is writing, so far (empty: it's whole now); left out when unchanged"
           }
         },
         "type": "object",
