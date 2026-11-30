@@ -273,6 +273,9 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
       stream.addEventListener("open", () => {
         failures.current = 0;
         follow(sessionId, true);
+        // A new connection starts afresh: the server sends whatever is still being written, and a message
+        // that finished while we were away is in the turns it sends first.
+        queryClient.setQueryData<LiveTexts>(liveKey(sessionId), {});
       });
       stream.addEventListener("turns", (event) => {
         const turns = JSON.parse((event as MessageEvent).data) as CodingRun[];
