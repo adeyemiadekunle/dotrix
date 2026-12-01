@@ -48,7 +48,8 @@ def test_web_base_url_derivation_and_override(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.delenv("DOTRIX_WEB_URL", raising=False)
     assert web_base_url("https://api.dotrix.cc/v1") == "https://app.dotrix.cc"
     assert web_base_url("https://app.dotrix.cc/api/v1") == "https://app.dotrix.cc"
-    assert web_base_url("http://localhost:8000/v1") == "http://localhost:8000"
+    assert web_base_url("http://localhost:8000/v1") == "http://localhost:3000"
+    assert web_base_url("http://127.0.0.1:8000") == "http://127.0.0.1:3000"
     assert web_base_url("https://api.dotrix.cc/v1", override="https://staging.dotrix.cc/") == "https://staging.dotrix.cc"
 
     monkeypatch.setenv("DOTRIX_WEB_URL", "https://custom.dotrix.cc/")

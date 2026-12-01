@@ -30,6 +30,9 @@ def web_base_url(api_url: str, override: str | None = None) -> str:
     if host.startswith("api."):
         web_host = "app." + host.removeprefix("api.")
         netloc = f"{web_host}:{parsed.port}" if parsed.port else web_host
+    elif host in ("localhost", "127.0.0.1") and parsed.port == 8000:
+        # Local development serves Dotrix Web on port 3000 (apps/web/vite.config.ts) and proxies API on 8000.
+        netloc = f"{host}:3000"
     else:
         netloc = parsed.netloc
     path = parsed.path.rstrip("/")

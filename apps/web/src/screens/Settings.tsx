@@ -1187,7 +1187,7 @@ function RemoteControlSettings() {
                       <span className={`badge ${runner.online ? "green" : ""}`}>{runner.online ? "Online" : "Offline"}</span>
                     </span>
                   }
-                  d={`${runner.platform} · ${runner.tools.join(", ") || "no tools"} · ${runner.isolation === "sbx" ? "Docker sandbox" : "local sandbox"}`}
+                  d={`${runner.platform} · ${runner.isolation === "sbx" ? "Docker sandbox" : "local sandbox"}`}
                 >
                   <ActionButton
                     className="btn btn-secondary btn-sm"

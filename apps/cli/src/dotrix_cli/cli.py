@@ -729,7 +729,7 @@ def remote_command(
             "tools": registered["tools"],
         })
     else:
-        say(f"Remote bridge active ({registered['name']} · {', '.join(registered['tools'])})")
+        say(f"Kai remote bridge active on {registered['name']}")
         say(f"View on Dotrix Web: {live_url}")
     if open_browser:
         webbrowser.open(live_url)
