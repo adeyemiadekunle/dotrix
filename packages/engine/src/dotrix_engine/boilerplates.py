@@ -232,7 +232,7 @@ def render_boilerplate(template_id: str, *, name: str, description: str = "") ->
             "tests/test_cli.py": (
                 f"from typer.testing import CliRunner\n\nfrom {pkg}.cli import app\n\n\n"
                 "def test_hello() -> None:\n"
-                '    res = CliRunner().invoke(app, ["Dotrix"])\n'
+                '    res = CliRunner().invoke(app, ["--who", "Dotrix"])\n'
                 "    assert res.exit_code == 0\n"
                 '    assert "Hello from Dotrix!" in res.output\n'
             ),

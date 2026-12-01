@@ -179,15 +179,29 @@ class GitHubAppClient:
     async def seed_files(
         self, installation_id: int, repo_id: int, full_name: str, branch: str, files: dict[str, str], *, message: str
     ) -> str:
-        """Commit starter boilerplate files atomically onto `branch` using the GitHub Git Data API."""
-        token = await self.access_token(installation_id, repository_id=repo_id, write=True)
+        """Commit starter boilerplate files atomically onto `branch` using the GitHub Git Data API.
+
+        When the starter includes `.github/workflows/` files, requests the `workflows: write`
+        repository permission; if the GitHub App installation does not grant `workflows: write`,
+        falls back to seeding the non-workflow starter files so repository creation still succeeds.
+        """
+        has_workflows = any(path.startswith(".github/workflows/") for path in files)
+        seeded = files
+        if has_workflows:
+            try:
+                token = await self.access_token(installation_id, repository_id=repo_id, write=True, workflows=True)
+            except GitHubUnavailable:
+                seeded = {path: content for path, content in files.items() if not path.startswith(".github/workflows/")}
+                token = await self.access_token(installation_id, repository_id=repo_id, write=True)
+        else:
+            token = await self.access_token(installation_id, repository_id=repo_id, write=True)
         ref = await self._get(f"/repos/{full_name}/git/ref/heads/{quote(branch, safe='/')}", token)
         parent_sha = str(ref["object"]["sha"])
         parent_commit = await self._get(f"/repos/{full_name}/git/commits/{parent_sha}", token)
         base_tree = str(parent_commit["tree"]["sha"])
         tree_entries = [
             {"path": path, "mode": "100644", "type": "blob", "content": content}
-            for path, content in sorted(files.items())
+            for path, content in sorted(seeded.items())
         ]
         new_tree_res = await self._post(
             f"/repos/{full_name}/git/trees", token, {"base_tree": base_tree, "tree": tree_entries}
@@ -224,11 +238,12 @@ class GitHubAppClient:
     async def access_token(
         self, installation_id: int, *, repository_id: int | None = None, write: bool = False,
         pull_requests: bool = False, actions: bool = False, issues: bool = False, read_issues: bool = False,
+        workflows: bool = False,
     ) -> str:
         """An installation token (an hour long) for git; never stored. With `repository_id`, it
         works on that one repo only; `write` adds pushing and opening pull requests there,
         `pull_requests` only opening them (from a fork) or commenting on them, and `actions` reading
-        its CI runs and their logs, `issues` opening issues there."""
+        its CI runs and their logs, `issues` opening issues there, `workflows` updating workflow files."""
         body: dict | None = None
         if repository_id is not None:
             permissions: dict[str, str] = {"contents": "read"}
@@ -242,6 +257,8 @@ class GitHubAppClient:
                 permissions["issues"] = "read"
             if issues:
                 permissions["issues"] = "write"
+            if workflows:
+                permissions["workflows"] = "write"
             body = {"repository_ids": [repository_id], "permissions": {"metadata": "read", **permissions}}
         return await self._installation_token(installation_id, body)
 

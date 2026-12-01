@@ -59,7 +59,7 @@ test("organisation creation requires confirmation and a separate connection", as
   await page.getByRole("button", { name: "Review repository", exact: true }).click();
   await page.getByRole("button", { name: "Confirm creation", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Repository created." })).toBeVisible();
-  expect(creations).toEqual([{ installation_ref: org.id, name: "booking", private: true, description: "" }]);
+  expect(creations).toEqual([{ installation_ref: org.id, name: "booking", private: true, description: "", template: "blank" }]);
   await expect(page.getByLabel("Repository", { exact: true })).toHaveAttribute("data-value", `${org.id}:42`);
   await expect(page.getByRole("button", { name: "Use repository", exact: true })).toBeEnabled();
   expect(attached).toBe(0);

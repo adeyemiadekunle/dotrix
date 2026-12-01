@@ -159,11 +159,6 @@ export function RepositoryCreate({
                 onValueChange={(value) => setTemplate(value as Schemas["RepoCreate"]["template"])}
                 options={templates.map((item) => ({ value: item.id, label: item.label }))}
               />
-              {selectedTemplate && (
-                <span className="faint" style={{ fontSize: 12 }}>
-                  {selectedTemplate.summary}
-                </span>
-              )}
             </div>
             <label className="field">
               Repository description (optional)
