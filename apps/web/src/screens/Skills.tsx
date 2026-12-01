@@ -23,12 +23,31 @@ export const AGENT_LABELS: Record<string, string> = {
 
 const AGENT_ENTRIES = Object.entries(AGENT_LABELS) as [string, string][];
 
+const MAX_SKILL_ID_LEN = 40;
+
 export function slugifySkillId(raw: string): string {
   return raw
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_SKILL_ID_LEN)
+    .replace(/-+$/g, "");
+}
+
+export function customSkillCopyId(baseId: string, existingIds: Set<string>): string {
+  const build = (suffix: string) => {
+    const maxBase = Math.max(1, MAX_SKILL_ID_LEN - suffix.length);
+    const trimmed = baseId.slice(0, maxBase).replace(/-+$/g, "") || "skill";
+    return `${trimmed}${suffix}`;
+  };
+  let copyId = build("-custom");
+  let n = 2;
+  while (existingIds.has(copyId)) {
+    copyId = build(`-custom-${n}`);
+    n += 1;
+  }
+  return copyId;
 }
 
 export function buildSkillMarkdown(input: {
@@ -100,7 +119,7 @@ function SkillRow({
   canManage: boolean;
   open: boolean;
   onToggle: () => void;
-  onSave: (id: string, content: string, baseVersion: number, notice: string) => Promise<void>;
+  onSave: (id: string, content: string, baseVersion: number, notice: string) => Promise<boolean>;
   onCustomize: (item: SkillRegistryItem) => Promise<void>;
 }) {
   const [draft, setDraft] = useState(item.content);
@@ -274,31 +293,30 @@ export function SkillsCatalog({
   const existingIds = new Set(data.items.map((item) => item.id));
   const candidateId = slugifySkillId(newTitle);
 
-  const saveSkill = async (id: string, content: string, baseVersion: number, notice: string) => {
+  const saveSkill = async (id: string, content: string, baseVersion: number, notice: string): Promise<boolean> => {
     try {
       await onSave(id, content, baseVersion);
       toast(notice);
+      return true;
     } catch (e: unknown) {
       toast(`Skill change failed: ${errText(e)}`, { kind: "err", ms: 6000 });
+      return false;
     }
   };
 
   const customizeSkill = async (item: SkillRegistryItem) => {
     if (item.origin === "builtin") {
-      await saveSkill(item.id, item.content, item.version, `Customizing ${item.name} in workspace`);
-      setOpenId(item.id);
+      if (await saveSkill(item.id, item.content, item.version, `Customizing ${item.name} in workspace`)) {
+        setOpenId(item.id);
+      }
       return;
     }
-    let copyId = `${item.id}-custom`;
-    let suffix = 2;
-    while (existingIds.has(copyId)) {
-      copyId = `${item.id}-custom-${suffix}`;
-      suffix += 1;
+    const copyId = customSkillCopyId(item.id, existingIds);
+    if (await saveSkill(copyId, item.content, 0, `Duplicated ${item.name} as ${copyId}`)) {
+      setOrigin("all");
+      setCategory("all");
+      setOpenId(copyId);
     }
-    await saveSkill(copyId, item.content, 0, `Duplicated ${item.name} as ${copyId}`);
-    setOrigin("all");
-    setCategory("all");
-    setOpenId(copyId);
   };
 
   const toggleNewAgent = (handle: string) => {
@@ -318,13 +336,14 @@ export function SkillsCatalog({
         when: newWhen,
         body: newBody,
       });
-      await saveSkill(candidateId, markdown, 0, `Added ${candidateId}`);
-      setCreating(false);
-      setNewTitle("");
-      setNewDescription("");
-      setNewTags("");
-      setNewWhen("");
-      setOpenId(candidateId);
+      if (await saveSkill(candidateId, markdown, 0, `Added ${candidateId}`)) {
+        setCreating(false);
+        setNewTitle("");
+        setNewDescription("");
+        setNewTags("");
+        setNewWhen("");
+        setOpenId(candidateId);
+      }
     } finally {
       setCreateBusy(false);
     }

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { SkillRegistry } from "../data/account";
-import { SkillsCatalog, agentDisplayName, buildSkillMarkdown, filterSkills, slugifySkillId } from "./Skills";
+import { SkillsCatalog, agentDisplayName, buildSkillMarkdown, customSkillCopyId, filterSkills, slugifySkillId } from "./Skills";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const mounted: ReturnType<typeof createRoot>[] = [];
@@ -138,6 +138,10 @@ it("filters by category click and calls onSave when enabling a reviewed bundle",
 
 it("builds valid skill markdown and duplicates a reviewed bundle into workspace on Customize", async () => {
   expect(slugifySkillId("  GraphQL Schema Review! ")).toBe("graphql-schema-review");
+  expect(customSkillCopyId("backend-api-contracts-and-idempotency", new Set()).length).toBeLessThanOrEqual(40);
+  expect(
+    customSkillCopyId("backend-api-contracts-and-idempotency", new Set([customSkillCopyId("backend-api-contracts-and-idempotency", new Set())])).length,
+  ).toBeLessThanOrEqual(40);
   const md = buildSkillMarkdown({
     title: "GraphQL Schema Review",
     description: "Check GraphQL schema safety.",
