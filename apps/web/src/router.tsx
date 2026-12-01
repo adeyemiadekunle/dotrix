@@ -43,6 +43,7 @@ const authRoutes = [
   authPage("/reset-password", "Choose a new password", () => import("../pages/(auth)/reset-password/page")),
   authPage("/verify-email", "Verify your email", () => import("../pages/(auth)/verify-email/page")),
   authPage("/magic-link", "Sign in", () => import("../pages/(auth)/magic-link/page")),
+  authPage("/remote-pair", "Connect to Kai", () => import("../pages/(auth)/remote-pair/page")),
   authPage("/device", "Sign in a device", () => import("../pages/(auth)/device/page")),
   authPage("/invites/accept", "Join a workspace", () => import("../pages/(auth)/invites/accept/page")),
   createRoute({
