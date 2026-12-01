@@ -5,6 +5,7 @@ import { toast } from "../src/ui/toast";
 
 import { ApiError, api, ensureSession, errorMessage, unwrap } from "@/lib/api";
 import { issueQueriesOf, type Scope } from "@/lib/issues";
+import type { StreamConnection } from "@/lib/runStream";
 import { desktop } from "@/src/core/desktop";
 
 export type CodingRun = Schemas["CodingRunRead"];
@@ -247,16 +248,34 @@ export function useCodingLive(sessionId: string | null | undefined): LiveTexts {
  * (`useCodingLive`). While a turn waits or works only; a dropped connection goes back to polling
  * until it's open again.
  */
-export function useCodingSessionStream(scope: Scope | undefined, sessionId: string | null | undefined, active: boolean): void {
+export function useCodingSessionStream(scope: Scope | undefined, sessionId: string | null | undefined, active: boolean): StreamConnection {
   const queryClient = useQueryClient();
   const [attempt, setAttempt] = useState(0);
+  const [connection, setConnection] = useState<StreamConnection>("live");
   const failures = useRef(0);
   useEffect(() => {
-    if (!scope || !sessionId || !active || typeof EventSource === "undefined") return;
+    if (!scope || !sessionId || !active || typeof EventSource === "undefined") {
+      setConnection("live");
+      return;
+    }
     let source: EventSource | undefined;
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let statuses = "";
+    const onOffline = () => {
+      if (!closed) setConnection("offline");
+    };
+    const onOnline = () => {
+      if (closed) return;
+      clearTimeout(retry);
+      failures.current = 0;
+      setConnection("reconnecting");
+      setAttempt((a) => a + 1);
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("offline", onOffline);
+      window.addEventListener("online", onOnline);
+    }
     const messages = new Map<string, number>(); // each turn's recorded messages: a new one replaces its live text
     const setLive = (runId: string, text: string) =>
       queryClient.setQueryData<LiveTexts>(liveKey(sessionId), (live) => {
@@ -272,6 +291,7 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
       const stream = source;
       stream.addEventListener("open", () => {
         failures.current = 0;
+        if (!closed) setConnection("live");
         follow(sessionId, true);
         // A new connection starts afresh: the server sends whatever is still being written, and a message
         // that finished while we were away is in the turns it sends first.
@@ -301,12 +321,16 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
       // Nothing waits or works any more: the server is done, so don't let EventSource reconnect.
       stream.addEventListener("end", () => {
         stream.close();
+        if (!closed) setConnection("live");
         follow(sessionId, false);
       });
       stream.onerror = () => {
         stream.close();
         follow(sessionId, false);
-        if (!closed) retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(1000 * 2 ** failures.current++, 15_000));
+        if (!closed) {
+          setConnection(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
+          retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(1000 * 2 ** failures.current++, 15_000));
+        }
       };
     });
     return () => {
@@ -314,8 +338,13 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
       clearTimeout(retry);
       source?.close();
       follow(sessionId, false);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("offline", onOffline);
+        window.removeEventListener("online", onOnline);
+      }
     };
   }, [scope, sessionId, active, queryClient, attempt]);
+  return active ? connection : "live";
 }
 
 /** One run (a notification's coding approval). */

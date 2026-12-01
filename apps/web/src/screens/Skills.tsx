@@ -6,7 +6,6 @@ import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 
 import { allowed } from "../core/can";
 import { Ic } from "../core/icons";
-import { promptDlg } from "../core/more";
 import { skillRegistry, skillSaved, useApi, type SkillRegistry, type SkillRegistryItem } from "../data/account";
 import { isLive } from "../data/live";
 import { Empty } from "../ui/helpers";
@@ -21,6 +20,65 @@ export const AGENT_LABELS: Record<string, string> = {
   documentation: "Echo",
   "project-manager": "Nova",
 };
+
+const AGENT_ENTRIES = Object.entries(AGENT_LABELS) as [string, string][];
+
+const MAX_SKILL_ID_LEN = 40;
+
+export function slugifySkillId(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_SKILL_ID_LEN)
+    .replace(/-+$/g, "");
+}
+
+export function customSkillCopyId(baseId: string, existingIds: Set<string>): string {
+  const build = (suffix: string) => {
+    const maxBase = Math.max(1, MAX_SKILL_ID_LEN - suffix.length);
+    const trimmed = baseId.slice(0, maxBase).replace(/-+$/g, "") || "skill";
+    return `${trimmed}${suffix}`;
+  };
+  let copyId = build("-custom");
+  let n = 2;
+  while (existingIds.has(copyId)) {
+    copyId = build(`-custom-${n}`);
+    n += 1;
+  }
+  return copyId;
+}
+
+export function buildSkillMarkdown(input: {
+  title: string;
+  description: string;
+  category: string;
+  tags: string;
+  agents: string[];
+  when: string;
+  body: string;
+}): string {
+  const title = input.title.trim() || "Custom Skill";
+  const description = input.description.trim() || `Describe when agents should apply ${title}.`;
+  const tags = input.tags
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .join(", ");
+  const agents = input.agents.filter(Boolean).join(", ");
+  const when = input.when
+    .split(",")
+    .map((w) => w.trim())
+    .filter(Boolean)
+    .join(", ");
+  const lines = [`# Skill: ${title}`, `Description: ${description}`, `Category: ${input.category || "general"}`];
+  if (tags) lines.push(`Tags: ${tags}`);
+  if (agents) lines.push(`Agents: ${agents}`);
+  if (when) lines.push(`When: ${when}`);
+  const body = input.body.trim() || "## Steps\n1. Inspect the relevant code and constraints.\n2. Verify your result before finishing.";
+  return `${lines.join("\n")}\n\n${body}\n`;
+}
 
 export type TrustOriginFilter = "all" | "builtin" | "bundle" | "workspace";
 
@@ -54,13 +112,15 @@ function SkillRow({
   open,
   onToggle,
   onSave,
+  onCustomize,
 }: {
   item: SkillRegistryItem;
   categoryLabel: string;
   canManage: boolean;
   open: boolean;
   onToggle: () => void;
-  onSave: (id: string, content: string, baseVersion: number, notice: string) => Promise<void>;
+  onSave: (id: string, content: string, baseVersion: number, notice: string) => Promise<boolean>;
+  onCustomize: (item: SkillRegistryItem) => Promise<void>;
 }) {
   const [draft, setDraft] = useState(item.content);
   const [prevContent, setPrevContent] = useState(item.content);
@@ -144,6 +204,23 @@ function SkillRow({
               {item.enabled ? "Disable" : "Enable"}
             </ActionButton>
           )}
+          {canManage && item.origin !== "workspace" && (
+            <ActionButton
+              className="btn btn-secondary btn-sm"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await onCustomize(item);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              aria-label={`Customize ${item.name}`}
+            >
+              Customize
+            </ActionButton>
+          )}
           <ActionButton
             className="btn btn-secondary btn-sm"
             onClick={onToggle}
@@ -194,6 +271,17 @@ export function SkillsCatalog({
   const [category, setCategory] = useState("all");
   const [origin, setOrigin] = useState<TrustOriginFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newDescription, setNewDescription] = useState("");
+  const [newCategory, setNewCategory] = useState(data.categories[0]?.id ?? "general");
+  const [newTags, setNewTags] = useState("");
+  const [newAgents, setNewAgents] = useState<string[]>(["coding"]);
+  const [newWhen, setNewWhen] = useState("");
+  const [newBody, setNewBody] = useState(
+    "## Steps\n1. Inspect relevant context and constraints.\n2. Apply the change cleanly.\n3. Verify your result before finishing.",
+  );
 
   const categoryLabels = new Map(data.categories.map((c) => [c.id, c.label]));
   const categoryCounts = new Map<string, number>();
@@ -202,13 +290,62 @@ export function SkillsCatalog({
   }
   const filtered = filterSkills(data.items, query, category, origin);
   const enabledCount = data.items.filter((item) => item.enabled).length;
+  const existingIds = new Set(data.items.map((item) => item.id));
+  const candidateId = slugifySkillId(newTitle);
 
-  const saveSkill = async (id: string, content: string, baseVersion: number, notice: string) => {
+  const saveSkill = async (id: string, content: string, baseVersion: number, notice: string): Promise<boolean> => {
     try {
       await onSave(id, content, baseVersion);
       toast(notice);
+      return true;
     } catch (e: unknown) {
       toast(`Skill change failed: ${errText(e)}`, { kind: "err", ms: 6000 });
+      return false;
+    }
+  };
+
+  const customizeSkill = async (item: SkillRegistryItem) => {
+    if (item.origin === "builtin") {
+      if (await saveSkill(item.id, item.content, item.version, `Customizing ${item.name} in workspace`)) {
+        setOpenId(item.id);
+      }
+      return;
+    }
+    const copyId = customSkillCopyId(item.id, existingIds);
+    if (await saveSkill(copyId, item.content, 0, `Duplicated ${item.name} as ${copyId}`)) {
+      setOrigin("all");
+      setCategory("all");
+      setOpenId(copyId);
+    }
+  };
+
+  const toggleNewAgent = (handle: string) => {
+    setNewAgents((prev) => (prev.includes(handle) ? prev.filter((h) => h !== handle) : [...prev, handle]));
+  };
+
+  const createSkill = async () => {
+    if (!candidateId) return;
+    setCreateBusy(true);
+    try {
+      const markdown = buildSkillMarkdown({
+        title: newTitle,
+        description: newDescription,
+        category: newCategory,
+        tags: newTags,
+        agents: newAgents,
+        when: newWhen,
+        body: newBody,
+      });
+      if (await saveSkill(candidateId, markdown, 0, `Added ${candidateId}`)) {
+        setCreating(false);
+        setNewTitle("");
+        setNewDescription("");
+        setNewTags("");
+        setNewWhen("");
+        setOpenId(candidateId);
+      }
+    } finally {
+      setCreateBusy(false);
     }
   };
 
@@ -223,33 +360,116 @@ export function SkillsCatalog({
         </div>
         <div className="acts" style={{ flexShrink: 0 }}>
           {canManage && (
-            <ActionButton
-              className="btn btn-primary"
-              style={{ whiteSpace: "nowrap" }}
-              onClick={() =>
-                promptDlg({
-                  title: "New workspace skill",
-                  label: "Canonical ID (lowercase, with dashes)",
-                  value: "",
-                  run: (raw: string) => {
-                    const id = raw
-                      .trim()
-                      .toLowerCase()
-                      .replace(/[^a-z0-9]+/g, "-")
-                      .replace(/^-+|-+$/g, "");
-                    if (!id) return;
-                    const template = `Description: Describe when agents should read ${id}.\nCategory: general\nTags: workflow\n\n## Steps\n1. Inspect relevant context.\n2. Verify your result before finishing.\n`;
-                    void saveSkill(id, template, 0, `Added ${id}`).then(() => setOpenId(id));
-                  },
-                })
-              }
-            >
-              <Ic n="plus" s={14} />
-              New skill
+            <ActionButton className="btn btn-primary" style={{ whiteSpace: "nowrap" }} onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
+              <Ic n={creating ? "x" : "plus"} s={14} />
+              {creating ? "Close composer" : "New skill"}
             </ActionButton>
           )}
         </div>
       </div>
+
+      {canManage && creating && (
+        <div className="panel" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ fontWeight: 600, marginBottom: 10 }}>New workspace skill</div>
+          <div className="grid2" style={{ gap: 10, marginBottom: 10 }}>
+            <label className="field">
+              <span>Name</span>
+              <input
+                className="input"
+                placeholder="e.g. GraphQL Schema Review"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                aria-label="Skill name"
+              />
+              {candidateId && (
+                <span className="faint mono" style={{ fontSize: 11.5 }}>
+                  ID: {candidateId}
+                </span>
+              )}
+            </label>
+            <label className="field">
+              <span>Category</span>
+              <select className="input" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} aria-label="Skill category">
+                {data.categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <label className="field" style={{ marginBottom: 10 }}>
+            <span>Description</span>
+            <input
+              className="input"
+              placeholder="One-line summary of when agents should read this skill"
+              value={newDescription}
+              onChange={(e) => setNewDescription(e.target.value)}
+              aria-label="Skill description"
+            />
+          </label>
+          <div className="grid2" style={{ gap: 10, marginBottom: 10 }}>
+            <label className="field">
+              <span>Tags (comma-separated)</span>
+              <input
+                className="input"
+                placeholder="e.g. graphql, api, schema"
+                value={newTags}
+                onChange={(e) => setNewTags(e.target.value)}
+                aria-label="Skill tags"
+              />
+            </label>
+            <label className="field">
+              <span>Trigger keywords (optional)</span>
+              <input
+                className="input"
+                placeholder="e.g. graphql, resolver, query"
+                value={newWhen}
+                onChange={(e) => setNewWhen(e.target.value)}
+                aria-label="Skill trigger keywords"
+              />
+            </label>
+          </div>
+          <div className="field" style={{ marginBottom: 10 }}>
+            <span>Agents</span>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              {AGENT_ENTRIES.map(([handle, label]) => {
+                const active = newAgents.includes(handle);
+                return (
+                  <button
+                    key={handle}
+                    type="button"
+                    className={`btn btn-sm ${active ? "btn-primary" : "btn-secondary"}`}
+                    aria-pressed={active}
+                    onClick={() => toggleNewAgent(handle)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <label className="field" style={{ marginBottom: 10 }}>
+            <span>Steps & guidance (Markdown)</span>
+            <DesignTextarea
+              className="textarea mono"
+              rows={6}
+              value={newBody}
+              onChange={(e) => setNewBody(e.target.value)}
+              style={{ fontSize: 12.5 }}
+              aria-label="Skill steps"
+            />
+          </label>
+          <div className="row" style={{ gap: 8 }}>
+            <ActionButton className="btn btn-primary btn-sm" disabled={createBusy || !candidateId} onClick={() => void createSkill()}>
+              Create skill
+            </ActionButton>
+            <ActionButton className="btn btn-secondary btn-sm" disabled={createBusy} onClick={() => setCreating(false)}>
+              Cancel
+            </ActionButton>
+          </div>
+        </div>
+      )}
 
       <div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
         <div className="inwrap">
@@ -314,6 +534,7 @@ export function SkillsCatalog({
               open={openId === item.id}
               onToggle={() => setOpenId(openId === item.id ? null : item.id)}
               onSave={saveSkill}
+              onCustomize={customizeSkill}
             />
           ))}
         </div>

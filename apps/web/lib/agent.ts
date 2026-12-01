@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { toast } from "../src/ui/toast";
 
 import { ApiError, api, errorMessage, unwrap } from "./api";
-import { useEventStream } from "./runStream";
+import { useEventStream, type StreamedReply } from "./runStream";
 import { issueQueriesOf, type Scope } from "./issues";
 
 export type Run = Schemas["AgentRunRead"];
@@ -257,14 +257,7 @@ export function useWorkspaceApprovals(workspaceId: string | undefined, enabled =
  * The PM's reply as it's being written (server-sent events through the API proxy). Empty until
  * the first words arrive; the run's saved reply replaces it when the run finishes.
  */
-export interface RunStreamState {
-  /** The PM's reply so far. */
-  text: string;
-  /** What the PM is doing right now ("Reading roadmap.md"), or null. */
-  activity: string | null;
-  /** What the PM has thought so far, as its model summarises it (empty when it shows none). */
-  thinking: string;
-}
+export type RunStreamState = StreamedReply;
 
 export function useRunStream(scope: Scope | undefined, runId: string, active: boolean): RunStreamState {
   const queryClient = useQueryClient();
