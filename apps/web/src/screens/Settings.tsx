@@ -52,6 +52,7 @@ import {
   myCodeModeSaved,
   myRemoteControl,
   myRemoteControlSaved,
+  myRemotePairCreated,
   codingRunners,
   codingRunnerRevoked,
   myKeyRemoved,
@@ -1067,6 +1068,13 @@ const DEMO_MODELS = ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5",
 
 /* ---------- Personal: your own keys and model, your touches to the agents ---------- */
 
+function formatCountdown(seconds: number): string {
+  const clamped = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
 function RemoteControlSettings() {
   const loaded = useApi(myRemoteControl);
   const runnersLoaded = useApi(codingRunners);
@@ -1074,14 +1082,50 @@ function RemoteControlSettings() {
   const [sampleEnabled, setSampleEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [selectedProject, setSelectedProject] = useState("");
+  const [pairState, setPairState] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const data = isLive() ? loaded.data : { enabled: sampleEnabled };
+  const enabled = Boolean(data?.enabled);
+
+  const issuePairCode = (projectKey: string) => {
+    if (!isLive()) {
+      setPairState({ code: `sample-${uid()}`, expiresAt: Date.now() + 300_000 });
+      setNowMs(Date.now());
+      return;
+    }
+    setPairing(true);
+    void myRemotePairCreated(projectKey || null)
+      .then((res) => {
+        setPairState({ code: res.code, expiresAt: Date.parse(res.expires_at) });
+        setNowMs(Date.now());
+      })
+      .catch((error: unknown) => toast(errText(error), { kind: "err" }))
+      .finally(() => setPairing(false));
+  };
+
+  useEffect(() => {
+    if (!enabled) {
+      setPairState(null);
+      return;
+    }
+    issuePairCode(selectedProject);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, selectedProject, live.ws?.id]);
+
+  useEffect(() => {
+    if (!pairState) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [pairState]);
+
   if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
   if (!data) return <div className="faint">Loading remote control…</div>;
 
-  const slug = isLive() ? (live.ws?.slug ?? "workspace") : "dotrix";
   const origin = typeof window !== "undefined" ? window.location.origin : "https://app.dotrix.cc";
-  const query = selectedProject ? `?project=${encodeURIComponent(selectedProject)}` : "";
-  const connectUrl = `${origin}/w/${slug}/codes${query}`;
+  const remainingSec = pairState ? Math.max(0, Math.ceil((pairState.expiresAt - nowMs) / 1000)) : 0;
+  const expired = Boolean(pairState && remainingSec <= 0);
+  const pairUrl = pairState && !expired ? `${origin}/remote-pair?code=${encodeURIComponent(pairState.code)}` : "";
   const cliCommand = selectedProject ? `dotrix remote -p ${selectedProject} --open` : "dotrix remote --open";
   const runners = isLive()
     ? (runnersLoaded.data ?? [])
@@ -1090,7 +1134,7 @@ function RemoteControlSettings() {
           id: "sample-runner-1",
           name: "MacBook Pro · dotrix",
           platform: "darwin",
-          tools: ["fx", "antigravity"],
+          tools: [],
           isolation: "none",
           online: true,
           last_seen_at: new Date().toISOString(),
@@ -1101,21 +1145,21 @@ function RemoteControlSettings() {
     <>
       <div className="sblock" style={{ marginTop: 0 }}>
         <h2>Remote control</h2>
-        <SRow t="Enable remote control" d="View and control local coding sessions on this computer from Dotrix Web on your phone or another browser.">
+        <SRow t="Enable remote control" d="View and control Kai's local Code sessions on this computer from another browser or phone.">
           <Tog
             label="Enable remote control"
-            on={data.enabled}
+            on={enabled}
             disabled={saving}
-            set={(enabled) => {
+            set={(next) => {
               if (!isLive()) {
-                setSampleEnabled(enabled);
-                toast(enabled ? "Remote control enabled" : "Remote control disabled");
+                setSampleEnabled(next);
+                toast(next ? "Remote control enabled" : "Remote control disabled");
                 return;
               }
               setSaving(true);
-              void myRemoteControlSaved(enabled)
+              void myRemoteControlSaved(next)
                 .then(() => {
-                  toast(enabled ? "Remote control enabled" : "Remote control disabled");
+                  toast(next ? "Remote control enabled" : "Remote control disabled");
                   loaded.reload();
                 })
                 .catch((error: unknown) => toast(errText(error), { kind: "err" }))
@@ -1125,13 +1169,12 @@ function RemoteControlSettings() {
         </SRow>
       </div>
 
-      {data.enabled && (
+      {enabled && (
         <>
           <div className="sblock">
-            <h2>Connect with QR code</h2>
+            <h2>Connect a device</h2>
             <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-              Scan this QR code with your phone camera to open your live local Code sessions on Dotrix Web. No public port or tunnel is opened — your computer
-              connects outbound over your signed-in account.
+              Scan this QR code to open Kai&apos;s Code sessions on your phone. Each code works once and expires after 5 minutes.
             </p>
             {projects.length > 0 && (
               <SRow t="Project" d="Open all Code sessions in this workspace, or jump directly to one project.">
@@ -1145,19 +1188,61 @@ function RemoteControlSettings() {
               </SRow>
             )}
             <div className="row" style={{ gap: 20, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
-              <QrCode value={connectUrl} size={184} label="QR code to open Dotrix Code sessions on your phone" />
+              <div style={{ position: "relative", width: 184, height: 184 }}>
+                {pairState ? (
+                  <div style={{ filter: expired ? "blur(6px)" : undefined, opacity: expired ? 0.35 : 1 }}>
+                    <QrCode value={pairUrl || `${origin}/remote-pair`} size={184} label="Expiring QR code to connect a device to Kai" />
+                  </div>
+                ) : (
+                  <div
+                    className="faint"
+                    style={{
+                      width: 184,
+                      height: 184,
+                      display: "grid",
+                      placeItems: "center",
+                      border: "1px solid var(--border)",
+                      borderRadius: 10,
+                    }}
+                  >
+                    {pairing ? "Generating…" : "No active code"}
+                  </div>
+                )}
+                {expired && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      display: "grid",
+                      placeItems: "center",
+                      textAlign: "center",
+                      padding: 12,
+                    }}
+                  >
+                    <ActionButton className="btn btn-primary btn-sm" disabled={pairing} onClick={() => issuePairCode(selectedProject)}>
+                      Generate new QR
+                    </ActionButton>
+                  </div>
+                )}
+              </div>
               <div style={{ flex: 1, minWidth: 220 }}>
-                <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
-                  Live web link
-                </div>
-                <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
-                  <code style={{ fontSize: 12, wordBreak: "break-all" }}>{connectUrl}</code>
-                  <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(connectUrl, "Remote link")}>
-                    Copy link
+                <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
+                  <span className={`badge ${expired ? "amber" : "green"}`}>
+                    {pairing ? "Generating…" : expired ? "Expired" : `Expires in ${formatCountdown(remainingSec)}`}
+                  </span>
+                  <ActionButton className="btn btn-secondary btn-sm" disabled={pairing} onClick={() => issuePairCode(selectedProject)}>
+                    {expired ? "Reconnect · New QR" : "Regenerate QR"}
                   </ActionButton>
                 </div>
+                {pairUrl && (
+                  <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
+                    <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(pairUrl, "One-time link")}>
+                      Copy one-time link
+                    </ActionButton>
+                  </div>
+                )}
                 <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
-                  Or start from any linked terminal
+                  Or start from any linked checkout
                 </div>
                 <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <code style={{ fontSize: 12 }}>{cliCommand}</code>

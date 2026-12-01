@@ -63,6 +63,12 @@ export const myCodeModeSaved = (enabled: boolean) => send(api.PUT("/v1/me/code-m
 
 export const myRemoteControl = () => unwrap(api.GET("/v1/me/remote-control"));
 export const myRemoteControlSaved = (enabled: boolean) => send(api.PUT("/v1/me/remote-control", { body: { enabled } }), NOTHING);
+export const myRemotePairCreated = (projectKey?: string | null) =>
+  unwrap(
+    api.POST("/v1/me/remote-control/pair", {
+      body: { workspace_id: live.ws!.id, project_key: projectKey || null },
+    }),
+  );
 
 export const codingRunners = () => unwrap(api.GET("/v1/workspaces/{workspace_id}/coding/runners", wsPath()));
 export const codingRunnerRevoked = (runnerId: string) =>

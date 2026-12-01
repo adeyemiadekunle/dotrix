@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import delete, select
 
 from dotrix_backend.api.deps import (
     CurrentUser,
@@ -13,12 +15,14 @@ from dotrix_backend.api.deps import (
     SettingsDep,
     require_permission,
 )
-from dotrix_backend.core import model_effort
+from dotrix_backend.core import model_effort, security
 from dotrix_backend.core.crypto import Secrets
+from dotrix_backend.core.errors import Conflict, Forbidden
 from dotrix_backend.core.jobs import Jobs, get_jobs
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.agents.llm import available_models
+from dotrix_backend.modules.auth.models import RemotePairingToken
 from dotrix_backend.modules.workspaces.models import Membership
 from dotrix_backend.modules.workspaces.permissions import Permission
 
@@ -32,8 +36,12 @@ from .schemas import (
     PersonalModelsRead,
     RemoteControlRead,
     RemoteControlSave,
+    RemotePairCreate,
+    RemotePairRead,
 )
 from .service import PersonalKeys, run_keys
+
+REMOTE_PAIR_TTL_SECONDS = 300
 
 router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["models"], responses=errors(401, 403, 404))
 
@@ -102,10 +110,57 @@ async def get_my_remote_control(user: CurrentUser) -> RemoteControlRead:
 
 @me_router.put("/remote-control")
 async def set_my_remote_control(data: RemoteControlSave, user: CurrentUser, session: SessionDep) -> RemoteControlRead:
-    """Enable or disable remote control of local coding runners from Dotrix Web."""
+    """Enable or disable remote control of local coding sessions from Dotrix Web."""
     user.remote_control_enabled = data.enabled
+    if not data.enabled:
+        await session.execute(
+            delete(RemotePairingToken).where(
+                RemotePairingToken.user_id == user.id,
+                RemotePairingToken.used_at.is_(None),
+            )
+        )
     await session.commit()
     return RemoteControlRead(enabled=user.remote_control_enabled)
+
+
+@me_router.post("/remote-control/pair", responses=errors(403, 409))
+async def create_remote_pair_code(
+    data: RemotePairCreate, user: CurrentUser, session: SessionDep,
+) -> RemotePairRead:
+    """Issue a short-lived, single-use QR pairing code (revoking any earlier unused code)."""
+    if not user.remote_control_enabled:
+        raise Conflict("Enable remote control before generating a QR code.")
+    member = await session.scalar(
+        select(Membership).where(
+            Membership.workspace_id == data.workspace_id,
+            Membership.user_id == user.id,
+        )
+    )
+    if member is None:
+        raise Forbidden("You do not belong to that workspace.")
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(seconds=REMOTE_PAIR_TTL_SECONDS)
+    # Revoke any earlier unused pairing codes for this user so only the latest QR code is valid.
+    await session.execute(
+        delete(RemotePairingToken).where(
+            RemotePairingToken.user_id == user.id,
+            RemotePairingToken.used_at.is_(None),
+        )
+    )
+    code = security.generate_token()
+    session.add(
+        RemotePairingToken(
+            user_id=user.id,
+            workspace_id=data.workspace_id,
+            project_key=data.project_key.upper() if data.project_key else None,
+            code_hash=security.hash_token(code),
+            created_at=now,
+            expires_at=expires_at,
+            used_at=None,
+        )
+    )
+    await session.commit()
+    return RemotePairRead(code=code, expires_at=expires_at, ttl_seconds=REMOTE_PAIR_TTL_SECONDS)
 
 
 @me_router.get("/models")
