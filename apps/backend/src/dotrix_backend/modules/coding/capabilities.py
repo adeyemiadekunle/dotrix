@@ -9,7 +9,7 @@ from .tools import tool_for
 LOCAL_TERMINAL = ("On your computer, only inside a sandbox there: Docker Sandboxes, or Linux namespaces "
                   "for fx and Claude Code. Without one, file edits only")
 LOCAL_CODEX_TERMINAL = "In Codex's own workspace sandbox on your computer, with network access off"
-LOCAL_ANTIGRAVITY_TERMINAL = "In Antigravity's own terminal sandbox on your computer"
+LOCAL_ANTIGRAVITY_TERMINAL = "In the local terminal sandbox on your computer"
 
 
 def _terminal(run, planning: bool) -> tuple[bool, str | None]:

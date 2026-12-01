@@ -107,20 +107,33 @@ def test_antigravity_parse_stream_json_events() -> None:
 
 
 def test_antigravity_selection_and_capabilities() -> None:
-    settings = Settings(database_url="sqlite+aiosqlite:///:memory:", jwt_secret="x" * 32, google_api_key="test")
+    default_settings = Settings(database_url="sqlite+aiosqlite:///:memory:", jwt_secret="x" * 32, google_api_key="test")
+    cloud_settings = Settings(
+        database_url="sqlite+aiosqlite:///:memory:",
+        jwt_secret="x" * 32,
+        google_api_key="test",
+        coding_antigravity_cloud_enabled=True,
+    )
     providers = frozenset({"google_genai"})
-    google_models = models_for(settings, CodingAgent.ANTIGRAVITY, providers)
+    google_models = models_for(cloud_settings, CodingAgent.ANTIGRAVITY, providers)
     assert google_models
     first_google = google_models[0]
-    assert first_google in kai_models(settings, providers)
+    assert first_google in kai_models(cloud_settings, providers)
 
-    # Preferred engine routes Google models to Antigravity; default Auto stays unchanged (OpenCode).
-    assert engine_for(settings, first_google, providers, preferred="antigravity") is CodingAgent.ANTIGRAVITY
-    assert engine_for(settings, first_google, providers) is CodingAgent.OPENCODE
-    assert choose_agent(settings, providers, preferred="antigravity") is CodingAgent.ANTIGRAVITY
-    assert isinstance(tool_for(CodingAgent.ANTIGRAVITY, first_google, settings), Antigravity)
+    # Cloud selection stays disabled by default (falls back to OpenCode) until an image with `agy` is configured.
+    assert models_for(default_settings, CodingAgent.ANTIGRAVITY, providers) == []
+    assert engine_for(default_settings, first_google, providers, preferred="antigravity") is CodingAgent.OPENCODE
+    assert choose_agent(default_settings, providers, preferred="antigravity") is CodingAgent.OPENCODE
+
+    # When cloud image support is explicitly enabled, preferred engine routes Google models to Antigravity; Auto stays OpenCode.
+    assert engine_for(cloud_settings, first_google, providers, preferred="antigravity") is CodingAgent.ANTIGRAVITY
+    assert engine_for(cloud_settings, first_google, providers) is CodingAgent.OPENCODE
+    assert choose_agent(cloud_settings, providers, preferred="antigravity") is CodingAgent.ANTIGRAVITY
+    assert isinstance(tool_for(CodingAgent.ANTIGRAVITY, first_google, cloud_settings), Antigravity)
 
     run = SimpleNamespace(agent=CodingAgent.ANTIGRAVITY, model=first_google, location=CodingLocation.LOCAL, work_mode="manual")
-    caps = {c["id"]: c for c in capabilities.describe(run, settings)}
+    caps = {c["id"]: c for c in capabilities.describe(run, default_settings)}
     assert caps["terminal"]["available"] is True
-    assert "Antigravity" in (caps["terminal"]["reason"] or "")
+    reason = caps["terminal"]["reason"] or ""
+    assert "local terminal sandbox" in reason
+    assert "Antigravity" not in reason

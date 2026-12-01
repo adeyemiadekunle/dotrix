@@ -193,6 +193,8 @@ class Settings(DatabaseSettings):
     coding_claude_model: str | None = None  # Claude Code's default when unset
     coding_codex_model: str | None = None  # Codex's default when unset
     coding_antigravity_model: str | None = None  # Antigravity's default when unset
+    # Antigravity (`agy`) is not installed in the default cloud coding image; enable only with a custom image containing `agy`.
+    coding_antigravity_cloud_enabled: bool = False
     # OpenCode's model, as everywhere in dotrix ("anthropic:claude-sonnet-5-5"): its provider decides
     # the key it runs on and the one host the sandbox lets it reach. Required for OpenCode.
     coding_opencode_model: str | None = None

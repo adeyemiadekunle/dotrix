@@ -1346,7 +1346,7 @@ class LocalRunner:
             elif tool.name == "fx":
                 pending.append({"kind": "step", "text": "Local worktree sandbox: shell commands and file edits; direct networking is disabled" + reach})
             elif tool.name == "antigravity":
-                pending.append({"kind": "step", "text": "Commands stay in Antigravity's local terminal sandbox"})
+                pending.append({"kind": "step", "text": "Commands stay in the local terminal sandbox"})
             if turn.browser is not None:
                 pending.append({"kind": "step", "text": "With the Browser pane: it may open this computer's pages there"})
         out = Outcome(root=tree, helper_events=run.get("helper_events") is True)

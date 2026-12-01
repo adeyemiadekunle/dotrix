@@ -218,6 +218,8 @@ class CodingService:
             if model not in models_for(self.settings, selected, set(keys)):
                 raise Unprocessable("Choose an available provider:model")
         tool = tool_for(selected, chosen, self.settings)
+        if selected is CodingAgent.ANTIGRAVITY and not self.settings.coding_antigravity_cloud_enabled:
+            raise CodingUnavailable("This coding engine is available for local coding; cloud coding requires an image with it installed")
         if tool is None or not run_key(tool, self.settings, keys):
             raise CodingUnavailable(f"Connect a compatible provider key in Account → Your models to code with {CODING_AGENT_NAME}")
         return selected, chosen

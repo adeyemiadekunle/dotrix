@@ -1256,7 +1256,9 @@ def models_for(settings: Settings, agent: CodingAgent, providers: frozenset[str]
         return coding_models(settings, providers)
     if agent is CodingAgent.FX:
         return fx_models(settings, providers)
-    native = TOOLS[agent].provider  # Claude Code: Anthropic's; Codex: OpenAI's
+    if agent is CodingAgent.ANTIGRAVITY and not settings.coding_antigravity_cloud_enabled:
+        return []
+    native = TOOLS[agent].provider  # Claude Code: Anthropic's; Codex: OpenAI's; Antigravity: Google's
     also = [m for m in (TOOLS[agent].model(settings),) if m and ":" in m]
     return [m for m in available_models(settings, *also, connected=set(providers)) if m.partition(":")[0] == native]
 
@@ -1305,6 +1307,8 @@ def choose_agent(
         if name in (None, "auto", "legacy") or name not in set(CodingAgent):
             continue
         agent = CodingAgent(name)
+        if agent is CodingAgent.ANTIGRAVITY and not settings.coding_antigravity_cloud_enabled:
+            continue
         model = model_for(settings, agent, providers, preferred_model=preferred_model)
         tool = tool_for(agent, model, settings)
         if tool and tool.provider in providers:
