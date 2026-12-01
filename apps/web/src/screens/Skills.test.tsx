@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { SkillRegistry } from "../data/account";
-import { SkillsCatalog, agentDisplayName, filterSkills } from "./Skills";
+import { SkillsCatalog, agentDisplayName, buildSkillMarkdown, filterSkills, slugifySkillId } from "./Skills";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const mounted: ReturnType<typeof createRoot>[] = [];
@@ -134,4 +134,39 @@ it("filters by category click and calls onSave when enabling a reviewed bundle",
     enableBtn.click();
   });
   expect(onSave).toHaveBeenCalledWith("frontend-modern-web-guidance", "# Skill: Modern Web Guidance\n", 0);
+});
+
+it("builds valid skill markdown and duplicates a reviewed bundle into workspace on Customize", async () => {
+  expect(slugifySkillId("  GraphQL Schema Review! ")).toBe("graphql-schema-review");
+  const md = buildSkillMarkdown({
+    title: "GraphQL Schema Review",
+    description: "Check GraphQL schema safety.",
+    category: "backend",
+    tags: "graphql, api",
+    agents: ["coding", "reviewer"],
+    when: "graphql, resolver",
+    body: "## Steps\n1. Check breaking changes.",
+  });
+  expect(md).toContain("# Skill: GraphQL Schema Review");
+  expect(md).toContain("Description: Check GraphQL schema safety.");
+  expect(md).toContain("Category: backend");
+  expect(md).toContain("Agents: coding, reviewer");
+  expect(md).toContain("When: graphql, resolver");
+
+  const onSave = vi.fn(async () => {});
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  mounted.push(root);
+
+  act(() => {
+    root.render(<SkillsCatalog data={REGISTRY} canManage onSave={onSave} />);
+  });
+
+  const customizeBtn = container.querySelector('button[aria-label="Customize Modern Web Guidance"]') as HTMLButtonElement;
+  expect(customizeBtn).toBeTruthy();
+  await act(async () => {
+    customizeBtn.click();
+  });
+  expect(onSave).toHaveBeenCalledWith("frontend-modern-web-guidance-custom", "# Skill: Modern Web Guidance\n", 0);
 });
