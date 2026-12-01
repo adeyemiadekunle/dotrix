@@ -57,6 +57,7 @@ from .platform import (
     api_url,
     device_login,
 )
+from .skills_cmd import skills_app
 from .sync import LinkState, find_project, find_workspace, follow_move, pull
 
 app = typer.Typer(help="Multi-agent project management for any repo (init or connect).")
@@ -117,6 +118,7 @@ app.add_typer(issue_app, name="issue")
 architecture_app = typer.Typer(help="Project setup: the architecture overview (owners and admins).")
 app.add_typer(architecture_app, name="architecture")
 app.add_typer(codes_app, name="codes")
+app.add_typer(skills_app, name="skills")
 worktree_app = typer.Typer(help="Snapshot, clean up, and restore managed local Code worktrees.")
 app.add_typer(worktree_app, name="worktree")
 
