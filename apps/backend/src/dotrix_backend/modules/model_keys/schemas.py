@@ -67,6 +67,25 @@ class CodeModeRead(CodeModeSave):
     available: bool = Field(description="Whether the server enables Code Mode for new Nova turns")
 
 
+class RemoteControlSave(BaseModel):
+    enabled: bool
+
+
+class RemoteControlRead(RemoteControlSave):
+    pass
+
+
+class RemotePairCreate(BaseModel):
+    workspace_id: uuid.UUID
+    project_key: str | None = Field(default=None, max_length=24, pattern=r"^[A-Za-z][A-Za-z0-9]*$")
+
+
+class RemotePairRead(BaseModel):
+    code: str
+    expires_at: datetime
+    ttl_seconds: int
+
+
 class ModelAccessRead(BaseModel):
     ready: bool
     providers: list[str]

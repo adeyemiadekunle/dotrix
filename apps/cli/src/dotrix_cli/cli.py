@@ -649,6 +649,104 @@ def runner_command(
         _fail(str(exc))
 
 
+@app.command("remote")
+def remote_command(
+    prompt: str | None = typer.Argument(None, help="Optional initial prompt to start a local session right away"),
+    project: str = ProjectOpt,
+    issue: str | None = typer.Option(None, "--issue", help="Link the new local session to a board issue key (e.g. KUN-12)"),
+    session: str | None = typer.Option(None, "--session", help="Attach to an existing session by id prefix or issue key"),
+    tool: str | None = typer.Option(None, "--tool", help="claude-code, opencode, codex, fx or antigravity (default: the first found here)"),
+    approvals: str | None = typer.Option(None, "--approvals", help="Approval mode: manual, accept-edits or auto"),
+    branch: str | None = typer.Option(None, "--branch", help="Base branch for a new standalone session"),
+    open_browser: bool = typer.Option(False, "--open", help="Open the live web session URL in your browser"),
+    web_url: str | None = typer.Option(None, "--web-url", help="Override the Dotrix Web URL (or set DOTRIX_WEB_URL)"),
+    once: bool = typer.Option(False, "--once", help="Run at most one turn, then exit"),
+    poll: float = typer.Option(5.0, "--poll", help="Seconds between polls for follow-up turns"),
+    parallel: int | None = typer.Option(None, "--parallel", min=1, max=16, help="Max concurrent turns on this machine"),
+    name: str | None = typer.Option(None, "--name", help="This computer's name on the platform"),
+    worktrees: Path | None = typer.Option(None, "--worktrees", help="Where turns' worktrees go (default: ~/.dotrix/worktrees)"),
+    as_json: bool = typer.Option(False, "--json", help="Emit one JSON line per event"),
+    isolation: str = typer.Option("auto", "--isolation", help="auto, sbx, or none"),
+):
+    """Bridge local coding sessions to Dotrix Web so you can watch, steer, and follow up from any browser."""
+    import asyncio
+    import webbrowser
+
+    from .remote import (
+        enable_remote_control,
+        resolve_workspace_slug,
+        session_web_url,
+        start_remote_session,
+        web_base_url,
+    )
+    from .runner import LocalRunner, default_parallel
+
+    def say(text: str) -> None:
+        if as_json:
+            _json_line({"event": "log", "text": text})
+        else:
+            typer.echo(text)
+
+    config, state, client = _linked(project)
+    slug = resolve_workspace_slug(client, state.workspace_id)
+    base_web = web_base_url(state.api_url, override=web_url)
+    seen_sessions: set[str] = set()
+
+    def on_event(event: dict) -> None:
+        if as_json:
+            _json_line(event)
+            return
+        if event.get("event") == "turn" and event.get("session_id"):
+            sid = str(event["session_id"])
+            if sid not in seen_sessions:
+                seen_sessions.add(sid)
+                typer.echo(f"  View on web: {session_web_url(base_web, slug, state.project_key, sid)}")
+
+    runner = LocalRunner(
+        _AsyncApi(client), Path(config.root_dir), state.workspace_id, state.project_id, tool=tool,
+        isolation=isolation.strip().lower(), echo=say, parallel=parallel or default_parallel(),
+        notify=on_event, **({"name": name} if name else {}), **({"worktrees": worktrees} if worktrees else {}),
+    )
+    try:
+        registered = asyncio.run(runner.register())
+        enable_remote_control(client)
+        session_id, started = start_remote_session(
+            client, state, prompt=prompt, issue=issue, session=session, tool=tool, approvals=approvals, branch=branch,
+        )
+    except (PlatformError, RuntimeError, ValueError) as exc:
+        _fail(str(exc))
+
+    live_url = session_web_url(base_web, slug, state.project_key, session_id)
+    if session_id:
+        seen_sessions.add(session_id)
+    if as_json:
+        _json_line({
+            "event": "remote",
+            "url": live_url,
+            "session_id": session_id,
+            "run_id": started["id"] if started else None,
+            "runner_id": registered["id"],
+            "tools": registered["tools"],
+        })
+    else:
+        say(f"Kai remote bridge active on {registered['name']}")
+        say(f"View on Dotrix Web: {live_url}")
+    if open_browser:
+        webbrowser.open(live_url)
+
+    try:
+        if once:
+            if not asyncio.run(runner.once()):
+                say("No turn waiting for this computer")
+        else:
+            say("Connected — send follow-ups, steer, or stop from Dotrix Web (Ctrl-C to disconnect)…")
+            asyncio.run(runner.serve(poll_seconds=poll))
+    except KeyboardInterrupt:
+        say("Disconnected; any turn in progress will need recovery once its lease lapses")
+    except PlatformError as exc:
+        _fail(str(exc))
+
+
 def _recovery_paths(project: str, session: uuid.UUID, root: Path | None) -> tuple[Path, Path]:
     from .runner import managed_worktree_path
 
