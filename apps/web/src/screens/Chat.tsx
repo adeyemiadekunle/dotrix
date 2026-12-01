@@ -1460,6 +1460,18 @@ function Conversation({ id, projectId }: { id: string; projectId: string | null 
                   {stream.thinking && <Reasoning text={stream.thinking} live />}
                 </ChatMessage>
               )}
+              {active && stream.connection !== "live" && (
+                <div className="row" style={{ gap: 6, marginTop: 6 }} role="status" aria-live="polite">
+                  <span className={`badge ${stream.connection === "offline" ? "red" : "amber"}`}>
+                    <Ic
+                      n={stream.connection === "offline" ? "wifi-off" : "spinner-gap"}
+                      s={11}
+                      cls={stream.connection === "reconnecting" ? "animate-spin" : undefined}
+                    />
+                    {stream.connection === "offline" ? "Offline" : "Reconnecting…"}
+                  </span>
+                </div>
+              )}
             </div>
           </ChatMessageList>
         </ChatLayout>
@@ -2379,7 +2391,7 @@ export function Session({ cs }: { cs: CodingSession }) {
   const latest = turns.at(-1);
   const [codingMode, setCodingMode] = useState<"plan" | "build">("build");
   // The open session is followed as it happens; its turns land in the query above.
-  useCodingSessionStream(scope, cs.session_id, turns.some(isOpenTurn));
+  const streamConnection = useCodingSessionStream(scope, cs.session_id, turns.some(isOpenTurn));
   const writing = useCodingLive(cs.session_id);
   const decide = useDecideCoding(scope, cs.issue_key);
   const stop = useStopCoding(scope, cs.issue_key);
@@ -2629,6 +2641,16 @@ export function Session({ cs }: { cs: CodingSession }) {
             </span>
           )}
           <span className="sp" />
+          {streamConnection !== "live" && (
+            <span className={`badge ${streamConnection === "offline" ? "red" : "amber"}`} role="status" aria-live="polite">
+              <Ic
+                n={streamConnection === "offline" ? "wifi-off" : "spinner-gap"}
+                s={11}
+                cls={streamConnection === "reconnecting" ? "animate-spin" : undefined}
+              />
+              {streamConnection === "offline" ? "Offline" : "Reconnecting…"}
+            </span>
+          )}
           {(latest?.files_changed?.length ?? 0) > 0 && latest && (
             <LineCounts files={latest.files_changed} onClick={() => openChanges(latest.id)} tip="Open changes" />
           )}
