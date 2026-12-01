@@ -672,7 +672,13 @@ def remote_command(
     import asyncio
     import webbrowser
 
-    from .remote import resolve_workspace_slug, session_web_url, start_remote_session, web_base_url
+    from .remote import (
+        enable_remote_control,
+        resolve_workspace_slug,
+        session_web_url,
+        start_remote_session,
+        web_base_url,
+    )
     from .runner import LocalRunner, default_parallel
 
     def say(text: str) -> None:
@@ -703,6 +709,7 @@ def remote_command(
     )
     try:
         registered = asyncio.run(runner.register())
+        enable_remote_control(client)
         session_id, started = start_remote_session(
             client, state, prompt=prompt, issue=issue, session=session, tool=tool, approvals=approvals, branch=branch,
         )

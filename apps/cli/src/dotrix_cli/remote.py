@@ -53,6 +53,14 @@ def resolve_workspace_slug(client: PlatformClient, workspace_id: str) -> str:
     return workspace_id
 
 
+def enable_remote_control(client: PlatformClient) -> None:
+    """Best-effort sync of the user's Remote Control toggle in Settings when `dotrix remote` runs."""
+    try:
+        client.put("/me/remote-control", {"enabled": True})
+    except (PlatformError, AttributeError):
+        pass
+
+
 def session_web_url(web_url: str, slug: str, project_key: str, session_id: str | None = None) -> str:
     """Build the direct Dotrix Web URL for a project's Code page or a specific session."""
     params: dict[str, str] = {"project": project_key}

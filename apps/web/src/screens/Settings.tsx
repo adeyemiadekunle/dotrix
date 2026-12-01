@@ -50,6 +50,10 @@ import {
   myCodingToolSaved,
   myCodeMode,
   myCodeModeSaved,
+  myRemoteControl,
+  myRemoteControlSaved,
+  codingRunners,
+  codingRunnerRevoked,
   myKeyRemoved,
   myKeySaved,
   myModels,
@@ -92,6 +96,7 @@ import { SharedSecrets } from "../components/SharedSecrets";
 import { CodingWorkersSettings } from "../components/CodingWorkersSettings";
 import { EditEnvironment, networkSummary } from "../components/EditEnvironment";
 import { Av, Empty, PIcon } from "../ui/helpers";
+import { QrCode } from "../ui/QrCode";
 import { toast } from "../ui/toast";
 import { PermsTable } from "./Members";
 import { moodOf } from "../core/presence";
@@ -132,6 +137,7 @@ const SET_NAV: [string, [string, string, string][], boolean?][] = [
       ["profile", "Profile", "user"],
       ["my-models", "Your models", "key-round"],
       ["browser", "Browser", "globe"],
+      ["remote", "Remote control", "smartphone"],
       ["preferences", "Preferences", "sliders-horizontal"],
     ],
   ],
@@ -1060,6 +1066,155 @@ const DEMO_KEYS: KeyLook[] = [
 const DEMO_MODELS = ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5", "Gemini 3.8 Flash"];
 
 /* ---------- Personal: your own keys and model, your touches to the agents ---------- */
+
+function RemoteControlSettings() {
+  const loaded = useApi(myRemoteControl);
+  const runnersLoaded = useApi(codingRunners);
+  const projects = visibleProjects();
+  const [sampleEnabled, setSampleEnabled] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [selectedProject, setSelectedProject] = useState("");
+  const data = isLive() ? loaded.data : { enabled: sampleEnabled };
+  if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
+  if (!data) return <div className="faint">Loading remote control…</div>;
+
+  const slug = isLive() ? (live.ws?.slug ?? "workspace") : "dotrix";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://app.dotrix.cc";
+  const query = selectedProject ? `?project=${encodeURIComponent(selectedProject)}` : "";
+  const connectUrl = `${origin}/w/${slug}/codes${query}`;
+  const cliCommand = selectedProject ? `dotrix remote -p ${selectedProject} --open` : "dotrix remote --open";
+  const runners = isLive()
+    ? (runnersLoaded.data ?? [])
+    : [
+        {
+          id: "sample-runner-1",
+          name: "MacBook Pro · dotrix",
+          platform: "darwin",
+          tools: ["fx", "antigravity"],
+          isolation: "none",
+          online: true,
+          last_seen_at: new Date().toISOString(),
+        },
+      ];
+
+  return (
+    <>
+      <div className="sblock" style={{ marginTop: 0 }}>
+        <h2>Remote control</h2>
+        <SRow t="Enable remote control" d="View and control local coding sessions on this computer from Dotrix Web on your phone or another browser.">
+          <Tog
+            label="Enable remote control"
+            on={data.enabled}
+            disabled={saving}
+            set={(enabled) => {
+              if (!isLive()) {
+                setSampleEnabled(enabled);
+                toast(enabled ? "Remote control enabled" : "Remote control disabled");
+                return;
+              }
+              setSaving(true);
+              void myRemoteControlSaved(enabled)
+                .then(() => {
+                  toast(enabled ? "Remote control enabled" : "Remote control disabled");
+                  loaded.reload();
+                })
+                .catch((error: unknown) => toast(errText(error), { kind: "err" }))
+                .finally(() => setSaving(false));
+            }}
+          />
+        </SRow>
+      </div>
+
+      {data.enabled && (
+        <>
+          <div className="sblock">
+            <h2>Connect with QR code</h2>
+            <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+              Scan this QR code with your phone camera to open your live local Code sessions on Dotrix Web. No public port or tunnel is opened — your computer
+              connects outbound over your signed-in account.
+            </p>
+            {projects.length > 0 && (
+              <SRow t="Project" d="Open all Code sessions in this workspace, or jump directly to one project.">
+                <SelectField
+                  style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
+                  aria-label="Remote control project"
+                  value={selectedProject}
+                  onValueChange={setSelectedProject}
+                  options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` }))]}
+                />
+              </SRow>
+            )}
+            <div className="row" style={{ gap: 20, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
+              <QrCode value={connectUrl} size={184} label="QR code to open Dotrix Code sessions on your phone" />
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
+                  Live web link
+                </div>
+                <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
+                  <code style={{ fontSize: 12, wordBreak: "break-all" }}>{connectUrl}</code>
+                  <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(connectUrl, "Remote link")}>
+                    Copy link
+                  </ActionButton>
+                </div>
+                <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
+                  Or start from any linked terminal
+                </div>
+                <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <code style={{ fontSize: 12 }}>{cliCommand}</code>
+                  <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(cliCommand, "CLI command")}>
+                    Copy
+                  </ActionButton>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="sblock">
+            <h2>Connected computers</h2>
+            {runnersLoaded.error && <div className="alert danger">{runnersLoaded.error}</div>}
+            {!runners.length ? (
+              <p className="muted" style={{ fontSize: 13 }}>
+                No computers connected yet. Keep the Dotrix desktop app open or run <code>dotrix remote</code> in a linked repository.
+              </p>
+            ) : (
+              runners.map((runner) => (
+                <SRow
+                  key={runner.id}
+                  t={
+                    <span className="row" style={{ gap: 8 }}>
+                      <Ic n="monitor" s={15} />
+                      {runner.name}
+                      <span className={`badge ${runner.online ? "green" : ""}`}>{runner.online ? "Online" : "Offline"}</span>
+                    </span>
+                  }
+                  d={`${runner.platform} · ${runner.tools.join(", ") || "no tools"} · ${runner.isolation === "sbx" ? "Docker sandbox" : "local sandbox"}`}
+                >
+                  <ActionButton
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      if (!isLive()) {
+                        toast("Disconnected");
+                        return;
+                      }
+                      void codingRunnerRevoked(runner.id)
+                        .then(() => {
+                          toast(`Disconnected ${runner.name}`);
+                          runnersLoaded.reload();
+                        })
+                        .catch((error: unknown) => toast(errText(error), { kind: "err" }));
+                    }}
+                  >
+                    Disconnect
+                  </ActionButton>
+                </SRow>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
 
 function CodeModeSettings() {
   const loaded = useApi(myCodeMode);
@@ -3046,6 +3201,8 @@ function Body({ sec }: { sec: string }) {
       return <Password />;
     case "browser":
       return <BrowserSettingsPage />;
+    case "remote":
+      return <RemoteControlSettings />;
     case "sessions":
       if (isLive()) return <LiveSessions />;
       return (

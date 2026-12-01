@@ -67,6 +67,14 @@ class CodeModeRead(CodeModeSave):
     available: bool = Field(description="Whether the server enables Code Mode for new Nova turns")
 
 
+class RemoteControlSave(BaseModel):
+    enabled: bool
+
+
+class RemoteControlRead(RemoteControlSave):
+    pass
+
+
 class ModelAccessRead(BaseModel):
     ready: bool
     providers: list[str]

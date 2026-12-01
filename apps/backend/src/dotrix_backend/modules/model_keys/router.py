@@ -30,6 +30,8 @@ from .schemas import (
     ModelAccessRead,
     ModelKeySave,
     PersonalModelsRead,
+    RemoteControlRead,
+    RemoteControlSave,
 )
 from .service import PersonalKeys, run_keys
 
@@ -90,6 +92,20 @@ async def set_my_code_mode(data: CodeModeSave, user: CurrentUser, session: Sessi
     user.code_mode_enabled = data.enabled
     await session.commit()
     return CodeModeRead(enabled=user.code_mode_enabled, available=settings.agent_scripts_enabled)
+
+
+@me_router.get("/remote-control")
+async def get_my_remote_control(user: CurrentUser) -> RemoteControlRead:
+    """Whether remote control of local coding runners from Dotrix Web is enabled for your account."""
+    return RemoteControlRead(enabled=user.remote_control_enabled)
+
+
+@me_router.put("/remote-control")
+async def set_my_remote_control(data: RemoteControlSave, user: CurrentUser, session: SessionDep) -> RemoteControlRead:
+    """Enable or disable remote control of local coding runners from Dotrix Web."""
+    user.remote_control_enabled = data.enabled
+    await session.commit()
+    return RemoteControlRead(enabled=user.remote_control_enabled)
 
 
 @me_router.get("/models")

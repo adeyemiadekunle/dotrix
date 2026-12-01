@@ -61,6 +61,18 @@ export const myCodingToolSaved = (tool: Schemas["DefaultCodingToolSave"]["defaul
 export const myCodeMode = () => unwrap(api.GET("/v1/me/code-mode"));
 export const myCodeModeSaved = (enabled: boolean) => send(api.PUT("/v1/me/code-mode", { body: { enabled } }), NOTHING);
 
+export const myRemoteControl = () => unwrap(api.GET("/v1/me/remote-control"));
+export const myRemoteControlSaved = (enabled: boolean) => send(api.PUT("/v1/me/remote-control", { body: { enabled } }), NOTHING);
+
+export const codingRunners = () => unwrap(api.GET("/v1/workspaces/{workspace_id}/coding/runners", wsPath()));
+export const codingRunnerRevoked = (runnerId: string) =>
+  send(
+    api.DELETE("/v1/workspaces/{workspace_id}/coding/runners/{runner_id}", {
+      params: { path: { workspace_id: live.ws!.id, runner_id: runnerId } },
+    }),
+    ["coding"],
+  );
+
 export async function profileSaved(name: string, title: string) {
   await send(api.PATCH("/v1/me", { body: { display_name: name, title } }), ["members", "projects", "onboarding-profile"]);
 }
