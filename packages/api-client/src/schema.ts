@@ -4137,6 +4137,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/github/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Repo Templates
+         * @description Starter codebase boilerplates available when creating a new repository.
+         */
+        get: operations["list_repo_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/github/repos": {
         parameters: {
             query?: never;
@@ -5351,6 +5371,50 @@ export interface paths {
          */
         put: operations["set_my_code_mode"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/remote-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Remote Control
+         * @description Whether remote control of local coding runners from Dotrix Web is enabled for your account.
+         */
+        get: operations["get_my_remote_control"];
+        /**
+         * Set My Remote Control
+         * @description Enable or disable remote control of local coding sessions from Dotrix Web.
+         */
+        put: operations["set_my_remote_control"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/remote-control/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Remote Pair Code
+         * @description Issue a short-lived, single-use QR pairing code (revoking any earlier unused code).
+         */
+        post: operations["create_remote_pair_code"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11107,6 +11171,38 @@ export interface components {
             /** Cli */
             cli?: number | null;
         };
+        /** RemoteControlRead */
+        RemoteControlRead: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** RemoteControlSave */
+        RemoteControlSave: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** RemotePairCreate */
+        RemotePairCreate: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Project Key */
+            project_key?: string | null;
+        };
+        /** RemotePairRead */
+        RemotePairRead: {
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Ttl Seconds */
+            ttl_seconds: number;
+        };
         /** RepoBaselineRead */
         RepoBaselineRead: {
             /** Digest */
@@ -11187,6 +11283,13 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Template
+             * @description Starter boilerplate to commit on the default branch
+             * @default blank
+             * @enum {string}
+             */
+            template: "blank" | "web-ts" | "python-api" | "fullstack" | "python-cli";
         };
         /**
          * RepoDependenciesRead
@@ -11332,6 +11435,25 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * RepoTemplateRead
+         * @description A starter codebase boilerplate available when creating a new repository.
+         */
+        RepoTemplateRead: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "blank" | "web-ts" | "python-api" | "fullstack" | "python-cli";
+            /** Label */
+            label: string;
+            /** Summary */
+            summary: string;
+            /** Stack */
+            stack: string[];
+            /** Verify Commands */
+            verify_commands: string[];
         };
         /**
          * RepositoryReadiness
@@ -26010,6 +26132,64 @@ export interface operations {
             };
         };
     };
+    list_repo_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplateRead"][];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_github_repos: {
         parameters: {
             query?: never;
@@ -30219,6 +30399,137 @@ export interface operations {
             };
             /** @description Missing, invalid, or expired credentials */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_my_remote_control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteControlRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_my_remote_control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteControlSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteControlRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_remote_pair_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemotePairCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemotePairRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

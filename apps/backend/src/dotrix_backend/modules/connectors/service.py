@@ -145,9 +145,26 @@ class ConnectorService:
         repo = await self.app.create_repository(
             row.installation_id, row.account_login, data.name, private=data.private, description=data.description
         )
+        seeded_files = 0
+        if data.template != "blank":
+            from dotrix_engine.boilerplates import BOILERPLATE_MAP, render_boilerplate
+
+            files = render_boilerplate(data.template, name=data.name, description=data.description)
+            if files:
+                label = BOILERPLATE_MAP[data.template].label
+                await self.app.seed_files(
+                    row.installation_id,
+                    repo.id,
+                    repo.full_name,
+                    repo.default_branch,
+                    files,
+                    message=f"chore: initialize {label} boilerplate",
+                )
+                seeded_files = len(files)
         AuditLog(self.session).record(
             workspace_id=member.workspace_id, action="github.repo_created", target=repo.full_name,
-            actor_type=AuthorType.USER, actor_user_id=member.user_id, details={"private": repo.private},
+            actor_type=AuthorType.USER, actor_user_id=member.user_id,
+            details={"private": repo.private, "template": data.template, "seeded_files": seeded_files},
         )
         await self.session.commit()
         return RepoOption(

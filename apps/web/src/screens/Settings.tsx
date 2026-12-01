@@ -50,6 +50,11 @@ import {
   myCodingToolSaved,
   myCodeMode,
   myCodeModeSaved,
+  myRemoteControl,
+  myRemoteControlSaved,
+  myRemotePairCreated,
+  codingRunners,
+  codingRunnerRevoked,
   myKeyRemoved,
   myKeySaved,
   myModels,
@@ -92,6 +97,7 @@ import { SharedSecrets } from "../components/SharedSecrets";
 import { CodingWorkersSettings } from "../components/CodingWorkersSettings";
 import { EditEnvironment, networkSummary } from "../components/EditEnvironment";
 import { Av, Empty, PIcon } from "../ui/helpers";
+import { QrCode } from "../ui/QrCode";
 import { toast } from "../ui/toast";
 import { PermsTable } from "./Members";
 import { moodOf } from "../core/presence";
@@ -119,7 +125,7 @@ const SET_NAV: [string, [string, string, string][], boolean?][] = [
     "Agents",
     [
       ["agents", "Agents", "bot"],
-      ["github", "GitHub", "github"],
+      ["integrations", "Integrations", "plug"],
       ["sandbox", "Environments", "shield-check"],
       ["audit", "Audit log", "list-checks"],
     ],
@@ -132,6 +138,7 @@ const SET_NAV: [string, [string, string, string][], boolean?][] = [
       ["profile", "Profile", "user"],
       ["my-models", "Your models", "key-round"],
       ["browser", "Browser", "globe"],
+      ["remote", "Remote control", "smartphone"],
       ["preferences", "Preferences", "sliders-horizontal"],
     ],
   ],
@@ -1060,6 +1067,239 @@ const DEMO_KEYS: KeyLook[] = [
 const DEMO_MODELS = ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5", "Gemini 3.8 Flash"];
 
 /* ---------- Personal: your own keys and model, your touches to the agents ---------- */
+
+function formatCountdown(seconds: number): string {
+  const clamped = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function RemoteControlSettings() {
+  const loaded = useApi(myRemoteControl);
+  const runnersLoaded = useApi(codingRunners);
+  const projects = visibleProjects();
+  const [sampleEnabled, setSampleEnabled] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [selectedProject, setSelectedProject] = useState("");
+  const [pairState, setPairState] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const data = isLive() ? loaded.data : { enabled: sampleEnabled };
+  const enabled = Boolean(data?.enabled);
+
+  const issuePairCode = (projectKey: string) => {
+    if (!isLive()) {
+      setPairState({ code: `sample-${uid()}`, expiresAt: Date.now() + 300_000 });
+      setNowMs(Date.now());
+      return;
+    }
+    setPairing(true);
+    void myRemotePairCreated(projectKey || null)
+      .then((res) => {
+        setPairState({ code: res.code, expiresAt: Date.parse(res.expires_at) });
+        setNowMs(Date.now());
+      })
+      .catch((error: unknown) => toast(errText(error), { kind: "err" }))
+      .finally(() => setPairing(false));
+  };
+
+  useEffect(() => {
+    if (!enabled) {
+      setPairState(null);
+      return;
+    }
+    issuePairCode(selectedProject);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, selectedProject, live.ws?.id]);
+
+  useEffect(() => {
+    if (!pairState) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [pairState]);
+
+  if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
+  if (!data) return <div className="faint">Loading remote control…</div>;
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://app.dotrix.cc";
+  const remainingSec = pairState ? Math.max(0, Math.ceil((pairState.expiresAt - nowMs) / 1000)) : 0;
+  const expired = Boolean(pairState && remainingSec <= 0);
+  const pairUrl = pairState && !expired ? `${origin}/remote-pair?code=${encodeURIComponent(pairState.code)}` : "";
+  const cliCommand = selectedProject ? `dotrix remote -p ${selectedProject} --open` : "dotrix remote --open";
+  const runners = isLive()
+    ? (runnersLoaded.data ?? [])
+    : [
+        {
+          id: "sample-runner-1",
+          name: "MacBook Pro · dotrix",
+          platform: "darwin",
+          tools: [],
+          isolation: "none",
+          online: true,
+          last_seen_at: new Date().toISOString(),
+        },
+      ];
+
+  return (
+    <>
+      <div className="sblock" style={{ marginTop: 0 }}>
+        <h2>Remote control</h2>
+        <SRow t="Enable remote control" d="View and control Kai's local Code sessions on this computer from another browser or phone.">
+          <Tog
+            label="Enable remote control"
+            on={enabled}
+            disabled={saving}
+            set={(next) => {
+              if (!isLive()) {
+                setSampleEnabled(next);
+                toast(next ? "Remote control enabled" : "Remote control disabled");
+                return;
+              }
+              setSaving(true);
+              void myRemoteControlSaved(next)
+                .then(() => {
+                  toast(next ? "Remote control enabled" : "Remote control disabled");
+                  loaded.reload();
+                })
+                .catch((error: unknown) => toast(errText(error), { kind: "err" }))
+                .finally(() => setSaving(false));
+            }}
+          />
+        </SRow>
+      </div>
+
+      {enabled && (
+        <>
+          <div className="sblock">
+            <h2>Connect a device</h2>
+            <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+              Scan this QR code to open Kai&apos;s Code sessions on your phone. Each code works once and expires after 5 minutes.
+            </p>
+            {projects.length > 0 && (
+              <SRow t="Project" d="Open all Code sessions in this workspace, or jump directly to one project.">
+                <SelectField
+                  style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
+                  aria-label="Remote control project"
+                  value={selectedProject}
+                  onValueChange={setSelectedProject}
+                  options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` }))]}
+                />
+              </SRow>
+            )}
+            <div className="row" style={{ gap: 20, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
+              <div style={{ position: "relative", width: 184, height: 184 }}>
+                {pairState ? (
+                  <div style={{ filter: expired ? "blur(6px)" : undefined, opacity: expired ? 0.35 : 1 }}>
+                    <QrCode value={pairUrl || `${origin}/remote-pair`} size={184} label="Expiring QR code to connect a device to Kai" />
+                  </div>
+                ) : (
+                  <div
+                    className="faint"
+                    style={{
+                      width: 184,
+                      height: 184,
+                      display: "grid",
+                      placeItems: "center",
+                      border: "1px solid var(--border)",
+                      borderRadius: 10,
+                    }}
+                  >
+                    {pairing ? "Generating…" : "No active code"}
+                  </div>
+                )}
+                {expired && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      display: "grid",
+                      placeItems: "center",
+                      textAlign: "center",
+                      padding: 12,
+                    }}
+                  >
+                    <ActionButton className="btn btn-primary btn-sm" disabled={pairing} onClick={() => issuePairCode(selectedProject)}>
+                      Generate new QR
+                    </ActionButton>
+                  </div>
+                )}
+              </div>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
+                  <span className={`badge ${expired ? "amber" : "green"}`}>
+                    {pairing ? "Generating…" : expired ? "Expired" : `Expires in ${formatCountdown(remainingSec)}`}
+                  </span>
+                  <ActionButton className="btn btn-secondary btn-sm" disabled={pairing} onClick={() => issuePairCode(selectedProject)}>
+                    {expired ? "Reconnect · New QR" : "Regenerate QR"}
+                  </ActionButton>
+                </div>
+                {pairUrl && (
+                  <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
+                    <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(pairUrl, "One-time link")}>
+                      Copy one-time link
+                    </ActionButton>
+                  </div>
+                )}
+                <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
+                  Or start from any linked checkout
+                </div>
+                <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <code style={{ fontSize: 12 }}>{cliCommand}</code>
+                  <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(cliCommand, "CLI command")}>
+                    Copy
+                  </ActionButton>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="sblock">
+            <h2>Connected computers</h2>
+            {runnersLoaded.error && <div className="alert danger">{runnersLoaded.error}</div>}
+            {!runners.length ? (
+              <p className="muted" style={{ fontSize: 13 }}>
+                No computers connected yet. Keep the Dotrix desktop app open or run <code>dotrix remote</code> in a linked repository.
+              </p>
+            ) : (
+              runners.map((runner) => (
+                <SRow
+                  key={runner.id}
+                  t={
+                    <span className="row" style={{ gap: 8 }}>
+                      <Ic n="monitor" s={15} />
+                      {runner.name}
+                      <span className={`badge ${runner.online ? "green" : ""}`}>{runner.online ? "Online" : "Offline"}</span>
+                    </span>
+                  }
+                  d={`${runner.platform} · ${runner.isolation === "sbx" ? "Docker sandbox" : "local sandbox"}`}
+                >
+                  <ActionButton
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      if (!isLive()) {
+                        toast("Disconnected");
+                        return;
+                      }
+                      void codingRunnerRevoked(runner.id)
+                        .then(() => {
+                          toast(`Disconnected ${runner.name}`);
+                          runnersLoaded.reload();
+                        })
+                        .catch((error: unknown) => toast(errText(error), { kind: "err" }));
+                    }}
+                  >
+                    Disconnect
+                  </ActionButton>
+                </SRow>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
 
 function CodeModeSettings() {
   const loaded = useApi(myCodeMode);
@@ -2864,8 +3104,17 @@ function Body({ sec }: { sec: string }) {
       return <Rules />;
     case "automations":
       return <Automations />;
+    case "integrations":
     case "github":
-      return <GitHub />;
+      return (
+        <>
+          <div className="row" style={{ gap: 8, marginBottom: 14 }}>
+            <Ic n="github" s={18} />
+            <h2 style={{ margin: 0, fontSize: 16 }}>GitHub</h2>
+          </div>
+          <GitHub />
+        </>
+      );
     case "sandbox":
       return <SandboxNetworkSettings />;
     case "audit":
@@ -3046,6 +3295,8 @@ function Body({ sec }: { sec: string }) {
       return <Password />;
     case "browser":
       return <BrowserSettingsPage />;
+    case "remote":
+      return <RemoteControlSettings />;
     case "sessions":
       if (isLive()) return <LiveSessions />;
       return (
@@ -3152,7 +3403,7 @@ export function Settings() {
   const { items: members } = useMembers();
   const { params } = useRoute();
   const asked = params.sec || S.ui.settings || "profile";
-  const renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked;
+  const renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked === "github" ? "integrations" : asked;
   const admin = allowed("workspace:manage");
   const unavailable = (personal() && TEAM_ONLY.has(renamed)) || (renamed === "permissions" && !admin);
   const sec = unavailable ? "profile" : renamed;

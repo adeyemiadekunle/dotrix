@@ -214,5 +214,327 @@ When: release, changelog, release notes, upgrade, migration guide, ship
 4. **Accuracy gate**: Omit unverified benchmarks or unsupported platforms; state exact test and environment scope.
 """,
         ),
+        _bundle(
+            id="frontend-typescript-react-patterns",
+            name="TypeScript & React Patterns",
+            category="frontend",
+            tags=("typescript", "react", "vite", "components", "state"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: TypeScript & React Patterns
+Description: Structure strict TypeScript and React components with narrow state, accessible controls, and deterministic tests.
+Category: frontend
+Tags: typescript, react, vite, components, state
+Agents: coding, architecture, reviewer
+When: typescript, tsx, react, vite, component, hook, state, props, frontend, ui
+
+## Guidance
+1. **Strict types at boundaries**: Type API payloads, form inputs, and component props explicitly; avoid `any` and unsafe casts.
+2. **Keep state minimal and local**: Derive values during render instead of duplicating state in `useEffect`; lift state only to the nearest common parent.
+3. **Resilient UI states**: Handle loading, empty, error, and disabled states explicitly so async actions cannot double-submit.
+4. **Accessible controls**: Use semantic buttons/links, explicit labels (`aria-label` or `<label>`), and keyboard focus order.
+5. **Fast verification**: Pair non-trivial logic with Vitest unit/component tests and run `tsc --noEmit` before finishing.
+""",
+        ),
+        _bundle(
+            id="backend-fastapi-service-patterns",
+            name="FastAPI & Python Service Patterns",
+            category="backend",
+            tags=("python", "fastapi", "pydantic", "async", "api"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: FastAPI & Python Service Patterns
+Description: Build maintainable Python FastAPI endpoints with clean service boundaries, typed schemas, and non-blocking async I/O.
+Category: backend
+Tags: python, fastapi, pydantic, async, api
+Agents: coding, architecture, reviewer
+When: python, fastapi, pydantic, router, service, async, uvicorn, backend, endpoint
+
+## Guidance
+1. **Thin routers, focused services**: Keep HTTP parsing and status codes in routers; put business rules and transactions in service classes.
+2. **Explicit schemas**: Separate Create, Update, and Read Pydantic models; never serialize ORM models or secret columns directly.
+3. **Async hygiene**: Never run blocking network, file, or subprocess calls directly on the event loop; use async clients or bounded executors.
+4. **Structured domain errors**: Raise typed domain exceptions mapped to consistent HTTP status codes without leaking tracebacks or internals.
+5. **Verification**: Run `pytest` on unit/integration tests and `ruff check` on touched modules before reporting completion.
+""",
+        ),
+        _bundle(
+            id="backend-postgres-safe-migrations",
+            name="PostgreSQL & Safe Migrations",
+            category="backend",
+            tags=("postgres", "sql", "alembic", "migrations", "database"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: PostgreSQL & Safe Migrations
+Description: Write reversible, zero-downtime PostgreSQL schema migrations and verify indexes and constraints match ORM models.
+Category: backend
+Tags: postgres, sql, alembic, migrations, database
+Agents: coding, architecture, reviewer
+When: migration, alembic, postgres, sql, schema, table, column, index, foreign key, constraint
+
+## Guidance
+1. **Expand and contract**: Add nullable columns or new tables first, backfill in bounded batches, and drop old columns in a later release.
+2. **Avoid table-wide locks**: Use `CREATE INDEX CONCURRENTLY` where supported for large tables, and avoid rewriting huge columns with volatile defaults.
+3. **Exact model parity**: Ensure constraints, unique indexes, nullability, and server defaults match the ORM model so `alembic check` stays clean.
+4. **Reversible downgrades**: Implement a working `downgrade()` (or document why a destructive drop cannot be reversed).
+5. **Tenant-scoped indexing**: Index `(workspace_id, ...)` or foreign keys used in hot filters to prevent sequential scans.
+""",
+        ),
+        _bundle(
+            id="backend-api-contracts-and-idempotency",
+            name="API Contracts & Idempotency",
+            category="backend",
+            tags=("api", "openapi", "idempotency", "pagination", "contracts"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: API Contracts & Idempotency
+Description: Design backward-compatible HTTP APIs with generated OpenAPI clients, bounded pagination, and safe retry semantics.
+Category: backend
+Tags: api, openapi, idempotency, pagination, contracts
+Agents: coding, architecture, reviewer
+When: openapi, api, contract, idempotency, retry, pagination, webhook, schema
+
+## Guidance
+1. **Contract-first changes**: Keep OpenAPI specs and generated client types regenerated and committed in the same PR as route changes.
+2. **Bounded responses**: Enforce explicit page size caps and deterministic sort order on every list endpoint.
+3. **Safe retries**: Make state-changing endpoints idempotent via natural keys or idempotency keys when clients or webhooks may retry.
+4. **Additive evolution**: Prefer adding optional fields over renaming or removing existing response properties to avoid breaking clients.
+5. **Clear error codes**: Return stable machine-readable error codes alongside plain user-facing messages.
+""",
+        ),
+        _bundle(
+            id="architecture-module-boundaries",
+            name="Module Boundaries & Decomposition",
+            category="architecture",
+            tags=("architecture", "modules", "boundaries", "coupling", "design"),
+            agents=("architecture", "coding", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Module Boundaries & Decomposition
+Description: Keep domain modules decoupled with explicit public contracts, unidirectional imports, and clear state ownership.
+Category: architecture
+Tags: architecture, modules, boundaries, coupling, design
+Agents: architecture, coding, reviewer
+When: architecture, boundary, module, refactor, coupling, circular import, package, layer
+
+## Guidance
+1. **Single owner per state**: Assign each persisted record and lifecycle transition to one module; other modules interact through its service interface.
+2. **Unidirectional dependencies**: Core/engine packages must never import transport, UI, or web-framework layers.
+3. **Small public surface**: Export only the functions and types callers need; keep helpers private to the module.
+4. **Explicit seams for testing**: Inject clocks, HTTP transports, and external clients at boundaries so unit tests run without network or globals.
+5. **Document trade-offs**: Record non-obvious boundary decisions in an ADR before cross-cutting rewrites.
+""",
+        ),
+        _bundle(
+            id="architecture-performance-profiling",
+            name="Performance Profiling & Bottlenecks",
+            category="architecture",
+            tags=("performance", "profiling", "latency", "queries", "caching"),
+            agents=("architecture", "coding", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Performance Profiling & Bottlenecks
+Description: Measure latency and resource bottlenecks systematically before optimizing queries, bundles, or hot loops.
+Category: architecture
+Tags: performance, profiling, latency, queries, caching
+Agents: architecture, coding, reviewer
+When: performance, slow, latency, n+1, memory, cache, optimize, bottleneck, profile
+
+## Guidance
+1. **Measure before changing**: Capture baseline timings, query counts, or bundle sizes so improvements are provable.
+2. **Eliminate N+1 queries**: Batch lookups with joins, `IN (...)` queries, or eager loading rather than querying inside loops.
+3. **Bound work and payloads**: Cap list limits, stream large bodies, and avoid loading unneeded blobs or full histories into memory.
+4. **Cache carefully**: Only cache after fixing algorithmic waste; define explicit TTLs, invalidation triggers, and tenant-scoped keys.
+5. **Verify no regression**: Re-measure after the fix and confirm correctness tests still pass.
+""",
+        ),
+        _bundle(
+            id="security-auth-and-tenant-isolation",
+            name="Auth, Sessions & Tenant Isolation",
+            category="security",
+            tags=("auth", "sessions", "cookies", "tenant", "rbac"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Auth, Sessions & Tenant Isolation
+Description: Enforce server-side authorization, strict workspace scoping, and HttpOnly session hygiene across all routes.
+Category: security
+Tags: auth, sessions, cookies, tenant, rbac
+Agents: coding, architecture, reviewer
+When: auth, login, cookie, token, session, workspace, tenant, permission, role, rbac, qr, pair
+
+## Guidance
+1. **Server-side authorization on every route**: Never rely on client-side checks or hidden UI buttons for access control.
+2. **Workspace-scoped queries**: Filter every lookup and mutation by the authenticated caller's `workspace_id` or `user_id`; return 404 to outsiders to avoid existence leaks.
+3. **Token and cookie hygiene**: Store only hashed secrets/tokens at rest, enforce short expiry and single-use revocation, and keep browser auth in `HttpOnly`, `SameSite` cookies—never in URLs or `localStorage`.
+4. **Audit security events**: Record login, pairing, role changes, and revocations in the audit log without logging raw credentials.
+5. **Prove isolation with tests**: Add a cross-tenant or unauthenticated negative test for every new protected route.
+""",
+        ),
+        _bundle(
+            id="security-dependency-and-supply-chain",
+            name="Dependency & Supply-Chain Audit",
+            category="security",
+            tags=("dependencies", "supply-chain", "cve", "lockfile", "security"),
+            agents=("coding", "architecture", "reviewer", "research"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Dependency & Supply-Chain Audit
+Description: Evaluate new or upgraded packages for maintenance health, advisories, license fit, and minimal lockfile diff.
+Category: security
+Tags: dependencies, supply-chain, cve, lockfile, security
+Agents: coding, architecture, reviewer, research
+When: dependency, package, upgrade, npm, pnpm, pip, uv, lockfile, cve, advisory, license
+
+## Guidance
+1. **Prefer standard library first**: Only add a third-party package when the capability is non-trivial and well-maintained.
+2. **Check advisories and provenance**: Verify package name spelling, maintainers, license compatibility, and known CVEs before adopting.
+3. **Pin and lock cleanly**: Commit lockfile updates together with manifest changes and keep diffs focused on the intended package.
+4. **Minimize blast radius**: Avoid packages with deep transitive trees or post-install scripts when a focused alternative exists.
+5. **Re-run full verification**: Run build, typecheck, and test suites after any dependency bump.
+""",
+        ),
+        _bundle(
+            id="testing-automated-test-strategy",
+            name="Automated Test Strategy",
+            category="testing",
+            tags=("testing", "pytest", "vitest", "playwright", "coverage"),
+            agents=("coding", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Automated Test Strategy
+Description: Choose the right test level (unit, integration, E2E) and write fast, deterministic assertions that catch regressions.
+Category: testing
+Tags: testing, pytest, vitest, playwright, coverage
+Agents: coding, reviewer
+When: test, pytest, vitest, playwright, coverage, mock, fixture, regression, flaky
+
+## Guidance
+1. **Test behavior, not implementation**: Assert observable outputs, API responses, and DOM states rather than private helper calls.
+2. **Prove the test fails first**: For bug fixes, write a regression test that reproduces the bug before applying the fix.
+3. **Keep tests deterministic**: Avoid wall-clock sleeps, random ordering, and live external network calls in unit and integration tests.
+4. **Match the layer**: Use unit tests for pure logic, integration tests for DB/API contracts, and Playwright E2E for critical user journeys.
+5. **Report exact commands**: State which test files ran and passed, and note any suites not executed locally.
+""",
+        ),
+        _bundle(
+            id="testing-root-cause-debugging",
+            name="Root-Cause Debugging & Triage",
+            category="testing",
+            tags=("debugging", "triage", "logs", "bisect", "bugfix"),
+            agents=("coding", "reviewer", "architecture"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Root-Cause Debugging & Triage
+Description: Isolate bugs from first-error evidence to minimal root-cause fixes without speculative patches.
+Category: testing
+Tags: debugging, triage, logs, bisect, bugfix
+Agents: coding, reviewer, architecture
+When: bug, error, crash, traceback, failing, debug, broken, exception, timeout
+
+## Guidance
+1. **Read the first real error**: Start from the earliest failing stack frame or log line, not cascading downstream symptoms.
+2. **Form a testable hypothesis**: Identify the exact assumption that broke and verify it against code or logs before editing.
+3. **Reproduce minimally**: Create the smallest failing test or command that triggers the bug reliably.
+4. **Fix the root cause**: Avoid masking errors with broad `try/except`, retries, or fallback defaults unless genuinely required.
+5. **Verify end-to-end**: Re-run the reproducer and adjacent tests to confirm the fix holds without side effects.
+""",
+        ),
+        _bundle(
+            id="devops-github-actions-ci",
+            name="GitHub Actions CI/CD & Caching",
+            category="devops",
+            tags=("ci", "github-actions", "workflows", "caching", "automation"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: GitHub Actions CI/CD & Caching
+Description: Author fast, secure GitHub Actions workflows with least-privilege permissions, lockfile caching, and deterministic checks.
+Category: devops
+Tags: ci, github-actions, workflows, caching, automation
+Agents: coding, architecture, reviewer
+When: workflow, github actions, ci, cd, pipeline, yaml, runner, cache, deploy
+
+## Guidance
+1. **Least-privilege permissions**: Declare explicit `permissions:` at workflow or job scope (defaulting to `contents: read`).
+2. **Prevent script injection**: Pass untrusted GitHub context values (`github.event.*`) through `env:` variables rather than interpolating directly into `run:` scripts.
+3. **Fast feedback first**: Run lint, typecheck, and unit tests in parallel before slower builds or E2E suites, using lockfile-keyed caches.
+4. **Concurrency cancellation**: Set `concurrency:` groups with `cancel-in-progress: true` on pull request workflows to avoid stale runs.
+5. **Reproducible tooling**: Pin runtime versions (Node, Python, uv, pnpm) so CI matches local development.
+""",
+        ),
+        _bundle(
+            id="devops-docker-and-containers",
+            name="Docker & Container Hardening",
+            category="devops",
+            tags=("docker", "containers", "dockerfile", "deploy", "security"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Docker & Container Hardening
+Description: Build slim, reproducible, non-root container images with multi-stage builds and explicit health checks.
+Category: devops
+Tags: docker, containers, dockerfile, deploy, security
+Agents: coding, architecture, reviewer
+When: docker, dockerfile, container, image, compose, kubernetes, k8s, healthcheck
+
+## Guidance
+1. **Multi-stage builds**: Compile dependencies and assets in a builder stage; copy only runtime artifacts into a slim final image.
+2. **Run as non-root**: Create and switch to a dedicated non-root user before `ENTRYPOINT`/`CMD`.
+3. **Optimize layer caching**: Copy lockfiles and install dependencies before copying application source code, and maintain `.dockerignore`.
+4. **Never bake secrets**: Pass credentials via runtime environment or secret mounts—never `ARG`, `ENV`, or copied `.env` files.
+5. **Graceful lifecycle**: Use exec-form `CMD ["..."]` so `SIGTERM` reaches the process, and define a lightweight health check.
+""",
+        ),
+        _bundle(
+            id="general-safe-refactoring",
+            name="Safe Incremental Refactoring",
+            category="general",
+            tags=("refactoring", "cleanup", "maintainability", "incremental"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: Safe Incremental Refactoring
+Description: Restructure existing code in small, behavior-preserving steps backed by tests and clean diffs.
+Category: general
+Tags: refactoring, cleanup, maintainability, incremental
+Agents: coding, architecture, reviewer
+When: refactor, cleanup, simplify, extract, rename, restructure, tech debt
+
+## Guidance
+1. **Separate refactor from feature work**: Keep behavior-preserving cleanup distinct from behavior changes so reviewers can verify each safely.
+2. **Lock down behavior first**: Add characterization tests around untested code before moving or rewriting it.
+3. **Small verifiable steps**: Run typechecks and tests after each structural step rather than batching risky rewrites.
+4. **Delete dead code cleanly**: Remove unused helpers, imports, and stale feature flags instead of leaving commented-out blocks.
+5. **Preserve public contracts**: Keep exported signatures, routes, and serialized formats stable unless the task explicitly changes them.
+""",
+        ),
+        _bundle(
+            id="general-pr-review-and-diff-hygiene",
+            name="PR Review & Diff Hygiene",
+            category="general",
+            tags=("pr", "review", "diff", "git", "quality"),
+            agents=("coding", "reviewer", "project-manager"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-01",
+            content="""# Skill: PR Review & Diff Hygiene
+Description: Prepare and review pull requests with scoped diffs, concrete risk checks, and honest verification summaries.
+Category: general
+Tags: pr, review, diff, git, quality
+Agents: coding, reviewer, project-manager
+When: pr, pull request, review, diff, merge, commit, changelog
+
+## Guidance
+1. **Self-review the full diff**: Check every changed file for accidental debug logs, unrelated edits, or missing generated files.
+2. **Prioritize real risks**: In reviews, focus on correctness, security, data integrity, and regressions before style nits.
+3. **Ground every finding**: Cite exact file paths, line numbers, and concrete failure scenarios rather than vague concerns.
+4. **State verification honestly**: List the exact commands run and explicitly call out anything not verified locally.
+5. **Keep PR descriptions scannable**: Summarize what changed, why, and how to test or roll back in a few concise bullets.
+""",
+        ),
     )
 }

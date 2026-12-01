@@ -101,6 +101,18 @@ export function Shell({ children }: { children: ReactNode }) {
   const at = `${here}/${JSON.stringify(hereParams)}`;
   const navTrigger = useRef<HTMLButtonElement | null>(null);
   const navWasOpen = useRef(false);
+  const [browserOffline, setBrowserOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  useEffect(() => {
+    const onOffline = () => setBrowserOffline(true);
+    const onOnline = () => setBrowserOffline(false);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
+  const isOffline = u.offline || browserOffline;
   useWhatsNewAfterUpdate();
   useKaiBrowserNotice();
   const openNavigation = (e: MouseEvent<HTMLButtonElement>) => {
@@ -140,14 +152,21 @@ export function Shell({ children }: { children: ReactNode }) {
           <Topbar openNavigation={openNavigation} inlineAgents={phone && !inSessionArea()} />
           <UpdateBar />
           {!agentsShown() && <Notices />}
-          {u.offline && (
+          {isOffline && (
             <div className="offline-bar" role="alert">
               <Ic n="wifi-off" s={15} />
               <span>
                 <b>You&apos;re offline.</b> Changes won&apos;t be saved until your connection is back.
               </span>
               <span className="sp" />
-              <button className="btn btn-sm btn-secondary" onClick={() => ((S.ui.offline = false), rerender())}>
+              <button
+                className="btn btn-sm btn-secondary"
+                onClick={() => {
+                  S.ui.offline = false;
+                  setBrowserOffline(typeof navigator !== "undefined" && navigator.onLine === false);
+                  rerender();
+                }}
+              >
                 Try again
               </button>
             </div>

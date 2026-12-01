@@ -4,7 +4,16 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, LargeBinary, String, UniqueConstraint, Uuid, true
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    LargeBinary,
+    String,
+    UniqueConstraint,
+    Uuid,
+    false,
+    true,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -30,6 +39,8 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     default_coding_tool: Mapped[str | None] = mapped_column(String(20))
     # Personal opt-out; the server must also enable scripts. Sampled once per Nova turn.
     code_mode_enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Personal opt-in for remote control of local coding runners from Dotrix Web / QR pairing.
+    remote_control_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # When their photo last changed (null: no photo); clients add it to the photo's address.
     avatar_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     onboarding_workspace_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(
@@ -147,3 +158,17 @@ class UserAvatar(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     content_type: Mapped[str] = mapped_column(String(32))
     content: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class RemotePairingToken(UUIDPrimaryKeyMixin, Base):
+    """Short-lived, single-use pairing code for connecting another device via QR code."""
+
+    __tablename__ = "remote_pairing_tokens"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    project_key: Mapped[str | None] = mapped_column(String(24))
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
