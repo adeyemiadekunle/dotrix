@@ -62,6 +62,7 @@ def test_skill_bundles_and_taxonomy_are_valid_and_pinned() -> None:
         assert tags, name
 
     assert {"frontend-modern-web-guidance", "browser-exploratory-verification", "product-requirements-brief"} <= set(BUNDLED_SKILLS)
+    assert {b.category for b in BUNDLED_SKILLS.values()} == VALID_CATEGORY_IDS
     for bundle_id, bundle in BUNDLED_SKILLS.items():
         assert bundle.id == bundle_id
         assert bundle.category in VALID_CATEGORY_IDS
