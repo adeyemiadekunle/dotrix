@@ -20,6 +20,7 @@ from urllib.parse import urlencode, urlsplit
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import select
 
 from dotrix_backend.api.deps import CurrentUser, SessionDep, SettingsDep, get_current_user
 from dotrix_backend.core import security
@@ -28,7 +29,7 @@ from dotrix_backend.core.errors import DomainError, NotFound, Unauthorized
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.auth.github import GitHubDep
 from dotrix_backend.modules.auth.limits import LOGIN, SIGNUP, ThrottleDep
-from dotrix_backend.modules.auth.models import User
+from dotrix_backend.modules.auth.models import RemotePairingToken, User
 from dotrix_backend.modules.auth.profile import ProfileService
 from dotrix_backend.modules.auth.router import Auth
 from dotrix_backend.modules.auth.schemas import (
@@ -45,6 +46,7 @@ from dotrix_backend.modules.connectors.github_app import get_github_app
 from dotrix_backend.modules.connectors.schemas import InstallationAdd
 from dotrix_backend.modules.connectors.service import ConnectorService
 from dotrix_backend.modules.workspaces.availability import available
+from dotrix_backend.modules.workspaces.models import Membership, Workspace
 from dotrix_backend.modules.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspaces.repository import MembershipRepository
 
@@ -94,6 +96,42 @@ async def web_signup(data: SignupRequest, auth: Auth, settings: SettingsDep, thr
 async def web_magic_link(data: TokenRequest, auth: Auth, settings: SettingsDep) -> Response:
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     set_session(response, await auth.sign_in_with_magic_link(data.token), settings)
+    return response
+
+
+@router.post("/auth/remote-pair")
+async def web_remote_pair(
+    data: TokenRequest, auth: Auth, session: SessionDep, settings: SettingsDep,
+) -> Response:
+    """Exchange a short-lived, single-use QR pairing code for an httpOnly browser session."""
+    now = datetime.now(UTC)
+    row = await session.scalar(
+        select(RemotePairingToken)
+        .where(RemotePairingToken.code_hash == security.hash_token(data.token))
+        .with_for_update()
+    )
+    if row is None or row.used_at is not None or row.expires_at <= now:
+        raise Unauthorized("This QR code has expired or was already used.")
+    user = await session.get(User, row.user_id)
+    if user is None or not user.is_active or not user.remote_control_enabled:
+        raise Unauthorized("Remote control is disabled for this account.")
+    member = await session.scalar(
+        select(Membership).where(
+            Membership.workspace_id == row.workspace_id,
+            Membership.user_id == user.id,
+        )
+    )
+    workspace = await session.get(Workspace, row.workspace_id) if member is not None else None
+    if workspace is None:
+        raise Unauthorized("This workspace is no longer available.")
+    row.used_at = now
+    tokens = auth._issue_tokens(user)
+    await session.commit()
+    target = f"/w/{workspace.slug}/codes"
+    if row.project_key:
+        target = _with_query(target, {"project": row.project_key})
+    response = JSONResponse({"next": target})
+    set_session(response, tokens, settings)
     return response
 
 
