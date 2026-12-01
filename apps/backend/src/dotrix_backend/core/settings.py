@@ -189,9 +189,10 @@ class Settings(DatabaseSettings):
     # Default runtime for new interactive project Chat runs ("fx": Kai runtime; "deepagents": rollback).
     chat_default_runtime: Literal["fx", "deepagents"] = "fx"
     # Which tool codes: "auto" picks fx where supported; "legacy" rolls back defaults to Claude Code/Codex/OpenCode.
-    coding_agent: Literal["auto", "legacy", "claude-code", "codex", "opencode", "fx"] = "auto"  # Default, overridable per person/run.
+    coding_agent: Literal["auto", "legacy", "claude-code", "codex", "opencode", "fx", "antigravity"] = "auto"  # Default, overridable per person/run.
     coding_claude_model: str | None = None  # Claude Code's default when unset
     coding_codex_model: str | None = None  # Codex's default when unset
+    coding_antigravity_model: str | None = None  # Antigravity's default when unset
     # OpenCode's model, as everywhere in dotrix ("anthropic:claude-sonnet-5-5"): its provider decides
     # the key it runs on and the one host the sandbox lets it reach. Required for OpenCode.
     coding_opencode_model: str | None = None

@@ -31347,7 +31347,8 @@
           "claude-code",
           "codex",
           "opencode",
-          "fx"
+          "fx",
+          "antigravity"
         ],
         "title": "CodingAgent",
         "description": "The coding tools we wrap; which one runs follows the model key the server has."
@@ -34178,7 +34179,8 @@
                   "claude-code",
                   "codex",
                   "opencode",
-                  "fx"
+                  "fx",
+                  "antigravity"
                 ]
               },
               {
@@ -38718,7 +38720,8 @@
                   "claude-code",
                   "codex",
                   "opencode",
-                  "fx"
+                  "fx",
+                  "antigravity"
                 ]
               },
               {

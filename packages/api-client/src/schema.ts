@@ -7135,7 +7135,7 @@ export interface components {
          * @description The coding tools we wrap; which one runs follows the model key the server has.
          * @enum {string}
          */
-        CodingAgent: "claude-code" | "codex" | "opencode" | "fx";
+        CodingAgent: "claude-code" | "codex" | "opencode" | "fx" | "antigravity";
         /** CodingAvailability */
         CodingAvailability: {
             /** Available */
@@ -8389,7 +8389,7 @@ export interface components {
         /** DefaultCodingToolSave */
         DefaultCodingToolSave: {
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx") | null;
+            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
         };
         /** DefaultModelSave */
         DefaultModelSave: {
@@ -10310,7 +10310,7 @@ export interface components {
                 [key: string]: components["schemas"]["ModelEffortRead"];
             };
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx") | null;
+            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
         };
         /**
          * PlanRead

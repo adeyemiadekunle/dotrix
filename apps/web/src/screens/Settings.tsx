@@ -1095,7 +1095,7 @@ function CodeModeSettings() {
 
 function MyModels() {
   const [demoModel, setDemoModel] = useState<string | null>(null);
-  const [demoTool, setDemoTool] = useState<"codex" | "claude-code" | "opencode" | "fx" | null>("codex");
+  const [demoTool, setDemoTool] = useState<"codex" | "claude-code" | "opencode" | "fx" | "antigravity" | null>("codex");
   const demo = {
     keys: DEMO_KEYS.map((k) => ({ ...k, connected: false, last4: null, limit_reached_at: null })),
     default_model: demoModel,
@@ -1105,7 +1105,7 @@ function MyModels() {
   const loaded = useApi<{
     keys: KeyLook[];
     default_model?: string | null;
-    default_coding_tool?: "codex" | "claude-code" | "opencode" | "fx" | null;
+    default_coding_tool?: "codex" | "claude-code" | "opencode" | "fx" | "antigravity" | null;
     models: string[];
   }>(myModels);
   const data = isLive() ? loaded : { ...loaded, data: demo };
@@ -1157,7 +1157,7 @@ function MyModels() {
             aria-label="Kai's coding engine"
             value={d.default_coding_tool ?? ""}
             onValueChange={(value) => {
-              const tool = value as "codex" | "claude-code" | "opencode" | "fx" | "";
+              const tool = value as "codex" | "claude-code" | "opencode" | "fx" | "antigravity" | "";
               if (isLive()) void save(myCodingToolSaved(tool || null), "Coding engine saved");
               else {
                 setDemoTool(tool || null);
@@ -1170,6 +1170,7 @@ function MyModels() {
               { value: "claude-code", label: "Claude Code · Anthropic" },
               { value: "opencode", label: "OpenCode · any connected provider" },
               { value: "fx", label: "fx · OpenAI-compatible providers" },
+              { value: "antigravity", label: "Antigravity · Google" },
             ]}
           />
         </SRow>

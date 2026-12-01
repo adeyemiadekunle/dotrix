@@ -9,12 +9,15 @@ from .tools import tool_for
 LOCAL_TERMINAL = ("On your computer, only inside a sandbox there: Docker Sandboxes, or Linux namespaces "
                   "for fx and Claude Code. Without one, file edits only")
 LOCAL_CODEX_TERMINAL = "In Codex's own workspace sandbox on your computer, with network access off"
+LOCAL_ANTIGRAVITY_TERMINAL = "In Antigravity's own terminal sandbox on your computer"
 
 
 def _terminal(run, planning: bool) -> tuple[bool, str | None]:
     if run.location is CodingLocation.LOCAL:
         if run.agent is CodingAgent.CODEX:
             return True, LOCAL_CODEX_TERMINAL
+        if run.agent is CodingAgent.ANTIGRAVITY:
+            return True, LOCAL_ANTIGRAVITY_TERMINAL
         return False, LOCAL_TERMINAL
     return True, "Read-only filesystem restrictions apply in Plan mode" if planning else None
 
