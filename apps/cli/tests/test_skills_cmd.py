@@ -48,6 +48,20 @@ def test_discover_local_skills_scans_agents_and_claude_dirs_and_deduplicates(tmp
     assert found[0].sha256 == hashlib.sha256(found[0].content.encode("utf-8")).hexdigest()
     assert len(slugify_skill_id("a" * 80)) == 40
 
+    # Identical duplicate ID across .agents/ and .claude/ is deduplicated.
+    dup = tmp_path / ".claude" / "skills" / "my-skill"
+    dup.mkdir(parents=True)
+    (dup / "SKILL.md").write_text("Description: Local check.\n\n## Steps\n1. Run tests.\n", encoding="utf-8")
+    assert [s.id for s in discover_local_skills(tmp_path)] == ["my-skill", "deploy-gate"]
+
+    # Conflicting duplicate ID raises before any upload.
+    (dup / "SKILL.md").write_text("Description: Different content.\n", encoding="utf-8")
+    try:
+        discover_local_skills(tmp_path)
+        raise AssertionError("Expected ValueError on conflicting duplicate ID")
+    except ValueError as exc:
+        assert "Duplicate skill ID 'my-skill'" in str(exc)
+
 
 def test_skills_list_filters_and_outputs_json(monkeypatch) -> None:
     fake = _FakeClient(

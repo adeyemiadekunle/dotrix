@@ -75,13 +75,23 @@ def discover_local_skills(target: Path) -> list[LocalSkill]:
         candidates.extend(sorted(resolved.glob("*/SKILL.md")))
 
     seen_paths: set[Path] = set()
+    by_id: dict[str, LocalSkill] = {}
     skills: list[LocalSkill] = []
     for candidate in candidates:
         real = candidate.resolve()
         if real in seen_paths or not real.is_file():
             continue
         seen_paths.add(real)
-        skills.append(_read_skill_file(real))
+        skill = _read_skill_file(real)
+        prev = by_id.get(skill.id)
+        if prev is not None:
+            if prev.sha256 == skill.sha256:
+                continue
+            raise ValueError(
+                f"Duplicate skill ID '{skill.id}' with conflicting content: {prev.path} vs {skill.path}"
+            )
+        by_id[skill.id] = skill
+        skills.append(skill)
     return skills
 
 
@@ -174,7 +184,7 @@ def install_skill(
 
     try:
         existing = _registry_map(client, ws_id).get(target_id)
-        base_version = int(existing.get("version") or 0) if existing and existing.get("origin") == "workspace" else 0
+        base_version = int(existing.get("version") or 0) if existing else 0
         saved = client.put(f"/workspaces/{ws_id}/skills/{target_id}", {"content": content, "base_version": base_version})
     except PlatformError as exc:
         typer.secho(f"error: {exc}", fg=typer.colors.RED, err=True)
@@ -217,10 +227,10 @@ def import_skills(
         skipped = 0
         for skill in discovered:
             existing = existing_map.get(skill.id)
-            if existing and existing.get("origin") == "workspace" and existing.get("sha256") == skill.sha256:
+            base_version = int(existing.get("version") or 0) if existing else 0
+            if existing and base_version > 0 and existing.get("sha256") == skill.sha256:
                 skipped += 1
                 continue
-            base_version = int(existing.get("version") or 0) if existing and existing.get("origin") == "workspace" else 0
             client.put(
                 f"/workspaces/{ws_id}/skills/{skill.id}",
                 {"content": skill.content, "base_version": base_version},
