@@ -19939,6 +19939,89 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/github/templates": {
+      "get": {
+        "tags": [
+          "github"
+        ],
+        "summary": "List Repo Templates",
+        "description": "Starter codebase boilerplates available when creating a new repository.",
+        "operationId": "list_repo_templates",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RepoTemplateRead"
+                  },
+                  "title": "Response List Repo Templates"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/github/repos": {
       "get": {
         "tags": [
@@ -40820,6 +40903,19 @@
             "maxLength": 350,
             "title": "Description",
             "default": ""
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "blank",
+              "web-ts",
+              "python-api",
+              "fullstack",
+              "python-cli"
+            ],
+            "title": "Template",
+            "description": "Starter boilerplate to commit on the default branch",
+            "default": "blank"
           }
         },
         "type": "object",
@@ -41162,6 +41258,53 @@
           "created_at"
         ],
         "title": "RepoSnapshotRead"
+      },
+      "RepoTemplateRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "blank",
+              "web-ts",
+              "python-api",
+              "fullstack",
+              "python-cli"
+            ],
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "stack": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Stack"
+          },
+          "verify_commands": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Verify Commands"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "summary",
+          "stack",
+          "verify_commands"
+        ],
+        "title": "RepoTemplateRead",
+        "description": "A starter codebase boilerplate available when creating a new repository."
       },
       "RepositoryReadiness": {
         "properties": {

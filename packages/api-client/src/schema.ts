@@ -4117,6 +4117,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/github/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Repo Templates
+         * @description Starter codebase boilerplates available when creating a new repository.
+         */
+        get: operations["list_repo_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/github/repos": {
         parameters: {
             query?: never;
@@ -11220,6 +11240,13 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Template
+             * @description Starter boilerplate to commit on the default branch
+             * @default blank
+             * @enum {string}
+             */
+            template: "blank" | "web-ts" | "python-api" | "fullstack" | "python-cli";
         };
         /**
          * RepoDependenciesRead
@@ -11365,6 +11392,25 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * RepoTemplateRead
+         * @description A starter codebase boilerplate available when creating a new repository.
+         */
+        RepoTemplateRead: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "blank" | "web-ts" | "python-api" | "fullstack" | "python-cli";
+            /** Label */
+            label: string;
+            /** Summary */
+            summary: string;
+            /** Stack */
+            stack: string[];
+            /** Verify Commands */
+            verify_commands: string[];
         };
         /**
          * RepositoryReadiness
@@ -25963,6 +26009,64 @@ export interface operations {
             };
             /** @description A dependency (such as file storage) is unavailable or not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_repo_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplateRead"][];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

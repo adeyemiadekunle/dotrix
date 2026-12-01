@@ -92,6 +92,9 @@ class GitHubApp(Protocol):
     async def create_repository(
         self, installation_id: int, org: str, name: str, *, private: bool, description: str
     ) -> Repo: ...
+    async def seed_files(
+        self, installation_id: int, repo_id: int, full_name: str, branch: str, files: dict[str, str], *, message: str
+    ) -> str: ...
     async def branch_head(self, full_name: str, branch: str, *, token: str) -> str | None: ...
     async def find_pull_request(self, full_name: str, head: str, *, token: str) -> PullRequest | None: ...
     async def org_installation(self, org: str) -> int: ...
@@ -173,14 +176,74 @@ class GitHubAppClient:
             )
         raise GitHubUnavailable(f"GitHub answered {res.status_code}; try again shortly")
 
+    async def seed_files(
+        self, installation_id: int, repo_id: int, full_name: str, branch: str, files: dict[str, str], *, message: str
+    ) -> str:
+        """Commit starter boilerplate files atomically onto `branch` using the GitHub Git Data API.
+
+        When the starter includes `.github/workflows/` files, requests the `workflows: write`
+        repository permission; if the GitHub App installation does not grant `workflows: write`,
+        falls back to seeding the non-workflow starter files so repository creation still succeeds.
+        """
+        has_workflows = any(path.startswith(".github/workflows/") for path in files)
+        seeded = files
+        if has_workflows:
+            try:
+                token = await self.access_token(installation_id, repository_id=repo_id, write=True, workflows=True)
+            except GitHubUnavailable:
+                seeded = {path: content for path, content in files.items() if not path.startswith(".github/workflows/")}
+                token = await self.access_token(installation_id, repository_id=repo_id, write=True)
+        else:
+            token = await self.access_token(installation_id, repository_id=repo_id, write=True)
+        ref = await self._get(f"/repos/{full_name}/git/ref/heads/{quote(branch, safe='/')}", token)
+        parent_sha = str(ref["object"]["sha"])
+        parent_commit = await self._get(f"/repos/{full_name}/git/commits/{parent_sha}", token)
+        base_tree = str(parent_commit["tree"]["sha"])
+        tree_entries = [
+            {"path": path, "mode": "100644", "type": "blob", "content": content}
+            for path, content in sorted(seeded.items())
+        ]
+        new_tree_res = await self._post(
+            f"/repos/{full_name}/git/trees", token, {"base_tree": base_tree, "tree": tree_entries}
+        )
+        if new_tree_res.status_code not in (200, 201):
+            raise GitHubUnavailable(
+                f"GitHub answered {new_tree_res.status_code} while creating starter files; try again shortly"
+            )
+        new_tree = new_tree_res.json()
+        new_commit_res = await self._post(
+            f"/repos/{full_name}/git/commits",
+            token,
+            {"message": message, "tree": str(new_tree["sha"]), "parents": [parent_sha]},
+        )
+        if new_commit_res.status_code not in (200, 201):
+            raise GitHubUnavailable(
+                f"GitHub answered {new_commit_res.status_code} while committing starter files; try again shortly"
+            )
+        new_commit = new_commit_res.json()
+        new_sha = str(new_commit["sha"])
+        async with httpx.AsyncClient(transport=self.transport, timeout=15) as http:
+            try:
+                res = await http.patch(
+                    f"{API_URL}/repos/{full_name}/git/refs/heads/{quote(branch, safe='/')}",
+                    headers={**HEADERS, "Authorization": f"Bearer {token}"},
+                    json={"sha": new_sha},
+                )
+            except httpx.HTTPError as exc:
+                raise GitHubUnavailable("GitHub couldn't be reached while seeding starter files; try again shortly") from exc
+        if res.status_code not in (200, 201):
+            raise GitHubUnavailable(f"GitHub answered {res.status_code} while updating {branch}; try again shortly")
+        return new_sha
+
     async def access_token(
         self, installation_id: int, *, repository_id: int | None = None, write: bool = False,
         pull_requests: bool = False, actions: bool = False, issues: bool = False, read_issues: bool = False,
+        workflows: bool = False,
     ) -> str:
         """An installation token (an hour long) for git; never stored. With `repository_id`, it
         works on that one repo only; `write` adds pushing and opening pull requests there,
         `pull_requests` only opening them (from a fork) or commenting on them, and `actions` reading
-        its CI runs and their logs, `issues` opening issues there."""
+        its CI runs and their logs, `issues` opening issues there, `workflows` updating workflow files."""
         body: dict | None = None
         if repository_id is not None:
             permissions: dict[str, str] = {"contents": "read"}
@@ -194,6 +257,8 @@ class GitHubAppClient:
                 permissions["issues"] = "read"
             if issues:
                 permissions["issues"] = "write"
+            if workflows:
+                permissions["workflows"] = "write"
             body = {"repository_ids": [repository_id], "permissions": {"metadata": "read", **permissions}}
         return await self._installation_token(installation_id, body)
 
