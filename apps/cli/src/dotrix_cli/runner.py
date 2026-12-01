@@ -39,7 +39,7 @@ from . import network_allow
 from .platform import PlatformError
 from .toolenv import EXECUTION_ENV, tool_environment
 
-TOOLS = ("claude-code", "opencode", "codex", "fx")
+TOOLS = ("claude-code", "opencode", "codex", "fx", "antigravity")
 # Each tool's Docker Sandboxes agent template (the image it starts from, with the tool installed).
 SBX_AGENTS = {"claude-code": "claude", "opencode": "opencode", "codex": "codex"}
 # The provider whose key `sbx secret set` stores for each tool, named when a turn fails to sign in.
@@ -206,6 +206,17 @@ class Tool:
                       else [sys.executable, "-m", "dotrix_cli.fx_local"])
             return cls(name, [*driver, "--profile", str(profile),
                               *(["--browser-config", str(browser)] if browser is not None else [])])
+        if name == "antigravity":
+            if isolated:
+                raise ValueError("This tool has no Docker Sandboxes template; use --isolation none")
+            if not native:
+                driver = ([sys.executable, "_local-antigravity"] if getattr(sys, "frozen", False)
+                          else [sys.executable, "-m", "dotrix_cli.agy_local"])
+                return cls(name, [*driver, *(["--browser-config", str(browser)] if browser is not None else []),
+                                  *(["--model", model] if model else [])])
+            from .agy_local import build_argv
+
+            return cls(name, build_argv("agy", environ=dict(os.environ), browser=browser, model=model, sandbox=True))
         raise ValueError(f"Unknown coding tool {name!r} (one of {', '.join(TOOLS)})")
 
 
@@ -361,7 +372,8 @@ def found_tools() -> list[str]:
             return NATIVE_FX_POLICY_VALIDATED and (sys.platform == "win32" or bundled_fx() is not None) and fx_available()
         return shutil.which(binary) is not None
 
-    return [name for name, binary in (("claude-code", "claude"), ("opencode", "opencode"), ("codex", "codex"), ("fx", "fx"))
+    return [name for name, binary in (("claude-code", "claude"), ("opencode", "opencode"), ("codex", "codex"),
+                                      ("fx", "fx"), ("antigravity", "agy"))
             if found(name, binary)]
 
 
@@ -467,16 +479,16 @@ def describe(tool: str, args: dict[str, Any], root: Path | None = None) -> str |
             "app_logs": "Read the app's output",
         }.get(tool.rsplit("__", 1)[-1], "Used the browser")
     match tool:
-        case "Bash" | "shell" | "bash":
-            return f"Ran {_clip(str(args.get('command', '')))}"
-        case "Edit" | "MultiEdit" | "edit" | "edit_file":
+        case "Bash" | "shell" | "bash" | "run_command":
+            return f"Ran {_clip(str(args.get('CommandLine') or args.get('command') or ''))}"
+        case "Edit" | "MultiEdit" | "edit" | "edit_file" | "replace_file_content" | "multi_replace_file_content":
             return f"Edited {path}"
-        case "Write" | "write" | "write_file":
+        case "Write" | "write" | "write_file" | "write_to_file":
             return f"Wrote {path}"
-        case "Read" | "read" | "read_file":
+        case "Read" | "read" | "read_file" | "view_file":
             return f"Read {path}"
-        case "Glob" | "Grep" | "glob" | "grep" | "glob_files" | "grep_files":
-            return f"Searched for {_clip(str(args.get('pattern', '')), 80)}"
+        case "Glob" | "Grep" | "glob" | "grep" | "glob_files" | "grep_files" | "grep_search" | "find_by_name":
+            return f"Searched for {_clip(str(args.get('Query') or args.get('Pattern') or args.get('pattern') or ''), 80)}"
         case "execute":
             # OpenCode reaches the Browser pane's tools from its Code Mode script.
             code = str(args.get("code", ""))
@@ -486,7 +498,7 @@ def describe(tool: str, args: dict[str, Any], root: Path | None = None) -> str |
         case "subagent" | "Agent" | "Task":  # OpenCode's subagent, or Claude Code's
             who = args.get("agent") or args.get("subagent_type") or "a helper"
             return f"Asked {_clip(str(who), 40)} to {_clip(str(args.get('description') or args.get('prompt') or 'help'), 120)}"
-        case "TodoWrite" | "skill":
+        case "TodoWrite" | "skill" | "update_focus" | "update_steps":
             return None
         case _:
             return f"Used {tool}"
@@ -536,6 +548,56 @@ def _parse_line(line: str, out: Outcome) -> None:
         out.events.append({"kind": "text", "text": line[:4000]})
         return
     if not isinstance(event, dict):
+        return
+    agy_event = event.get("event")
+    if agy_event == "init":  # Antigravity CLI stream-json
+        init = event.get("init") if isinstance(event.get("init"), dict) else {}
+        model = init.get("model")
+        out.events.append({"kind": "step", "text": f"Started ({model})" if model else "Started"})
+        return
+    if agy_event == "step_update":
+        update = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
+        delta = str(update.get("text_delta") or "").strip()
+        if delta:
+            out.events.append({"kind": "text", "text": delta[:4000]})
+        tool_info = update.get("tool_info")
+        if isinstance(tool_info, dict) and tool_info.get("name"):
+            name = str(tool_info["name"])
+            params = tool_info.get("parameters") if isinstance(tool_info.get("parameters"), dict) else {}
+            ref = str(tool_info.get("id") or f"agy-step-{update.get('step_index', '')}")
+            is_cmd = name in ("run_command", "shell", "bash")
+            if ref not in out.tools_seen:
+                out.tools_seen.add(ref)
+                if is_cmd and ref:
+                    out.commands.add(ref)
+                path_args = dict(params)
+                if "path" not in path_args and "file_path" not in path_args:
+                    for key in ("Path", "TargetFile", "AbsolutePath"):
+                        if key in path_args:
+                            path_args["path"] = path_args[key]
+                            break
+                if said := describe(name, path_args, out.root):
+                    out.events.append({"kind": "tool", "text": said, **({"ref": ref} if is_cmd and ref else {})})
+            output = tool_info.get("output")
+            if output is not None and str(output).strip() and ref in out.commands:
+                failed = bool(tool_info.get("is_error")) or str(update.get("state") or "").upper() == "ERROR"
+                out.events.append(output_event(str(output), ref, failed=failed))
+        return
+    if agy_event == "result":
+        res = event.get("result") if isinstance(event.get("result"), dict) else {}
+        usage = res.get("usage") if isinstance(res.get("usage"), dict) else {}
+        if usage:
+            out.usage = {
+                "input_tokens": usage.get("input_tokens"),
+                "output_tokens": (int(usage.get("output_tokens") or 0) + int(usage.get("thinking_tokens") or 0))
+                if (usage.get("output_tokens") is not None or usage.get("thinking_tokens") is not None) else None,
+            }
+        status = str(res.get("status") or "SUCCESS").upper()
+        if status != "SUCCESS":
+            detail = res.get("error") or res.get("response") or f"The local turn stopped: {status.lower()}"
+            out.events.append({"kind": "error", "text": str(detail)[:4000]})
+        elif res.get("response"):
+            out.summary = str(res["response"])
         return
     kind = event.get("type")
     if kind in ("item.started", "item.completed"):  # Codex exec
@@ -806,10 +868,10 @@ class LocalRunner:
             self.sbx = Sbx.found()
         if self.isolation == "none":
             self.sbx = None
-        if self.tool == "fx" and self.sbx is not None:
+        if self.tool in ("fx", "antigravity") and self.sbx is not None:
             if self.isolation == "sbx":
                 raise ValueError("This tool has no Docker Sandboxes template; use --isolation none")
-            self.sbx = None  # fx uses its own Linux worktree/network namespace.
+            self.sbx = None  # fx and antigravity use their own local sandboxes.
         if not self.name:
             where = hashlib.sha256(str(self.repo.resolve()).encode()).hexdigest()[:6]
             self.name = f"{socket.gethostname()} · {self.repo.name} ({where})"[:100]
@@ -819,7 +881,7 @@ class LocalRunner:
             raise RuntimeError("Docker Sandboxes isn't installed here: install `sbx` (https://docs.docker.com/ai/sandboxes/)")
         tools = self.tools()
         if not tools:
-            raise RuntimeError("No coding tool here: install claude, opencode, codex or fx")
+            raise RuntimeError("No coding tool here: install claude, opencode, codex, fx or agy")
         runner = await self.api.post(self.base, {
             "name": self.name[:100], "platform": platform_info.system().lower(), "tools": tools,
             "isolation": "sbx" if self.sbx else "none", "project_ids": [self.project_id],
@@ -1194,7 +1256,7 @@ class LocalRunner:
             # server is on this computer, which a microVM doesn't reach).
             session = str(run.get("session_id") or run["run_id"])
             turn.browser = browser_tools(session=session) if name in TOOLS and not isolated else None
-            if turn.browser is not None and name in ("claude-code", "codex", "fx"):
+            if turn.browser is not None and name in ("claude-code", "codex", "fx", "antigravity"):
                 turn.browser_config = write_browser_config(*turn.browser)
             resuming_fx = False
             if name == "fx":
@@ -1283,6 +1345,8 @@ class LocalRunner:
                                 if native_claude_available() else "Local file edits only; command isolation is unavailable"})
             elif tool.name == "fx":
                 pending.append({"kind": "step", "text": "Local worktree sandbox: shell commands and file edits; direct networking is disabled" + reach})
+            elif tool.name == "antigravity":
+                pending.append({"kind": "step", "text": "Commands stay in the local terminal sandbox"})
             if turn.browser is not None:
                 pending.append({"kind": "step", "text": "With the Browser pane: it may open this computer's pages there"})
         out = Outcome(root=tree, helper_events=run.get("helper_events") is True)
@@ -1351,7 +1415,7 @@ class LocalRunner:
             self.echo("  Stopped")
             return
 
-        if code != 0 and tool.name in ("codex", "fx") and self.command is None:
+        if code != 0 and tool.name in ("codex", "fx", "antigravity") and self.command is None:
             error = next((event["text"] for event in reversed(out.events) if event.get("kind") == "error"),
                          "The local coding tool stopped before completing the turn")
             await report("failed", base_sha=base_sha, summary=out.summary, error=error[-2000:],

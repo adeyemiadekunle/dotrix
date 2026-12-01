@@ -44,6 +44,7 @@ class CodingAgent(enum.StrEnum):
     CODEX = "codex"
     OPENCODE = "opencode"  # any provider's model (`DOTRIX_CODING_OPENCODE_MODEL`)
     FX = "fx"  # an OpenAI-compatible provider's model, its default `DOTRIX_CODING_FX_MODEL`
+    ANTIGRAVITY = "antigravity"  # Google Antigravity CLI (`agy`)
 
     @property
     def assignee(self) -> AgentAssignee:

@@ -1,0 +1,28 @@
+# OpenShell provider profile for dotrix's coding runs with Antigravity (`agy`) using a Gemini API key.
+# Import it once per gateway:
+#   openshell provider profile import -f infra/coding/dotrix-antigravity.yaml --global
+# Coding runs attach a provider of this type to each sandbox, made from the requester's
+# GOOGLE_API_KEY / GEMINI_API_KEY; OpenShell's proxy puts it on requests to
+# generativelanguage.googleapis.com from Antigravity's binary only.
+id: dotrix-antigravity
+display_name: Antigravity (dotrix, Gemini API key)
+description: Antigravity CLI with a Gemini API key, for dotrix coding runs
+category: agent
+inference_capable: true
+credentials:
+  - name: api_key
+    description: Gemini API key used by Antigravity
+    env_vars: [GEMINI_API_KEY, GOOGLE_API_KEY]
+    required: true
+    auth_style: header
+    header_name: x-goog-api-key
+discovery:
+  credentials: [api_key]
+endpoints:
+  - host: generativelanguage.googleapis.com
+    port: 443
+    protocol: rest
+    access: read-write
+    enforcement: enforce
+binaries:
+  - /usr/local/bin/agy

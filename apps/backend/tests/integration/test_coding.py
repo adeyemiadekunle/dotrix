@@ -261,6 +261,7 @@ async def test_an_approved_run_opens_a_pr_on_a_new_branch(
     assert availability["default_tool"] == "claude-code" and availability["local_tools"] == []
     assert {tool["agent"]: tool["available"] for tool in availability["tools"]} == {
         "claude-code": True, "codex": False, "opencode": True, "fx": True,  # fx: Anthropic's OpenAI-compatible endpoint
+        "antigravity": False,
     }
     # Members can use Codes on issues assigned to them.
     assert (await db_client.post(f"{base}/coding/issues/{story['key']}/runs", json={},
