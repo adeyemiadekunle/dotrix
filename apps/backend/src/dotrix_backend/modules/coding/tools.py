@@ -1141,10 +1141,19 @@ class Antigravity(_NoUsageCommand):
     def model(self, settings: Settings) -> str | None:
         return settings.coding_antigravity_model
 
-    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright") -> list[str]:
+    def command(
+        self,
+        model: str | None,
+        browser: bool = False,
+        browser_engine: str = "playwright",
+        *,
+        research: tuple[str, bool] | None = None,
+        effort: str | None = None,
+        tuning: dict | None = None,
+    ) -> list[str]:
         settings_payload: dict[str, Any] = {"modelProvider": "gemini"}
-        mcp = browser_mcp(browser_engine) if browser else None
-        if mcp is not None:
+        mcp = coding_mcp(browser, browser_engine, research)
+        if mcp["mcpServers"]:
             settings_payload["mcpServers"] = mcp["mcpServers"]
         argv = [
             "agy", "-p", "--output-format", "stream-json", "--mode", "auto",
@@ -1153,7 +1162,9 @@ class Antigravity(_NoUsageCommand):
         ]
         if model:
             argv += ["--model", _bare(model)]
-        if mcp is None:
+        if effort:
+            argv += ["--effort", effort]
+        if not mcp["mcpServers"]:
             return argv
         return ["sh", "-c", 'node "$1" --mcp-config "$2"; shift 2; exec "$@"', "sh", MCP_CHECK, json.dumps(mcp), *argv]
 
