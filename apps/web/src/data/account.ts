@@ -376,6 +376,9 @@ export const skillSaved = (name: string, content: string, base: number) =>
   unwrap(
     api.PUT("/v1/workspaces/{workspace_id}/skills/{name}", { params: { path: { workspace_id: live.ws!.id, name } }, body: { content, base_version: base } }),
   );
+export type GitHubSkillPreview = Schemas["GitHubSkillPreviewRead"];
+export const skillFetchedFromGitHub = (source: string) =>
+  unwrap(api.POST("/v1/workspaces/{workspace_id}/skills/fetch-github", { params: { path: { workspace_id: live.ws!.id } }, body: { source } }));
 
 /* ---------- GitHub ---------- */
 

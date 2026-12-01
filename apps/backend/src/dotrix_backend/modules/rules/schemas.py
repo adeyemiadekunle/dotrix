@@ -63,3 +63,16 @@ class SkillRegistryItemRead(BaseModel):
 class SkillRegistryRead(BaseModel):
     categories: list[SkillCategoryRead]
     items: list[SkillRegistryItemRead]
+
+
+class GitHubSkillFetchRequest(BaseModel):
+    source: str = Field(min_length=3, max_length=500, description="GitHub repo (owner/repo) or SKILL.md URL")
+
+
+class GitHubSkillPreviewRead(BaseModel):
+    suggested_id: str
+    description: str
+    content: str
+    sha256: str
+    source_url: str
+    raw_url: str

@@ -15879,6 +15879,105 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/skills/fetch-github": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Fetch Workspace Skill From Github",
+        "description": "Fetch and preview a public SKILL.md from GitHub (owners and admins) before installing it.",
+        "operationId": "fetch_workspace_skill_from_github",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubSkillFetchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSkillPreviewRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency (such as file storage) is unavailable or not configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/skills/{name}": {
       "put": {
         "tags": [
@@ -35595,6 +35694,60 @@
           "code"
         ],
         "title": "GitHubSignInFinish"
+      },
+      "GitHubSkillFetchRequest": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Source",
+            "description": "GitHub repo (owner/repo) or SKILL.md URL"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "GitHubSkillFetchRequest"
+      },
+      "GitHubSkillPreviewRead": {
+        "properties": {
+          "suggested_id": {
+            "type": "string",
+            "title": "Suggested Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "raw_url": {
+            "type": "string",
+            "title": "Raw Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suggested_id",
+          "description",
+          "content",
+          "sha256",
+          "source_url",
+          "raw_url"
+        ],
+        "title": "GitHubSkillPreviewRead"
       },
       "GitHubStart": {
         "properties": {

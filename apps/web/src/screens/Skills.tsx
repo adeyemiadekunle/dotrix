@@ -11,6 +11,7 @@ import { skillRegistry, skillSaved, useApi, type SkillRegistry, type SkillRegist
 import { isLive } from "../data/live";
 import { Empty } from "../ui/helpers";
 import { toast } from "../ui/toast";
+import { SkillGitHubInstall } from "../components/SkillGitHubInstall";
 
 export const AGENT_LABELS: Record<string, string> = {
   coding: "Kai",
@@ -60,7 +61,7 @@ function SkillRow({
   canManage: boolean;
   open: boolean;
   onToggle: () => void;
-  onSave: (id: string, content: string, baseVersion: number, notice: string) => Promise<void>;
+  onSave: (id: string, content: string, baseVersion: number, notice: string) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(item.content);
   const [prevContent, setPrevContent] = useState(item.content);
@@ -194,6 +195,7 @@ export function SkillsCatalog({
   const [category, setCategory] = useState("all");
   const [origin, setOrigin] = useState<TrustOriginFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [installingGitHub, setInstallingGitHub] = useState(false);
 
   const categoryLabels = new Map(data.categories.map((c) => [c.id, c.label]));
   const categoryCounts = new Map<string, number>();
@@ -203,12 +205,14 @@ export function SkillsCatalog({
   const filtered = filterSkills(data.items, query, category, origin);
   const enabledCount = data.items.filter((item) => item.enabled).length;
 
-  const saveSkill = async (id: string, content: string, baseVersion: number, notice: string) => {
+  const saveSkill = async (id: string, content: string, baseVersion: number, notice: string): Promise<boolean> => {
     try {
       await onSave(id, content, baseVersion);
       toast(notice);
+      return true;
     } catch (e: unknown) {
       toast(`Skill change failed: ${errText(e)}`, { kind: "err", ms: 6000 });
+      return false;
     }
   };
 
@@ -221,7 +225,18 @@ export function SkillsCatalog({
             {enabledCount} of {data.items.length} enabled
           </p>
         </div>
-        <div className="acts" style={{ flexShrink: 0 }}>
+        <div className="acts" style={{ flexShrink: 0, display: "flex", gap: 8 }}>
+          {canManage && (
+            <ActionButton
+              className="btn btn-secondary"
+              style={{ whiteSpace: "nowrap" }}
+              onClick={() => setInstallingGitHub((v) => !v)}
+              aria-expanded={installingGitHub}
+            >
+              <Ic n="github" s={14} />
+              Install from GitHub
+            </ActionButton>
+          )}
           {canManage && (
             <ActionButton
               className="btn btn-primary"
@@ -250,6 +265,17 @@ export function SkillsCatalog({
           )}
         </div>
       </div>
+
+      {canManage && installingGitHub && (
+        <SkillGitHubInstall
+          onClose={() => setInstallingGitHub(false)}
+          onInstall={async (id, content) => {
+            const ok = await saveSkill(id, content, 0, `Installed ${id}`);
+            if (ok) setOpenId(id);
+            return ok;
+          }}
+        />
+      )}
 
       <div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
         <div className="inwrap">
