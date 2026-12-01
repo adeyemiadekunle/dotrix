@@ -92,6 +92,9 @@ class GitHubApp(Protocol):
     async def create_repository(
         self, installation_id: int, org: str, name: str, *, private: bool, description: str
     ) -> Repo: ...
+    async def seed_files(
+        self, installation_id: int, repo_id: int, full_name: str, branch: str, files: dict[str, str], *, message: str
+    ) -> str: ...
     async def branch_head(self, full_name: str, branch: str, *, token: str) -> str | None: ...
     async def find_pull_request(self, full_name: str, head: str, *, token: str) -> PullRequest | None: ...
     async def org_installation(self, org: str) -> int: ...
@@ -172,6 +175,51 @@ class GitHubAppClient:
                 "permission there"
             )
         raise GitHubUnavailable(f"GitHub answered {res.status_code}; try again shortly")
+
+    async def seed_files(
+        self, installation_id: int, repo_id: int, full_name: str, branch: str, files: dict[str, str], *, message: str
+    ) -> str:
+        """Commit starter boilerplate files atomically onto `branch` using the GitHub Git Data API."""
+        token = await self.access_token(installation_id, repository_id=repo_id, write=True)
+        ref = await self._get(f"/repos/{full_name}/git/ref/heads/{quote(branch, safe='/')}", token)
+        parent_sha = str(ref["object"]["sha"])
+        parent_commit = await self._get(f"/repos/{full_name}/git/commits/{parent_sha}", token)
+        base_tree = str(parent_commit["tree"]["sha"])
+        tree_entries = [
+            {"path": path, "mode": "100644", "type": "blob", "content": content}
+            for path, content in sorted(files.items())
+        ]
+        new_tree_res = await self._post(
+            f"/repos/{full_name}/git/trees", token, {"base_tree": base_tree, "tree": tree_entries}
+        )
+        if new_tree_res.status_code not in (200, 201):
+            raise GitHubUnavailable(
+                f"GitHub answered {new_tree_res.status_code} while creating starter files; try again shortly"
+            )
+        new_tree = new_tree_res.json()
+        new_commit_res = await self._post(
+            f"/repos/{full_name}/git/commits",
+            token,
+            {"message": message, "tree": str(new_tree["sha"]), "parents": [parent_sha]},
+        )
+        if new_commit_res.status_code not in (200, 201):
+            raise GitHubUnavailable(
+                f"GitHub answered {new_commit_res.status_code} while committing starter files; try again shortly"
+            )
+        new_commit = new_commit_res.json()
+        new_sha = str(new_commit["sha"])
+        async with httpx.AsyncClient(transport=self.transport, timeout=15) as http:
+            try:
+                res = await http.patch(
+                    f"{API_URL}/repos/{full_name}/git/refs/heads/{quote(branch, safe='/')}",
+                    headers={**HEADERS, "Authorization": f"Bearer {token}"},
+                    json={"sha": new_sha},
+                )
+            except httpx.HTTPError as exc:
+                raise GitHubUnavailable("GitHub couldn't be reached while seeding starter files; try again shortly") from exc
+        if res.status_code not in (200, 201):
+            raise GitHubUnavailable(f"GitHub answered {res.status_code} while updating {branch}; try again shortly")
+        return new_sha
 
     async def access_token(
         self, installation_id: int, *, repository_id: int | None = None, write: bool = False,

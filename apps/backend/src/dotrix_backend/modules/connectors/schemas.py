@@ -5,6 +5,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from dotrix_engine.boilerplates import BoilerplateId
+
 
 class InstallationRead(BaseModel):
     """The GitHub App installed on a GitHub account, added to this workspace."""
@@ -65,11 +67,22 @@ class ConnectedRepoRead(BaseModel):
     checkout_error: str | None = Field(description="Why the last sync didn't work (null when it did)")
 
 
+class RepoTemplateRead(BaseModel):
+    """A starter codebase boilerplate available when creating a new repository."""
+
+    id: BoilerplateId
+    label: str
+    summary: str
+    stack: list[str]
+    verify_commands: list[str]
+
+
 class RepoCreate(BaseModel):
     installation_ref: uuid.UUID = Field(description="The organisation's installation to create it in")
     name: str = Field(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._-]+$")
     private: bool = True
     description: str = Field(default="", max_length=350)
+    template: BoilerplateId = Field(default="blank", description="Starter boilerplate to commit on the default branch")
 
 
 class RepositoryReadiness(BaseModel):
