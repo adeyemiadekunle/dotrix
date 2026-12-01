@@ -272,14 +272,18 @@ class CodingService:
                                   local_tools=[CodingAgent(t) for t in runner.tools] if runner else [])
 
     async def local_availability(self, project: Project, user_id: uuid.UUID | None) -> tuple[CodingRunner | None, str | None]:
-        """Whether `user_id` can code here on their own computer: the runner that would (the one seen
-        last), or why not. Its result is pushed by the platform, so the repo must be connected."""
+        """Whether `user_id` can code here on their own computer: an online runner serving this
+        project, or why not. Its result is pushed by the platform, so the repo must be connected."""
+        from .local import ONLINE
+
         runner = await self.session.scalar(select(CodingRunner).where(
             CodingRunner.workspace_id == project.workspace_id, CodingRunner.user_id == user_id,
             CodingRunner.revoked_at.is_(None), CodingRunner.project_ids.contains([str(project.id)]),
         ).order_by(CodingRunner.last_seen_at.desc()).limit(1)) if user_id else None
         if runner is None:
             return None, f"Run `dotrix runner` in a checkout of {project.key} on your computer first"
+        if runner.last_seen_at <= datetime.now(UTC) - ONLINE:
+            return runner, f"{runner.name} is offline. Bring it online to run locally, or switch to Cloud."
         return runner, await self._publishable(project)
 
     async def _publishable(self, project: Project) -> str | None:
