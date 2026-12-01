@@ -128,24 +128,31 @@ async def fetch_github_skill(
 ) -> dict[str, str]:
     """Fetch and validate a public SKILL.md from GitHub without executing any code."""
     target = parse_github_skill_source(source)
+    buf = bytearray()
     async with httpx.AsyncClient(transport=transport, timeout=10, follow_redirects=False) as http:
         try:
-            res = await http.get(target.raw_url, headers={"Accept": "text/plain", "User-Agent": "dotrix-skill-fetch/1"})
+            async with http.stream(
+                "GET",
+                target.raw_url,
+                headers={"Accept": "text/plain", "User-Agent": "dotrix-skill-fetch/1"},
+            ) as res:
+                if res.status_code == 404:
+                    raise Unprocessable(f"No skill file found at {target.owner}/{target.repo}/{target.path}")
+                if res.status_code != 200:
+                    raise GitHubSkillUnavailable(f"GitHub answered {res.status_code}; try again shortly")
+                async for chunk in res.aiter_bytes():
+                    buf.extend(chunk)
+                    if len(buf) > MAX_RULE_CHARS:
+                        raise Unprocessable(f"Skill file exceeds the {MAX_RULE_CHARS}-character limit")
         except httpx.HTTPError as exc:
             raise GitHubSkillUnavailable("Couldn't reach GitHub; try again shortly") from exc
 
-    if res.status_code == 404:
-        raise Unprocessable(f"No skill file found at {target.owner}/{target.repo}/{target.path}")
-    if res.status_code != 200:
-        raise GitHubSkillUnavailable(f"GitHub answered {res.status_code}; try again shortly")
-
-    raw_bytes = res.content
-    if len(raw_bytes) > MAX_RULE_CHARS:
-        raise Unprocessable(f"Skill file exceeds the {MAX_RULE_CHARS}-character limit")
     try:
-        content = raw_bytes.decode("utf-8").strip() + "\n"
+        content = bytes(buf).decode("utf-8").strip()
     except UnicodeDecodeError as exc:
         raise Unprocessable("Skill file must be valid UTF-8 Markdown") from exc
+    if not content:
+        raise Unprocessable("Skill file is empty")
     if len(content) > MAX_RULE_CHARS:
         raise Unprocessable(f"Skill file exceeds the {MAX_RULE_CHARS}-character limit")
 

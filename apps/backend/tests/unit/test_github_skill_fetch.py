@@ -63,7 +63,7 @@ async def test_fetch_github_skill_returns_preview_and_sha256() -> None:
     )
     assert preview["suggested_id"] == "deploy-check"
     assert preview["description"] == "Verify release safety before deploy."
-    assert preview["sha256"] == hashlib.sha256(body.encode("utf-8")).hexdigest()
+    assert preview["sha256"] == hashlib.sha256(body.strip().encode("utf-8")).hexdigest()
 
 
 async def test_fetch_github_skill_rejects_oversized_and_redirects() -> None:
