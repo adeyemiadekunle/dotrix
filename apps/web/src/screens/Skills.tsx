@@ -10,6 +10,7 @@ import { skillRegistry, skillSaved, useApi, type SkillRegistry, type SkillRegist
 import { isLive } from "../data/live";
 import { Empty } from "../ui/helpers";
 import { toast } from "../ui/toast";
+import { SkillGitHubInstall } from "../components/SkillGitHubInstall";
 
 export const AGENT_LABELS: Record<string, string> = {
   coding: "Kai",
@@ -271,6 +272,7 @@ export function SkillsCatalog({
   const [category, setCategory] = useState("all");
   const [origin, setOrigin] = useState<TrustOriginFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [installingGitHub, setInstallingGitHub] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createBusy, setCreateBusy] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -358,7 +360,18 @@ export function SkillsCatalog({
             {enabledCount} of {data.items.length} enabled
           </p>
         </div>
-        <div className="acts" style={{ flexShrink: 0 }}>
+        <div className="acts" style={{ flexShrink: 0, display: "flex", gap: 8 }}>
+          {canManage && (
+            <ActionButton
+              className="btn btn-secondary"
+              style={{ whiteSpace: "nowrap" }}
+              onClick={() => setInstallingGitHub((v) => !v)}
+              aria-expanded={installingGitHub}
+            >
+              <Ic n="github" s={14} />
+              Install from GitHub
+            </ActionButton>
+          )}
           {canManage && (
             <ActionButton className="btn btn-primary" style={{ whiteSpace: "nowrap" }} onClick={() => setCreating((v) => !v)} aria-expanded={creating}>
               <Ic n={creating ? "x" : "plus"} s={14} />
@@ -367,6 +380,17 @@ export function SkillsCatalog({
           )}
         </div>
       </div>
+
+      {canManage && installingGitHub && (
+        <SkillGitHubInstall
+          onClose={() => setInstallingGitHub(false)}
+          onInstall={async (id, content) => {
+            const ok = await saveSkill(id, content, 0, `Installed ${id}`);
+            if (ok) setOpenId(id);
+            return ok;
+          }}
+        />
+      )}
 
       {canManage && creating && (
         <div className="panel" style={{ padding: 16, marginBottom: 16 }}>
