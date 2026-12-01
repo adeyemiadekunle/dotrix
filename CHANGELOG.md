@@ -9,6 +9,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ## [Unreleased]
 
+### Changed
+- Renamed Settings → **GitHub** to **Integrations** (`/settings/integrations`, preserving `/settings/github` as an alias) with GitHub as the first connector section so future external connectors share one Settings area.
+
 ### Added
 
 - Added `dotrix remote` (`apps/cli/src/dotrix_cli/remote.py`, `cli.py`) and **Settings → Personal → Remote control** (`GET/PUT /v1/me/remote-control`, short-lived single-use `POST /v1/me/remote-control/pair` + `/api/auth/remote-pair` + `/remote-pair` page, Alembic migration `c0d146a04614`, and expiring SVG QR code with countdown/regenerate in `apps/web/src/ui/QrCode.tsx`) so users can enable remote control, scan an expiring QR code to connect a phone/browser to Kai's local Code sessions, and disconnect computers.

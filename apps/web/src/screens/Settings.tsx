@@ -125,7 +125,7 @@ const SET_NAV: [string, [string, string, string][], boolean?][] = [
     "Agents",
     [
       ["agents", "Agents", "bot"],
-      ["github", "GitHub", "github"],
+      ["integrations", "Integrations", "plug"],
       ["sandbox", "Environments", "shield-check"],
       ["audit", "Audit log", "list-checks"],
     ],
@@ -3104,8 +3104,17 @@ function Body({ sec }: { sec: string }) {
       return <Rules />;
     case "automations":
       return <Automations />;
+    case "integrations":
     case "github":
-      return <GitHub />;
+      return (
+        <>
+          <div className="row" style={{ gap: 8, marginBottom: 14 }}>
+            <Ic n="github" s={18} />
+            <h2 style={{ margin: 0, fontSize: 16 }}>GitHub</h2>
+          </div>
+          <GitHub />
+        </>
+      );
     case "sandbox":
       return <SandboxNetworkSettings />;
     case "audit":
@@ -3394,7 +3403,7 @@ export function Settings() {
   const { items: members } = useMembers();
   const { params } = useRoute();
   const asked = params.sec || S.ui.settings || "profile";
-  const renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked;
+  const renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked === "github" ? "integrations" : asked;
   const admin = allowed("workspace:manage");
   const unavailable = (personal() && TEAM_ONLY.has(renamed)) || (renamed === "permissions" && !admin);
   const sec = unavailable ? "profile" : renamed;
