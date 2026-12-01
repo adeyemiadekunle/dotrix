@@ -30,7 +30,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("code_hash", name=op.f("uq_remote_pairing_tokens_code_hash")),
     )
     op.create_index(op.f("ix_remote_pairing_tokens_user_id"), "remote_pairing_tokens", ["user_id"])
     op.create_index(op.f("ix_remote_pairing_tokens_code_hash"), "remote_pairing_tokens", ["code_hash"], unique=True)
