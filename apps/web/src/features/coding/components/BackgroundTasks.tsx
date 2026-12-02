@@ -4,7 +4,7 @@ import { useCodingEvents, type CodingRun } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 import { taskEvents, taskStatus } from "../../../core/backgroundTasks";
 import { Ic } from "../../../core/icons";
-import { ToolCalls } from "../../../components/AgentTrace";
+import { ToolCalls } from "../../../shared/conversation";
 
 /** Each turn owns its background history. Fetch the full event journal only when expanded. */
 export function BackgroundTasks({ scope, run }: { scope: Scope | undefined; run: CodingRun }) {

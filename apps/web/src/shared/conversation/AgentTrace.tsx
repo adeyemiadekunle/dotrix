@@ -28,11 +28,11 @@ import { agentName } from "@/lib/labels";
 import type { Schemas } from "@/lib/api";
 import type { SpecialistTask } from "@/lib/team";
 
-import { parseStack, parseTests, repoPath, type StackTrace, type TestRun } from "../core/agentOutput";
+import { parseStack, parseTests, repoPath, type StackTrace, type TestRun } from "../../core/agentOutput";
 
-import { Ic } from "../core/icons";
-import { useAgents } from "../data/lists";
-import { Face } from "../ui/face";
+import { Ic } from "../../core/icons";
+import { useAgents } from "../../data/lists";
+import { Face } from "../../ui/face";
 
 const Spinner = () => <Ic n="spinner-gap" cls="animate-spin" />;
 

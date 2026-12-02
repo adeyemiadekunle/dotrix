@@ -9,11 +9,11 @@ import type { Scope } from "@/lib/issues";
 
 import { Confirmation as ConfirmPrompt } from "@dotrix/ui/components/ai-elements/confirmation";
 
-import { canApplyAgentApproval } from "../core/can";
-import { Ic } from "../core/icons";
-import { D, who } from "../data/store";
-import { PlanSteps } from "./AgentTrace";
-import { Diff } from "./Changes";
+import { canApplyAgentApproval } from "../../../core/can";
+import { Ic } from "../../../core/icons";
+import { D, who } from "../../../data/store";
+import { PlanSteps } from "../../../shared/conversation";
+import { Diff } from "../../../components/Changes";
 
 const KIND: Record<string, [string, string]> = {
   write_file: ["file-pen", "Edit document"],

@@ -7,10 +7,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/
 import { modelName } from "@/lib/agent";
 import { statusLabel, useCodingEvents, type CodingRun, type CodingSession } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
-import { taskStatus } from "../core/backgroundTasks";
-import { Ic } from "../core/icons";
-import { toast } from "../ui/toast";
-import { kaiBackground } from "../features/coding";
+import { taskStatus } from "../../../core/backgroundTasks";
+import { Ic } from "../../../core/icons";
+import { toast } from "../../../ui/toast";
+import { kaiBackground } from "./BackgroundTasks";
 
 const fileOf = (f: Record<string, unknown>) => String(f.path ?? "");
 const num = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}k` : n.toLocaleString());

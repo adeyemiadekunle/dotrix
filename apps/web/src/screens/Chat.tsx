@@ -98,9 +98,8 @@ import { D, S, canSee, me, proj, projByKey, render, who } from "../data/store";
 import { useAgents, useProjects } from "../data/lists";
 import { useAllTasks } from "../data/tasks";
 import { Markdown } from "@/components/markdown";
-import { PublishChatOutcome } from "../components/PublishChatOutcome";
 import { ChangeCard } from "../components/Changes";
-import { RunApprovals } from "../components/RunApprovals";
+import { ChoiceCard, PublishChatOutcome, RunApprovals, type Choice } from "../features/chat";
 import { openDocument } from "./Knowledge";
 import { Av, PIcon } from "../ui/helpers";
 import { moodOf } from "../core/presence";
@@ -115,11 +114,13 @@ import {
   EffortPick,
   KaiBackground,
   SLASH_COMMANDS,
+  SessionDetails,
   TurnPlan,
   WorkerChip,
   codingPaneType,
   codingSlashSkills,
   matchingCommands,
+  modeName,
   newCodingPane,
   typedTrigger,
   useActivePane,
@@ -130,10 +131,7 @@ import {
   type WorkerName,
 } from "../features/coding";
 import { extractTurnPlan } from "../core/turnPlan";
-import { SessionDetails, modeName } from "../components/SessionDetails";
 import { useConversationTasks, useReviewRunQueries, useReviewRuns, type SpecialistTask } from "@/lib/team";
-import { SessionTabs } from "../components/SessionTabs";
-import { ChoiceCard, type Choice } from "../components/ChoiceCard";
 import {
   ChainOfThought,
   Checkpoint,
@@ -143,12 +141,13 @@ import {
   Queue,
   Reasoning,
   RunFailure,
+  SessionTabs,
   Sources,
   Subagents,
   ToolCalls,
   TraceList,
   type Usage,
-} from "../components/AgentTrace";
+} from "../shared/conversation";
 import { useStoredText } from "../ui/splitter";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@dotrix/ui/components/trace";
 

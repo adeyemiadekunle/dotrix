@@ -14,8 +14,7 @@ import { useRoute } from "../core/nav";
 import { ago } from "../core/utils";
 import { isLive, live } from "../data/live";
 import { D, S, demoRuntime, render } from "../data/store";
-import { Checkpoint } from "../components/AgentTrace";
-import { SessionDetails } from "../components/SessionDetails";
+import { Checkpoint, SessionTabs } from "../shared/conversation";
 import {
   ApprovalPick,
   ComposerModel,
@@ -43,13 +42,13 @@ import {
   FilesEmpty,
   PaneTabs,
   PanelFrame,
+  SessionDetails,
   codingPaneType,
   newCodingPane,
   useActivePane,
   type CodingPaneId,
   type CodingView,
 } from "../features/coding";
-import { SessionTabs } from "../components/SessionTabs";
 
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
 const toList = (): [string, () => void] => ["Back to sessions", () => openCoding("")];

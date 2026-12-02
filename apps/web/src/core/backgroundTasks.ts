@@ -1,4 +1,4 @@
-import type { ToolEvent } from "../components/AgentTrace";
+import type { ToolEvent } from "../shared/conversation";
 
 /** Worker prefixes are host-owned. Strip only the exact task prefix, preserving output refs. */
 export function taskEvents<T extends ToolEvent>(events: T[], key: string): T[] {
