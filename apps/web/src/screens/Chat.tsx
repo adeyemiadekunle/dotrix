@@ -86,6 +86,7 @@ import { allowed, approvalModes, defaultApproval, canManageIssues } from "../cor
 import { openPop, openTask } from "../core/actions";
 import { desktop, desktopBrowser, useBrowserSettings, useDesktopRunners, type DesktopRunner } from "../core/desktop";
 import { Ic } from "../core/icons";
+import { chatPromptReceipt, codePromptReceipt, type PromptReceipt } from "../core/promptMeta";
 import { newProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
 import { ago, greeting } from "../core/utils";
@@ -484,6 +485,7 @@ export function Message({
   m,
   projectId,
   tag,
+  receipt,
   sources,
   usage,
   children,
@@ -491,6 +493,7 @@ export function Message({
   m: Msg;
   projectId: string | null;
   tag?: string;
+  receipt?: PromptReceipt | null;
   /** The pages a reply read (S1, S2, …): its "[S1]" become inline citations, and they're listed under it. */
   sources?: Run["sources"];
   /** A reply's tokens, shown to whoever asked for it (and owners and admins). */
@@ -518,11 +521,17 @@ export function Message({
               {tag && <span className="badge">{tag}</span>}
               {m.by !== D().me && <span>{w?.name ?? "Someone"} ·</span>}
               <time>{ago(m.at)}</time>
+              {receipt && (
+                <span className="row" style={{ gap: 3 }} aria-label={receipt.label}>
+                  <Ic n={receipt.read ? "check-check" : "clock"} s={12} />
+                  {receipt.label}
+                </span>
+              )}
               <ActionButton
                 className="ibtn ibtn-xs"
                 onClick={() => copyText(m.text)}
-                aria-label={m.by === D().me ? "Copy what you wrote" : "Copy message"}
-                data-tip="Copy"
+                aria-label={m.by === D().me ? "Copy prompt" : "Copy message"}
+                data-tip="Copy prompt"
               >
                 <Ic n="copy" s={13} />
               </ActionButton>
@@ -620,6 +629,9 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
           m={{ id: run.id, role: "user", by: run.requested_by_id ?? D().me, at: ms(run.created_at), text: run.message || runTitle(run) }}
           projectId={projectId}
           tag={WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
+          receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
+            started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
+          })}
         />
       )}
       {shows && (reply.text || run.approvals?.length || limited || broke) ? (
@@ -2260,6 +2272,9 @@ function KaiTurn({
   const mine = turn.requested_by_id === D().me;
   const added = turn.files_changed.reduce((n, f) => n + Number(f.added ?? 0), 0);
   const removed = turn.files_changed.reduce((n, f) => n + Number(f.removed ?? 0), 0);
+  const receipt = codePromptReceipt(turn.status, CODING_AGENT.name, {
+    started: Boolean(turn.events.length || turn.summary || turn.files_changed.length || turn.commit_sha),
+  });
   return (
     <div className="kt">
       <ChatMessage
@@ -2267,8 +2282,14 @@ function KaiTurn({
         footer={
           <div className="chat-ask-meta">
             {!mine && <span>{who(turn.requested_by_id ?? "")?.name ?? "Someone"} ·</span>}
-            <span>{ago(ms(turn.created_at))}</span>
-            <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(asked)} aria-label="Copy the request" data-tip="Copy">
+            <time>{ago(ms(turn.created_at))}</time>
+            {receipt && (
+              <span className="row" style={{ gap: 3 }} aria-label={receipt.label}>
+                <Ic n={receipt.read ? "check-check" : "clock"} s={12} />
+                {receipt.label}
+              </span>
+            )}
+            <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(asked)} aria-label="Copy prompt" data-tip="Copy prompt">
               <Ic n="copy" s={13} />
             </ActionButton>
           </div>
