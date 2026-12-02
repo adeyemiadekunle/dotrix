@@ -18,6 +18,7 @@ from dotrix_backend.modules.coding import docker_cloud
 from dotrix_backend.modules.coding.docker_cloud import DockerCloudSandbox, size_for
 from dotrix_backend.modules.coding.sandbox import SandboxError, build_sandbox
 from dotrix_backend.modules.coding.tools import ClaudeCode
+from dotrix_execution.providers import docker_cloud as exec_docker_cloud
 
 IMAGE = "docker.io/acme/dotrix-coding:0.1.0"
 ENDPOINT = "https://sbx-1.endpoint.test/api"
@@ -204,6 +205,7 @@ class FakeDockerCloud:
 def fake(monkeypatch: pytest.MonkeyPatch) -> FakeDockerCloud:
     for name in ("POLL_MIN", "POLL_MAX", "READY_POLL"):  # no waiting between reads here
         monkeypatch.setattr(docker_cloud, name, 0.0)
+        monkeypatch.setattr(exec_docker_cloud, name, 0.0)
     return FakeDockerCloud()
 
 
@@ -285,6 +287,7 @@ async def test_a_line_without_its_newline_is_held_only_up_to_the_limit(
     """A process printing without newlines can't grow the worker's buffer: past the limit the line is passed on cut
     short and the rest dropped up to its newline; the lines after it come through whole."""
     monkeypatch.setattr(docker_cloud, "LINE_LIMIT", 10)
+    monkeypatch.setattr(exec_docker_cloud, "LINE_LIMIT", 10)
 
     def program(proc: Proc) -> None:
         proc.out = [("stdout", b"first\n"), *[("stdout", b"x" * 8)] * 50, ("stdout", b"xx\nnext\n")]
@@ -388,6 +391,7 @@ async def test_stop_interrupts_then_kills_and_the_time_limit_kills(
 
     fake.program = stubborn
     monkeypatch.setattr(docker_cloud, "STOP_GRACE", 0.0)
+    monkeypatch.setattr(exec_docker_cloud, "STOP_GRACE", 0.0)
     killed = await session.exec(["claude", "-p"], timeout=60, cancel=cancel)
     assert killed.cancelled and fake.procs[-1].signals == ["int", "kill"]
 
