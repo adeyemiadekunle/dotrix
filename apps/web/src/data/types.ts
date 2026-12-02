@@ -161,7 +161,7 @@ export interface Workspace {
   /** a real workspace's address (/w/{slug}); the demo has none */
   slug?: string;
   /** dotrix: personal workspaces never invite */
-  kind?: "personal" | "organization";
+  kind?: "personal" | "team";
 }
 
 /* ---------- dotrix ---------- */
@@ -233,7 +233,7 @@ export interface CodingSession {
   id: string;
   project: string;
   task: string;
-  tool: "claude-code" | "codex" | "opencode" | "fx";
+  tool: "claude-code" | "codex" | "opencode" | "fx" | "antigravity";
   status: "awaiting_approval" | "queued" | "running" | "changes_ready" | "pr_opened" | "no_changes" | "failed" | "recovery_required" | "stopped" | "rejected";
   by: string;
   at: number;

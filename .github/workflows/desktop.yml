@@ -12,7 +12,12 @@ on:
         default: desktop
       release_tag:
         type: string
-        required: true
+        required: false
+        default: ""
+      staging:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       artifact:
@@ -24,6 +29,10 @@ on:
         description: Optional existing component release tag to rebuild and attach to (empty builds artifacts only)
         type: string
         default: ""
+      staging:
+        description: Build an artifact for the Cloudflare pilot
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -47,7 +56,7 @@ jobs:
     needs: changes
     if: >-
       (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
-      github.event_name == 'workflow_dispatch' || inputs.release_tag != '' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' ||
       (github.event_name == 'release' && (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'cli-v')))
     runs-on: windows-latest
     outputs:
@@ -56,7 +65,8 @@ jobs:
       run:
         shell: bash
     env:
-      DOTRIX_WEB_URL: ${{ vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_WEB_URL: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging == true }}
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
       CLI_ONLY: ${{ startsWith(github.event.release.tag_name, 'cli-v') || startsWith(inputs.release_tag, 'cli-v') || inputs.artifact == 'cli' }}
     steps:
@@ -66,6 +76,15 @@ jobs:
       - name: Versions and release target
         id: meta
         run: |
+          if [ "$DOTRIX_STAGING_BUILD" = true ] && [ -n "$RELEASE_TAG" ]; then
+            case "$RELEASE_TAG" in
+              staging-*) ;;
+              *)
+                echo '::error::Staging artifacts can only be attached to a staging-* prerelease tag'
+                exit 1
+                ;;
+            esac
+          fi
           test -n "$DOTRIX_WEB_URL" || { echo '::error::Set DOTRIX_APP_URL to the public API/web origin'; exit 1; }
           desktop_version="$(python scripts/release.py version --component desktop)"
           cli_version="$(python scripts/release.py version --component cli)"
@@ -73,13 +92,14 @@ jobs:
           echo "CLI_VERSION=$cli_version" >> "$GITHUB_ENV"
           artifact=desktop
           if [ "$CLI_ONLY" = true ]; then artifact=cli; fi
+          if [ "$DOTRIX_STAGING_BUILD" = true ]; then artifact="$artifact-staging"; fi
           echo "artifact_name=dotrix-$artifact-windows-x64" >> "$GITHUB_OUTPUT"
-          if [ -n "$RELEASE_TAG" ]; then
+          if [ -n "$RELEASE_TAG" ] && [ "$DOTRIX_STAGING_BUILD" != true ]; then
             expected="v$desktop_version"
             if [ "$CLI_ONLY" = true ]; then expected="cli-v$cli_version"; fi
             test "$RELEASE_TAG" = "$expected" || { echo '::error::Release tag does not match the component version'; exit 1; }
           fi
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         if: env.CLI_ONLY != 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -94,6 +114,8 @@ jobs:
       - name: The CLI starts without a sign-in
         run: |
           ./apps/desktop/resources/dotrix/dotrix.exe --help > /dev/null
+          # Native Code's Windows launcher starts the bridge as the frozen program's own command.
+          ./apps/desktop/resources/dotrix/dotrix.exe _bridge --version | grep -q '"bridge": true'
           out="$(./apps/desktop/resources/dotrix/dotrix.exe whoami 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q 'Not signed in'
@@ -104,21 +126,118 @@ jobs:
           New-Item -ItemType Directory -Force -Path out | Out-Null
           Compress-Archive -Path apps/desktop/resources/dotrix/* -DestinationPath "out/dotrix-cli-$env:CLI_VERSION-windows-x64.zip"
       - name: Desktop installer and update feed
-        if: env.CLI_ONLY != 'true'
+        if: env.CLI_ONLY != 'true' && env.DOTRIX_STAGING_BUILD != 'true'
         run: |
           pnpm --filter @dotrix/desktop dist:win
           mkdir -p out
           cp apps/desktop/release/*-setup.exe apps/desktop/release/*-setup.exe.blockmap apps/desktop/release/latest.yml out/
           grep -q "dotrix-$VERSION-windows-x64-setup.exe" out/latest.yml
+      - name: Stage the portable desktop build
+        if: env.CLI_ONLY != 'true' && env.DOTRIX_STAGING_BUILD == 'true'
+        shell: pwsh
+        run: |
+          pnpm --filter @dotrix/desktop dist:win:portable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Compress-Archive -Path apps/desktop/release/win-unpacked/* -DestinationPath "out/dotrix-desktop-staging-windows-x64.zip"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.meta.outputs.artifact_name }}
           path: out/*
           if-no-files-found: error
 
+  # The standalone CLI for Linux and macOS, with what native local Code needs and the OS lacks: the Kai runtime's
+  # fx on both, and a static Bubblewrap on Linux (apps/cli/scripts/bundle_tools.py). macOS's Seatbelt and
+  # Windows's AppContainer come with the OS. Kai has no Windows fx yet, so the Windows build bundles none.
+  unix-cli:
+    needs: changes
+    if: >-
+      (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.artifact == 'cli') ||
+      (github.event_name == 'workflow_call' && inputs.artifact == 'cli') ||
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x64
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+          - runner: macos-15
+            platform: darwin-arm64
+    runs-on: ${{ matrix.runner }}
+    env:
+      DOTRIX_WEB_URL: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging == true }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag || github.sha }}
+      - name: Version and release target
+        run: |
+          if [ "$DOTRIX_STAGING_BUILD" = true ] && [ -n "$RELEASE_TAG" ]; then
+            case "$RELEASE_TAG" in
+              staging-*) ;;
+              *)
+                echo '::error::Staging artifacts can only be attached to a staging-* prerelease tag'
+                exit 1
+                ;;
+            esac
+          fi
+          test -n "$DOTRIX_WEB_URL" || { echo '::error::Set DOTRIX_APP_URL to the public API/web origin'; exit 1; }
+          cli_version="$(python3 scripts/release.py version --component cli)"
+          echo "CLI_VERSION=$cli_version" >> "$GITHUB_ENV"
+          if [ -n "$RELEASE_TAG" ] && [[ "$RELEASE_TAG" == cli-v* ]]; then
+            test "$RELEASE_TAG" = "cli-v$cli_version" || { echo '::error::Release tag does not match the CLI version'; exit 1; }
+          fi
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: The standalone CLI
+        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL"
+      - name: Bundle Kai's fx (and Bubblewrap on Linux)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
+        run: python3 apps/cli/scripts/bundle_tools.py --out apps/desktop/resources/dotrix
+      - name: The CLI starts without a sign-in, and its bundle runs
+        run: |
+          cli=apps/desktop/resources/dotrix
+          "$cli/dotrix" --help > /dev/null
+          out="$("$cli/dotrix" whoami 2>&1 || true)"
+          echo "$out"
+          echo "$out" | grep -q 'Not signed in'
+          # Native Code's macOS launcher starts the bridge as the frozen program's own command.
+          "$cli/dotrix" _bridge --version | grep -q '"bridge": true'
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx" --version
+          if [ -x "$cli/bin/bwrap" ]; then
+            "$cli/bin/bwrap" --version
+            # Ubuntu 24.04's AppArmor gives user namespaces only to its own /usr/bin/bwrap, so the bundled one can't
+            # make the sandbox here; native Code then uses the system's (dotrix_cli.bundled.bwrap_candidates).
+            "$cli/bin/bwrap" --unshare-all --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin \
+              --symlink usr/lib /lib --proc /proc --dev /dev --tmpfs /tmp -- /bin/true \
+              || echo "::notice::The bundled bwrap can't make user namespaces on this runner (AppArmor); the system bwrap is used where one is installed"
+          fi
+      - name: Archive the standalone CLI
+        run: |
+          mkdir -p out
+          suffix="${{ matrix.platform }}"
+          if [ "$DOTRIX_STAGING_BUILD" = true ]; then suffix="staging-$suffix"; fi
+          tar -czf "out/dotrix-cli-$CLI_VERSION-$suffix.tar.gz" -C apps/desktop/resources dotrix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dotrix-cli-${{ matrix.platform }}
+          path: out/*
+          if-no-files-found: error
+
   attach:
-    needs: windows
-    if: github.event_name == 'release' || inputs.release_tag != ''
+    needs: [windows, unix-cli]
+    if: >-
+      always() && needs.windows.result == 'success' && needs.unix-cli.result != 'failure' &&
+      (github.event_name == 'release' ||
+        (inputs.release_tag != '' && (!inputs.staging || startsWith(inputs.release_tag, 'staging-'))))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -126,6 +245,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.windows.outputs.artifact_name }}
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.unix-cli.result == 'success'
+        with:
+          pattern: dotrix-cli-*
+          merge-multiple: true
           path: out
       - name: Attach only to the validated component release
         env:
@@ -136,7 +261,7 @@ jobs:
 
   desktop-checks:
     if: always()
-    needs: [changes, windows]
+    needs: [changes, windows, unix-cli]
     runs-on: ubuntu-latest
     steps:
       - name: Selected desktop/CLI checks passed

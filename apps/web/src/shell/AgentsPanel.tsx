@@ -1,16 +1,15 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // The agents panel (after Orbit's): who needs you, who is working and on what, and who is free,
 // each with a face and a "now" line; today's replies and tokens at the foot. It opens over the page
 // from the launcher at the bottom right (a chat button, with the faces of whoever needs you or is
 // working), on every page but Codes, never squeezing the page. A row opens where that agent's work
 // is: its conversation, its coding session, or a new chat with it.
+import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useEffect } from "react";
 
 import { Ic } from "../core/icons";
-import { openDemoRequest } from "../core/demoRequest";
 import { go } from "../core/nav";
 import { presence, today, type Presence } from "../core/presence";
-import { D, S, me, render } from "../data/store";
+import { D, S, demoRuntime, me, render } from "../data/store";
 import { Face } from "../ui/face";
 import { useAgentActivity, useBuiltinTeam } from "@/lib/team";
 import { isLive, live } from "../data/live";
@@ -20,17 +19,17 @@ function toggleAgents() {
   S.ui.agentsSheet = !S.ui.agentsSheet;
   render();
 }
-/** Codes: the right side holds the session's own panels, so no agents panel or launcher there
- * (the bell and the corner notices still say what needs you). */
-export const inCodeTab = () => /^\/w\/[^/]+\/codes\/?$/.test(location.pathname);
-export const agentsShown = () => !inCodeTab() && S.ui.agentsSheet;
+/** Chat and Codes already focus on active session/conversation surfaces, so keep the floating launcher off them
+ * (the bell and corner notices still surface approvals waiting). */
+export const inSessionArea = () => /^\/w\/[^/]+\/(?:chat|codes)\/?$/.test(location.pathname);
+export const agentsShown = () => !inSessionArea() && S.ui.agentsSheet;
 
 const LABEL: Record<Presence["state"], string> = { needs: "Needs you", working: "Working", blocked: "Blocked", idle: "Idle" };
 
 function openWork(p: Presence) {
   S.ui.agentsSheet = false;
   if (!isLive() && (p.thread || p.session)) {
-    openDemoRequest({ thread: p.thread, task: D().coding.find((c) => c.id === p.session)?.task });
+    demoRuntime()?.openRequest({ thread: p.thread, task: D().coding.find((c) => c.id === p.session)?.task });
     return;
   }
   if (p.thread) go("chat", {}, { search: `thread=${p.thread}${p.project ? `&project=${p.project}` : ""}` });
@@ -40,52 +39,38 @@ function openWork(p: Presence) {
 
 function Row({ p }: { p: Presence }) {
   return (
-    <div
-      className={`ap-row st-${p.state}`}
-      role="button"
-      tabIndex={0}
-      onClick={() => openWork(p)}
-      onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), openWork(p))}
-    >
-      <Face c={p.c} size={26} mood={p.mood} />
-      <span className="ap-main">
-        <span className="ap-top">
-          <b>{p.name}</b>
-          <span className="ap-role">{p.role}</span>
-          <span className="sp" />
-          <span className="ap-state">
-            <i />
-            {LABEL[p.state]}
+    <div className={`ap-row st-${p.state}`}>
+      <button type="button" className="ap-row-hit" onClick={() => openWork(p)}>
+        <Face c={p.c} size={26} mood={p.mood} />
+        <span className="ap-main">
+          <span className="ap-top">
+            <b>{p.name}</b>
+            <span className="ap-role">{p.role}</span>
+            <span className="sp" />
+            <span className="ap-state">
+              <i />
+              {LABEL[p.state]}
+            </span>
           </span>
+          <span className="ap-now">{p.now}</span>
+          {p.state === "working" && <span className="ap-bar" aria-hidden />}
         </span>
-        <span className="ap-now">{p.now}</span>
-        {p.state === "working" && <span className="ap-bar" aria-hidden />}
-        {p.approve && (
-          <span className="ap-acts">
-            {p.reject && (
-              <ActionButton
-                className="btn btn-sm btn-secondary"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  p.reject!();
-                }}
-              >
-                Reject
-              </ActionButton>
-            )}
-            <ActionButton
-              className="btn btn-sm btn-primary"
-              onClick={(e) => {
-                e.stopPropagation();
-                p.approve!();
-              }}
-            >
-              Approve
-            </ActionButton>
-            <ActionButton className="btn btn-sm btn-ghost">Open</ActionButton>
-          </span>
-        )}
-      </span>
+      </button>
+      {p.approve && (
+        <div className="ap-acts">
+          {p.reject && (
+            <button type="button" className="btn btn-sm btn-secondary" onClick={() => p.reject!()}>
+              Reject
+            </button>
+          )}
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => p.approve!()}>
+            Approve
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => openWork(p)}>
+            Open
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -122,7 +107,7 @@ const ORDER: Record<Presence["state"], number> = { needs: 0, blocked: 1, working
 
 /** The button at the bottom right: up to three faces (whoever needs you first, then whoever is
  * working, else the team's first), and how many wait on you. Escape closes the panel. */
-export function AgentsLauncher({ inline = false }: { inline?: boolean }) {
+export function AgentsLauncher({ inline = false }: { inline?: boolean } = {}) {
   const all = useTeam();
   const open = agentsShown();
   const waiting = all.filter((p) => p.state === "needs" || p.state === "blocked").length;
@@ -134,7 +119,7 @@ export function AgentsLauncher({ inline = false }: { inline?: boolean }) {
     return () => window.removeEventListener("keydown", close);
   }, [open]);
   return (
-    <button
+    <ActionButton
       className={`agents-launcher ${inline ? "inline" : ""} ${open ? "on" : ""}`}
       onClick={toggleAgents}
       aria-expanded={open}
@@ -142,18 +127,18 @@ export function AgentsLauncher({ inline = false }: { inline?: boolean }) {
       aria-label={open ? "Close the agents panel" : waiting ? `Agents: ${waiting} waiting on you` : "Agents"}
     >
       {open ? (
-        <Ic n="x" s={18} />
+        <Ic n="x" s={inline ? 15 : 18} />
       ) : (
         <span className="al-faces" aria-hidden>
           {faces.map((p) => (
             <span key={p.id}>
-              <Face c={p.c} size={28} mood={p.mood} />
+              <Face c={p.c} size={inline ? 22 : 28} mood={p.mood} />
             </span>
           ))}
         </span>
       )}
       {!open && waiting > 0 && <span className="al-count num">{waiting}</span>}
-    </button>
+    </ActionButton>
   );
 }
 
@@ -170,12 +155,12 @@ export function AgentsPanel() {
           {all.length - by(["idle"]).length} active · {by(["idle"]).length} free
         </span>
         <span className="sp" />
-        <ActionButton className="ibtn ibtn-sm" onClick={toggleAgents} aria-label="Hide the agents panel" data-tip="Hide">
+        <button className="ibtn ibtn-sm" onClick={toggleAgents} aria-label="Hide the agents panel" data-tip="Hide">
           <Ic n="chevron-down" s={15} />
-        </ActionButton>
+        </button>
       </div>
       <div className="ap-body">
-        <p className="ap-team-note">7 built-in agents · Nova leads the team</p>
+        <p className="ap-team-note">7 built-in agents · {D().ws.kind === "team" ? "Tools for Chat and Codes" : "Nova leads your agent team"}</p>
         <Group title="Needs you" list={by(["needs", "blocked"])} />
         <Group title="Working" list={by(["working"])} />
         <Group title="Free" list={by(["idle"])} />

@@ -1,20 +1,17 @@
-import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
-import { Stepper, Step as ProgressStep } from "@dotrix/ui/astryx";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Setting up: one decision per screen, with progress dots and Skip wherever a step is optional.
-// Your profile (and, only if you want one, an organisation), how you want to start (an idea, a new
+// Your profile (and, only if you want one, a Team workspace), how you want to start (an idea, a new
 // codebase, or an existing repository), the project, GitHub (not for an idea), your AI provider,
 // and what's ready. GitHub and the AI provider can wait: a project is useful without them.
 // Only server-confirmed workspace and project IDs are kept in the URL across refreshes, sign-in and
 // GitHub's redirect, so setup resumes where it was; keys stay in memory. A save whose response was
 // lost is recovered from what the server saved, never made twice.
+import { SelectField } from "@dotrix/ui/components/select";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, errorMessage, hasSession, unwrap, type Schemas } from "@/lib/api";
+import { api, authPost, errorMessage, hasSession, unwrap, type Schemas } from "@/lib/api";
 import { installGitHub, myDefaultModelSaved, myKeySaved, myModels } from "../data/account";
-import { AGENTS, CODING_AGENT } from "../data/seed-dotrix";
-import { useOrganisations } from "../core/features";
+import { AGENTS, CODING_AGENT } from "../core/team";
+import { useTeams } from "../core/features";
 import { Ic } from "../core/icons";
 import { PROJECT_STARTS, projectStart, projectDiscussionHref, projectImplementationHref, readProjectStart, type ProjectStart } from "../core/projectSetup";
 import { Face } from "../ui/face";
@@ -31,6 +28,16 @@ const stepNames: Record<Step, string> = {
   model: "AI provider",
   ready: "Ready",
 };
+
+function extractVerifyToken(raw: string): string {
+  const trimmed = raw.trim();
+  const q = trimmed.indexOf("?");
+  if (q >= 0) {
+    const token = new URLSearchParams(trimmed.slice(q + 1)).get("token");
+    if (token) return token.trim();
+  }
+  return trimmed;
+}
 
 export function Onboarding() {
   const queryClient = useQueryClient();
@@ -50,11 +57,11 @@ export function Onboarding() {
         : "start",
   );
   const [teamName, setTeamName] = useState("");
-  const [workspaceKind, setWorkspaceKind] = useState<"personal" | "organization">("personal");
+  const [workspaceKind, setWorkspaceKind] = useState<"personal" | "team">("personal");
   const [teamAsked, setCreatingTeam] = useState(query.get("team") === "1");
-  // Organisations may be turned off on this server (personal workspaces launch first): then
+  // Team workspaces may be turned off on this server (personal workspaces launch first): then
   // every team option here is hidden, and the API refuses one anyway.
-  const orgs = useOrganisations();
+  const orgs = useTeams();
   const creatingTeam = orgs && teamAsked;
   const [displayName, setDisplayName] = useState<string | null>(null);
   const chosenKind = orgs ? workspaceKind : "personal";
@@ -66,10 +73,28 @@ export function Onboarding() {
   const [provider, setProvider] = useState("openai");
   const [apiKey, setApiKey] = useState("");
   const [repoId, setRepo] = useState("");
+  const [verifyInput, setVerifyInput] = useState("");
+  const [verifySent, setVerifySent] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const signedIn = hasSession();
   const profile = useQuery({ queryKey: ["onboarding-profile"], enabled: signedIn, queryFn: () => unwrap(api.GET("/v1/me")) });
+  const unverified = signedIn && !!profile.data && !profile.data.email_verified;
+  const refetchProfile = profile.refetch;
+  useEffect(() => {
+    if (!unverified) return;
+    const check = () => {
+      if (document.visibilityState === "visible") void refetchProfile();
+    };
+    const timer = window.setInterval(check, 4000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [unverified, refetchProfile]);
   const workspaces = useQuery({ queryKey: ["workspaces"], enabled: signedIn, queryFn: () => unwrap(api.GET("/v1/workspaces")) });
   const workspace = workspaces.data?.find((item) => item.id === workspaceId);
   const knownWorkspaces = workspaces.data;
@@ -175,7 +200,7 @@ export function Onboarding() {
               key,
               source: PROJECT_STARTS.find((item) => item.id === intention)!.source,
               description: description.trim(),
-              access: workspace?.kind === "organization" ? accessLevel : "workspace",
+              access: workspace?.kind === "team" ? accessLevel : "workspace",
             },
           }),
         );
@@ -187,14 +212,14 @@ export function Onboarding() {
         throw cause;
       }
     });
-  const chooseWorkspace = (kind: "personal" | "organization", rename: boolean) =>
+  const chooseWorkspace = (kind: "personal" | "team", rename: boolean) =>
     perform(async () => {
       setStep("workspace");
       const typed = (displayName ?? "").trim();
       if (rename && typed && typed !== profile.data?.display_name) {
         await unwrap(api.PATCH("/v1/me", { body: { display_name: typed } }));
       }
-      const body = { kind, name: kind === "organization" ? teamName.trim() : null };
+      const body = { kind, name: kind === "team" ? teamName.trim() : null };
       let chosen;
       try {
         chosen = await unwrap(api.POST("/v1/me/onboarding-workspace", { body }));
@@ -204,7 +229,7 @@ export function Onboarding() {
         const available = await workspaces.refetch();
         chosen = available.data?.find((item) => item.id === saved.data?.onboarding_workspace_id);
         if (!chosen) throw cause;
-        if (chosen.kind !== kind || (kind === "organization" && chosen.name !== body.name)) {
+        if (chosen.kind !== kind || (kind === "team" && chosen.name !== body.name)) {
           setWorkspace(chosen.id);
           setCreatingTeam(false);
           move("workspace", "", chosen.id);
@@ -267,7 +292,7 @@ export function Onboarding() {
           {errorMessage(workspaces.error ?? profile.error)}
         </p>
         <div className="onb2-acts">
-          <ActionButton
+          <button
             className="btn btn-primary onb2-btn"
             onClick={() => {
               void workspaces.refetch();
@@ -275,7 +300,7 @@ export function Onboarding() {
             }}
           >
             Try again
-          </ActionButton>
+          </button>
         </div>
       </Frame>
     );
@@ -300,8 +325,75 @@ export function Onboarding() {
         </div>
       </Frame>
     );
+  if (unverified)
+    return (
+      <Frame art="workspace" center>
+        <form
+          className="onb2-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const token = extractVerifyToken(verifyInput);
+            if (!token) return;
+            void perform(async () => {
+              setVerifySent(false);
+              await unwrap(api.POST("/v1/auth/verify-email", { body: { token } }));
+              setVerifyInput("");
+              await profile.refetch();
+            });
+          }}
+        >
+          <Head
+            title="Verify your email"
+            sub={`We sent a verification link to ${profile.data?.email ?? "your email"}. Open the link in your inbox, or paste the verification link or token below to continue setup.`}
+          />
+          <fieldset disabled={busy} className="onb2-fields">
+            <label className="field">
+              Verification token or link
+              <input
+                className="input onb2-input mono"
+                value={verifyInput}
+                onChange={(event) => setVerifyInput(event.target.value)}
+                aria-label="Verification token or link"
+                placeholder="Paste token or /verify-email?token=…"
+                autoComplete="one-time-code"
+                spellCheck={false}
+                required
+              />
+            </label>
+          </fieldset>
+          {verifySent && <p role="status">Sent a new verification email to {profile.data?.email}.</p>}
+          {error && (
+            <p className="err" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="onb2-acts onb2-acts-wrap">
+            <button
+              type="button"
+              className="btn btn-secondary onb2-btn"
+              disabled={busy}
+              onClick={() =>
+                void perform(async () => {
+                  setVerifySent(false);
+                  await unwrap(api.POST("/v1/auth/verify-email/resend"));
+                  setVerifySent(true);
+                })
+              }
+            >
+              Resend verification email
+            </button>
+            <button type="submit" className="btn btn-primary onb2-btn" disabled={busy || !verifyInput.trim()}>
+              {busy ? "Verifying…" : "Verify and continue"}
+            </button>
+          </div>
+        </form>
+        <button type="button" className="link onb2-later" disabled={busy} onClick={() => void authPost("logout").finally(() => location.assign("/login"))}>
+          Use a different account
+        </button>
+      </Frame>
+    );
   const duplicateKey = projects.data?.some((item) => item.key === key);
-  const existingTeam = workspaces.data?.find((item) => item.kind === "organization" && item.name.toLowerCase() === teamName.trim().toLowerCase());
+  const existingTeam = workspaces.data?.find((item) => item.kind === "team" && item.name.toLowerCase() === teamName.trim().toLowerCase());
   const modelReady =
     !!access.data?.ready &&
     !!((models.data?.default_model && access.data.models.includes(models.data.default_model)) || (project && access.data.models.includes(project.model)));
@@ -322,22 +414,26 @@ export function Onboarding() {
   // Where to create the project: shown only when there's a choice to make.
   const choosable = workspaces.data?.filter((item) => item.role === "owner" || item.role === "admin") ?? [];
   const dots = (
-    <Stepper
-      activeStep={Math.max(0, at)}
-      label="Onboarding progress"
-      density="compact"
-      horizontalOptions={{ minimumStepWidth: 100, collapsedVariant: "withLabel" }}
-    >
-      {flowSteps.map((item, index) => (
-        <ProgressStep key={item} step={index} label={stepNames[item]} />
-      ))}
-    </Stepper>
+    <nav aria-label="Onboarding progress" className="onb2-dots">
+      <ol>
+        {flowSteps.map((item, index) => (
+          <li key={item} aria-current={item === current ? "step" : undefined} className={index < at ? "done" : index === at ? "on" : ""}>
+            <span className="sr-only">
+              {stepNames[item]}
+              {index < at ? " completed" : ""}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <span className="sr-only">
+        Step {at + 1} of {flowSteps.length}: {stepNames[current]}
+      </span>
+    </nav>
   );
-
   return (
     <Frame art={current} projectKey={project?.key ?? key} dots={dots}>
       {back && (
-        <button className="onb2-back" disabled={busy} onClick={() => move(back)}>
+        <button type="button" className="onb2-back" disabled={busy} onClick={() => move(back)}>
           <Ic n="chevron-left" s={14} />
           Back
         </button>
@@ -359,7 +455,7 @@ export function Onboarding() {
                   <span className="onb2-avatar" aria-hidden>
                     {(typedName.trim()[0] ?? "?").toUpperCase()}
                   </span>
-                  <DesignInput
+                  <input
                     className="input onb2-input"
                     value={typedName}
                     onChange={(event) => setDisplayName(event.target.value)}
@@ -370,21 +466,21 @@ export function Onboarding() {
                   />
                 </span>
               </label>
-              {chosenKind === "organization" ? (
+              {chosenKind === "team" ? (
                 <label className="field">
-                  Organisation name
-                  <DesignInput
+                  Team name
+                  <input
                     className="input onb2-input"
                     value={teamName}
                     onChange={(event) => setTeamName(event.target.value)}
-                    aria-label="Organisation name"
+                    aria-label="Team name"
                     maxLength={100}
                     autoComplete="organization"
                     required
                     autoFocus
                   />
                   <span className="onb2-hint">
-                    A shared workspace for your team. Your sign-in and model keys stay yours.{" "}
+                    Collaborate with your team.{" "}
                     <button type="button" className="link" onClick={() => setWorkspaceKind("personal")}>
                       Just me
                     </button>
@@ -392,11 +488,11 @@ export function Onboarding() {
                 </label>
               ) : (
                 <p className="onb2-hint">
-                  Your projects start in your own private workspace.
+                  Private workspace.
                   {orgs && (
                     <>
                       {" "}
-                      <button type="button" className="link" onClick={() => setWorkspaceKind("organization")}>
+                      <button type="button" className="link" onClick={() => setWorkspaceKind("team")}>
                         Setting up for a team?
                       </button>
                     </>
@@ -405,26 +501,22 @@ export function Onboarding() {
               )}
             </fieldset>
             <div className="onb2-acts">
-              <ActionButton type="button" className="btn btn-ghost onb2-btn" disabled={busy} onClick={() => void chooseWorkspace("personal", false)}>
+              <button type="button" className="btn btn-ghost onb2-btn" disabled={busy} onClick={() => void chooseWorkspace("personal", false)}>
                 Skip
-              </ActionButton>
-              <ActionButton
-                className="btn btn-primary onb2-btn"
-                type="submit"
-                disabled={busy || !typedName.trim() || (chosenKind === "organization" && !teamName.trim())}
-              >
+              </button>
+              <button className="btn btn-primary onb2-btn" type="submit" disabled={busy || !typedName.trim() || (chosenKind === "team" && !teamName.trim())}>
                 Continue
-              </ActionButton>
+              </button>
             </div>
           </form>
         ) : summaryWorkspace ? (
           <>
             <Head
               title="Your workspace is saved"
-              sub={`${summaryWorkspace.name} · ${summaryWorkspace.kind === "organization" ? "Organisation" : "Personal"}. Continue to your first project.`}
+              sub={`${summaryWorkspace.name} · ${summaryWorkspace.kind === "team" ? "Team" : "Personal"}. Continue to your first project.`}
             />
             <div className="onb2-acts">
-              <ActionButton
+              <button
                 className="btn btn-primary onb2-btn"
                 disabled={busy}
                 onClick={() => {
@@ -437,7 +529,7 @@ export function Onboarding() {
                 }}
               >
                 Continue
-              </ActionButton>
+              </button>
             </div>
           </>
         ) : (
@@ -452,7 +544,7 @@ export function Onboarding() {
               <a className="btn btn-ghost onb2-btn" href={ownSetupHref}>
                 Use my own workspace
               </a>
-              <ActionButton
+              <button
                 className="btn btn-primary onb2-btn"
                 disabled={workspaces.isFetching}
                 onClick={() => {
@@ -461,7 +553,7 @@ export function Onboarding() {
                 }}
               >
                 Refresh
-              </ActionButton>
+              </button>
             </div>
           </>
         ))}
@@ -473,7 +565,7 @@ export function Onboarding() {
             if (intention && workspace) move("project");
           }}
         >
-          <Head title="How do you want to start?" sub="Pick what fits today. You can connect code or change direction later." />
+          <Head title="How do you want to start?" />
           <fieldset className="onb2-fields" disabled={busy}>
             <legend className="sr-only">Starting point</legend>
             <div className="onb2-choices">
@@ -503,25 +595,21 @@ export function Onboarding() {
               ))}
             </div>
             {(choosable.length > 1 || addingProject) && (
-              <label className="field">
-                Workspace
-                <select
+              <div className="field">
+                <span className="label">Workspace</span>
+                <SelectField
                   aria-label="Workspace"
-                  className="select onb2-input"
+                  className="w-full onb2-input"
+                  disabled={busy}
                   value={workspaceId}
-                  onChange={(event) => {
-                    setWorkspace(event.target.value);
+                  onValueChange={(value) => {
+                    setWorkspace(value);
                     setProject("");
-                    move("start", "", event.target.value);
+                    move("start", "", value);
                   }}
-                >
-                  {workspaces.data?.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={(workspaces.data ?? []).map((item) => ({ value: item.id, label: item.name }))}
+                />
+              </div>
             )}
             {workspaceId && workspaces.isSuccess && !workspace && <p role="alert">This workspace is unavailable. Select another workspace to continue.</p>}
             {addingProject &&
@@ -530,21 +618,15 @@ export function Onboarding() {
                 <div className="onb2-team">
                   <label className="field">
                     Team workspace name
-                    <DesignInput
-                      aria-label="Team workspace name"
-                      className="input onb2-input"
-                      value={teamName}
-                      onChange={(event) => setTeamName(event.target.value)}
-                      maxLength={100}
-                    />
+                    <input className="input onb2-input" value={teamName} onChange={(event) => setTeamName(event.target.value)} maxLength={100} />
                   </label>
                   {existingTeam && <p role="status">A team workspace with this name is already saved.</p>}
                   <div className="onb2-acts">
-                    <ActionButton type="button" className="btn btn-ghost onb2-btn" onClick={() => setCreatingTeam(false)}>
+                    <button type="button" className="btn btn-ghost onb2-btn" onClick={() => setCreatingTeam(false)}>
                       Cancel
-                    </ActionButton>
+                    </button>
                     {existingTeam ? (
-                      <ActionButton
+                      <button
                         type="button"
                         className="btn btn-secondary onb2-btn"
                         onClick={() => {
@@ -555,16 +637,16 @@ export function Onboarding() {
                         }}
                       >
                         Use saved team workspace
-                      </ActionButton>
+                      </button>
                     ) : null}
-                    <ActionButton
+                    <button
                       type="button"
                       className="btn btn-secondary onb2-btn"
                       disabled={!teamName.trim() || !!existingTeam}
                       onClick={() =>
                         void perform(async () => {
                           try {
-                            const created = await unwrap(api.POST("/v1/workspaces", { body: { name: teamName.trim(), kind: "organization" } }));
+                            const created = await unwrap(api.POST("/v1/workspaces", { body: { name: teamName.trim(), kind: "team" } }));
                             setWorkspace(created.id);
                             setProject("");
                             move("start", "", created.id);
@@ -578,7 +660,7 @@ export function Onboarding() {
                       }
                     >
                       Create team workspace
-                    </ActionButton>
+                    </button>
                   </div>
                 </div>
               ) : (
@@ -588,9 +670,9 @@ export function Onboarding() {
               ))}
           </fieldset>
           <div className="onb2-acts">
-            <ActionButton className="btn btn-primary onb2-btn" type="submit" disabled={busy || !intention || !workspace || creatingTeam}>
+            <button className="btn btn-primary onb2-btn" type="submit" disabled={busy || !intention || !workspace || creatingTeam}>
               Continue
-            </ActionButton>
+            </button>
           </div>
         </form>
       )}
@@ -598,23 +680,15 @@ export function Onboarding() {
         <>
           <Head
             title={project ? `${project.name} is saved` : addingProject || !!projects.data?.length ? "Create a project" : "Create your first project"}
-            sub={
-              project
-                ? project.description || "Continue where you left off."
-                : intention === "idea"
-                  ? "A working title is enough. Explore it with Nova before deciding what to build."
-                  : intention === "new"
-                    ? "Name it and describe the goal. The repository comes next."
-                    : "Give the repository a home in Dotrix. You'll pick it on GitHub next."
-            }
+            sub={project ? project.description || undefined : undefined}
           />
           {projectId && projects.isLoading ? (
             <p role="status">Loading your saved project…</p>
           ) : project ? (
             <div className="onb2-acts">
-              <ActionButton className="btn btn-primary onb2-btn" onClick={() => move(intention === "idea" && !project.repo_url ? "model" : "github")}>
+              <button className="btn btn-primary onb2-btn" onClick={() => move(intention === "idea" && !project.repo_url ? "model" : "github")}>
                 Continue setup
-              </ActionButton>
+              </button>
             </div>
           ) : (
             <form
@@ -628,8 +702,7 @@ export function Onboarding() {
               <fieldset className="onb2-fields" disabled={busy}>
                 <label className="field">
                   Project name
-                  <DesignInput
-                    aria-label="Project name"
+                  <input
                     className="input onb2-input"
                     value={name}
                     maxLength={100}
@@ -648,7 +721,7 @@ export function Onboarding() {
                 </label>
                 <label className="field">
                   Project key
-                  <DesignInput
+                  <input
                     className="input onb2-input mono"
                     value={key}
                     aria-label="Project key"
@@ -659,15 +732,12 @@ export function Onboarding() {
                     }}
                     placeholder="APP"
                   />
-                  <span className="onb2-hint">
-                    Tasks are numbered {key || "APP"}-1, {key || "APP"}-2… 2–10 letters or digits.
-                  </span>
+                  <span className="onb2-hint">Task prefix (e.g. {key || "APP"}-1) · 2–10 characters</span>
                 </label>
                 {duplicateKey && <p role="alert">A project with this key is already saved. Continue setting it up below, or choose a different key.</p>}
                 <label className="field">
                   {intention === "new" ? "Project goal" : "Description (optional)"}
-                  <DesignTextarea
-                    aria-label={intention === "new" ? "Project goal" : "Description (optional)"}
+                  <textarea
                     className="textarea onb2-input"
                     required={intention === "new"}
                     value={description}
@@ -676,23 +746,25 @@ export function Onboarding() {
                     onChange={(event) => setDescription(event.target.value)}
                   />
                 </label>
-                {workspace?.kind === "organization" && (
-                  <label className="field">
-                    Who can see it
-                    <select
+                {workspace?.kind === "team" && (
+                  <div className="field">
+                    <span className="label">Who can see it</span>
+                    <SelectField
                       aria-label="Project access"
-                      className="select onb2-input"
+                      className="w-full onb2-input"
+                      disabled={busy}
                       value={accessLevel}
-                      onChange={(event) => setAccessLevel(event.target.value as "workspace" | "restricted")}
-                    >
-                      <option value="workspace">Everyone in {workspace.name}</option>
-                      <option value="restricted">Only owners, admins and people added</option>
-                    </select>
-                  </label>
+                      onValueChange={(value) => setAccessLevel(value as "workspace" | "restricted")}
+                      options={[
+                        { value: "workspace", label: `Everyone in ${workspace.name}` },
+                        { value: "restricted", label: "Only owners, admins and people added" },
+                      ]}
+                    />
+                  </div>
                 )}
               </fieldset>
               <div className="onb2-acts">
-                <ActionButton
+                <button
                   className="btn btn-primary onb2-btn"
                   disabled={
                     busy ||
@@ -707,32 +779,26 @@ export function Onboarding() {
                   type="submit"
                 >
                   {busy ? "Creating project…" : "Create project"}
-                </ActionButton>
+                </button>
               </div>
               {!!projects.data?.length && (
-                <label className="field onb2-resume">
-                  Continue setting up an existing project
-                  <select
+                <div className="field onb2-resume">
+                  <span className="label">Continue setting up an existing project</span>
+                  <SelectField
                     aria-label="Continue setting up an existing project"
-                    className="select onb2-input"
+                    className="w-full onb2-input"
                     disabled={busy}
                     value=""
-                    onChange={(event) => {
-                      const saved = projects.data?.find((item) => item.id === event.target.value);
+                    onValueChange={(value) => {
+                      const saved = projects.data?.find((item) => item.id === value);
                       if (!saved) return;
                       const start = projectStart(saved.source);
                       setProject(saved.id);
                       move(start === "idea" ? "model" : "github", saved.id, workspaceId, start);
                     }}
-                  >
-                    <option value="">Choose a project</option>
-                    {projects.data.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={[{ value: "", label: "Choose a project" }, ...projects.data.map((item) => ({ value: item.id, label: item.name }))]}
+                  />
+                </div>
               )}
             </form>
           )}
@@ -748,24 +814,7 @@ export function Onboarding() {
       )}
       {current === "github" && (
         <>
-          <Head
-            title="Connect GitHub"
-            sub={`Bring ${project?.name ?? "your project"}'s code in. Signing in with GitHub doesn't grant repository access; this does.`}
-          />
-          <ul className="onb2-features">
-            <li>
-              <b>Kai codes on a branch</b>
-              <span>Approved tasks become pull requests in your repository.</span>
-            </li>
-            <li>
-              <b>Answers from your code</b>
-              <span>Nova and the specialists read the repository and cite the files.</span>
-            </li>
-            <li>
-              <b>Reviews before you merge</b>
-              <span>Juno reviews each pull request. The merge is always yours.</span>
-            </li>
-          </ul>
+          <Head title="Connect GitHub" sub={`Connect a repository to ${project?.name ?? "your project"}.`} />
           {github.isLoading && <p role="status">Checking GitHub…</p>}
           {github.isError && (
             <p role="alert">
@@ -775,23 +824,26 @@ export function Onboarding() {
               </button>
             </p>
           )}
-          {github.data && !github.data.configured && (
-            <p className="onb2-hint">GitHub isn&apos;t set up on this server yet. Start with documents; you can connect a repository later.</p>
-          )}
+          {github.data && !github.data.configured && <p className="onb2-hint">GitHub isn&apos;t set up on this server yet.</p>}
           {github.data?.configured && (
             <div className="onb2-fields">
               {!!repos.data?.length && (
-                <label className="field">
-                  Repository
-                  <select aria-label="Repository" className="select onb2-input" value={repoId} onChange={(event) => setRepo(event.target.value)}>
-                    <option value="">Select a repository</option>
-                    {repos.data.map((repo) => (
-                      <option key={`${repo.installation_ref}:${repo.github_repo_id}`} value={`${repo.installation_ref}:${repo.github_repo_id}`}>
-                        {repo.full_name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="field">
+                  <span className="label">Repository</span>
+                  <SelectField
+                    aria-label="Repository"
+                    className="w-full onb2-input"
+                    value={repoId}
+                    onValueChange={setRepo}
+                    options={[
+                      { value: "", label: "Select a repository" },
+                      ...repos.data.map((repo) => ({
+                        value: `${repo.installation_ref}:${repo.github_repo_id}`,
+                        label: repo.full_name,
+                      })),
+                    ]}
+                  />
+                </div>
               )}
               <RepositoryCreate
                 key={`${workspaceId}:${projectId}`}
@@ -837,21 +889,21 @@ export function Onboarding() {
           {project?.repo_url && <p role="status">Connected: {project.repo_url}</p>}
           <div className="onb2-acts">
             {project?.repo_url ? (
-              <ActionButton className="btn btn-primary onb2-btn" disabled={busy} onClick={() => move("model")}>
+              <button className="btn btn-primary onb2-btn" disabled={busy} onClick={() => move("model")}>
                 Continue
-              </ActionButton>
+              </button>
             ) : (
               <>
-                <ActionButton className="btn btn-ghost onb2-btn" disabled={busy} onClick={() => move("model")} aria-label="Continue with documents only">
+                <button className="btn btn-ghost onb2-btn" disabled={busy} onClick={() => move("model")} aria-label="Continue with documents only">
                   Skip
-                </ActionButton>
+                </button>
                 {repoId ? (
-                  <ActionButton className="btn btn-primary onb2-btn" disabled={busy} onClick={() => void connectRepo()}>
+                  <button className="btn btn-primary onb2-btn" disabled={busy} onClick={() => void connectRepo()}>
                     Use repository
-                  </ActionButton>
+                  </button>
                 ) : (
                   github.data?.install_url && (
-                    <ActionButton
+                    <button
                       className="btn btn-primary onb2-btn"
                       disabled={busy}
                       onClick={() => {
@@ -861,7 +913,7 @@ export function Onboarding() {
                     >
                       <Ic n="github" s={16} />
                       Connect GitHub App
-                    </ActionButton>
+                    </button>
                   )
                 )}
               </>
@@ -871,10 +923,7 @@ export function Onboarding() {
       )}
       {current === "model" && (
         <>
-          <Head
-            title="Connect your model"
-            sub="Your own provider key powers Nova, the specialists and Kai. It's stored encrypted and used only for your runs."
-          />
+          <Head title="Connect your model" sub="Encrypted personal API key used only for your runs." />
           {models.isError && (
             <p role="alert">
               {errorMessage(models.error)}{" "}
@@ -888,29 +937,24 @@ export function Onboarding() {
             <p role="alert">Encrypted key storage isn&apos;t available here. Ask your administrator to configure it.</p>
           )}
           <div className="onb2-fields">
-            <label className="field">
-              Model provider
-              <select
+            <div className="field">
+              <span className="label">Model provider</span>
+              <SelectField
                 aria-label="Model provider"
                 disabled={busy || !models.data}
-                className="select onb2-input"
+                className="w-full onb2-input"
                 value={provider}
-                onChange={(event) => {
-                  setProvider(event.target.value);
+                onValueChange={(value) => {
+                  setProvider(value);
                   setApiKey("");
                 }}
-              >
-                {models.data?.keys.map((item) => (
-                  <option key={item.provider} value={item.provider}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+                options={(models.data?.keys ?? []).map((item) => ({ value: item.provider, label: item.label }))}
+              />
+            </div>
             <label className="field">
               Model API key
               <span className="onb2-name">
-                <DesignInput
+                <input
                   className="input onb2-input"
                   type="password"
                   value={apiKey}
@@ -920,38 +964,32 @@ export function Onboarding() {
                   spellCheck={false}
                   onChange={(event) => setApiKey(event.target.value)}
                 />
-                <ActionButton
+                <button
                   className="btn btn-secondary onb2-btn"
                   disabled={busy || !access.data?.can_store_keys || apiKey.trim().length < 20}
                   onClick={() => void saveKey()}
                 >
                   {busy ? "Saving…" : "Save personal key"}
-                </ActionButton>
+                </button>
               </span>
             </label>
             {!!access.data?.models.length && (
-              <label className="field">
-                Default model
-                <select
+              <div className="field">
+                <span className="label">Default model</span>
+                <SelectField
                   aria-label="Default model"
                   disabled={busy}
-                  className="select onb2-input"
+                  className="w-full onb2-input"
                   value={models.data?.default_model ?? ""}
-                  onChange={(event) =>
+                  onValueChange={(value) =>
                     void perform(async () => {
-                      await myDefaultModelSaved(event.target.value || null);
+                      await myDefaultModelSaved(value || null);
                       await models.refetch();
                     })
                   }
-                >
-                  <option value="">Choose a default model</option>
-                  {access.data.models.map((model) => (
-                    <option key={model} value={model}>
-                      {model}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  options={[{ value: "", label: "Choose a default model" }, ...access.data.models.map((model) => ({ value: model, label: model }))]}
+                />
+              </div>
             )}
           </div>
           {access.isError && (
@@ -964,13 +1002,13 @@ export function Onboarding() {
           )}
           <div className="onb2-acts">
             {access.data?.ready ? (
-              <ActionButton className="btn btn-primary onb2-btn" disabled={busy || !modelReady} onClick={() => move("ready")}>
+              <button className="btn btn-primary onb2-btn" disabled={busy || !modelReady} onClick={() => move("ready")}>
                 Continue
-              </ActionButton>
+              </button>
             ) : (
-              <ActionButton className="btn btn-ghost onb2-btn" disabled={busy} onClick={() => move("ready")} aria-label="Set up models later">
+              <button className="btn btn-ghost onb2-btn" disabled={busy} onClick={() => move("ready")} aria-label="Set up models later">
                 Skip
-              </ActionButton>
+              </button>
             )}
           </div>
         </>
@@ -979,7 +1017,7 @@ export function Onboarding() {
         <>
           <Head
             title={discussionStart === "idea" ? "Your idea has a home" : "Your project is saved"}
-            sub={`${project?.name ?? "Your project"} is in ${workspace?.name ?? "your workspace"}. Here's what's ready, and a good first step.`}
+            sub={`${project?.name ?? "Your project"} · ${workspace?.name ?? "your workspace"}`}
           />
           {project && workspace && <ProjectReadiness workspaceId={workspace.id} projectId={project.id} slug={workspace.slug} projectKey={project.key} />}
           {project?.repo_url && (
@@ -1004,9 +1042,9 @@ export function Onboarding() {
                 {discussionStart === "idea" ? "Explore with Nova" : discussionStart === "new" ? "Plan with Nova" : "Discuss with Nova"}
               </a>
             ) : (
-              <ActionButton className="btn btn-secondary onb2-btn" disabled={busy} onClick={() => move("model")}>
+              <button className="btn btn-secondary onb2-btn" disabled={busy} onClick={() => move("model")}>
                 Set up Nova
-              </ActionButton>
+              </button>
             )}
             {project?.repo_url && intention === "existing" && (
               <a className="btn btn-secondary onb2-btn" href={`/w/${workspace!.slug}/p/${project.key}/knowledge?view=coverage`}>
@@ -1029,7 +1067,7 @@ export function Onboarding() {
           {error}
         </p>
       )}
-      {workspace && current !== "ready" && (
+      {workspace && current !== "ready" && !needsWorkspaceChoice && (
         <a className="onb2-later" href={`/w/${workspace.slug}`}>
           {project ? "Finish setup later" : "Back to workspace"}
         </a>
@@ -1038,11 +1076,11 @@ export function Onboarding() {
   );
 }
 
-function Head({ title, sub }: { title: string; sub: string }) {
+function Head({ title, sub }: { title: string; sub?: string }) {
   return (
     <header className="onb2-head">
       <h1>{title}</h1>
-      <p>{sub}</p>
+      {sub && <p>{sub}</p>}
     </header>
   );
 }
@@ -1063,10 +1101,10 @@ function Frame({
 }) {
   return (
     <div className="onb2">
-      <main className="onb2-main">
+      <div className="onb2-main">
         <div className={`onb2-col ${center ? "center" : ""}`}>{children}</div>
         {dots}
-      </main>
+      </div>
       <div className="onb2-art" aria-hidden>
         <Preview key={art} step={art} projectKey={projectKey} />
       </div>

@@ -5,10 +5,10 @@
 import type { Schemas } from "@dotrix/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { toast } from "@dotrix/ui/lib/toast";
+import { toast } from "../src/ui/toast";
 
 import { ApiError, api, errorMessage, unwrap } from "./api";
-import { useEventStream } from "./runStream";
+import { useEventStream, type StreamedReply } from "./runStream";
 import { issueQueriesOf, type Scope } from "./issues";
 
 export type Run = Schemas["AgentRunRead"];
@@ -158,7 +158,7 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (vars: Vars) => fn(scope!, vars),
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast(errorMessage(e), { kind: "err" }),
     onSettled: async () => {
       if (!scope) return;
       await queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
@@ -218,6 +218,20 @@ export function useSendMessage(scope: Scope | undefined) {
   );
 }
 
+/** Compact an existing project conversation into a fresh continuation thread, optionally switching models. */
+export function useCompactThread(scope: Scope | undefined) {
+  return useAgentMutation(
+    scope,
+    (s, { threadId, model = null, instructions = null }: { threadId: string; model?: string | null; instructions?: string | null }) =>
+      unwrap(
+        api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/compact", {
+          params: { path: { ...path(s), thread_id: threadId } },
+          body: { model, instructions },
+        }),
+      ),
+  );
+}
+
 /** A conversation's plan versions, first to latest; `stamp` (its finished runs) refetches them after a run. */
 export function useThreadPlans(scope: Scope | undefined, threadId: string | null, stamp: number) {
   return useQuery({
@@ -257,14 +271,7 @@ export function useWorkspaceApprovals(workspaceId: string | undefined, enabled =
  * The PM's reply as it's being written (server-sent events through the API proxy). Empty until
  * the first words arrive; the run's saved reply replaces it when the run finishes.
  */
-export interface RunStreamState {
-  /** The PM's reply so far. */
-  text: string;
-  /** What the PM is doing right now ("Reading roadmap.md"), or null. */
-  activity: string | null;
-  /** What the PM has thought so far, as its model summarises it (empty when it shows none). */
-  thinking: string;
-}
+export type RunStreamState = StreamedReply;
 
 export function useRunStream(scope: Scope | undefined, runId: string, active: boolean): RunStreamState {
   const queryClient = useQueryClient();

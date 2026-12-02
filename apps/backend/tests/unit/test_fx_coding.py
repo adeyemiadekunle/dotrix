@@ -32,6 +32,7 @@ from dotrix_backend.modules.coding.tools import (
     models_for,
     tool_for,
 )
+from dotrix_engine.coding_helpers import AT_ONCE
 
 DRIVER = Path(__file__).resolve().parents[4] / "infra" / "coding" / "fx-acp.mjs"
 
@@ -42,10 +43,11 @@ def _settings(**values) -> Settings:
     return Settings(**{**base, **values})  # type: ignore[arg-type]
 
 
-def test_fx_is_offered_but_never_the_automatic_choice() -> None:
+def test_fx_is_the_default_choice_for_supported_providers() -> None:
     on = _settings(coding_fx_model="openai:gpt-6.1")
     assert "openai:gpt-6.1" in fx_models(on, {"openai"})
-    assert choose_agent(on, {"openai"}) is CodingAgent.CODEX  # nobody asked for it
+    assert choose_agent(on, {"openai"}) is CodingAgent.FX
+    assert choose_agent(on, {"openai"}, preferred="codex") is CodingAgent.CODEX
     assert choose_agent(on, {"openai"}, preferred="fx") is CodingAgent.FX
     assert choose_agent(_settings(coding_agent="fx", coding_fx_model="openai:gpt-6.1"), {"openai"}) is CodingAgent.FX
 
@@ -67,10 +69,18 @@ def test_fx_command_reaches_one_provider_with_its_key_by_name(monkeypatch) -> No
     settings = _settings(coding_fx_driver="/opt/dotrix/fx-acp.mjs")
     tool = tool_for(CodingAgent.FX, "xai:grok-4.7", settings)
     assert tool is not None
-    assert tool.command("xai:grok-4.7") == [
+    argv = tool.command("xai:grok-4.7")
+    assert argv[:8] == [
         "node", "/opt/dotrix/fx-acp.mjs", "--base-url", "https://api.x.ai/v1", "--key-env", "XAI_API_KEY",
         "--model", "grok-4.7",
     ]
+    # Every level with xAI's request field (the same each turn, so a kept engine stays), and none asked for.
+    assert argv[8] == "--efforts" and argv[10:] == ["--effort", "auto"]
+    assert json.loads(base64.b64decode(argv[9]))["high"] == {"reasoning_effort": "high"}
+    assert tool.command("xai:grok-4.7", effort="low")[-2:] == ["--effort", "low"]
+    # NVIDIA publishes no levels: nothing about effort reaches fx.
+    assert "--efforts" not in tool_for(CodingAgent.FX, "nvidia:nvidia/nemotron-3-ultra-550b-a55b", settings).command(
+        "nvidia:nvidia/nemotron-3-ultra-550b-a55b")
     assert tool.sandbox_env("secret") == {"XAI_API_KEY": "secret"}
     assert (tool.api_host, tool.provider_type) == ("api.x.ai", "dotrix-fx-xai")
     monkeypatch.setenv("XAI_BASE_URL", "https://proxy.example/xai/")  # never followed
@@ -144,8 +154,13 @@ FAKE_FX = textwrap.dedent('''
     waiting = None
     for line in sys.stdin:
         msg = json.loads(line)
-        log.write(json.dumps({"method": msg.get("method"), "params": msg.get("params")}) + "\\n"); log.flush()
+        log.write(json.dumps({"method": msg.get("method"), "params": msg.get("params"),
+                              **({"result": msg["result"]} if "result" in msg else {})}) + "\\n"); log.flush()
         method, mid = msg.get("method"), msg.get("id")
+        if method is None and mid == 999 and waiting is not None:
+            send({"jsonrpc": "2.0", "id": waiting, "result": {"stopReason": "end_turn"}})
+            waiting = None
+            continue
         if method == "initialize" and os.environ.get("FAKE_FX_INIT_FAILS"):  # its settings refused, say
             send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32600, "message": "base_url uses https, or http only for localhost"}})
             continue
@@ -162,6 +177,8 @@ FAKE_FX = textwrap.dedent('''
             send({"jsonrpc": "2.0", "id": mid, "result": {}})
         elif method == "session/set_mode":
             send({"jsonrpc": "2.0", "id": mid, "result": None})
+        elif method == "session/set_config_option":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": []}})
         elif method == "session/prompt":
             sid = msg["params"]["sessionId"]
             if "recovery" in msg["params"]["prompt"][0]["text"]:
@@ -195,6 +212,18 @@ FAKE_FX = textwrap.dedent('''
                      "output": json.dumps({"state": "completed", "exit_code": 1, "output_delta": "1 failed\\n"})})
                 update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "send-1", "status": "completed"})
                 send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+                continue
+            if msg["params"]["prompt"][0]["text"].startswith("worker_perm "):  # fx asks before a subagent call
+                waiting = mid
+                raw = json.loads(msg["params"]["prompt"][0]["text"].split(" ", 1)[1])
+                send({"jsonrpc": "2.0", "id": 999, "method": "session/request_permission", "params": {
+                    "sessionId": sid, "toolCall": {"toolCallId": "s1", "name": "subagent", "kind": "other", "rawInput": raw},
+                    "options": [{"optionId": "allow_once", "kind": "allow_once"}, {"optionId": "reject_once", "kind": "reject_once"}]}})
+                continue
+            if "ask_perm" in msg["params"]["prompt"][0]["text"]:
+                waiting = mid
+                send({"jsonrpc": "2.0", "id": 999, "method": "session/request_permission",
+                      "params": {"sessionId": sid, "options": [{"optionId": "allow_1", "kind": "allow_once"}]}})
                 continue
             if "wait" in msg["params"]["prompt"][0]["text"]:
                 waiting = mid
@@ -238,15 +267,25 @@ def _stop_host(home: Path) -> None:
     pid = home / ".dotrix-fx-host" / "pid"
     if not pid.exists():
         return
-    with contextlib.suppress(ProcessLookupError, ValueError):
+    with contextlib.suppress(ProcessLookupError, PermissionError, ValueError):
         number = int(pid.read_text())
-        os.killpg(number, signal.SIGTERM)
+        try:
+            os.killpg(number, signal.SIGTERM)
+        except ProcessLookupError:
+            os.kill(number, signal.SIGTERM)
         for _ in range(100):  # gone, with its socket, before the next turn looks for it (a zombie is gone too)
-            status = Path(f"/proc/{number}/status")
-            if not status.exists() or "\nState:\tZ" in status.read_text():
-                break
+            if Path("/proc").is_dir():
+                status = Path(f"/proc/{number}/status")
+                if not status.exists() or "\nState:\tZ" in status.read_text():
+                    break
+            else:
+                try:
+                    os.kill(number, 0)
+                except ProcessLookupError:
+                    break
             time.sleep(0.05)
     pid.unlink(missing_ok=True)
+    (home / ".dotrix-fx-host" / "host.sock").unlink(missing_ok=True)
 
 
 def _drive(env: dict[str, str], brief: str, *extra: str, keep_host: bool = False) -> list[dict]:
@@ -278,8 +317,18 @@ def test_model_recovery_needing_input_cannot_finish_as_success(fake_fx) -> None:
     assert "session/cancel" in [call["method"] for call in _calls(fake_fx)]
 
 
-def test_the_driver_runs_a_turn_in_full_access_with_our_provider_settings(fake_fx) -> None:
-    events = _drive(fake_fx, "Fix the tests")
+def test_the_driver_runs_a_turn_with_every_tool_allowed_and_our_provider_settings(fake_fx) -> None:
+    streamed = _drive(fake_fx, "Fix the tests")
+    # Each message comes as it's written (`delta`), then whole (`text`): the pieces add up to it.
+    pieces: list[str] = []
+    for event in streamed:
+        if event["type"] == "delta":
+            pieces.append(event["text"])
+        elif event["type"] == "text":
+            assert "".join(pieces) == event["text"]
+            pieces = []
+    assert pieces == []
+    events = [e for e in streamed if e["type"] != "delta"]
     assert [e["type"] for e in events] == ["started", "text", "tool", "tool_result", "text", "done"]
     assert events[1]["text"] == "Looking now." and events[4]["text"] == "Done."
     assert events[2] == {"type": "tool", "id": "c1", "name": "shell", "title": "Run", "kind": "execute",
@@ -290,7 +339,8 @@ def test_the_driver_runs_a_turn_in_full_access_with_our_provider_settings(fake_f
     calls = _calls(fake_fx)
     assert [c["method"] for c in calls] == ["initialize", "session/new", "session/set_mode", "session/prompt"]
     assert {"method": "environment", "params": {"FX_PROJECT_CONFIG": "0"}} in _logged(fake_fx)
-    assert calls[2]["params"] == {"sessionId": "fx-session-1", "modeId": "full-access"}
+    # "ask", so fx asks before a worker starts (full-access skips its rules); every other tool is allowed.
+    assert calls[2]["params"] == {"sessionId": "fx-session-1", "modeId": "ask"}
     assert calls[3]["params"]["prompt"] == [{"type": "text", "text": "Fix the tests"}]
     home = Path(fake_fx["HOME"])
     settings = json.loads((home / ".fx" / "settings.json").read_text())
@@ -299,7 +349,8 @@ def test_the_driver_runs_a_turn_in_full_access_with_our_provider_settings(fake_f
     assert settings["models"] == {"dotrix": "gpt-6.1"} and settings["auto_upgrade"] is False
     # The repository is data: fx takes none of its .fx.json, .fx/agents, skills, .mcp.json or AGENTS.md.
     assert settings["project_config"] is False
-    assert json.loads((home / ".fx" / "dotrix" / "s1.json").read_text()) == {"fxSession": "fx-session-1", "profileDigest": None}
+    assert json.loads((home / ".fx" / "dotrix" / "s1.json").read_text()) == {"fxSession": "fx-session-1", "profileDigest": None,
+                                                                                "protocol": "openai-chat-completions"}
 
     # The parsed lines, as Codes shows them.
     tool, usage = Fx(FX_PROVIDERS["openai"]), Usage()
@@ -449,7 +500,7 @@ def test_a_worker_s_commands_show_in_the_session_named_for_the_worker(fake_fx) -
     assert ("tool", "Ran pytest -q (tester)") in steps
     assert ("output-error", "1 failed") in steps
     settings = json.loads((Path(fake_fx["HOME"]) / ".fx" / "settings.json").read_text())
-    assert settings["max_subagents"] == 2
+    assert settings["max_subagents"] == AT_ONCE == 3
 
 
 def test_sigint_cancels_the_turn_and_it_still_ends_with_done(fake_fx) -> None:
@@ -724,7 +775,9 @@ def test_a_new_session_gets_kai_s_workers_as_fx_profiles_and_a_resumed_one_keeps
         assert "subagent" not in written["tools"] and "edit_file" not in written["tools"]
         assert "write_file" not in written["tools"] and "web_fetch" not in written["tools"]
         assert written.get("mcp_servers") == worker.get("mcp_servers")
-        assert (written["max_steps"], written["max_tokens"]) == (worker["max_steps"], worker["max_tokens"])
+        assert (written["max_steps"], written["max_tokens"], written["max_duration_seconds"]) == (
+            worker["max_steps"], worker["max_tokens"], worker["max_duration_seconds"],
+        )
         assert "permission_mode" not in written  # never more than Kai's own
         assert (agents / worker["name"] / "prompt.md").read_text().strip() == worker["prompt"]
 
@@ -735,6 +788,104 @@ def test_a_new_session_gets_kai_s_workers_as_fx_profiles_and_a_resumed_one_keeps
     events = _drive(fake_fx, "Now the docs", "--resume", *args, "--profile-digest", _digest())
     assert events[0]["resumed"] is True and events[-1]["type"] == "done"
     assert sorted(p.name for p in agents.iterdir()) == sorted(w["name"] for w in WORKERS)
+
+
+def test_tuned_workers_get_their_own_model_and_level_and_fx_knows_the_model(fake_fx) -> None:
+    """The session's pinned tuning reaches each worker's profile (checked with the real fx 0.0.18-kai.2 against a
+    recording model API: the worker's requests carry its model and level, Kai's its own)."""
+    tool = Fx(FX_PROVIDERS["openai"])
+    tuning = {"explorer": {"model": "openai:gpt-5.4-mini", "effort": "low"}, "tester": {"effort": "high"}}
+    events = _drive(fake_fx, "Fix the tests", *tool.command("openai:gpt-6.1", effort="medium")[8:],
+                    *tool.profile_args(CONTRACT, None, tuning=tuning))
+    assert events[-1]["type"] == "done", events
+    fx_home = Path(fake_fx["HOME"]) / ".fx"
+    explorer = json.loads((fx_home / "agents" / "explorer" / "profile.json").read_text())
+    assert (explorer["model"], explorer["effort"]) == ("gpt-5.4-mini", "low")
+    tester = json.loads((fx_home / "agents" / "tester" / "profile.json").read_text())
+    assert "model" not in tester and tester["effort"] == "high"
+    metadata = json.loads((fx_home / "settings.json").read_text())["providers"]["dotrix"]["model_metadata"]
+    assert metadata["gpt-5.4-mini"]["reasoning_efforts"]["low"] == {"reasoning_effort": "low"}
+    assert metadata["gpt-6.1"]["supports_tool_use"] is True
+
+
+def test_a_worker_level_fx_cant_send_stops_the_turn(fake_fx) -> None:
+    args = Fx(FX_PROVIDERS["openai"]).profile_args(CONTRACT, None, tuning={"explorer": {"effort": "low"}})
+    events = _drive(fake_fx, "Fix the tests", *args)  # no --efforts: fx would refuse the profile
+    assert events[-1]["type"] == "error" and "workers" in json.dumps(events[-1])
+
+
+def test_fx_on_anthropic_speaks_the_messages_api_and_a_session_keeps_its_protocol(fake_fx) -> None:
+    """Anthropic's OpenAI-compatible endpoint ignores effort, so fx speaks its Messages API there (checked with the real
+    fx 0.0.18-kai.2 against a recording Anthropic API: `output_config.effort` per turn). A session saved before keeps
+    the API it started on, since fx won't resume a session on another one."""
+    argv = tool_for(CodingAgent.FX, "anthropic:claude-opus-5-5", _settings()).command("anthropic:claude-opus-5-5", effort="high")
+    assert argv[argv.index("--protocol") + 1] == "anthropic-messages"
+    assert json.loads(base64.b64decode(argv[argv.index("--efforts") + 1]))["high"] == {"output_config": {"effort": "high"}}
+    assert "--protocol" not in tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()).command("openai:gpt-6.1")
+    # Anthropic reads the key from `x-api-key` (fx sends it from the key's variable; the sandbox writes the key there).
+    assert argv[argv.index("--key-header") + 1] == "x-api-key"
+    assert "--key-header" not in tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()).command("openai:gpt-6.1")
+    from dotrix_backend.modules.coding.docker_cloud import key_injection
+
+    assert key_injection(tool_for(CodingAgent.FX, "anthropic:claude-opus-5-5", _settings()))["header"] == "x-api-key"
+    assert key_injection(tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()))["header"] == "Authorization"
+
+    settings_file = Path(fake_fx["HOME"]) / ".fx" / "settings.json"
+    record = Path(fake_fx["HOME"]) / ".fx" / "dotrix" / "s1.json"
+    _drive(fake_fx, "Fix the tests", "--protocol", "anthropic-messages", "--key-header", "x-api-key")
+    provider = json.loads(settings_file.read_text())["providers"]["dotrix"]
+    assert provider["protocol"] == "anthropic-messages"
+    assert provider["auth"] == {"type": "none"} and provider["headers"] == {"x-api-key": {"env": "OPENAI_API_KEY"}}
+    assert json.loads(record.read_text())["protocol"] == "anthropic-messages"
+    _drive(fake_fx, "Again", "--resume")  # no --protocol this time: the session's own
+    assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "anthropic-messages"
+    saved = json.loads(record.read_text())
+    saved.pop("protocol")
+    record.write_text(json.dumps(saved))  # a session from before protocols were recorded
+    _drive(fake_fx, "Once more", "--resume", "--protocol", "anthropic-messages")
+    assert json.loads(settings_file.read_text())["providers"]["dotrix"]["protocol"] == "openai-chat-completions"
+    assert _drive(fake_fx, "x", "--protocol", "smtp")[-1]["type"] == "error"
+    assert _drive(fake_fx, "x", "--key-header", "cookie")[-1]["type"] == "error"
+
+
+@pytest.mark.parametrize(("request_", "allowed"), [
+    ({"action": "message", "agent": "explorer", "message": "Where is main?"}, False),  # a worker's name, no profile
+    ({"action": "message", "agent": "explorer", "profile": "explorer", "message": "Where is main?"}, True),
+    ({"action": "message", "agent": "scout", "message": "Where is main?"}, True),  # a helper of Kai's own
+    ({"request": {"action": "message", "agent": "tester", "message": "Run them"}}, False),  # nested, as fx may send it
+    ({"action": "cancel", "agent": "explorer"}, True),  # anything but starting one
+])
+def test_a_worker_starts_only_with_its_profile(fake_fx, request_, allowed) -> None:
+    """Checked with the real fx 0.0.18-kai.2: in "ask" mode it asks before each `subagent` call; a message naming one
+    of Kai's workers without its profile would run a general helper with all of Kai's tools under that name."""
+    events = _drive(fake_fx, "worker_perm " + json.dumps(request_), *_profile())
+    answer = next(c for c in _logged(fake_fx) if c["method"] is None and "result" in c)
+    assert answer["result"]["outcome"]["optionId"] == ("allow_once" if allowed else "reject_once")
+    warnings = [e for e in events if e["type"] == "warning"]
+    assert bool(warnings) is not allowed
+    if warnings:
+        assert "without its profile" in warnings[0]["message"]
+    settings = json.loads((Path(fake_fx["HOME"]) / ".fx" / "settings.json").read_text())
+    assert settings["permission"] == {"*": "allow", "subagent": "ask"} and settings["permission_mode"] == "ask"
+
+
+def test_a_worker_started_with_its_profile_takes_messages_on_later_turns_until_closed(fake_fx) -> None:
+    """A worker stays open between turns, and fx refuses a profile on a message to one already started, so the names
+    started with their profile are kept with the session (checked with the real fx 0.0.18-kai.2: a message on the next
+    turn, and after a fresh host restored the session, went through; after `close`, the name needs its profile)."""
+    def answer() -> str:  # the driver's answer to the turn's permission request
+        return next(c for c in reversed(_logged(fake_fx)) if c["method"] is None and "result" in c)["result"]["outcome"]["optionId"]
+
+    _drive(fake_fx, "worker_perm " + json.dumps({"action": "message", "agent": "explorer", "profile": "explorer",
+                                                  "message": "Where is main?"}), *_profile())
+    assert answer() == "allow_once"
+    later = {"action": "message", "agent": "explorer", "message": "And the tests?"}
+    events = _drive(fake_fx, "worker_perm " + json.dumps(later), "--resume", *_profile(), "--profile-digest", _digest())
+    assert answer() == "allow_once" and not [e for e in events if e["type"] == "warning"]
+    _drive(fake_fx, "worker_perm " + json.dumps({"action": "close", "agent": "explorer"}), "--resume", *_profile(),
+           "--profile-digest", _digest())
+    events = _drive(fake_fx, "worker_perm " + json.dumps(later), "--resume", *_profile(), "--profile-digest", _digest())
+    assert answer() == "reject_once" and [e for e in events if e["type"] == "warning"]
 
 
 @pytest.mark.parametrize("drop_profile", [False, True])
@@ -754,7 +905,8 @@ def test_saved_workers_changed_since_the_session_started_never_run(fake_fx, drop
 
 @pytest.mark.parametrize("name, limits", [("main", {}), ("agent", {}), ("Bad Name", {}), ("../escape", {}),
                                           ("worker", {"max_steps": 0}), ("worker", {"max_tokens": "many"}),
-                                          ("worker", {"max_steps": 2.5})])
+                                          ("worker", {"max_steps": 2.5}), ("worker", {"max_duration_seconds": 0}),
+                                          ("worker", {"max_duration_seconds": "forever"})])
 def test_a_worker_that_would_replace_kai_leave_its_folder_or_set_a_bad_limit_is_refused(fake_fx, name, limits) -> None:
     bad = [{"name": name, "description": "x", "tools": ["read_file"], "prompt": "x", **limits}]
     args = _profile()
@@ -1138,3 +1290,29 @@ def test_kai_s_contract_asks_for_the_shell_s_own_background_mode():
 
     contract = kai_contract("You are Kai.")
     assert "never `&`, `nohup` or" in contract and "shell tool's own way" in contract
+
+
+def test_fx_plan_turn_filters_workers_sets_ask_mode_and_denies_mutations(fake_fx) -> None:
+    from dotrix_backend.modules.coding.brief import kai_contract
+    from dotrix_backend.modules.coding.runner import _profile
+
+    brief = "# Coding task\n\n" + kai_contract("You are Kai.")
+    tool = Fx(FX_PROVIDERS["openai"])
+    task, args = _profile(tool, brief, resumed=False, pinned=None, plan=True)
+    assert "How Kai works" not in task and "--plan" in args
+    workers_arg = json.loads(base64.b64decode(args[args.index("--workers") + 1]))
+    assert [w["name"] for w in workers_arg] == ["explorer", "reviewer"]
+
+    events = _drive(fake_fx, "Plan the fix ask_perm", *tool.profile_args(CONTRACT, None, plan=True))
+    assert events[-1]["type"] == "done" and events[-1]["stopReason"] == "end_turn"
+    calls = _calls(fake_fx)
+    set_mode = next(c for c in calls if c["method"] == "session/set_mode")
+    assert set_mode["params"]["modeId"] == "ask"
+    perm_reply = next(c for c in _logged(fake_fx) if "result" in c and c["method"] is None)
+    assert perm_reply["result"] == {"outcome": {"outcome": "cancelled"}}
+    home = Path(fake_fx["HOME"])
+    settings = json.loads((home / ".fx" / "settings.json").read_text())
+    assert settings["permission_mode"] == "ask"
+    assert settings["permission"]["edit"] == "deny" and settings["permission"]["bash"] == "deny" and settings["permission"]["shell"] == "deny"
+    assert settings["permission"]["read"] == "allow" and settings["permission"]["glob"] == "allow"
+    assert sorted(p.name for p in (home / ".fx" / "agents").iterdir()) == ["explorer", "reviewer"]

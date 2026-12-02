@@ -5,7 +5,7 @@ name: Release flow
 # re-checks it, without running all of CI again for a changed title or description.
 on:
   push:
-    branches: [main, stage]
+    branches: [main, staging, stage]
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Pull requests into main come from stage
-        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref != 'stage'
+      - name: Pull requests into main come from staging
+        if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref != 'staging' && github.head_ref != 'stage'
         run: |
-          echo "::error::Open this pull request into stage. main only takes stage (CLAUDE.md, Branches and releases)."
+          echo "::error::Open this pull request into staging. main only takes staging (CLAUDE.md, Branches and releases)."
           exit 1
       - name: Component versions agree internally and have release notes
         run: python3 scripts/release.py check

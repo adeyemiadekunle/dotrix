@@ -1,7 +1,38 @@
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { useRef, useState } from "react";
+import { SelectField } from "@dotrix/ui/components/select";
+import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
+
+const FALLBACK_TEMPLATES: Schemas["RepoTemplateRead"][] = [
+  { id: "blank", label: "Blank repository", summary: "Only GitHub's initial README.", stack: [], verify_commands: [] },
+  {
+    id: "web-ts",
+    label: "Web app (TypeScript + React + Vite)",
+    summary: "React 19, Vite, TypeScript, Vitest, and CI with a passing smoke test.",
+    stack: ["TypeScript", "React", "Vite", "Vitest"],
+    verify_commands: ["npm run typecheck", "npm test", "npm run build"],
+  },
+  {
+    id: "python-api",
+    label: "Python API (FastAPI + uv)",
+    summary: "FastAPI service managed with uv, Ruff, Pytest, health endpoint, and CI.",
+    stack: ["Python", "FastAPI", "uv", "Pytest", "Ruff"],
+    verify_commands: ["uv run ruff check .", "uv run pytest -q"],
+  },
+  {
+    id: "fullstack",
+    label: "Full-stack (FastAPI + React/TypeScript)",
+    summary: "Monorepo with apps/api (FastAPI + uv) and apps/web (React + Vite) plus CI.",
+    stack: ["Python", "FastAPI", "TypeScript", "React", "Vite"],
+    verify_commands: [],
+  },
+  {
+    id: "python-cli",
+    label: "Python CLI / package (uv + Typer)",
+    summary: "Typed CLI package with Typer, Ruff, Pytest, and CI.",
+    stack: ["Python", "Typer", "uv", "Pytest", "Ruff"],
+    verify_commands: ["uv run ruff check .", "uv run pytest -q"],
+  },
+];
 
 /** Creation is separate from attachment: even a recovered repository needs an explicit selection. */
 export function RepositoryCreate({
@@ -22,10 +53,26 @@ export function RepositoryCreate({
   const [name, setName] = useState("");
   const [privateRepo, setPrivate] = useState(true);
   const [description, setDescription] = useState("");
+  const [template, setTemplate] = useState<Schemas["RepoCreate"]["template"]>("blank");
+  const [templates, setTemplates] = useState<Schemas["RepoTemplateRead"][]>(FALLBACK_TEMPLATES);
   const [stage, setStage] = useState<"edit" | "confirm" | "uncertain" | "created">("edit");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const sending = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void unwrap(api.GET("/v1/workspaces/{workspace_id}/github/templates", { params: { path: { workspace_id: workspaceId } } }))
+      .then((rows) => {
+        if (active && rows.length) setTemplates(rows);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [workspaceId]);
+
+  const selectedTemplate = templates.find((item) => item.id === template) ?? templates[0];
   const installation = organisations.find((item) => item.id === owner);
   const fullName = installation ? `${installation.account_login}/${name.trim()}` : "";
   const existing = repositories.find((repo) => repo.full_name.toLowerCase() === fullName.toLowerCase());
@@ -38,7 +85,13 @@ export function RepositoryCreate({
       const repo = await unwrap(
         api.POST("/v1/workspaces/{workspace_id}/github/repos", {
           params: { path: { workspace_id: workspaceId } },
-          body: { installation_ref: installation.id, name: name.trim(), private: privateRepo, description: description.trim() },
+          body: {
+            installation_ref: installation.id,
+            name: name.trim(),
+            private: privateRepo,
+            description: description.trim(),
+            template,
+          },
         }),
       );
       setStage("created");
@@ -57,84 +110,89 @@ export function RepositoryCreate({
     <section aria-label="Create repository">
       <h2>Start a new repository</h2>
       <p>
-        For a personal GitHub account,{" "}
+        Organisations only. For personal accounts,{" "}
         <a href="https://github.com/new" target="_blank" rel="noreferrer">
           create the repository on GitHub
         </a>{" "}
-        with a README, grant the GitHub App access, then refresh and select it here. Dotrix can create repositories directly in organisations only.
+        with a README, grant the GitHub App access, then refresh.
       </p>
       {!!organisations.length && (
         <>
           <fieldset disabled={busy || stage !== "edit"} style={{ border: 0, padding: 0, margin: 0 }}>
             <legend>Create in a GitHub organisation</legend>
-            <label className="field">
-              Repository owner
-              <select aria-label="Repository owner" className="select" value={owner} onChange={(event) => setOwner(event.target.value)}>
-                <option value="">Choose an organisation</option>
-                {organisations.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.account_login}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="field">
+              <span className="label">Repository owner</span>
+              <SelectField
+                aria-label="Repository owner"
+                className="w-full"
+                disabled={busy || stage !== "edit"}
+                value={owner}
+                onValueChange={setOwner}
+                options={[{ value: "", label: "Choose an organisation" }, ...organisations.map((item) => ({ value: item.id, label: item.account_login }))]}
+              />
+            </div>
             <label className="field">
               Repository name
-              <DesignInput aria-label="Repository name" className="input" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
+              <input className="input" value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />
             </label>
-            <label className="field">
-              Repository visibility
-              <select
+            <div className="field">
+              <span className="label">Repository visibility</span>
+              <SelectField
                 aria-label="Repository visibility"
-                className="select"
+                className="w-full"
+                disabled={busy || stage !== "edit"}
                 value={privateRepo ? "private" : "public"}
-                onChange={(event) => setPrivate(event.target.value === "private")}
-              >
-                <option value="private">Private</option>
-                <option value="public">Public</option>
-              </select>
-            </label>
+                onValueChange={(value) => setPrivate(value === "private")}
+                options={[
+                  { value: "private", label: "Private" },
+                  { value: "public", label: "Public" },
+                ]}
+              />
+            </div>
+            <div className="field">
+              <span className="label">Starter template</span>
+              <SelectField
+                aria-label="Starter template"
+                className="w-full"
+                disabled={busy || stage !== "edit"}
+                value={template ?? "blank"}
+                onValueChange={(value) => setTemplate(value as Schemas["RepoCreate"]["template"])}
+                options={templates.map((item) => ({ value: item.id, label: item.label }))}
+              />
+            </div>
             <label className="field">
               Repository description (optional)
-              <DesignInput
-                aria-label="Repository description (optional)"
-                className="input"
-                value={description}
-                maxLength={350}
-                onChange={(event) => setDescription(event.target.value)}
-              />
+              <input className="input" value={description} maxLength={350} onChange={(event) => setDescription(event.target.value)} />
             </label>
           </fieldset>
           {stage === "edit" && (
-            <ActionButton
+            <button
               className="btn btn-secondary"
               disabled={!installation || !/^[A-Za-z0-9._-]+$/.test(name.trim()) || !!existing}
               onClick={() => setStage("confirm")}
             >
               Review repository
-            </ActionButton>
+            </button>
           )}
           {stage === "confirm" && (
             <>
               <p>
-                Create <strong>{fullName}</strong> as a <strong>{privateRepo ? "private" : "public"}</strong> repository with a README? Creating it does not
-                connect it to this project.
+                Create <strong>{fullName}</strong> ({privateRepo ? "private" : "public"}, {selectedTemplate?.label ?? "Blank repository"})?
               </p>
-              <ActionButton className="btn btn-primary" disabled={busy || !installation || !!existing} onClick={() => void create()}>
+              <button className="btn btn-primary" disabled={busy || !installation || !!existing} onClick={() => void create()}>
                 {busy ? "Creating repository…" : "Confirm creation"}
-              </ActionButton>
-              <ActionButton className="btn btn-ghost" disabled={busy} onClick={() => setStage("edit")}>
+              </button>
+              <button className="btn btn-ghost" disabled={busy} onClick={() => setStage("edit")}>
                 Cancel creation
-              </ActionButton>
+              </button>
             </>
           )}
           {stage === "uncertain" && (
             <>
               <p role="alert">
-                {error} Creation was not confirmed. Check {fullName} on GitHub and refresh the repository list before trying again. A repository already created
-                there is not deleted by leaving setup.
+                {error} Creation was not confirmed. Check {fullName} on GitHub and refresh before retrying.
               </p>
-              <ActionButton
+              <button
                 className="btn btn-secondary"
                 disabled={busy}
                 onClick={async () => {
@@ -151,13 +209,11 @@ export function RepositoryCreate({
                 }}
               >
                 Check available repositories
-              </ActionButton>
+              </button>
             </>
           )}
-          {existing && (
-            <p role="status">{existing.full_name} already exists. Select it in the repository list to connect it; no new repository will be created.</p>
-          )}
-          {stage === "created" && <p role="status">Repository created. Review the selected repository, then choose Use repository to connect it.</p>}
+          {existing && <p role="status">{existing.full_name} already exists — select it above.</p>}
+          {stage === "created" && <p role="status">Repository created. Choose Use repository to connect it.</p>}
         </>
       )}
     </section>

@@ -1,19 +1,17 @@
-import { Code as InlineCode } from "@dotrix/ui/astryx";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-// The console's pages: Overview (is it working), Runs, Failures, Coding, Workspaces, Audit log.
+// The console's pages: Overview (is it working), Runs, Failures, Resources, Coding, Workspaces, Audit log.
 // Everything is read-only, across every workspace, and never shows what people wrote.
 import {
-  CheckCircleIcon,
-  ClockCounterClockwiseIcon,
+  CircleCheckIcon,
+  HistoryIcon,
   DatabaseIcon,
-  DesktopTowerIcon,
-  GearSixIcon,
-  QueueIcon,
-  WarningCircleIcon,
-  WarningIcon,
-  XCircleIcon,
-} from "@phosphor-icons/react";
+  MonitorIcon,
+  SettingsIcon,
+  ListTodoIcon,
+  CircleAlertIcon,
+  TriangleAlertIcon,
+  CircleXIcon,
+} from "lucide-react";
+import { SelectField } from "@dotrix/ui/components/select";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationState } from "@tanstack/react-table";
 import { useState, type ReactNode } from "react";
@@ -33,15 +31,18 @@ import {
   type DependencyCheck,
   type FailureGroup,
   type Failures,
+  type GrowthSnapshot,
   type Health,
   type Me,
   type ModelRow,
+  type Processes,
+  type ProcessRow,
   type Page,
   type Run,
   type TrailEvent,
   type WorkspaceRow,
 } from "./api";
-import { RunsChart, SignupsChart, TokensChart } from "./charts";
+import { ProcessChart, RunsChart, SignupsChart, TokensChart } from "./charts";
 import { DataTable, PAGE_SIZES, type Column } from "./table";
 import {
   ago,
@@ -81,6 +82,7 @@ function checks(h: Health, now: number): Check[] {
   const workerTone: Tone = h.jobs !== "worker" ? "muted" : h.queue_pending > 0 && (workerIdle == null || workerIdle > 120) ? "bad" : "good";
   const dependencyTone: Record<DependencyCheck["state"], Tone> = { ok: "good", degraded: "warn", down: "bad", off: "good" };
   const dependencyLabel: Record<string, string> = {
+    database: "PostgreSQL",
     redis: "Redis",
     workers: "Worker check-in",
     storage: "File storage",
@@ -90,7 +92,7 @@ function checks(h: Health, now: number): Check[] {
   const dependencyCards: Check[] = h.dependencies.map((d) => ({
     id: `dep-${d.id}`,
     label: dependencyLabel[d.id] ?? d.id,
-    icon: <GearSixIcon size={18} />,
+    icon: <SettingsIcon size={18} />,
     tone: dependencyTone[d.state],
     value: d.state === "off" ? "Off" : d.state === "ok" ? "OK" : d.state === "degraded" ? "Degraded" : "Down",
     detail: d.state === "off" ? "not configured" : d.detail,
@@ -104,11 +106,47 @@ function checks(h: Health, now: number): Check[] {
         ? "warn"
         : "good";
   const slotsFull = h.coding_slots != null && h.coding_running_cloud >= h.coding_slots;
+  const ops = h.operations;
+  const revisionMismatch = Boolean(h.api_revision && ops?.worker_revision && h.api_revision !== ops.worker_revision);
   const extra: Check[] = [
+    {
+      id: "api-revision",
+      label: "API revision",
+      icon: <SettingsIcon size={18} />,
+      tone: revisionMismatch ? "warn" : "muted",
+      value: h.api_revision?.slice(0, 12) ?? "Unavailable",
+      detail: revisionMismatch ? "Worker is running a different revision" : "Source commit",
+    },
+    {
+      id: "worker-revision",
+      label: "Worker revision",
+      icon: <SettingsIcon size={18} />,
+      tone: revisionMismatch || (h.jobs === "worker" && !ops?.worker_heartbeat_at) ? "warn" : "muted",
+      value: ops?.worker_revision?.slice(0, 12) ?? "Unavailable",
+      detail: ops?.worker_heartbeat_at ? `Heartbeat ${ago(ops.worker_heartbeat_at, now)}` : "No recent heartbeat",
+    },
+    {
+      id: "email-provider",
+      label: "Email acceptance",
+      icon: <ListTodoIcon size={18} />,
+      tone: ops?.email_permanent_failures_today ? "warn" : "muted",
+      value: ops?.email_last_accepted_at ? ago(ops.email_last_accepted_at, now) : "No recent acceptance",
+      detail: ops ? `${ops.email_retries_today} retries · ${ops.email_permanent_failures_today} permanent failures today (UTC)` : "Worker data unavailable",
+    },
+    {
+      id: "nova-latency",
+      label: "Nova first event",
+      icon: <HistoryIcon size={18} />,
+      tone: "muted",
+      value: ops?.first_nova_event_mean_ms_today == null ? "No samples" : duration(ops.first_nova_event_mean_ms_today / 1000),
+      detail: ops?.first_nova_event_samples_today
+        ? `Mean for ${ops.first_nova_event_samples_today} attempts today (UTC), from stream open`
+        : "Time from stream open",
+    },
     {
       id: "emails-waiting",
       label: "Emails waiting",
-      icon: <QueueIcon size={18} />,
+      icon: <ListTodoIcon size={18} />,
       tone: emailTone,
       value: h.notification_emails_waiting || "None",
       detail: emailAge != null ? `oldest for ${duration(emailAge)}` : "notifications not yet emailed",
@@ -116,7 +154,7 @@ function checks(h: Health, now: number): Check[] {
     {
       id: "automation-events",
       label: "Automation events waiting",
-      icon: <QueueIcon size={18} />,
+      icon: <ListTodoIcon size={18} />,
       tone: h.automation_events_waiting > 100 ? "warn" : "good",
       value: h.automation_events_waiting || "None",
       detail: "written, not yet handled",
@@ -124,7 +162,7 @@ function checks(h: Health, now: number): Check[] {
     {
       id: "coding-slots",
       label: "Coding slots",
-      icon: <DesktopTowerIcon size={18} />,
+      icon: <MonitorIcon size={18} />,
       tone: slotsFull ? "warn" : "good",
       value: h.coding_slots == null ? `${h.coding_running_cloud} running` : `${h.coding_running_cloud} of ${h.coding_slots}`,
       detail: h.coding_slots == null ? "no limit set" : "cloud turns at once, per worker",
@@ -135,24 +173,32 @@ function checks(h: Health, now: number): Check[] {
     ...extra,
     {
       id: "db",
-      label: "Database",
+      label: "Database latency",
       icon: <DatabaseIcon size={18} />,
       tone: h.database_ms > 250 ? "warn" : "good",
       value: `${h.database_ms} ms`,
-      detail: "to answer a query",
+      detail: "query round-trip",
     },
     {
       id: "queue",
       label: "Run queue",
-      icon: <QueueIcon size={18} />,
+      icon: <ListTodoIcon size={18} />,
       tone: queueTone,
       value: h.queue_pending ? `${h.queue_pending} waiting` : "Empty",
       detail: h.queue_oldest_seconds != null ? `oldest for ${duration(h.queue_oldest_seconds)}` : `${h.queue_discarded_24h} given up in 24h`,
     },
     {
+      id: "last-queue-wait",
+      label: "Last queue wait",
+      icon: <HistoryIcon size={18} />,
+      tone: "muted",
+      value: h.last_queue_wait_ms == null ? "No samples" : duration(h.last_queue_wait_ms / 1000),
+      detail: "Most recently claimed dispatch",
+    },
+    {
       id: "worker",
       label: "Workers",
-      icon: <GearSixIcon size={18} />,
+      icon: <SettingsIcon size={18} />,
       tone: workerTone,
       value: h.jobs === "worker" ? ago(h.worker_last_took_at, now) : h.jobs,
       detail: h.jobs === "worker" ? "last took a run" : "no worker queue in this deployment",
@@ -160,7 +206,7 @@ function checks(h: Health, now: number): Check[] {
     {
       id: "stuck",
       label: "Stuck runs",
-      icon: <WarningIcon size={18} />,
+      icon: <TriangleAlertIcon size={18} />,
       tone: h.stuck.length ? "bad" : "good",
       value: h.stuck.length || "None",
       detail: "active, with a lapsed lease",
@@ -168,7 +214,7 @@ function checks(h: Health, now: number): Check[] {
     {
       id: "recovery",
       label: "Needs recovery",
-      icon: <ClockCounterClockwiseIcon size={18} />,
+      icon: <HistoryIcon size={18} />,
       tone: h.recovery_required ? "warn" : "good",
       value: h.recovery_required || "None",
       detail: `coding turns · ${h.interrupted} chat runs interrupted`,
@@ -176,7 +222,7 @@ function checks(h: Health, now: number): Check[] {
     {
       id: "runners",
       label: "Runners",
-      icon: <DesktopTowerIcon size={18} />,
+      icon: <MonitorIcon size={18} />,
       tone: "muted",
       value: `${h.runners_online} of ${h.runners} online`,
       detail: `${h.sandboxes_warm} sandboxes warm · ${h.sandboxes_asleep} asleep`,
@@ -185,12 +231,65 @@ function checks(h: Health, now: number): Check[] {
 }
 
 const TONE_ICON: Record<Tone, ReactNode> = {
-  good: <CheckCircleIcon size={16} weight="fill" />,
-  warn: <WarningCircleIcon size={16} weight="fill" />,
-  bad: <XCircleIcon size={16} weight="fill" />,
-  info: <CheckCircleIcon size={16} weight="fill" />,
-  muted: <CheckCircleIcon size={16} />,
+  good: <CircleCheckIcon size={16} />,
+  warn: <CircleAlertIcon size={16} />,
+  bad: <CircleXIcon size={16} />,
+  info: <CircleCheckIcon size={16} />,
+  muted: <CircleCheckIcon size={16} />,
 };
+
+function GrowthCards() {
+  const q = useQuery({
+    queryKey: ["growth"],
+    queryFn: () => call<GrowthSnapshot>("/admin/observe/growth"),
+    refetchInterval: 300_000,
+    staleTime: 300_000,
+  });
+  if (q.isPending)
+    return (
+      <Card title="Website and downloads">
+        <Loading />
+      </Card>
+    );
+  if (q.isError)
+    return (
+      <Card title="Website and downloads">
+        <Failed error={q.error} />
+      </Card>
+    );
+  const { traffic, downloads } = q.data;
+
+  return (
+    <div className="grid-2">
+      <Card title="Website traffic">
+        {traffic.status === "ready" ? (
+          <>
+            <div className="grid-2">
+              <Tile label="Visits" value={num(traffic.visits)} />
+              <Tile label="Page views" value={num(traffic.page_views)} />
+            </div>
+            <p className="note">Last 7 days. Cloudflare counts traffic from people who accepted analytics.</p>
+          </>
+        ) : (
+          <Empty>{traffic.status === "unconfigured" ? "Cloudflare Web Analytics is not connected." : "Website traffic is temporarily unavailable."}</Empty>
+        )}
+      </Card>
+      <Card title="Release downloads">
+        {downloads.status === "ready" ? (
+          <>
+            <div className="grid-2">
+              <Tile label="Desktop installers" value={num(downloads.desktop)} />
+              <Tile label="CLI archives" value={num(downloads.cli)} />
+            </div>
+            <p className="note">Cumulative GitHub stable release asset downloads, including repeats and updates.</p>
+          </>
+        ) : (
+          <Empty>GitHub download counts are temporarily unavailable.</Empty>
+        )}
+      </Card>
+    </div>
+  );
+}
 
 export function Overview({ go }: { go: (page: string) => void }) {
   const now = useTick();
@@ -327,18 +426,15 @@ export function Overview({ go }: { go: (page: string) => void }) {
         <Card title="Runs per day" aside={<Segmented label="Window" value={days} options={DAYS} onChange={setDays} />}>
           {trends.isError ? <Failed error={trends.error} /> : !trends.data ? <Loading /> : <RunsChart days={t} />}
           <p className="note">
-            Chat runs and coding turns started each day (UTC).{" "}
             <button type="button" className="link" onClick={() => go("failures")}>
               See what failed
             </button>
           </p>
         </Card>
-        <Card title="Tokens per day">
-          {!trends.data ? <Loading /> : <TokensChart days={t} />}
-          <p className="note">Input and output tokens of the runs started each day, chat and coding together.</p>
-        </Card>
+        <Card title="Tokens per day">{!trends.data ? <Loading /> : <TokensChart days={t} />}</Card>
       </div>
       <Card title="Sign-ups per day">{!trends.data ? <Loading /> : <SignupsChart days={t} />}</Card>
+      <GrowthCards />
     </>
   );
 }
@@ -411,7 +507,7 @@ export function Runs() {
 
   return (
     <>
-      <PageHead title="Runs" sub="Every chat run and coding turn, newest first. Named by workspace, project and issue, never by what was asked.">
+      <PageHead title="Runs">
         <Segmented
           label="Kind"
           value={kind}
@@ -492,7 +588,7 @@ export function FailuresPage() {
   const total = d ? d.messages.reduce((s, g) => s + g.count, 0) : 0;
   return (
     <>
-      <PageHead title="Failures" sub="What went wrong, grouped by the error the platform recorded, most frequent first.">
+      <PageHead title="Failures">
         <Segmented label="Window" value={days} options={DAYS} onChange={setDays} />
       </PageHead>
       {q.isPending ? (
@@ -548,7 +644,7 @@ export function CodingPage() {
   const sum = (k: keyof CodingRow) => rows.reduce((s, r) => s + (r[k] as number), 0);
   return (
     <>
-      <PageHead title="Coding" sub="Kai's turns by engine and by where they ran: how they ended, how long they took, and what they cost.">
+      <PageHead title="Coding">
         <Segmented label="Window" value={days} options={DAYS} onChange={setDays} />
       </PageHead>
       <div className="tiles">
@@ -613,6 +709,108 @@ export function CodingPage() {
   );
 }
 
+// ---------------------------------------------------------------- Resources
+
+const mb = (v: number) => (v >= 1024 ? `${(v / 1024).toFixed(1)} GB` : `${Math.round(v)} MB`);
+const ROLE: Record<string, string> = { api: "API", worker: "Worker" };
+
+export function ResourcesPage() {
+  const q = useQuery({ queryKey: ["processes"], queryFn: () => call<Processes>("/admin/observe/processes"), refetchInterval: REFRESH });
+  const now = useTick();
+  const rows = q.data?.processes ?? [];
+  const of = (role: ProcessRow["role"]) => rows.filter((p) => p.role === role);
+  const total = (list: ProcessRow[], k: "rss_mb" | "cpu_percent") => list.reduce((s, p) => s + p[k], 0);
+  const slowest = rows.reduce<number | null>((m, p) => (p.ready_seconds == null ? m : Math.max(m ?? 0, p.ready_seconds)), null);
+  return (
+    <>
+      <PageHead title="Resources" />
+      {q.isPending ? (
+        <Loading />
+      ) : q.isError ? (
+        <Failed error={q.error} />
+      ) : (
+        <>
+          {!q.data.shared && (
+            <p className="note">Without Redis only the API process that answered is shown. Workers and other replicas report through Redis.</p>
+          )}
+          <div className="tiles">
+            <Tile
+              label="API processes"
+              value={num(of("api").length)}
+              foot={`${mb(total(of("api"), "rss_mb"))} · ${total(of("api"), "cpu_percent").toFixed(1)}% CPU`}
+            />
+            <Tile
+              label="Workers"
+              value={num(of("worker").length)}
+              foot={`${mb(total(of("worker"), "rss_mb"))} · ${total(of("worker"), "cpu_percent").toFixed(1)}% CPU`}
+              tone={q.data.shared && !of("worker").length ? "bad" : undefined}
+            />
+            <Tile label="Memory" value={mb(total(rows, "rss_mb"))} foot="resident, every process with its children" />
+            <Tile label="Slowest start" value={slowest == null ? "—" : `${slowest.toFixed(1)} s`} foot="from the process starting to ready" />
+          </div>
+          <Card title="Processes" flush>
+            {!rows.length ? (
+              <Empty>No process has reported in the last 90 seconds.</Empty>
+            ) : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Process</th>
+                      <th>Host</th>
+                      <th className="r">Memory</th>
+                      <th className="r">Peak</th>
+                      <th className="r">CPU</th>
+                      <th className="r">Threads</th>
+                      <th className="r">Started in</th>
+                      <th>Up</th>
+                      <th>Revision</th>
+                      <th>Reported</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((p) => (
+                      <tr key={`${p.role}:${p.host}:${p.pid}:${p.instance}`}>
+                        <td className="strong">
+                          {ROLE[p.role] ?? p.role} <span className="dim num">· {p.pid}</span>
+                        </td>
+                        <td className="mono" title={p.host}>
+                          {p.host.slice(0, 16)}
+                        </td>
+                        <td className="r num">{mb(p.rss_mb)}</td>
+                        <td className="r num">{mb(p.peak_rss_mb)}</td>
+                        <td className="r num">{p.cpu_percent.toFixed(1)}%</td>
+                        <td className="r num" title={p.children ? `${p.children} child processes` : undefined}>
+                          {num(p.threads)}
+                          {p.children ? ` +${p.children}` : ""}
+                        </td>
+                        <td className="r num">{p.ready_seconds == null ? "—" : `${p.ready_seconds.toFixed(1)} s`}</td>
+                        <td>{duration(p.uptime_seconds)}</td>
+                        <td className="mono">{p.revision ? p.revision.slice(0, 7) : "—"}</td>
+                        <td>{ago(p.at, now)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+          {rows.some((p) => p.history.length > 1) && (
+            <div className="grid-2">
+              <Card title="Memory, last hour">
+                <ProcessChart processes={rows} metric="rss_mb" />
+              </Card>
+              <Card title="CPU, last hour">
+                <ProcessChart processes={rows} metric="cpu_percent" />
+              </Card>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- Models
 
 type ModelTotals = { runs: number; coding: number; failed: number; limits: number; tokens: number; cost: number | null };
@@ -654,7 +852,7 @@ export function ModelsPage() {
   );
   return (
     <>
-      <PageHead title="Models" sub="Which providers and models people's own keys are used on: runs, failures, provider limits, tokens and estimated cost.">
+      <PageHead title="Models">
         <Segmented label="Window" value={days} options={DAYS} onChange={setDays} />
       </PageHead>
       {q.isPending ? (
@@ -803,8 +1001,8 @@ export function WorkspacesPage() {
   const rows = (q.data ?? []).filter((w) => !term || w.name.toLowerCase().includes(term) || w.slug.includes(term));
   return (
     <>
-      <PageHead title="Workspaces" sub="Workspaces by how much they used dotrix: runs, failures, tokens and coding cost. Click a heading to sort.">
-        <DesignInput
+      <PageHead title="Workspaces">
+        <input
           className="input"
           type="search"
           placeholder="Find a workspace"
@@ -887,43 +1085,54 @@ export function AuditPage() {
   };
   return (
     <>
-      <PageHead title="Audit log" sub="What happened, by whom and in which workspace. Details stay in the workspace: they can carry what people wrote.">
-        <DesignInput
+      <PageHead title="Audit log">
+        <input
           className="input mono"
           placeholder="Action starts with…"
           value={action}
           onChange={(e) => filter(setAction)(e.target.value.trim())}
           aria-label="Filter by action"
         />
-        <DesignInput
+        <input
           className="input mono"
           placeholder="Workspace slug"
           value={workspace}
           onChange={(e) => filter(setWorkspace)(e.target.value.trim())}
           aria-label="Filter by workspace"
         />
-        <select className="input" value={actor} onChange={(e) => filter(setActor)(e.target.value)} aria-label="Filter by who acted">
-          <option value="">Anyone</option>
-          <option value="user">People</option>
-          <option value="agent">Agents</option>
-          <option value="system">System</option>
-        </select>
-        <DesignInput
-          className="input"
-          type="date"
-          value={since}
-          max={until || undefined}
-          onChange={(e) => filter(setSince)(e.target.value)}
-          aria-label="From date"
+        <SelectField
+          aria-label="Filter by who acted"
+          value={actor}
+          onValueChange={(value) => filter(setActor)(value)}
+          options={[
+            { value: "", label: "Anyone" },
+            { value: "user", label: "People" },
+            { value: "agent", label: "Agents" },
+            { value: "system", label: "System" },
+          ]}
         />
-        <DesignInput
-          className="input"
-          type="date"
-          value={until}
-          min={since || undefined}
-          onChange={(e) => filter(setUntil)(e.target.value)}
-          aria-label="Up to date"
-        />
+        <label className="date-field">
+          <span>From</span>
+          <input
+            className="input"
+            type="date"
+            value={since}
+            max={until || undefined}
+            onChange={(e) => filter(setSince)(e.target.value)}
+            aria-label="From date"
+          />
+        </label>
+        <label className="date-field">
+          <span>To</span>
+          <input
+            className="input"
+            type="date"
+            value={until}
+            min={since || undefined}
+            onChange={(e) => filter(setUntil)(e.target.value)}
+            aria-label="Up to date"
+          />
+        </label>
       </PageHead>
       <div className="fchips">
         {AUDIT_FILTERS.map((f) => (
@@ -1000,7 +1209,7 @@ export function AdminsPage({ meId }: { meId: string }) {
 
   return (
     <>
-      <PageHead title="Admins" sub="Who can sign in to this console. Owners manage admins; viewers can only read." />
+      <PageHead title="Admins" />
       <Card title="Invite an admin">
         <form
           className="ad-invite"
@@ -1010,7 +1219,7 @@ export function AdminsPage({ meId }: { meId: string }) {
             invite.mutate();
           }}
         >
-          <DesignInput
+          <input
             className="input"
             type="email"
             placeholder="Email address"
@@ -1019,13 +1228,18 @@ export function AdminsPage({ meId }: { meId: string }) {
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             required
           />
-          <select className="input" aria-label="Role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as AdminRole })}>
-            <option value="viewer">Viewer: reads only</option>
-            <option value="owner">Owner: manages admins</option>
-          </select>
-          <ActionButton type="submit" className="btn btn-primary" disabled={invite.isPending}>
+          <SelectField
+            aria-label="Role"
+            value={form.role}
+            onValueChange={(value) => setForm({ ...form, role: value as AdminRole })}
+            options={[
+              { value: "viewer", label: "Viewer: reads only" },
+              { value: "owner", label: "Owner: manages admins" },
+            ]}
+          />
+          <button type="submit" className="btn btn-primary" disabled={invite.isPending}>
             {invite.isPending ? "Inviting…" : "Send invite"}
-          </ActionButton>
+          </button>
         </form>
         {made && (
           <p className="ad-note" role="status">
@@ -1033,7 +1247,7 @@ export function AdminsPage({ meId }: { meId: string }) {
             {made.link_path && (
               <>
                 {" "}
-                <InlineCode className="mono">{`${location.origin}${made.link_path}`}</InlineCode>
+                <code className="mono">{`${location.origin}${made.link_path}`}</code>
               </>
             )}
           </p>
@@ -1045,82 +1259,84 @@ export function AdminsPage({ meId }: { meId: string }) {
         ) : admins.isPending ? (
           <Loading />
         ) : (
-          <table className="ad-table">
-            <thead>
-              <tr>
-                <th>Admin</th>
-                <th>Role</th>
-                <th>Last sign-in</th>
-                <th>State</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {admins.data.map((a) => {
-                const me = a.id === meId;
-                return (
-                  <tr key={a.id}>
-                    <td>
-                      <b>{a.name}</b> <span className="mono dim">{a.email}</span>
-                      {me && <span className="tag">you</span>}
-                    </td>
-                    <td>{ROLE_LABEL[a.role]}</td>
-                    <td>{a.last_sign_in_at ? <span title={when(a.last_sign_in_at)}>{ago(a.last_sign_in_at, now)}</span> : "never"}</td>
-                    <td>
-                      {a.disabled_at ? <Pill tone="warn">Disabled</Pill> : <Pill tone="good">Active</Pill>}{" "}
-                      {a.two_factor ? <span className="tag">2FA</span> : <span className="tag">no 2FA yet</span>}
-                    </td>
-                    <td className="ad-row-actions">
-                      <button
-                        className="link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const role: AdminRole = a.role === "owner" ? "viewer" : "owner";
-                          if (window.confirm(`Make ${a.email} ${role === "owner" ? "an owner" : "a viewer"}?`)) change.mutate({ id: a.id, body: { role } });
-                        }}
-                      >
-                        {a.role === "owner" ? "Make viewer" : "Make owner"}
-                      </button>
-                      <button
-                        className="link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          const disabled = !a.disabled_at;
-                          if (!disabled || window.confirm(`Disable ${a.email}? They are signed out everywhere.`))
-                            change.mutate({ id: a.id, body: { disabled } });
-                        }}
-                      >
-                        {a.disabled_at ? "Enable" : "Disable"}
-                      </button>
-                      {a.two_factor && !me && (
+          <div className="table-wrap">
+            <table className="ad-table">
+              <thead>
+                <tr>
+                  <th>Admin</th>
+                  <th>Role</th>
+                  <th>Last sign-in</th>
+                  <th>State</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {admins.data.map((a) => {
+                  const me = a.id === meId;
+                  return (
+                    <tr key={a.id}>
+                      <td>
+                        <b>{a.name}</b> <span className="mono dim">{a.email}</span>
+                        {me && <span className="tag">you</span>}
+                      </td>
+                      <td>{ROLE_LABEL[a.role]}</td>
+                      <td>{a.last_sign_in_at ? <span title={when(a.last_sign_in_at)}>{ago(a.last_sign_in_at, now)}</span> : "never"}</td>
+                      <td>
+                        {a.disabled_at ? <Pill tone="warn">Disabled</Pill> : <Pill tone="good">Active</Pill>}{" "}
+                        {a.two_factor ? <span className="tag">2FA</span> : <span className="tag">no 2FA yet</span>}
+                      </td>
+                      <td className="ad-row-actions">
                         <button
                           className="link"
                           type="button"
                           disabled={busy}
-                          onClick={() =>
-                            window.confirm(`Reset the two-factor sign-in of ${a.email}? They are signed out and set it up again at their next sign-in.`) &&
-                            resetTwoFactor.mutate(a.id)
-                          }
+                          onClick={() => {
+                            const role: AdminRole = a.role === "owner" ? "viewer" : "owner";
+                            if (window.confirm(`Make ${a.email} ${role === "owner" ? "an owner" : "a viewer"}?`)) change.mutate({ id: a.id, body: { role } });
+                          }}
                         >
-                          Reset 2FA
+                          {a.role === "owner" ? "Make viewer" : "Make owner"}
                         </button>
-                      )}
-                      <button
-                        className="link"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => window.confirm(`Remove ${a.email}? Their account is deleted and they are signed out.`) && remove.mutate(a.id)}
-                      >
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                        <button
+                          className="link"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            const disabled = !a.disabled_at;
+                            if (!disabled || window.confirm(`Disable ${a.email}? They are signed out everywhere.`))
+                              change.mutate({ id: a.id, body: { disabled } });
+                          }}
+                        >
+                          {a.disabled_at ? "Enable" : "Disable"}
+                        </button>
+                        {a.two_factor && !me && (
+                          <button
+                            className="link"
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              window.confirm(`Reset the two-factor sign-in of ${a.email}? They are signed out and set it up again at their next sign-in.`) &&
+                              resetTwoFactor.mutate(a.id)
+                            }
+                          >
+                            Reset 2FA
+                          </button>
+                        )}
+                        <button
+                          className="link"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => window.confirm(`Remove ${a.email}? Their account is deleted and they are signed out.`) && remove.mutate(a.id)}
+                        >
+                          Remove
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
       <Card title="Pending invites" flush>
@@ -1131,22 +1347,24 @@ export function AdminsPage({ meId }: { meId: string }) {
         ) : invites.data.length === 0 ? (
           <Empty>No invites waiting.</Empty>
         ) : (
-          <table className="ad-table">
-            <tbody>
-              {invites.data.map((i) => (
-                <tr key={i.id}>
-                  <td className="mono">{i.email}</td>
-                  <td>{ROLE_LABEL[i.role]}</td>
-                  <td>expires {ago(i.expires_at, now)}</td>
-                  <td className="ad-row-actions">
-                    <button className="link" type="button" disabled={revoke.isPending} onClick={() => revoke.mutate(i.id)}>
-                      Revoke
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="ad-table">
+              <tbody>
+                {invites.data.map((i) => (
+                  <tr key={i.id}>
+                    <td className="mono">{i.email}</td>
+                    <td>{ROLE_LABEL[i.role]}</td>
+                    <td>expires {ago(i.expires_at, now)}</td>
+                    <td className="ad-row-actions">
+                      <button className="link" type="button" disabled={revoke.isPending} onClick={() => revoke.mutate(i.id)}>
+                        Revoke
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
     </>
@@ -1226,8 +1444,8 @@ export function TrailPage() {
   });
   return (
     <>
-      <PageHead title="Admin activity" sub="Who signed in to this console, who failed to, and what changed on admin accounts. Never passwords or links.">
-        <DesignInput
+      <PageHead title="Admin activity">
+        <input
           className="input mono"
           placeholder="Action starts with…"
           value={action}

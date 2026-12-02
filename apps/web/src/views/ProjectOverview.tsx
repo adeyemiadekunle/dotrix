@@ -1,4 +1,3 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Project overview and activity. dotrix adds
 // "Ask in Chat" for a summary, and the agents' latest conversations about the project.
 
@@ -61,27 +60,37 @@ export function ProjectOverview({ p }: { p: Project }) {
                     {p.repo ? "Repository setup" : "Connect repository"}
                   </a>
                 )}
-                <ActionButton className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>
+                <button className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>
                   <Ic n="pencil" s={13} />
                   Edit
-                </ActionButton>
+                </button>
               </div>
             </div>
             <div className="panel-b" style={{ fontSize: 14, lineHeight: 1.6, color: "var(--text)" }}>
-              {p.desc}
+              {p.desc?.trim() && p.desc.trim() !== "No description yet." ? (
+                p.desc
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    No project purpose yet.
+                  </span>
+                  {allowed("projects:manage") && (
+                    <button className="btn btn-secondary btn-sm" onClick={() => editProject(p.id)}>
+                      <Ic n="pencil" s={13} />
+                      Add project purpose
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </section>
           {isLive() && p.repo && (
             <section className="panel" aria-label="Repository baseline">
               <div className="panel-b">
-                <h2>Understand this repository</h2>
-                <p>
-                  Inventory the code, review cited explanations and add goals that code cannot establish. Confirm the baseline’s limits before planning
-                  substantial changes.
-                </p>
-                <ActionButton className="btn btn-secondary" onClick={() => go("project", { id: p.key, tab: "knowledge" }, { search: "view=coverage" })}>
+                <h2>Repository baseline</h2>
+                <button className="btn btn-secondary" onClick={() => go("project", { id: p.key, tab: "knowledge" }, { search: "view=coverage" })}>
                   Review repository baseline
-                </ActionButton>
+                </button>
               </div>
             </section>
           )}
@@ -135,9 +144,9 @@ export function ProjectOverview({ p }: { p: Project }) {
             <div className="panel-h">
               <h2>Coming up</h2>
               <div className="acts">
-                <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("project", { id: p.key, tab: "list" })}>
+                <button className="btn btn-sm btn-ghost" onClick={() => go("project", { id: p.key, tab: "list" })}>
                   View list
-                </ActionButton>
+                </button>
               </div>
             </div>
             {soon.length ? (
@@ -212,10 +221,10 @@ export function ProjectOverview({ p }: { p: Project }) {
             <div className="panel-h">
               <h2>Ask the agents</h2>
               <div className="acts">
-                <ActionButton className="btn btn-sm btn-secondary" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
+                <button className="btn btn-sm btn-secondary" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
                   <Ic n="message-square" s={13} />
                   Ask in Chat
-                </ActionButton>
+                </button>
               </div>
             </div>
             <div className="panel-b">
@@ -235,7 +244,7 @@ export function ProjectOverview({ p }: { p: Project }) {
                   </div>
                 ))
               ) : (
-                <span className="faint">Ask for a summary of what changed, what&apos;s blocked, and what&apos;s due.</span>
+                <span className="faint">No conversations yet.</span>
               )}
             </div>
           </section>
@@ -274,9 +283,9 @@ export function ProjectOverview({ p }: { p: Project }) {
             <div className="panel-h">
               <h2>Recent activity</h2>
               <div className="acts">
-                <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("project", { id: p.key, tab: "activity" })}>
+                <button className="btn btn-sm btn-ghost" onClick={() => go("project", { id: p.key, tab: "activity" })}>
                   View all
-                </ActionButton>
+                </button>
               </div>
             </div>
             <div className="panel-b feed">{acts.length ? acts.map((a) => <ActItem key={a.id} a={a} />) : <span className="faint">No activity yet</span>}</div>
@@ -314,7 +323,9 @@ export function ProjectActivity({ p }: { p: Project }) {
           </div>
         ))
       ) : (
-        <Empty icon="activity" title="No activity yet" text="Changes to this project will appear here." />
+        <div className="panel">
+          <Empty icon="activity" title="No activity yet" text="Changes to this project will appear here." />
+        </div>
       )}
     </div>
   );

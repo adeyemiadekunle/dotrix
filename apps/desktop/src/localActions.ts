@@ -60,6 +60,16 @@ export class LocalActions {
   async run(folder: string, tree: string, action: keyof LocalProfile) {
     const command = this.profile(folder)[action];
     if (!command) throw new Error("Save a command for this action first");
+    return this._spawn(folder, tree, command, 5 * 60_000);
+  }
+
+  async exec(folder: string, tree: string, commandText: string) {
+    const command = cleanCommand(commandText);
+    if (!command) throw new Error("Enter a single-line command (at most 500 characters)");
+    return this._spawn(folder, tree, command, 60_000);
+  }
+
+  private async _spawn(folder: string, tree: string, command: string, timeoutMs: number) {
     const release = await reserveLocalAction(folder, tree);
     const output = new Lines();
     let child;
@@ -96,7 +106,7 @@ export class LocalActions {
     const timeout = setTimeout(() => {
       timedOut = true;
       void stop();
-    }, 5 * 60_000);
+    }, timeoutMs);
     let confirmed = false;
     try {
       const exitCode = await Promise.race([result, interrupted]);

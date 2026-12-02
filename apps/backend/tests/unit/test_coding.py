@@ -14,6 +14,7 @@ from dotrix_backend.modules.coding.models import CodingAgent
 from dotrix_backend.modules.coding.sandbox import run_process, sandbox_policy
 from dotrix_backend.modules.coding.schemas import RunnerHeartbeat, RunnerResult
 from dotrix_backend.modules.coding.tools import (
+    CLAUDE_ENV,
     OPENCODE_PROVIDERS,
     TOOLS,
     ClaudeCode,
@@ -32,6 +33,16 @@ def _settings(**values) -> Settings:
     base = {"database_url": "postgresql+asyncpg://localhost/unused", "jwt_secret": "x" * 40,
             "anthropic_api_key": None, "openai_api_key": None}
     return Settings(**{**base, **values})  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("agent", list(CodingAgent))
+def test_hosted_research_keeps_the_selected_browser_and_is_opt_in(agent: CodingAgent) -> None:
+    engine = tool_for(agent, "openai:test")
+    assert engine is not None
+    session = "a" * 32
+    assert "research-mcp.mjs" not in " ".join(engine.command("openai:test", browser=True))
+    argv = " ".join(engine.command("openai:test", browser=True, browser_engine="agent-browser", research=(session, True)))
+    assert "agent-browser-mcp.mjs" in argv and "research-mcp.mjs" in argv and session in argv
 
 
 def test_claude_code_events_become_steps_and_tokens() -> None:
@@ -67,7 +78,8 @@ def test_claude_code_events_become_steps_and_tokens() -> None:
     overloaded = tool.parse(json.dumps({**retry, "error_status": 529, "error": "overloaded"}), usage)
     assert overloaded.failed is None and overloaded.steps[0].text == "A model call failed (overloaded); retry 1"
     argv = tool.command("claude-opus-5-5")
-    assert argv[:3] == ["claude", "-p", "--bare"] and argv[-2:] == ["--model", "claude-opus-5-5"]
+    assert argv[:4] == ["env", *CLAUDE_ENV] and argv[-2:] == ["--model", "claude-opus-5-5"]
+    assert argv[4:8] == ["claude", "-p", "--setting-sources", ""] and "--bare" not in argv
     assert "dontAsk" in argv and "--dangerously-skip-permissions" not in argv
 
 
@@ -121,19 +133,21 @@ def test_codex_events_become_steps_and_tokens() -> None:
 def test_tools_follow_only_the_persons_own_keys() -> None:
     legacy = _settings(openai_api_key=SecretStr("server"), anthropic_api_key=SecretStr("server"), server_model_keys=True)
     assert choose_agent(legacy) is None
-    assert choose_agent(legacy, {"openai"}) is CodingAgent.CODEX
-    assert choose_agent(legacy, {"anthropic"}) is CodingAgent.CLAUDE_CODE
-    assert choose_agent(legacy, {"openai", "anthropic"}) is CodingAgent.CODEX
-    assert choose_agent(legacy, {"openai"}, preferred="claude-code") is CodingAgent.CODEX
+    assert choose_agent(legacy, {"openai"}) is CodingAgent.FX
+    assert choose_agent(legacy, {"anthropic"}) is CodingAgent.FX
+    assert choose_agent(legacy, {"openai", "anthropic"}) is CodingAgent.FX
+    assert choose_agent(legacy, {"openai"}, preferred="claude-code") is CodingAgent.FX
+    assert choose_agent(legacy, {"openai"}, preferred="codex") is CodingAgent.CODEX
 
 
 def test_a_persons_default_needs_a_compatible_key_and_auto_supports_other_providers() -> None:
     both = _settings(openai_api_key=SecretStr("o"), anthropic_api_key=SecretStr("a"))
     assert choose_agent(both, {"anthropic", "openai"}, preferred="claude-code") is CodingAgent.CLAUDE_CODE
     assert choose_agent(both, {"anthropic", "openai"}, preferred="opencode") is CodingAgent.OPENCODE
-    assert choose_agent(_settings(), {"xai"}) is CodingAgent.OPENCODE
+    assert choose_agent(_settings(), {"xai"}) is CodingAgent.FX
     assert model_for(_settings(), CodingAgent.OPENCODE, {"xai"}) == "xai:grok-4.7"
-    assert choose_agent(_settings(), {"xai"}, preferred="codex") is CodingAgent.OPENCODE
+    assert choose_agent(_settings(), {"xai"}, preferred="codex") is CodingAgent.FX
+    assert choose_agent(_settings(), {"google_genai"}) is CodingAgent.OPENCODE
     assert choose_agent(_settings(openai_api_key=SecretStr("  "))) is None
     for provider in ("xai", "deepseek", "mistral", "groq", "openrouter", "nvidia"):
         spec = OPENCODE_PROVIDERS[provider]
@@ -190,6 +204,127 @@ def test_the_policy_reaches_nothing_by_itself() -> None:
     policy = sandbox_policy()
     assert policy["network_policies"] == {} and "/" not in policy["filesystem_policy"]["read_write"]
     assert policy["landlock"]["compatibility"] == "hard_requirement"
+
+
+def test_a_sessions_hosts_become_passthrough_endpoints_for_any_program() -> None:
+    policy = sandbox_policy(["registry.npmjs.org", "*.example.com", "registry.example.com:8443"])
+    [rule] = policy["network_policies"].values()
+    assert rule["endpoints"] == [
+        {"host": "registry.npmjs.org", "port": 443, "tls": "skip"},
+        {"host": "**.example.com", "port": 443, "tls": "skip"},  # *.domain is every host under it, as in the policy
+        {"host": "registry.example.com", "port": 8443, "tls": "skip"},
+    ]
+    assert rule["binaries"] == [{"path": "/**"}]
+
+
+async def test_openshell_opens_its_sandbox_with_the_sessions_hosts(tmp_path, monkeypatch) -> None:
+    import json
+    import uuid
+
+    from dotrix_backend.core.settings import Settings
+    from dotrix_backend.modules.coding.sandbox import OpenShellSandbox
+    from dotrix_backend.modules.coding.tools import ClaudeCode
+
+    calls, policies = [], []
+
+    async def cli(self, *args, env=None):
+        calls.append(list(args))
+        if args[:2] == ("sandbox", "create"):
+            policies.append(json.loads(open(args[args.index("--policy") + 1]).read()))
+        return ""
+
+    monkeypatch.setattr(OpenShellSandbox, "cli", cli)
+    (tmp_path / "a.txt").write_text("x")
+    sandbox = OpenShellSandbox(Settings(database_url="postgresql+asyncpg://localhost/unused",
+                                        jwt_secret="test-only-secret-long-enough-for-settings"))
+    session = await sandbox.open(uuid.uuid4(), tmp_path, ClaudeCode(), "sk-test", allow=["pypi.org"])
+    assert policies[0]["network_policies"]["project_hosts"]["endpoints"] == [{"host": "pypi.org", "port": 443, "tls": "skip"}]
+    assert "sk-test" not in " ".join(" ".join(c) for c in calls)  # the key goes to the provider by environment
+    await session.close()
+    assert ["sandbox", "delete", session.name] in calls
+
+
+def test_a_secret_host_is_inspected_by_its_provider_not_relayed() -> None:
+    from dotrix_backend.modules.coding.sandbox import secret_profile
+    from dotrix_backend.modules.coding.secrets import HostSecret
+
+    policy = sandbox_policy(["registry.npmjs.org", "pypi.org"], ["registry.npmjs.org"])
+    assert policy["network_policies"]["project_hosts"]["endpoints"] == [{"host": "pypi.org", "port": 443, "tls": "skip"}]
+    assert sandbox_policy(["registry.npmjs.org"], ["registry.npmjs.org"])["network_policies"] == {}
+    npm = secret_profile("ps-x-1", HostSecret("NPM_TOKEN", "registry.npmjs.org", 443, "Authorization", "Bearer ", "v", 1))
+    assert npm["credentials"] == [{"name": "value", "description": "Host secret NPM_TOKEN", "env_vars": ["NPM_TOKEN"],
+                                   "required": True, "auth_style": "bearer"}]
+    assert npm["endpoints"] == [{"host": "registry.npmjs.org", "port": 443, "protocol": "rest", "access": "read-write",
+                                 "enforcement": "enforce"}]
+    api = secret_profile("ps-x-2", HostSecret("TEST_API", "api.example.com", 8443, "X-Api-Key", "", "v", 1))
+    assert api["credentials"][0]["auth_style"] == "header" and api["credentials"][0]["header_name"] == "X-Api-Key"
+    assert api["endpoints"][0]["port"] == 8443
+
+
+async def test_openshell_attaches_a_provider_per_secret_and_removes_them(tmp_path, monkeypatch) -> None:
+    import uuid
+
+    from dotrix_backend.core.settings import Settings
+    from dotrix_backend.modules.coding.sandbox import OpenShellSandbox
+    from dotrix_backend.modules.coding.secrets import HostSecret
+    from dotrix_backend.modules.coding.tools import ClaudeCode
+
+    calls, envs, profiles = [], [], []
+
+    async def cli(self, *args, env=None):
+        calls.append(list(args))
+        envs.append(env or {})
+        if args[:3] == ("provider", "profile", "import"):
+            profiles.append(open(args[args.index("-f") + 1]).read())
+        return ""
+
+    monkeypatch.setattr(OpenShellSandbox, "cli", cli)
+    (tmp_path / "a.txt").write_text("x")
+    sandbox = OpenShellSandbox(Settings(database_url="postgresql+asyncpg://localhost/unused",
+                                        jwt_secret="test-only-secret-long-enough-for-settings"))
+    run_id = uuid.uuid4()
+    secret = HostSecret("NPM_TOKEN", "registry.npmjs.org", 443, "Authorization", "Bearer ", "npm-real-value", 1)
+    session = await sandbox.open(run_id, tmp_path, ClaudeCode(), "sk-test", allow=["registry.npmjs.org"],
+                                 secrets=[secret])
+    provider = f"ps-{run_id.hex[-13:]}-1"
+    assert len(provider) <= 19
+    assert ["provider", "create", "--name", provider, "--type", provider, "--credential", "NPM_TOKEN"] in calls
+    assert any(e.get("NPM_TOKEN") == "npm-real-value" for e in envs)  # by environment only
+    assert "npm-real-value" not in " ".join(" ".join(c) for c in calls) and "npm-real-value" not in "".join(profiles)
+    create = next(c for c in calls if c[:2] == ["sandbox", "create"])
+    assert create[create.index("--provider") + 1] != provider and provider in create
+    await session.close()
+    assert ["provider", "delete", provider] in calls and ["provider", "profile", "delete", provider] in calls
+
+
+async def test_openshell_detaches_a_setup_only_secret(tmp_path, monkeypatch) -> None:
+    import uuid
+
+    from dotrix_backend.core.settings import Settings
+    from dotrix_backend.modules.coding.sandbox import OpenShellSandbox
+    from dotrix_backend.modules.coding.secrets import HostSecret
+    from dotrix_backend.modules.coding.tools import ClaudeCode
+
+    calls = []
+
+    async def cli(self, *args, env=None):
+        calls.append(list(args))
+        return ""
+
+    monkeypatch.setattr(OpenShellSandbox, "cli", cli)
+    (tmp_path / "a.txt").write_text("x")
+    sandbox = OpenShellSandbox(Settings(database_url="postgresql+asyncpg://localhost/unused",
+                                        jwt_secret="test-only-secret-long-enough-for-settings"))
+    run_id = uuid.uuid4()
+    session = await sandbox.open(run_id, tmp_path, ClaudeCode(), "sk-test", allow=["pypi.org"], secrets=[
+        HostSecret("PYPI_TOKEN", "pypi.org", 443, "Authorization", "Bearer ", "v", 1, "setup")])
+    provider = f"ps-{run_id.hex[-13:]}-1"
+    await session.drop_secrets(["PYPI_TOKEN"])
+    assert ["sandbox", "provider", "detach", session.name, provider] in calls
+    assert session.secret_providers == [] and session.profiles == []
+    calls.clear()
+    await session.close()  # what was already removed isn't removed again
+    assert ["provider", "delete", provider] not in calls
 
 
 async def test_a_process_is_streamed_and_killed_on_cancel_or_timeout() -> None:
@@ -344,7 +479,7 @@ def test_opencode_runs_on_the_provider_its_model_names() -> None:
 
 def test_opencode_uses_an_available_personal_provider_without_server_keys() -> None:
     model = {"coding_opencode_model": "openai:gpt-5.5"}
-    assert choose_agent(_settings(**model), {"openai"}) is CodingAgent.CODEX
+    assert choose_agent(_settings(**model), {"openai"}) is CodingAgent.FX
     assert choose_agent(_settings(coding_agent="opencode", **model), {"openai"}) is CodingAgent.OPENCODE
     assert choose_agent(_settings(coding_agent="opencode", **model), {"anthropic"}) is CodingAgent.OPENCODE
     assert choose_agent(_settings(coding_agent="opencode"), {"openai"}) is CodingAgent.OPENCODE
@@ -480,9 +615,9 @@ def test_a_run_uses_only_a_supplied_personal_key() -> None:
     assert run_key(claude, hosted, {}) is None
     # A tool can code where there's a key for its provider: the workspace's or the person's, or the server's.
     assert choose_agent(_settings()) is None
-    assert choose_agent(_settings(), {"anthropic"}) is CodingAgent.CLAUDE_CODE
-    assert choose_agent(_settings(), {"openai"}) is CodingAgent.CODEX
-    assert choose_agent(hosted) is None and choose_agent(hosted, {"anthropic"}) is CodingAgent.CLAUDE_CODE
+    assert choose_agent(_settings(), {"anthropic"}) is CodingAgent.FX
+    assert choose_agent(_settings(), {"openai"}) is CodingAgent.FX
+    assert choose_agent(hosted) is None and choose_agent(hosted, {"anthropic"}) is CodingAgent.FX
     opencode = _settings(coding_agent="opencode", coding_opencode_model="google_genai:gemini-3-pro")
     assert choose_agent(opencode, {"anthropic"}) is CodingAgent.OPENCODE
     assert choose_agent(opencode, {"google_genai"}) is CodingAgent.OPENCODE
@@ -493,21 +628,24 @@ def test_a_session_codes_on_its_model_and_the_engine_follows_it() -> None:
     from dotrix_backend.modules.coding.tools import engine_for, kai_models
 
     settings = _settings(coding_fx_model="openai:gpt-6.1")
-    keys = {"anthropic", "openai", "xai"}
+    keys = {"anthropic", "openai", "xai", "google_genai"}
     models = kai_models(settings, keys)
     claude = next(m for m in models if m.startswith("anthropic:"))
     gpt = next(m for m in models if m.startswith("openai:"))
     grok = next(m for m in models if m.startswith("xai:"))
-    # Nothing preferred: the model's provider's own engine, else OpenCode.
-    assert engine_for(settings, claude, keys) is CodingAgent.CLAUDE_CODE
-    assert engine_for(settings, gpt, keys) is CodingAgent.CODEX
-    assert engine_for(settings, grok, keys) is CodingAgent.OPENCODE
+    gemini = next(m for m in models if m.startswith("google_genai:"))
+    # Nothing preferred: the Kai runtime's fx where it supports the model, else OpenCode.
+    assert engine_for(settings, claude, keys) is CodingAgent.FX
+    assert engine_for(settings, gpt, keys) is CodingAgent.FX
+    assert engine_for(settings, grok, keys) is CodingAgent.FX
+    assert engine_for(settings, gemini, keys) is CodingAgent.OPENCODE
     # A preferred engine (Account → Your models) wins where it can run the model.
     assert engine_for(settings, gpt, keys, "opencode") is CodingAgent.OPENCODE
+    assert engine_for(settings, gpt, keys, "codex") is CodingAgent.CODEX
     assert engine_for(settings, grok, keys, "fx") is CodingAgent.FX
     assert engine_for(settings, claude, keys, "fx") is CodingAgent.FX  # through Anthropic's OpenAI-compatible endpoint
-    assert engine_for(settings, claude, keys) is CodingAgent.CLAUDE_CODE  # but Auto stays on Claude Code
-    assert engine_for(settings, claude, keys, "codex") is CodingAgent.CLAUDE_CODE
+    assert engine_for(settings, claude, keys, "claude-code") is CodingAgent.CLAUDE_CODE
+    assert engine_for(settings, claude, keys, "codex") is CodingAgent.FX
     assert "anthropic:x" not in kai_models(settings, {"openai"})
 
 
@@ -532,3 +670,194 @@ def test_a_runner_base_commit_accepts_a_real_id_or_none():
     for value in ("0123456789abcdef0123456789abcdef01234567", None):
         assert RunnerHeartbeat(lease_token=1, base_sha=value).base_sha == value
         assert RunnerResult(lease_token=1, outcome="no_changes", base_sha=value).base_sha == value
+
+
+def test_agent_browser_mcp_selector_and_step_descriptions() -> None:
+    from dotrix_backend.modules.coding.tools import (
+        AGENT_BROWSER_MCP,
+        BROWSER_MCP,
+        Fx,
+        _describe_browser,
+        browser_mcp,
+        tool_for,
+    )
+
+    assert browser_mcp() == BROWSER_MCP
+    assert browser_mcp("agent-browser") == AGENT_BROWSER_MCP
+    fx = tool_for(CodingAgent.FX, "openai:gpt-5.5", _settings())
+    assert isinstance(fx, Fx)
+    argv = fx.command("openai:gpt-5.5", browser=True, browser_engine="agent-browser")
+    assert json.loads(argv[argv.index("--mcp-config") + 1]) == AGENT_BROWSER_MCP
+    claude_argv = ClaudeCode().command("claude-haiku-5-5", browser=True, browser_engine="agent-browser")
+    assert json.loads(claude_argv[claude_argv.index("--mcp-config") + 1]) == AGENT_BROWSER_MCP
+
+    assert _describe_browser("browser_open", {"url": "http://localhost:3000"}) == "Opened http://localhost:3000 in the browser"
+    assert _describe_browser("browser_snapshot", {}) == "Read the page"
+    assert _describe_browser("browser_click", {"ref": "@e2"}) == "Clicked @e2"
+    assert _describe_browser("browser_fill", {"ref": "@e3", "text": "ada"}) == "Filled in @e3"
+    assert _describe_browser("browser_screenshot", {"filename": "proof.png"}) == "Took a screenshot"
+    assert _describe_browser("browser_close", {}) == "Closed the browser"
+
+
+def test_coding_agent_legacy_rolls_back_defaults_while_allowing_explicit_fx() -> None:
+    from dotrix_backend.modules.coding.tools import engine_for, kai_models
+
+    settings = _settings(coding_agent="legacy", coding_fx_model="openai:gpt-6.1")
+    keys = {"anthropic", "openai", "xai"}
+    models = kai_models(settings, keys)
+    claude = next(m for m in models if m.startswith("anthropic:"))
+    gpt = next(m for m in models if m.startswith("openai:"))
+    grok = next(m for m in models if m.startswith("xai:"))
+
+    assert engine_for(settings, claude, keys) is CodingAgent.CLAUDE_CODE
+    assert engine_for(settings, gpt, keys) is CodingAgent.CODEX
+    assert engine_for(settings, grok, keys) is CodingAgent.OPENCODE
+    assert choose_agent(settings, {"openai"}) is CodingAgent.CODEX
+    assert choose_agent(settings, {"anthropic"}) is CodingAgent.CLAUDE_CODE
+    assert choose_agent(settings, {"xai"}) is CodingAgent.OPENCODE
+    assert engine_for(settings, claude, keys, "fx") is CodingAgent.FX
+    assert choose_agent(settings, {"openai"}, preferred="fx") is CodingAgent.FX
+
+
+def _flag(argv: list[str], name: str) -> str:
+    return argv[argv.index(name) + 1]
+
+
+def test_claude_code_starts_kai_s_workers_and_lists_them_with_its_background_tasks() -> None:
+    """Its subagents (`Agent`): Kai's workers by name (`--agents`) and its own general-purpose one, each within
+    `--tools`. The events are as Claude Code 2.1.323 printed them against a scripted model."""
+    tool, usage = ClaudeCode(), Usage()
+    argv = tool.command(None)
+    assert "Agent" in _flag(argv, "--tools").split(",") and "Agent" in _flag(argv, "--allowedTools").split(",")
+    agents = json.loads(_flag(argv, "--agents"))
+    assert set(agents) == {"explorer", "tester", "triage", "reviewer"}
+    assert agents["explorer"]["tools"] == ["Read", "Glob", "Grep"]
+    assert agents["tester"]["tools"] == ["Bash", "Read", "Glob", "Grep"]
+    assert agents["explorer"]["maxTurns"] == 30 and agents["explorer"]["prompt"].startswith("You are one of Kai's workers.")
+    lines = [
+        {"type": "system", "subtype": "init", "model": "claude-haiku-5-5", "tools": ["Agent", "Read"]},
+        {"type": "assistant", "parent_tool_use_id": None, "message": {"id": "msg_1", "content": [
+            {"type": "tool_use", "id": "toolu_0001", "name": "Agent",
+             "input": {"subagent_type": "explorer", "description": "find the answer", "prompt": "What is the answer?"}}],
+            "usage": {"input_tokens": 10, "output_tokens": 1}}},
+        {"type": "system", "subtype": "task_started", "task_id": "ae4ac377f695a5bd0", "tool_use_id": "toolu_0001",
+         "description": "find the answer", "subagent_type": "explorer", "is_backgrounded": True, "task_type": "local_agent"},
+        # The helper's own messages: what it does is named for it, and its words are its report's, not Kai's.
+        {"type": "assistant", "parent_tool_use_id": "toolu_0001", "message": {"id": "msg_2", "content": [
+            {"type": "tool_use", "id": "toolu_0002", "name": "Read", "input": {"file_path": "/sandbox/repo/a.py"}},
+            {"type": "text", "text": "HELPER-REPORT: the answer is 42"}], "usage": {"input_tokens": 10, "output_tokens": 1}}},
+        {"type": "system", "subtype": "task_notification", "task_id": "ae4ac377f695a5bd0", "tool_use_id": "toolu_0001",
+         "status": "completed", "summary": "HELPER-REPORT: the answer is 42"},
+        {"type": "system", "subtype": "task_notification", "task_id": "ae4ac377f695a5bd0", "status": "completed"},
+        {"type": "system", "subtype": "task_started", "task_id": "b1", "task_type": "local_bash", "description": "npm test"},
+        # Its report comes back as another turn of the same run: not a new start.
+        {"type": "system", "subtype": "init", "model": "claude-haiku-5-5"},
+        {"type": "assistant", "parent_tool_use_id": None, "message": {"id": "msg_3", "content": [
+            {"type": "text", "text": "The answer is 42."}], "usage": {"input_tokens": 10, "output_tokens": 1}}},
+    ]
+    steps = [(s.kind, s.text, s.ref) for line in lines for s in tool.parse(json.dumps(line), usage).steps]
+    assert steps == [
+        ("step", "Started (claude-haiku-5-5)", None),
+        ("tool", "Asked explorer to find the answer", None),
+        ("background-running", "explorer: find the answer", "worker:ae4ac377f695a5bd0"),
+        ("tool", "Read a.py (explorer)", None),
+        ("background-done", "explorer: find the answer", "worker:ae4ac377f695a5bd0"),
+        ("text", "The answer is 42.", None),
+    ]
+    assert usage.input_tokens == 30  # the helper's model calls count too
+
+
+def test_codex_s_helpers_are_capped_and_listed_with_its_background_tasks() -> None:
+    """Codex's subagents (`multi_agent`): at most two at once, none starting its own; `collab_tool_call` items as
+    Codex 0.169.0 printed them against a scripted model."""
+    tool, usage = Codex(), Usage()
+    argv = tool.command("openai:gpt-5.5")
+    assert "agents.max_threads=3" in argv and "agents.max_depth=1" in argv
+    parent, child = "01a21eaf-8f1d-7f83-a3de-4185e5f2b9d5", "01a21eaf-9024-75e2-b26b-8cb8b5688f6d"
+    lines = [
+        {"type": "item.started", "item": {"id": "item_1", "type": "collab_tool_call", "tool": "spawn_agent",
+         "sender_thread_id": parent, "receiver_thread_ids": [], "prompt": "What is the answer?", "agents_states": {},
+         "status": "in_progress"}},
+        {"type": "item.completed", "item": {"id": "item_1", "type": "collab_tool_call", "tool": "spawn_agent",
+         "sender_thread_id": parent, "receiver_thread_ids": [child], "prompt": "What is the answer?",
+         "agents_states": {child: {"status": "pending_init", "message": None}}, "status": "completed"}},
+        {"type": "item.completed", "item": {"id": "item_2", "type": "collab_tool_call", "tool": "wait",
+         "sender_thread_id": parent, "receiver_thread_ids": [child], "prompt": None,
+         "agents_states": {child: {"status": "completed", "message": "HELPER-REPORT: the answer is 42"}},
+         "status": "completed"}},
+        {"type": "item.completed", "item": {"id": "item_3", "type": "collab_tool_call", "tool": "close_agent",
+         "sender_thread_id": parent, "receiver_thread_ids": [child], "agents_states": {child: {"status": "shutdown"}}}},
+    ]
+    steps = [(s.kind, s.text, s.ref) for line in lines for s in tool.parse(json.dumps(line), usage).steps]
+    assert steps == [
+        ("tool", "Asked a helper to What is the answer?", None),
+        ("background-running", "a helper: What is the answer?", f"worker:{child}"),
+        ("background-done", "a helper: What is the answer?", f"worker:{child}"),  # closing it after isn't news
+    ]
+
+
+def test_opencode_starts_kai_s_workers_under_their_own_permissions() -> None:
+    """OpenCode runs a subagent under its own permissions, not its caller's (2.3.0): each of Kai's workers may use
+    only its own tools. Its report comes back to the turn unseen by the stream, so how it ended is read from the
+    session's export after the turn."""
+    tool, usage = OpenCode(OPENCODE_PROVIDERS["nvidia"]), Usage()
+    argv = tool.command("nvidia:test")
+    config = json.loads(next(a.partition("=")[2] for a in argv if a.startswith("OPENCODE_CONFIG_CONTENT=")))
+    agents = config["agents"]
+    assert set(agents) == {"explorer", "tester", "triage", "reviewer"} and agents["explorer"]["mode"] == "subagent"
+    rules = agents["explorer"]["permissions"]
+    assert rules[0] == {"action": "*", "resource": "*", "effect": "deny"}
+    allowed = [r["action"] for r in rules if r["effect"] == "allow"]
+    assert allowed == ["read", "glob", "grep"]
+    assert [r["action"] for r in agents["tester"]["permissions"] if r["effect"] == "allow"] == ["shell", "read", "glob", "grep"]
+    assert {"subagent", "skill", "webfetch", "websearch", "question"} <= {r["action"] for r in rules[1 + len(allowed):]}
+    child = "ses_de154d512ffexbbL1tNSzobxl6"
+    event = {"type": "tool_use", "sessionID": "ses_parent", "part": {"type": "tool", "id": "call-2", "tool": "subagent",
+             "state": {"status": "completed", "input": {"agent": "explorer", "description": "find the answer",
+                                                        "prompt": "What is the answer?"},
+                       "metadata": {"metadata": {"sessionID": child, "status": "running"}},
+                       "output": "The subagent is working in the background"}}}
+    steps = [(s.kind, s.text, s.ref) for s in tool.parse(json.dumps(event), usage).steps]
+    assert steps == [("tool", "Asked explorer to find the answer", None),
+                     ("background-running", "explorer: find the answer", f"worker:{child}")]
+    tool.read_usage(json.dumps({"cost": 0, "turn": [], "helpers": [[child, "completed"], ["ses_other", "error"]]}), usage)
+    assert [(s.kind, s.ref) for s in usage.late] == [("background-done", f"worker:{child}")]
+
+
+def test_opencode_s_totals_read_how_its_helpers_ended_from_the_session_export(tmp_path) -> None:
+    """`_OPENCODE_TOTALS` on an export shaped as OpenCode 2.3.0 wrote one: a helper's report is a `synthetic`
+    message; an earlier turn's are left out."""
+    import shutil
+    import subprocess
+
+    from dotrix_backend.modules.coding.tools import _OPENCODE_TOTALS
+
+    if not shutil.which("node"):
+        pytest.skip("Needs Node")
+    export = {"info": {"cost": 0.01}, "messages": [
+        {"type": "user", "text": "earlier"},
+        {"type": "synthetic", "text": '<subagent sessionID="ses_old" state="completed" description="x">\nold\n</subagent>'},
+        {"type": "user", "text": "Use your helper\n"},
+        {"type": "assistant", "id": "msg_1", "tokens": {"input": 10, "output": 5}},
+        {"type": "synthetic", "text": '<subagent sessionID="ses_new" state="completed" description="find">\nHELPER\n</subagent>'},
+        {"type": "assistant", "id": "msg_2", "tokens": {"input": 10, "output": 5}},
+        {"type": "idle", "outcome": "succeeded"},
+    ]}
+    out = subprocess.run(["node", "-e", _OPENCODE_TOTALS], input=json.dumps(export), capture_output=True, text=True,
+                         timeout=30, check=True)
+    totals = json.loads(out.stdout)
+    assert totals["helpers"] == [["ses_new", "completed"]] and [s["id"] for s in totals["turn"]] == ["msg_1", "msg_2"]
+
+
+def test_a_runner_may_report_kai_s_helpers_as_background_tasks() -> None:
+    """A local turn's helpers are listed as a cloud turn's (`background-<state>`, `ref` `worker:<id>`), and a claim says
+    the platform takes them: a runner that doesn't see it (an older platform) reports them as steps."""
+    from dotrix_backend.modules.coding.schemas import CodingClaim
+
+    beat = RunnerHeartbeat.model_validate({"lease_token": 1, "events": [
+        {"kind": "background-running", "text": "explorer: find the answer", "ref": "worker:ae4ac377"},
+        {"kind": "background-done", "text": "explorer: find the answer", "ref": "worker:ae4ac377"}]})
+    assert [e.kind for e in beat.events] == ["background-running", "background-done"]
+    with pytest.raises(ValidationError):
+        RunnerHeartbeat.model_validate({"lease_token": 1, "events": [{"kind": "background-anything", "text": "x"}]})
+    assert CodingClaim.model_fields["helper_events"].default is True

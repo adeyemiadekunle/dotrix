@@ -1,5 +1,4 @@
-import { SelectionInput } from "@dotrix/ui/components/selection-input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { SelectField } from "@dotrix/ui/components/select";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
@@ -63,56 +62,50 @@ export function GitHubIssueImport({ scope, projectKey }: { scope: Scope | undefi
           <h2>Import GitHub Issues</h2>
         </div>
         <div className="panel-b">
-          <p>Copy selected issues from this project's connected repository. Preview up to 50 GitHub items per page; pull requests are excluded.</p>
-          <p className="muted">
-            This is a one-time import. Dotrix owns the imported title, description, state, labels and assignee afterward. Later edits on either side do not
-            sync. Existing Dotrix tasks are never overwritten.
-          </p>
-          <p className="faint">
-            All imports are Tasks. Comments, attachments, milestones, GitHub Projects, relationships and other issue types are not imported. Unknown or multiple
-            assignees remain unassigned. Closing without completion requires manual review.
-          </p>
+          <p className="muted">This is a one-time import (up to 50 per page; pull requests excluded; does not sync afterward).</p>
           {!scope ? (
             <p>Sample imports are read-only. Sign in to import into your project.</p>
           ) : (
             <>
               <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
-                <label>
-                  GitHub state{" "}
-                  <select
+                <div className="row" style={{ gap: 8 }}>
+                  <span>GitHub state</span>
+                  <SelectField
+                    size="sm"
                     aria-label="GitHub state"
-                    className="input"
                     disabled={busy}
                     value={state}
-                    onChange={(e) => {
-                      setState(e.target.value as typeof state);
+                    onValueChange={(value) => {
+                      setState(value as typeof state);
                       setPage(1);
                       reset();
                     }}
-                  >
-                    <option value="all">All</option>
-                    <option value="open">Open</option>
-                    <option value="closed">Closed</option>
-                  </select>
-                </label>
-                <label>
-                  Open issues become{" "}
-                  <select
+                    options={[
+                      { value: "all", label: "All" },
+                      { value: "open", label: "Open" },
+                      { value: "closed", label: "Closed" },
+                    ]}
+                  />
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <span>Open issues become</span>
+                  <SelectField
+                    size="sm"
                     aria-label="Open issues become"
-                    className="input"
                     disabled={busy}
                     value={openStatus}
-                    onChange={(e) => {
-                      setOpenStatus(e.target.value as typeof openStatus);
+                    onValueChange={(value) => {
+                      setOpenStatus(value as typeof openStatus);
                       reset();
                     }}
-                  >
-                    <option value="backlog">Backlog</option>
-                    <option value="todo">To do</option>
-                  </select>
-                </label>
+                    options={[
+                      { value: "backlog", label: "Backlog" },
+                      { value: "todo", label: "To do" },
+                    ]}
+                  />
+                </div>
                 <span>Page {page}</span>
-                <ActionButton
+                <button
                   className="btn btn-sm btn-secondary"
                   disabled={busy || page === 1}
                   onClick={() => {
@@ -121,8 +114,8 @@ export function GitHubIssueImport({ scope, projectKey }: { scope: Scope | undefi
                   }}
                 >
                   Previous page
-                </ActionButton>
-                <ActionButton
+                </button>
+                <button
                   className="btn btn-sm btn-secondary"
                   disabled={busy || !snapshot?.has_more}
                   onClick={() => {
@@ -131,27 +124,23 @@ export function GitHubIssueImport({ scope, projectKey }: { scope: Scope | undefi
                   }}
                 >
                   Next page
-                </ActionButton>
-                <ActionButton className="btn btn-sm btn-primary" disabled={busy} onClick={() => preview.mutate()}>
+                </button>
+                <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => preview.mutate()}>
                   {preview.isPending ? "Loading…" : "Load preview"}
-                </ActionButton>
+                </button>
               </div>
               {preview.isError && <p role="alert">{errorMessage(preview.error)}</p>}
               {snapshot && (
                 <>
-                  <p>
-                    <b>{snapshot.repository}</b> → <b>{projectKey}</b>. Visible to people who can access this project. Preview expires{" "}
-                    {new Date(snapshot.expires_at).toLocaleTimeString()}.
-                  </p>
                   <p className="faint">
-                    Closed completed issues become Done only when you confirm. {snapshot.skipped_pull_requests} pull requests excluded from this page.{" "}
-                    {snapshot.has_more ? "More GitHub items are available on the next page." : "End of this GitHub listing."}
+                    <b>{snapshot.repository}</b> → <b>{projectKey}</b> · {snapshot.skipped_pull_requests} PRs skipped · Expires{" "}
+                    {new Date(snapshot.expires_at).toLocaleTimeString()}
                   </p>
                   {!snapshot.items.length && <p>No issues on this page.</p>}
                   {snapshot.items.map((item) => (
                     <article key={item.source_id} className="panel" style={{ padding: 12, marginBottom: 8 }}>
                       <label>
-                        <SelectionInput
+                        <input
                           type="checkbox"
                           aria-label={`Select GitHub issue ${item.number}`}
                           disabled={busy || !!imported.data || item.blocked || !!item.existing_key}
@@ -186,25 +175,15 @@ export function GitHubIssueImport({ scope, projectKey }: { scope: Scope | undefi
                     </article>
                   ))}
                   <label>
-                    <SelectionInput
-                      aria-label="I reviewed the selected content and mappings and want to share these tasks with this project."
-                      type="checkbox"
-                      checked={ack}
-                      disabled={busy || !!imported.data}
-                      onChange={(e) => setAck(e.target.checked)}
-                    />{" "}
-                    I reviewed the selected content and mappings and want to share these tasks with this project.
+                    <input type="checkbox" checked={ack} disabled={busy || !!imported.data} onChange={(e) => setAck(e.target.checked)} /> I reviewed the
+                    selected content and want to import these tasks.
                   </label>
                   <p>
-                    <ActionButton className="btn btn-primary" disabled={busy || !selected.length || !ack || !!imported.data} onClick={() => imported.mutate()}>
+                    <button className="btn btn-primary" disabled={busy || !selected.length || !ack || !!imported.data} onClick={() => imported.mutate()}>
                       {imported.isPending ? "Importing…" : `Import ${selected.length} selected issues`}
-                    </ActionButton>
+                    </button>
                   </p>
-                  {imported.isError && (
-                    <p role="alert">
-                      {errorMessage(imported.error)} A lost-response retry uses this same preview and selection. Changed source content requires a new preview.
-                    </p>
-                  )}
+                  {imported.isError && <p role="alert">{errorMessage(imported.error)}</p>}
                   {imported.data && (
                     <div role="status">
                       <p>
@@ -212,14 +191,14 @@ export function GitHubIssueImport({ scope, projectKey }: { scope: Scope | undefi
                         {imported.data.items.filter((item) => item.outcome !== "created").length} skipped.
                       </p>
                       {imported.data.items.map((item) => (
-                        <ActionButton
+                        <button
                           key={item.source_id}
                           className="btn btn-sm btn-ghost"
                           disabled={item.outcome === "deleted_task"}
                           onClick={() => openTask(item.issue_key)}
                         >
                           {item.issue_key} · {item.outcome.replaceAll("_", " ")}
-                        </ActionButton>
+                        </button>
                       ))}
                     </div>
                   )}
@@ -227,9 +206,9 @@ export function GitHubIssueImport({ scope, projectKey }: { scope: Scope | undefi
               )}
             </>
           )}
-          <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("project", { id: projectKey, tab: "board" })}>
+          <button className="btn btn-sm btn-ghost" onClick={() => go("project", { id: projectKey, tab: "board" })}>
             Back to board
-          </ActionButton>
+          </button>
         </div>
       </section>
     </div>

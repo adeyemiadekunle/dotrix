@@ -1,21 +1,24 @@
-import { Code as InlineCode } from "@dotrix/ui/astryx";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
+import { useAtPicker } from "../components/AtPicker";
+import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
+import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
+import { ChatLoadingState } from "@dotrix/ui/components/chat/chat-states";
+import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";
+import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
+import { Select, SelectContent, SelectField, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
 import {
-  ChatLayout,
-  ChatMessageList,
-  ChatMessage,
-  ChatMessageBubble,
   ChatComposer,
   ChatComposerInput,
+  ChatLayout,
+  ChatMessageList,
   ChatSendButton,
-  type ChatComposerInputHandle,
+  CodingOptions,
+  ComplexSelector,
+  DesignButton,
+  InlineCode,
   Lightbox,
   Selector,
-  ComplexSelector,
-  type ComplexSelectorHandle,
-  Button as DesignButton,
-} from "@dotrix/ui/astryx";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+} from "../components/chat-ui";
 // dotrix's workspace Chat: conversations grouped by project (and
 // "General"), a new chat with project, agent, and model; replies with what the agent did
 // and the changes it proposes; and a card for each of Kai's sessions started from a conversation, linking to it in Codes.
@@ -23,7 +26,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 // Conversations and sessions come from the API (TanStack Query); projects, people, and issues still from the store.
 // URL: ?thread=ID&project=KEY (or &across=1), ?project=KEY (new chat), ?q=, ?agent=. Older ?session= and ?tab=coding links open in Codes.
 import { useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ComponentProps } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 
 import {
   isActive,
@@ -31,6 +34,7 @@ import {
   providerName,
   runTitle,
   useContinueRun,
+  useCompactThread,
   useRunSteps,
   useModels,
   useChatRuntimeOptions,
@@ -59,6 +63,7 @@ import {
   isActive as isOpenTurn,
   useCodingAvailability,
   useCodingSession,
+  useCodingLive,
   useCodingSessionStream,
   useCodingSessions,
   useDecideCoding,
@@ -78,31 +83,50 @@ import { useCrossConversations, useCrossStream, useCrossThread, useSendCross, us
 import type { Scope } from "@/lib/issues";
 import { CiSensitiveNote } from "../components/CiSensitiveNote";
 import { LimitNotice } from "../components/LimitNotice";
-import { approvalModes, defaultApproval } from "../core/can";
+import { allowed, approvalModes, defaultApproval, canManageIssues } from "../core/can";
 import { openPop, openTask } from "../core/actions";
 import { desktop, desktopBrowser, useBrowserSettings, useDesktopRunners, type DesktopRunner } from "../core/desktop";
-import { DotsLoader, Ic } from "../core/icons";
+import { Ic } from "../core/icons";
+import { chatPromptReceipt, codePromptReceipt, type PromptReceipt } from "../core/promptMeta";
+import { chatInitLabel, codeInitLabel } from "../core/sessionStatus";
+import { newProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
-import { MOD, ago, greeting } from "../core/utils";
+import { ago, greeting } from "../core/utils";
+import { skillRegistry, useApi } from "../data/account";
 import { isLive, live } from "../data/live";
 import { useLiveAllTasks, useLiveKnowledgeFiles } from "../../lib/workspace-data";
-import { D, S, canSee, me, proj, projByKey, render, task, who } from "../data/store";
+import { D, S, canSee, me, proj, projByKey, render, who } from "../data/store";
 import { useAgents, useProjects } from "../data/lists";
 import { useAllTasks } from "../data/tasks";
 import { Markdown } from "@/components/markdown";
 import { PublishChatOutcome } from "../components/PublishChatOutcome";
+import { ChangeCard } from "../components/Changes";
 import { RunApprovals } from "../components/RunApprovals";
 import { openDocument } from "./Knowledge";
 import { Av, PIcon } from "../ui/helpers";
 import { moodOf } from "../core/presence";
 import { Face } from "../ui/face";
 import { toast } from "../ui/toast";
-import { CODING_AGENT, CODING_TOOLS } from "../data/seed-dotrix";
-import { CODING_VIEWS, CodingPanes, type CodingView } from "../components/SidePanel";
+import { CODING_AGENT, CODING_TOOLS } from "../core/team";
+import { CODING_VIEWS, CodingPanes, codingPaneType, newCodingPane, useActivePane, type CodingPaneId, type CodingView } from "../components/SidePanel";
 import { BackgroundTasks, KaiBackground } from "../components/BackgroundTasks";
+import { TurnPlan } from "../components/TurnPlan";
+import { extractTurnPlan } from "../core/turnPlan";
 import { SessionDetails, modeName } from "../components/SessionDetails";
 import { useConversationTasks, useReviewRunQueries, useReviewRuns, type SpecialistTask } from "@/lib/team";
-import { SessionListToggle, SessionSidebarContext, useSessionSidebar } from "../components/SessionSidebar";
+import { SessionTabs } from "../components/SessionTabs";
+import {
+  codingSlashSkills,
+  CommandMenu,
+  EffortPick,
+  matchingCommands,
+  SLASH_COMMANDS,
+  typedTrigger,
+  withoutTrigger,
+  WorkerChip,
+  type ModelEffort,
+  type WorkerName,
+} from "../components/CodingCommands";
 import { ChoiceCard, type Choice } from "../components/ChoiceCard";
 import {
   ChainOfThought,
@@ -119,10 +143,9 @@ import {
   TraceList,
   type Usage,
 } from "../components/AgentTrace";
-import { Splitter, useStoredFlag, useStoredSize, useStoredText } from "../ui/splitter";
+import { useStoredText } from "../ui/splitter";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@dotrix/ui/components/trace";
 
-const css = (o: Record<string, string | number>) => o as CSSProperties;
 const agentName = (h: string) =>
   CODING_TOOLS.some((tool) => tool.id === h || tool.id === `agent:${h}`) ? CODING_AGENT.name : (D().agents.find((a) => a.handle === h)?.name ?? h);
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
@@ -210,12 +233,16 @@ function useRows(ws: string | undefined) {
 
 const threadSearch = (r: Pick<Row, "id" | "projectKey">) => (r.projectKey ? `thread=${r.id}&project=${r.projectKey}` : `thread=${r.id}&across=1`);
 
-function ThreadRow({ row, on }: { row: Row; on: boolean }) {
+function ThreadRow({ row, on, onPick }: { row: Row; on: boolean; onPick: () => void }) {
   return (
-    <button
+    <ActionButton
       className={`sitem ${on ? "on" : ""}`}
       style={{ height: "auto", padding: "6px 8px", alignItems: "flex-start" }}
-      onClick={() => open(threadSearch(row))}
+      aria-label={`${row.title} · ${ago(row.at)}`}
+      onClick={() => {
+        onPick();
+        open(threadSearch(row));
+      }}
     >
       <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
         <span className="trunc" style={{ display: "block", fontWeight: on ? 500 : 400 }}>
@@ -227,11 +254,11 @@ function ThreadRow({ row, on }: { row: Row; on: boolean }) {
         </span>
       </span>
       {row.waiting && <span className="sdot" style={{ background: "var(--amber)", marginTop: 6 }} aria-label="Waiting for a decision" />}
-    </button>
+    </ActionButton>
   );
 }
 
-const STATUS: Record<CodingSession["status"], [string, string]> = {
+export const STATUS: Record<CodingSession["status"], [string, string]> = {
   awaiting_approval: ["Waiting for approval", "amber"],
   queued: ["Queued", ""],
   running: ["Working", "accent"],
@@ -248,16 +275,34 @@ const BUSY: CodingSession["status"][] = ["awaiting_approval", "queued", "running
 const WAITING: CodingSession["status"][] = ["awaiting_approval", "changes_ready"];
 
 /** Shared session chrome keeps sample and live panes on the same responsive layout. */
-export function SessionHeader({ className = "", children, ...props }: ComponentProps<"div">) {
+export function SessionHeader({ className = "", children, ref, ...props }: ComponentProps<"div">) {
+  const ownRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const head = ownRef.current;
+    const conv = head?.closest<HTMLElement>(".conv");
+    if (!head || !conv) return;
+    const update = () => conv.style.setProperty("--cs-head-h", `${head.offsetHeight}px`);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(head);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <div {...props} className={`row cs-head ${className}`}>
-      <SessionListToggle />
+    <div
+      {...props}
+      ref={(node) => {
+        ownRef.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      }}
+      className={`row cs-head ${className}`}
+    >
       {children}
     </div>
   );
 }
 
-export function SessionRow({ cs, on }: { cs: CodingSession; on: boolean }) {
+export function SessionRow({ cs, on, onPick }: { cs: CodingSession; on: boolean; onPick: () => void }) {
   const [label0, c] = STATUS[cs.status];
   const label = cs.location === "local" && cs.status === "queued" ? "Waiting for your computer" : label0;
   const title = cs.title ?? cs.issue_title;
@@ -267,7 +312,10 @@ export function SessionRow({ cs, on }: { cs: CodingSession; on: boolean }) {
         className={`sitem ${on ? "on" : ""}`}
         aria-label={`${cs.issue_key} ${title} · ${label}`}
         title={title}
-        onClick={() => openCoding(`session=${cs.session_id}`)}
+        onClick={() => {
+          onPick();
+          openCoding(`session=${cs.session_id}`);
+        }}
       >
         <span className="cs-row-copy">
           <span className="cs-row-title">
@@ -279,12 +327,14 @@ export function SessionRow({ cs, on }: { cs: CodingSession; on: boolean }) {
             )}
             {title}
           </span>
-          <span className="cs-row-meta">
-            <span className="mono">{cs.issue_key}</span>
-            <span>· {ago(ms(cs.updated_at))}</span>
-            {cs.pr_number && <span>· PR #{cs.pr_number}</span>}
+          <span className="cs-row-foot">
+            <span className="cs-row-meta">
+              {cs.issue_key && <span className="mono">{cs.issue_key} ·</span>}
+              <span>{ago(ms(cs.updated_at))}</span>
+              {cs.pr_number && <span>· PR #{cs.pr_number}</span>}
+            </span>
+            <span className={`badge ${c}`}>{label}</span>
           </span>
-          <span className={`badge ${c}`}>{label}</span>
         </span>
       </button>
       <ActionButton
@@ -441,6 +491,7 @@ export function Message({
   m,
   projectId,
   tag,
+  receipt,
   sources,
   usage,
   children,
@@ -448,6 +499,7 @@ export function Message({
   m: Msg;
   projectId: string | null;
   tag?: string;
+  receipt?: PromptReceipt | null;
   /** The pages a reply read (S1, S2, …): its "[S1]" become inline citations, and they're listed under it. */
   sources?: Run["sources"];
   /** A reply's tokens, shown to whoever asked for it (and owners and admins). */
@@ -463,77 +515,98 @@ export function Message({
     m.role === "agent" ? refsOf(projectId, m.text, m.activity, isLive() ? liveTasks : undefined, isLive() ? liveDocs : undefined) : { tasks: [], docs: [] };
   const p = proj(projectId ?? "");
   const admin = me()?.role === "Owner" || me()?.role === "Admin";
-  // Laid out as Codes lays out a session (Claude Code's): what a person wrote in a bubble on the right, its edge on
-  // the message box's; an agent's reply under its face and name, flush with the message box's left edge.
   if (m.role === "user")
     return (
-      <ChatMessage data-sender="user" sender="user" className="dotrix-message">
-        <ChatMessageBubble className="dotrix-user-bubble">{m.text}</ChatMessageBubble>
-        <div className="chat-ask-meta">
-          {tag && <span className="badge">{tag}</span>}
-          {m.by !== D().me && <span>{w?.name ?? "Someone"} ·</span>}
-          <time>{ago(m.at)}</time>
-          <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(m.text)} aria-label="Copy what you wrote" data-tip="Copy">
-            <Ic n="copy" s={13} />
-          </ActionButton>
-          <Av id={m.by} cls="sm" tip={false} />
-        </div>
+      <>
+        <ChatMessage
+          data-sender="user"
+          side="outgoing"
+          className="chat-msg dotrix-message"
+          footer={
+            <div className="chat-ask-meta">
+              {tag && <span className="badge">{tag}</span>}
+              {m.by !== D().me && <span>{w?.name ?? "Someone"} ·</span>}
+              <time>{ago(m.at)}</time>
+              {receipt && (
+                <span className="row" style={{ gap: 3 }} aria-label={receipt.label}>
+                  <Ic n={receipt.read ? "check-check" : "clock"} s={12} />
+                  {receipt.label}
+                </span>
+              )}
+              <ActionButton
+                className="ibtn ibtn-xs"
+                onClick={() => copyText(m.text)}
+                aria-label={m.by === D().me ? "Copy prompt" : "Copy message"}
+                data-tip="Copy prompt"
+              >
+                <Ic n="copy" s={13} />
+              </ActionButton>
+              <Av id={m.by} cls="sm" tip={false} />
+            </div>
+          }
+        >
+          {m.text}
+        </ChatMessage>
         {children}
-      </ChatMessage>
+      </>
     );
   return (
-    <ChatMessage data-sender="assistant" sender="assistant" className="dotrix-message">
-      <div className="who">
-        <Face c={agent?.c ?? "#57544E"} size={22} mood="idle" />
-        <b>{agent?.name ?? agentName(m.by)}</b>
-        {agent && <span className="role">{agent.role}</span>}
-        <time>{ago(m.at)}</time>
-        {tag && <span className="badge">{tag}</span>}
-        {usage && (usage.mine || admin) ? (
-          <ContextUsage usage={usage} />
-        ) : m.tokens && admin ? (
-          <span className="faint">{(m.tokens / 1000).toFixed(1)}k tokens</span>
-        ) : null}
-      </div>
-      <div className="body">
-        {m.activity && m.activity.length > 0 && <ChainOfThought steps={m.activity} />}
-        {m.text && (
-          <div className="md">
-            <Markdown
-              cite={
-                sources?.length
-                  ? (label) => {
-                      const source = sources.find((x) => x.label === label);
-                      return source ? <Citation source={source} /> : undefined;
-                    }
-                  : undefined
-              }
-            >
-              {m.text}
-            </Markdown>
-          </div>
-        )}
-        {m.role === "agent" && sources?.length ? <Sources sources={sources} /> : null}
-        {(refs.tasks.length > 0 || refs.docs.length > 0) && (
-          <div className="chat-refs">
-            {refs.tasks.map((k) => (
-              <button key={k} className="ref" onClick={() => openTask(isLive() ? k : D().tasks.find((t) => t.key === k)!.id)}>
-                <Ic n="square-check" s={12} />
-                {k}
+    <ChatTranscriptReply
+      data-sender="assistant"
+      className="chat-msg dotrix-message"
+      avatar={<Face c={agent?.c ?? "#57544E"} size={24} mood="idle" />}
+      author={
+        <div className="who">
+          <b>{agent?.name ?? agentName(m.by)}</b>
+          {agent && <span className="role">{agent.role}</span>}
+          <time>{ago(m.at)}</time>
+          {tag && <span className="badge">{tag}</span>}
+          {usage && (usage.mine || admin) ? (
+            <ContextUsage usage={usage} />
+          ) : m.tokens && admin ? (
+            <span className="faint">{(m.tokens / 1000).toFixed(1)}k tokens</span>
+          ) : null}
+        </div>
+      }
+      beforeBody={m.activity?.length ? <ChainOfThought steps={m.activity} /> : undefined}
+      bubbleProps={{ className: "md" }}
+      body={
+        m.text ? (
+          <Markdown
+            cite={
+              sources?.length
+                ? (label) => {
+                    const source = sources.find((x) => x.label === label);
+                    return source ? <Citation source={source} /> : undefined;
+                  }
+                : undefined
+            }
+          >
+            {m.text}
+          </Markdown>
+        ) : undefined
+      }
+    >
+      {m.role === "agent" && sources?.length ? <Sources sources={sources} /> : null}
+      {(refs.tasks.length > 0 || refs.docs.length > 0) && (
+        <div className="chat-refs">
+          {refs.tasks.map((k) => (
+            <button key={k} className="ref" onClick={() => openTask(isLive() ? k : D().tasks.find((t) => t.key === k)!.id)}>
+              <Ic n="square-check" s={12} />
+              {k}
+            </button>
+          ))}
+          {p &&
+            refs.docs.map((d) => (
+              <button key={d} className="ref" onClick={() => openDocument(p, d)}>
+                <Ic n="file-text" s={12} />
+                {d}
               </button>
             ))}
-            {p &&
-              refs.docs.map((d) => (
-                <button key={d} className="ref" onClick={() => openDocument(p, d)}>
-                  <Ic n="file-text" s={12} />
-                  {d}
-                </button>
-              ))}
-          </div>
-        )}
-        {children}
-      </div>
-    </ChatMessage>
+        </div>
+      )}
+      {children}
+    </ChatTranscriptReply>
   );
 }
 
@@ -562,6 +635,9 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
           m={{ id: run.id, role: "user", by: run.requested_by_id ?? D().me, at: ms(run.created_at), text: run.message || runTitle(run) }}
           projectId={projectId}
           tag={WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
+          receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
+            started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
+          })}
         />
       )}
       {shows && (reply.text || run.approvals?.length || limited || broke) ? (
@@ -583,6 +659,16 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
                 }
           }
         >
+          {stream && stream.activity && (
+            <Trace className="agent-trace" aria-live="polite">
+              <TraceLine status="running">
+                <TraceIcon>
+                  <Ic n="spinner-gap" cls="animate-spin" />
+                </TraceIcon>
+                <TraceTitle>{stream.activity}</TraceTitle>
+              </TraceLine>
+            </Trace>
+          )}
           {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
           {scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply && (
             <PublishChatOutcome scope={scope} runId={run.id} reply={run.reply} />
@@ -708,6 +794,7 @@ function Pick({
   label,
   lead,
   plain = false,
+  variant = "default",
   groupOf,
 }: {
   value: string;
@@ -717,6 +804,7 @@ function Pick({
   lead?: React.ReactNode;
   /** Compact text trigger for the composer and its options menu. */
   plain?: boolean;
+  variant?: "default" | "ghost";
   /** Options under headings (the Model Selector's providers): each option's group, "" for none. */
   groupOf?: (value: string) => string;
 }) {
@@ -729,7 +817,37 @@ function Pick({
   return (
     <span className={plain ? "dotrix-inline-picker" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       {lead}
-      <Selector label={label} isLabelHidden value={value} onChange={onChange} options={choices} hasSearch={options.length > 8} size="sm" />
+      <Selector label={label} isLabelHidden value={value} onChange={onChange} options={choices} hasSearch={options.length > 8} size="sm" variant={variant} />
+    </span>
+  );
+}
+
+/** Standalone Approval mode selector rendered directly in the composer toolbar (not inside +). */
+export function ApprovalPick({
+  value,
+  onChange,
+  options,
+}: {
+  value: ApprovalMode;
+  onChange: (value: ApprovalMode) => void;
+  options: [ApprovalMode, string, string][];
+}) {
+  const tip = options.find(([v]) => v === value)?.[2];
+  return (
+    <span className="cmp-approval-wrap" data-tip={tip}>
+      <Select value={value} onValueChange={(next) => onChange(next as ApprovalMode)}>
+        <SelectTrigger size="sm" variant="ghost" aria-label="Approvals" className={`cmp-approval-trigger ${value === "auto" ? "amber" : ""}`}>
+          <Ic n="shield-check" s={12} />
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent aria-label="Approvals">
+          {options.map(([val, label]) => (
+            <SelectItem key={val} value={val}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </span>
   );
 }
@@ -787,10 +905,15 @@ function WhereItCodes({
       <span className="composer-menu-heading">Environment</span>
       {localReady || folder ? (
         <DesignButton
-          label={localReady ? localLabel : `${localLabel} (${starting ? "Starting…" : folder?.state === "failed" ? "Stopped" : "Not ready"})`}
+          label={
+            <>
+              <span>{localReady ? localLabel : `${localLabel} (${starting ? "Starting…" : folder?.state === "failed" ? "Stopped" : "Not ready"})`}</span>
+              {location === "local" && <Ic n="check" s={14} cls="composer-menu-check" />}
+            </>
+          }
           variant="ghost"
           className="composer-menu-option"
-          icon={<Ic n="laptop" s={16} />}
+          icon={<Ic n="laptop" s={15} />}
           aria-pressed={location === "local"}
           isDisabled={!localReady}
           data-tip={folder?.folder ?? localWhy ?? undefined}
@@ -808,7 +931,7 @@ function WhereItCodes({
           label={folder ? (folder.state === "failed" ? "Choose the folder again" : "Choose another folder") : "Add a folder"}
           variant="ghost"
           className="composer-menu-option"
-          icon={<Ic n="folder-plus" s={16} />}
+          icon={<Ic n="folder-plus" s={15} />}
           isDisabled={starting}
           onClick={() => {
             onAdd();
@@ -817,10 +940,15 @@ function WhereItCodes({
         />
       )}
       <DesignButton
-        label="Cloud sandbox"
+        label={
+          <>
+            <span>Cloud sandbox</span>
+            {location === "cloud" && <Ic n="check" s={14} cls="composer-menu-check" />}
+          </>
+        }
         variant="ghost"
         className="composer-menu-option"
-        icon={<Ic n="cloud" s={16} />}
+        icon={<Ic n="cloud" s={15} />}
         aria-pressed={location === "cloud"}
         data-tip={cloudReady ? "In a sandbox on the platform" : (cloudWhy ?? undefined)}
         onClick={() => choose("cloud")}
@@ -829,8 +957,19 @@ function WhereItCodes({
   );
 }
 
+export const SAMPLE_COMPOSER_MODELS = ["openai:gpt-5.4", "anthropic:claude-sonnet-5-5"];
+const LEVEL = (name: string, label: string) => ({ name, label });
+/** The sample models' effort levels, as their providers document them (a real workspace reads them from the provider). */
+const SAMPLE_EFFORTS: Record<string, ModelEffort> = {
+  "openai:gpt-5.4": { levels: [LEVEL("low", "Low"), LEVEL("medium", "Medium"), LEVEL("high", "High"), LEVEL("xhigh", "Extra high")], default: "medium" },
+  "anthropic:claude-sonnet-5-5": {
+    levels: [LEVEL("low", "Low"), LEVEL("medium", "Medium"), LEVEL("high", "High"), LEVEL("xhigh", "Extra high"), LEVEL("max", "Max")],
+    default: "high",
+  },
+};
+
 /** New sessions choose a model; existing sessions keep the model admitted for their run. */
-function ComposerModel({
+export function ComposerModel({
   model,
   models,
   onChange,
@@ -844,67 +983,11 @@ function ComposerModel({
   return (
     <span className="cmp-model composer-model">
       {onChange && models?.length ? (
-        <Pick plain value={model ?? ""} onChange={onChange} options={models} label="Model" groupOf={providerName} />
+        <Pick plain variant="ghost" value={model ?? ""} onChange={onChange} options={models} label="Model" groupOf={providerName} />
       ) : (
-        <DesignButton label={model ? modelName(model) : empty} aria-label="Model" variant="ghost" size="sm" isDisabled />
+        <DesignButton label={model ? modelName(model) : empty} aria-label="Model" variant="ghost" size="sm" className="cmp-model-static" isDisabled />
       )}
     </span>
-  );
-}
-
-function CodingOptions({
-  mode,
-  setMode,
-  local,
-  disabled = false,
-  onOpenChange,
-  focusInput,
-  children,
-}: {
-  mode: "plan" | "build";
-  setMode: (mode: "plan" | "build") => void;
-  local: boolean;
-  disabled?: boolean;
-  onOpenChange: (open: boolean) => void;
-  focusInput: () => void;
-  children?: (close: () => void) => React.ReactNode;
-}) {
-  return (
-    <ComplexSelector
-      label="Code options"
-      isLabelHidden
-      value=""
-      placement="below"
-      alignment="start"
-      isDisabled={disabled}
-      onOpenChange={onOpenChange}
-      renderTrigger={(props) => (
-        <DesignButton {...props} role="button" label="Code options" variant="ghost" size="sm" isIconOnly icon={<Ic n="plus" s={20} />} />
-      )}
-    >
-      {(_value, _change, close) => (
-        <div className="composer-options-menu">
-          <span className="composer-menu-heading">Mode</span>
-          {(["build", "plan"] as const).map((value) => (
-            <DesignButton
-              key={value}
-              className="composer-menu-option"
-              label={value === "plan" ? "Plan (read only)" : "Build"}
-              variant="ghost"
-              aria-pressed={mode === value}
-              icon={<Ic n={mode === value ? "check" : value === "plan" ? "list-checks" : "hammer"} s={16} />}
-              isDisabled={disabled || (value === "plan" && local)}
-              onClick={() => {
-                setMode(value);
-                close();
-                focusInput();
-              }}
-            />
-          ))}
-          {children?.(close)}
-        </div>
-      )}
-    </ComplexSelector>
   );
 }
 
@@ -931,6 +1014,7 @@ function Composer({
   stopDisabled = false,
   modeOptions = WORK_MODES,
   disabled = false,
+  draftOnly = false,
 }: {
   placeholder: string;
   onSend: (text: string, agent: string) => unknown;
@@ -954,59 +1038,47 @@ function Composer({
   stopDisabled?: boolean;
   modeOptions?: typeof WORK_MODES;
   disabled?: boolean;
+  draftOnly?: boolean;
 }) {
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [text, setText] = useState(initial);
   const [submitting, setSubmitting] = useState(false);
-  const ref = useRef<ChatComposerInputHandle>(null);
-  const picker = useRef<ComplexSelectorHandle>(null);
-  const [composerMenuOpen, setComposerMenuOpen] = useState(false);
-  const wrapper = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!composerMenuOpen) return;
-    const frame = requestAnimationFrame(() => {
-      const scroller = wrapper.current?.closest(".ns");
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [composerMenuOpen]);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const atPicker = useAtPicker({
+    text,
+    setText,
+    ref,
+    projects: contexts,
+    project: context,
+    onProject: setContext,
+    modes: setMode ? modeOptions : undefined,
+    mode,
+    onMode: setMode,
+  });
   const a = useAgents().items.find((x) => x.handle === agent);
-  // "+" (or typing "@") offers the projects (in a new chat) and the work modes; Nova always answers.
+  // "+" offers the work modes (projects already live in the context card and @-mentions); Nova always answers.
   const choices = useMemo(
-    () => [
-      ...(contexts && setContext ? contexts.map(([id, label]) => ({ id: `project:${id}`, label, auxiliaryData: { group: "Projects" } })) : []),
-      ...(setMode ? modeOptions.map(([id, label]) => ({ id: `mode:${id}`, label, auxiliaryData: { group: "Modes" } })) : []),
-    ],
-    [contexts, setContext, setMode, modeOptions],
+    () => (setMode ? modeOptions.map(([id, label]) => ({ id: `mode:${id}`, label, auxiliaryData: { group: "Modes" } })) : []),
+    [setMode, modeOptions],
   );
   const choose = (id: string) => {
-    if (id.startsWith("project:")) setContext?.(id.slice(8));
-    else if (id.startsWith("mode:")) setMode?.(id.slice(5) as WorkMode);
+    if (id.startsWith("mode:")) setMode?.(id.slice(5) as WorkMode);
     return "";
   };
-  const triggers = [
-    {
-      character: "@",
-      searchSource: {
-        search: (query: string) => choices.filter((choice) => choice.label.toLowerCase().includes(query.toLowerCase())),
-        bootstrap: () => choices,
-      },
-      onSelect: (item: { id: string }) => choose(item.id),
-      menuLabel: contexts ? "Projects and modes" : "Modes",
-    },
-  ];
-
+  const hasRuntimeRow = Boolean(runtime && (setRuntime || runtime === "fx"));
+  const hasAgentChip = Boolean(agent !== "auto" && a && setAgent);
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
   const send = async () => {
     const q = text.trim();
-    if (!q || S.ui.offline || disabled || submitting) return;
+    if (!q || S.ui.offline || disabled || draftOnly || submitting) return;
     setSubmitting(true);
     try {
       await onSend(q, agent);
       setAgent?.("auto");
       setText("");
+      atPicker.close();
     } catch {
       // The mutation reports the error; keep the person's draft for retry.
     } finally {
@@ -1014,9 +1086,9 @@ function Composer({
     }
   };
   return (
-    <div ref={wrapper} className={`dotrix-composer-wrap ${composerMenuOpen ? "menu-open" : ""}`} style={{ position: "relative" }}>
+    <div className="dotrix-composer-wrap">
+      {atPicker.menu}
       <ChatComposer
-        className={`dotrix-composer compact-composer ${text ? "has-draft" : ""}`}
         onSubmit={() => {
           void send();
         }}
@@ -1024,22 +1096,23 @@ function Composer({
         isDisabled={disabled || submitting}
         input={
           <ChatComposerInput
-            handleRef={ref}
+            textareaRef={ref}
             value={text}
-            onChange={setText}
+            onChange={(event) => atPicker.onChange(event.currentTarget)}
             placeholder={placeholder}
             label="Message"
-            triggers={triggers}
             pasteAsToken={false}
             hasHistory={false}
             onKeyDown={(event) => {
-              // Astryx's default Enter clears synchronously. Dotrix clears only
+              if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && atPicker.onKeyDown(event)) return;
+              // Enter sends through Dotrix's own path, which clears only
               // after the server accepts the message, retaining failed drafts.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                 event.preventDefault();
                 void send();
               }
             }}
+            status={submitting ? "sending" : disabled ? "waiting" : "ready"}
             isDisabled={submitting || disabled}
             onSubmit={() => {
               void send();
@@ -1047,97 +1120,126 @@ function Composer({
           />
         }
         footerActions={
-          <>
+          <div className="cmp-footer-left">
             <ComplexSelector
-              handleRef={picker}
-              label={contexts ? "Project and mode" : setMode ? "Mode" : "Chat options"}
+              label="Chat options"
               isLabelHidden
               value=""
-              placement="below"
+              placement="above"
               alignment="start"
-              onOpenChange={setComposerMenuOpen}
               renderTrigger={(triggerProps) => (
                 <DesignButton
                   {...triggerProps}
                   role="button"
-                  label={contexts ? "Project and mode" : setMode ? "Mode" : "Chat options"}
+                  label="Chat options"
+                  className="cmp-plus-btn"
                   variant="ghost"
                   size="sm"
                   isIconOnly
-                  icon={<Ic n="plus" s={18} />}
+                  icon={<Ic n="plus" s={16} />}
                 />
               )}
             >
               {(_value, _change, close) => (
                 <div className="composer-options-menu">
-                  {choices.map((choice, index) => (
-                    <Fragment key={choice.id}>
-                      {(index === 0 || choices[index - 1]?.auxiliaryData.group !== choice.auxiliaryData.group) && (
-                        <span className="composer-menu-heading">{choice.auxiliaryData.group}</span>
-                      )}
-                      <DesignButton
-                        label={choice.label}
-                        variant="ghost"
-                        className="composer-menu-option"
-                        icon={
-                          <Ic
-                            n={
-                              choice.id === `mode:${mode}` || choice.id === `project:${context}`
-                                ? "check"
-                                : choice.id.startsWith("mode:")
-                                  ? MODE_ICONS[choice.id.slice(5) as WorkMode]
-                                  : choice.id === "project:"
-                                    ? "layers"
-                                    : "folder"
-                            }
-                            s={16}
-                          />
-                        }
-                        aria-pressed={choice.id.startsWith("mode:") ? choice.id === `mode:${mode}` : choice.id === `project:${context}`}
-                        onClick={() => {
-                          choose(choice.id);
-                          close();
-                          ref.current?.focus();
-                        }}
-                      />
-                    </Fragment>
-                  ))}
-                  {choices.length === 0 && <span className="composer-menu-note">General chat</span>}
-                  {approval && setApproval && approvals.length > 1 && (
-                    <span>
-                      <Pick
-                        plain
-                        value={approval}
-                        onChange={(v) => setApproval(v as ApprovalMode)}
-                        options={approvals.map(([v, l]): [string, string] => [v, l])}
-                        label="Approvals"
-                      />
-                    </span>
+                  {choices.map((choice, index) => {
+                    const selected = choice.id === `mode:${mode}`;
+                    const groupChanged = index === 0 || choices[index - 1]?.auxiliaryData.group !== choice.auxiliaryData.group;
+                    return (
+                      <Fragment key={choice.id}>
+                        {groupChanged && index > 0 && <div className="composer-menu-sep" />}
+                        {groupChanged && <span className="composer-menu-heading">{choice.auxiliaryData.group}</span>}
+                        <DesignButton
+                          label={
+                            <>
+                              <span>{choice.label}</span>
+                              {selected && <Ic n="check" s={14} cls="composer-menu-check" />}
+                            </>
+                          }
+                          variant="ghost"
+                          className="composer-menu-option"
+                          icon={<Ic n={MODE_ICONS[choice.id.slice(5) as WorkMode]} s={15} />}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            choose(choice.id);
+                            close();
+                            ref.current?.focus();
+                          }}
+                        />
+                      </Fragment>
+                    );
+                  })}
+                  {choices.length === 0 && (
+                    <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>
                   )}
-                  {runtime &&
-                    (setRuntime ? (
-                      <Pick
-                        plain
-                        value={runtime}
-                        onChange={(v) => setRuntime(v as ChatRuntime)}
-                        options={[
-                          ["deepagents", "Standard"],
-                          ["fx", "fx"],
-                        ]}
-                        label="Chat runtime"
-                      />
-                    ) : (
-                      runtime === "fx" && <span data-tip="This conversation runs on fx">fx</span>
-                    ))}
-                  {agent !== "auto" && a && setAgent && (
-                    <button className="cmp-chip" onClick={() => setAgent("auto")} aria-label={`Remove request to involve ${a.name}`}>
-                      Involve {a.name} <Ic n="x" s={10} />
-                    </button>
+                  {hasRuntimeRow && (
+                    <>
+                      <div className="composer-menu-sep" />
+                      {setRuntime ? (
+                        <div className="composer-menu-row">
+                          <span className="composer-menu-row-label">Runtime</span>
+                          <Pick
+                            plain
+                            value={runtime!}
+                            onChange={(v) => setRuntime(v as ChatRuntime)}
+                            options={[
+                              ["deepagents", "Standard"],
+                              ["fx", "fx"],
+                            ]}
+                            label="Chat runtime"
+                          />
+                        </div>
+                      ) : (
+                        runtime === "fx" && (
+                          <div className="composer-menu-row">
+                            <span className="composer-menu-row-label">Runtime</span>
+                            <span data-tip="This conversation runs on fx">fx</span>
+                          </div>
+                        )
+                      )}
+                    </>
+                  )}
+                  {hasAgentChip && a && setAgent && (
+                    <>
+                      <div className="composer-menu-sep" />
+                      <button className="cmp-chip" onClick={() => setAgent("auto")} aria-label={`Remove request to involve ${a.name}`}>
+                        Involve {a.name} <Ic n="x" s={10} />
+                      </button>
+                    </>
                   )}
                 </div>
               )}
             </ComplexSelector>
-          </>
+            {mode && (
+              <span
+                className={`cmp-status-badge ${mode === "build" || mode === "plan" ? "accent" : ""}`}
+                aria-label={`Work mode: ${WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}`}
+                data-tip="Work mode"
+              >
+                <Ic n={MODE_ICONS[mode]} s={12} />
+                <span>{WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}</span>
+              </span>
+            )}
+            {mode &&
+              approval &&
+              (setApproval && approvals.length > 1 ? (
+                <ApprovalPick value={approval} onChange={setApproval} options={approvals} />
+              ) : (
+                <span
+                  className={`cmp-status-badge ${approval === "auto" ? "amber" : ""}`}
+                  aria-label={`Approval mode: ${APPROVAL_MODES.find(([v]) => v === approval)?.[1] ?? approval}`}
+                  data-tip="Approvals"
+                >
+                  <Ic n="shield-check" s={12} />
+                  <span>{APPROVAL_MODES.find(([v]) => v === approval)?.[1] ?? approval}</span>
+                </span>
+              ))}
+            {runtime === "fx" && (
+              <span className="cmp-status-badge mono" aria-label="Runtime: fx" data-tip="Chat runtime">
+                fx
+              </span>
+            )}
+          </div>
         }
         sendActions={<ComposerModel model={model} models={models} onChange={setModel} empty={setModel ? "No models connected" : "Model not recorded"} />}
         sendButton={
@@ -1147,7 +1249,8 @@ function Composer({
                 onSend={() => {
                   void send();
                 }}
-                isDisabled={!text.trim() || S.ui.offline || disabled || submitting}
+                status={submitting ? "sending" : disabled ? "waiting" : "ready"}
+                isDisabled={!text.trim() || S.ui.offline || disabled || draftOnly || submitting}
               />
             )}
             {onStop && <ChatSendButton isStopShown onStop={onStop} isDisabled={stopDisabled} aria-label="Stop run" />}
@@ -1158,7 +1261,7 @@ function Composer({
   );
 }
 
-function Conversation({ id, projectId, title }: { id: string; projectId: string | null; title: string }) {
+function Conversation({ id, projectId }: { id: string; projectId: string | null }) {
   const { items: agents } = useAgents();
   const ws = wsId();
   const p = proj(projectId ?? "");
@@ -1177,6 +1280,8 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
   const crossStream = useCrossStream(ws, working?.id ?? "", !projectId && active);
   const stream = projectId ? ownStream : crossStream;
   const send = useSendMessage(scope);
+  const compact = useCompactThread(scope);
+  const models = useModels(ws).data ?? [];
   const sendCross = useSendCross(ws);
   const stop = useStopRun(scope);
   const stopCross = useStopCross(ws);
@@ -1200,7 +1305,23 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
   const coded = (useCodingSessions(ws, Boolean(projectId)).data ?? []).filter((c) => c.thread_id === id);
   const anchorOf = (c: CodingSession) => runs.filter((r) => ms(r.created_at) <= ms(c.started_at)).at(-1)?.id ?? last?.id;
   const latestPlan = plans.at(-1);
+  const currentModel = last?.conversation_model ?? last?.model ?? undefined;
+  const runCompact = async (opts?: { model?: string; instructions?: string }) => {
+    if (!projectId || !p || active || awaitingApproval || compact.isPending) return;
+    try {
+      const next = await compact.mutateAsync({ threadId: id, model: opts?.model ?? null, instructions: opts?.instructions ?? null });
+      toast(opts?.model ? `Switched model to ${modelName(opts.model)}` : "Compacted conversation", { kind: "info" });
+      go("chat", { thread: next.thread_id, project: p.key });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Couldn't compact this conversation", { kind: "err" });
+    }
+  };
   const say = (message: string, m: WorkMode = mode) => {
+    const trimmed = message.trim();
+    if (projectId && /^\/compact(?:\s|$)/i.test(trimmed)) {
+      const focus = trimmed.replace(/^\/compact\s*/i, "").trim();
+      return runCompact({ instructions: focus || undefined });
+    }
     if (inputBusy) {
       const kind = awaitingApproval ? "queue" : inputKind;
       const retry = retryInput.current;
@@ -1238,14 +1359,7 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
   return (
     <div className="conv">
       <div className="conv-main">
-        <SessionHeader>
-          <ActionButton className="ibtn ibtn-sm" onClick={() => open("")} aria-label="Back to conversations">
-            <Ic n="arrow-left" s={15} />
-          </ActionButton>
-          <b className="trunc" style={{ fontWeight: 600, fontSize: 13.5 }}>
-            {title || (runs[0] ? (runs[0].title ?? runTitle(runs[0])) : "")}
-          </b>
-          <span className="sp" />
+        <SessionHeader className="cs-meta">
           {p ? (
             <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
               <PIcon p={p} s={12} />
@@ -1257,6 +1371,22 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
               {about.join(", ") || "General"}
             </span>
           )}
+          <span className="sp" />
+          {projectId && (
+            <ActionButton
+              className="btn btn-xs btn-ghost"
+              disabled={active || awaitingApproval || compact.isPending}
+              onClick={() => void runCompact()}
+              aria-label="Compact conversation"
+              data-tip="Compact conversation into a fresh continuation thread"
+            >
+              <Ic n="list-checks" s={13} />
+              {compact.isPending ? "Compacting…" : "Compact"}
+            </ActionButton>
+          )}
+          <ActionButton className="ibtn ibtn-sm" onClick={() => copyText(location.href)} aria-label="Copy link to conversation" data-tip="Copy link">
+            <Ic n="link" s={14} />
+          </ActionButton>
           <span className="chat-faces hide-m" aria-label="Agents in this conversation">
             {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
               const ag = agents.find((x) => x.handle === h);
@@ -1276,15 +1406,15 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
               {inputBusy && (
                 <div className="chat-delivery-row">
                   <label htmlFor="chat-delivery-kind">Send as</label>
-                  <select
+                  <SelectField
                     id="chat-delivery-kind"
+                    size="sm"
+                    className="chat-delivery-select"
                     aria-label="Delivery action"
                     value={awaitingApproval ? "queue" : inputKind}
-                    onChange={(event) => setInputKind(event.target.value as "queue" | "steer")}
-                  >
-                    <option value="queue">Queue after this turn</option>
-                    {!awaitingApproval && <option value="steer">Steer this turn</option>}
-                  </select>
+                    onValueChange={(value) => setInputKind(value as "queue" | "steer")}
+                    options={[{ value: "queue", label: "Queue after this turn" }, ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : [])]}
+                  />
                 </div>
               )}
               <Queue
@@ -1319,9 +1449,17 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
                   }))}
               />
               <Composer
-                placeholder="Ask Nova, or type @ to pick a mode"
+                placeholder="Ask Nova, or type /compact or @ to pick a mode"
                 agent={agent}
-                model={last?.conversation_model ?? last?.model ?? undefined}
+                model={currentModel}
+                models={projectId ? models.map((m) => [m.id, m.name] as [string, string]) : undefined}
+                setModel={
+                  projectId && !active && !awaitingApproval && !compact.isPending
+                    ? (nextModel) => {
+                        if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
+                      }
+                    : undefined
+                }
                 context={p?.name ?? "General"}
                 onSend={(q) => say(q)}
                 mode={projectId ? mode : undefined}
@@ -1337,8 +1475,21 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
             </div>
           }
         >
-          <ChatMessageList>
+          <ChatMessageList followKey={last?.id}>
             <div className="chat-col">
+              {runs.length === 0 && (own.isLoading || cross.isLoading || send.isPending || sendCross.isPending) && (
+                <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
+                  <Ic n="spinner-gap" s={14} cls="animate-spin" />
+                  <span>
+                    {chatInitLabel({
+                      loading: projectId ? own.isLoading : cross.isLoading,
+                      submitting: send.isPending || sendCross.isPending,
+                      queued: false,
+                      hasRuns: false,
+                    })}
+                  </span>
+                </div>
+              )}
               {runs.map((r) => (
                 <div key={r.id}>
                   <RunMessages run={r} projectId={projectId} scope={scope} stream={r.id === last?.id && active ? stream : null} />
@@ -1355,24 +1506,48 @@ function Conversation({ id, projectId, title }: { id: string; projectId: string 
                     ))}
                 </div>
               ))}
-              {active && (
-                <div className="chat-msg agent working">
-                  <div className="who">
-                    <Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={22} mood="working" />
-                    <b>{agents.find((a) => a.handle === agent)?.name ?? agent}</b>
-                    <span className="role">{agents.find((a) => a.handle === agent)?.role}</span>
-                  </div>
-                  <div className="body">
+              {active && !stream.text && (
+                <ChatMessage
+                  side="incoming"
+                  bubble={false}
+                  className="chat-msg"
+                  author={agentName(agent)}
+                  avatar={<Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
+                >
+                  {stream.activity ? (
                     <Trace className="agent-trace" aria-live="polite">
                       <TraceLine status="running">
                         <TraceIcon>
                           <Ic n="spinner-gap" cls="animate-spin" />
                         </TraceIcon>
-                        <TraceTitle>{stream.activity ?? `${agentName(agent)} is thinking…`}</TraceTitle>
+                        <TraceTitle>{stream.activity}</TraceTitle>
                       </TraceLine>
                     </Trace>
-                    {stream.thinking && !stream.text && <Reasoning text={stream.thinking} live />}
-                  </div>
+                  ) : (
+                    <ChatTypingIndicator
+                      label={
+                        chatInitLabel({
+                          loading: false,
+                          submitting: send.isPending || sendCross.isPending,
+                          queued: working?.status === "queued",
+                          hasRuns: runs.length > 0,
+                        }) ?? `${agentName(agent)} is thinking…`
+                      }
+                    />
+                  )}
+                  {stream.thinking && <Reasoning text={stream.thinking} live />}
+                </ChatMessage>
+              )}
+              {active && stream.connection !== "live" && (
+                <div className="row" style={{ gap: 6, marginTop: 6 }} role="status" aria-live="polite">
+                  <span className={`badge ${stream.connection === "offline" ? "red" : "amber"}`}>
+                    <Ic
+                      n={stream.connection === "offline" ? "wifi-off" : "spinner-gap"}
+                      s={11}
+                      cls={stream.connection === "reconnecting" ? "animate-spin" : undefined}
+                    />
+                    {stream.connection === "offline" ? "Offline" : "Reconnecting…"}
+                  </span>
                 </div>
               )}
             </div>
@@ -1397,22 +1572,29 @@ function NewChat({
   mode0: string | null;
 }) {
   const ws = wsId();
-  const ps = useProjects().items.filter((p) => canSee(p));
+  const ps = useProjects().items.filter((p) => canSee(p) && (p.status !== "complete" || p.key === projectKey));
   const [pid, setPid] = useState<string>(across ? "" : (projByKey(projectKey ?? "")?.id ?? ""));
   const [agent, setAgent] = useState(agent0 ?? "auto");
   const models = useModels(ws).data ?? [];
   const [chosen, setModel] = useState<string | null>(null);
   const [mode, setMode] = useState<WorkMode>(mode0 === "plan" ? "plan" : "discuss");
-  const [runtime, setRuntime] = useState<ChatRuntime>("deepagents");
+  const [chosenRuntime, setRuntime] = useState<ChatRuntime | null>(null);
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const scope = useMemo(() => (ws && pid ? { workspaceId: ws, projectId: pid } : undefined), [ws, pid]);
   const runtimeOptions = useChatRuntimeOptions(scope).data;
-  const availableModels = runtime === "fx" ? models.filter((m) => m.source === "personal" && runtimeOptions?.fx_providers.includes(m.provider)) : models;
-  const model = availableModels.some((m) => m.id === chosen) ? chosen! : (availableModels[0]?.id ?? "");
+  const fxModels = models.filter((m) => m.source === "personal" && runtimeOptions?.fx_providers.includes(m.provider));
+  const runtime: ChatRuntime = !pid ? "deepagents" : (chosenRuntime ?? (runtimeOptions?.fx_available && fxModels.length > 0 ? "fx" : "deepagents"));
+  const availableModels = runtime === "fx" ? fxModels : models;
+  const liveChat = isLive();
+  const modelOptions = liveChat
+    ? availableModels.map((item): [string, string] => [item.id, modelName(item.id, item.name)])
+    : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
+  const model = modelOptions.find(([id]) => id === chosen)?.[0] ?? modelOptions[0]?.[0] ?? "";
   const unavailable = runtime === "fx" && !model;
   const send = useSendMessage(scope);
   const sendCross = useSendCross(ws);
   const start = (text: string, a: string) => {
+    if (!liveChat) return;
     const body = { agent: a as AgentId, model: model || null };
     const started = pid
       ? send
@@ -1424,43 +1606,49 @@ function NewChat({
   const sugg = pid ? SUGGESTIONS : ACROSS;
   return (
     <div className="conv new-conversation">
-      <div className="session-start-header">
-        <SessionListToggle />
-        <ActionButton className="ibtn chat-new-back" onClick={() => open("")} aria-label="Back to conversations">
-          <Ic n="arrow-left" s={16} />
-        </ActionButton>
-      </div>
       <div className="ns">
         <div className="ns-mid">
           <h2 className="ns-title">
             {greeting()}, {me()?.name.split(" ")[0]}
           </h2>
-          <ChoiceCard
-            label="Chat context"
-            choices={[
-              ...ps.map((p): Choice => ({ id: p.id, label: p.name, icon: <PIcon p={p} s={14} />, on: pid === p.id, onPick: () => setPid(p.id) })),
-              {
-                id: "",
-                label: "General",
-                icon: <Ic n="layers" s={16} />,
-                on: !pid,
-                onPick: () => {
-                  setPid("");
-                  setRuntime("deepagents");
-                },
-              },
-            ]}
-          />
+          <div className="ns-source">
+            <div className="ns-field">
+              <SelectField
+                aria-label="Chat context"
+                className="w-full"
+                value={pid}
+                onValueChange={(value) => {
+                  setPid(value);
+                  if (!value) setRuntime(null);
+                }}
+                options={[
+                  { value: "", label: "General", icon: <Ic n="layers" s={14} /> },
+                  ...ps.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    icon: <PIcon p={p} s={14} />,
+                  })),
+                ]}
+              />
+            </div>
+          </div>
         </div>
         <div className="ns-bottom">
-          <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 12, justifyContent: "center" }}>
-            {sugg.map(([i, s]) => (
-              <ActionButton key={s} className="btn btn-secondary btn-sm" onClick={() => start(s!, agent)} disabled={unavailable}>
-                <Ic n={i!} s={13} />
-                {s}
-              </ActionButton>
-            ))}
-          </div>
+          <Suggestions
+            className="mb-3 justify-center"
+            items={sugg.map(([i, s]) => ({
+              key: s!,
+              value: s!,
+              content: (
+                <>
+                  <Ic n={i!} s={13} />
+                  {s}
+                </>
+              ),
+            }))}
+            onSelect={(value) => start(value, agent)}
+            disabled={unavailable}
+          />
           <Composer
             key={q}
             placeholder={pid ? `Ask anything about ${ps.find((p) => p.id === pid)?.name ?? "this project"}` : "Ask Nova anything"}
@@ -1468,26 +1656,32 @@ function NewChat({
             setAgent={setAgent}
             model={model}
             setModel={setModel}
-            models={availableModels.map((m): [string, string] => [m.id, modelName(m.id, m.name)])}
+            models={modelOptions}
             context={pid}
             contexts={[...ps.map((p): [string, string] => [p.id, p.name]), ["", "General"]]}
             setContext={(value) => {
               setPid(value);
-              if (!value) setRuntime("deepagents");
+              if (!value) setRuntime(null);
             }}
-            mode={pid ? mode : undefined}
-            setMode={pid ? setMode : undefined}
+            mode={mode}
+            setMode={setMode}
             modeOptions={WORK_MODES}
             runtime={pid && runtimeOptions?.fx_available ? runtime : undefined}
             setRuntime={pid && runtimeOptions?.fx_available ? setRuntime : undefined}
             disabled={unavailable}
-            approval={pid ? approval : undefined}
-            setApproval={pid ? setApproval : undefined}
+            approval={approval}
+            setApproval={setApproval}
             onSend={start}
-            autoFocus
+            autoFocus={Boolean(q)}
+            draftOnly={!liveChat}
             initial={q}
           />
           {unavailable && <p role="alert">Connect a compatible personal model in settings to use fx.</p>}
+          {!liveChat && (
+            <p className="ns-sample-note faint">
+              Sample preview · <a href="/login">Sign in to work with Nova.</a>
+            </p>
+          )}
         </div>
       </div>
     </div>
@@ -1497,14 +1691,13 @@ function NewChat({
 /* ---------- a new coding session ---------- */
 
 export function NewSession({ issue0 }: { issue0: string | null }) {
-  // Issues a tool could work on: open ones in the projects you see, and in an organisation only yours.
-  const projects = useProjects().items.filter((p) => canSee(p));
+  // Members can start Codes from tasks assigned to them. Owners and Admins can use the project board.
+  const projects = useProjects().items.filter((p) => canSee(p) && p.status !== "complete");
   const ps = new Set(projects.map((p) => p.id));
   const [projectId, setProjectId] = useState("");
   const [branch, setBranch] = useState("");
-  const personal = D().ws.kind === "personal";
   const { tasks } = useAllTasks();
-  const mine = tasks.filter((t) => ps.has(t.project) && t.status !== "done" && t.type !== "epic" && (personal || t.assignee === D().me));
+  const mine = tasks.filter((t) => ps.has(t.project) && t.status !== "done" && t.type !== "epic" && (canManageIssues() || t.assignee === D().me));
   // A real workspace's tasks are known by key; the sample's by id.
   const [tid, setTid] = useState(issue0 ? (isLive() ? issue0 : (tasks.find((t) => t.key === issue0)?.id ?? "")) : "");
   const [note, setNote] = useState("");
@@ -1512,20 +1705,29 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   const [menu, setMenu] = useState<string | null>(null);
   const [menuBtn, setMenuBtn] = useState(false);
   const [hl, setHl] = useState(0);
+  // "/" in the message box: one of Kai's workers to start the turn with, or "/issue" to link an issue.
+  const [cmd, setCmd] = useState<string | null>(null);
+  const [helper, setHelper] = useState<WorkerName | null>(null);
+  const [chosenEffort, setEffort] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const composerWrap = useRef<HTMLDivElement>(null);
-  const [optionsOpen, setOptionsOpen] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    if (!note) {
+      el.style.height = "";
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [note]);
-  const t = mine.find((issue) => issue.id === tid) ?? task(tid);
+  const t = mine.find((issue) => issue.id === tid);
   const ws = wsId();
-  const pid = t?.project ?? (isLive() ? projectId : "");
+  const liveSession = isLive();
+  const project = projects.find((item) => item.id === projectId);
+  const pid = t?.project ?? (liveSession && project?.repo ? project.id : "");
   const scope = useMemo(() => (ws && pid ? { workspaceId: ws, projectId: pid } : undefined), [ws, pid]);
   const avail = useCodingAvailability(scope).data;
+  const workspaceModels = useModels(liveSession ? ws : undefined).data;
   const [chosenModel, setChosenModel] = useState<string | null>(null);
   // On the platform, or on your own computer when one of yours runs `dotrix runner` for this project.
   const [where, setWhere] = useState<"cloud" | "local" | null>(null);
@@ -1533,9 +1735,20 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   // Kai codes on the model you pick here, your default model to start with. The engine that runs it follows from
   // the model (your preferred engine in Account → Your models, else the model's provider's own); on your own
   // computer, the tool signed in there decides.
-  const models = location === "cloud" ? (avail?.models ?? []) : [];
+  // The sample models demonstrate the control. A live project still supplies its coding allowlist.
+  const draftModels = liveSession ? (workspaceModels ?? []).filter((item) => item.source === "personal").map((item) => item.id) : SAMPLE_COMPOSER_MODELS;
+  const models = location === "cloud" ? (avail?.models ?? draftModels) : [];
   const model = location === "cloud" ? ((chosenModel && models.includes(chosenModel) ? chosenModel : avail?.default_model) ?? models[0] ?? null) : null;
-  const ready = location === "local" ? avail?.local_available && (avail.local_tools ?? []).length > 0 : avail?.available && !!model;
+  const ready = liveSession && (location === "local" ? avail?.local_available && (avail.local_tools ?? []).length > 0 : avail?.available && !!model);
+  // How hard the model thinks: its own levels (from its provider), Default to start; none for a model without levels.
+  const effortLevels = model ? (liveSession ? avail?.efforts?.[model] : SAMPLE_EFFORTS[model]) : undefined;
+  const effort = chosenEffort && effortLevels?.levels.some((l) => l.name === chosenEffort) ? chosenEffort : null;
+  const registry = useApi(skillRegistry, [live.ws?.id]).data;
+  const enabledSkills = useMemo(() => codingSlashSkills(registry?.items), [registry]);
+  const commands = cmd === null ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", skills: enabledSkills });
+  useEffect(() => {
+    if (codingMode === "plan" && helper && SLASH_COMMANDS.find((c) => c.worker === helper)?.commands) setHelper(null);
+  }, [codingMode, helper]);
   // In the desktop app, a folder of this computer's picked here starts its runner (core/desktop.ts).
   const here = desktop();
   const runners = useDesktopRunners();
@@ -1559,37 +1772,46 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   // How much goes through without waiting, as in Chat: your default to start, among the modes you may use.
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
-  const start = useStartCoding(scope, t?.key ?? "", approval, location, null, model, codingMode);
+  const start = useStartCoding(scope, t?.key ?? "", approval, location, null, model, codingMode, location === "cloud" ? effort : null);
   // The issue list opens two ways: typing "@" or "/" (menu is the query) or the Issue button (menuBtn); the button never touches the note.
   const menuOpen = menu !== null || menuBtn;
-  useEffect(() => {
-    if (!optionsOpen && !menuOpen) return;
-    const frame = requestAnimationFrame(() => {
-      const scroller = composerWrap.current?.closest(".ns");
-      if (scroller) scroller.scrollTop = scroller.scrollHeight;
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [optionsOpen, menuOpen]);
   const found = !menuOpen ? [] : mine.filter((x) => `${x.key} ${x.title}`.toLowerCase().includes((menu ?? "").toLowerCase())).slice(0, 8);
   const go_ = () => {
     if (!pid || (!t && !note.trim()) || !ready || start.isPending) return;
-    start.mutateAsync({ note: note.trim() || null, baseBranch: branch.trim() }).then(
+    start.mutateAsync({ note: note.trim() || null, baseBranch: branch.trim(), helper }).then(
       (run) => openCoding(`session=${run.session_id}`),
       () => {},
     );
   };
   const onText = (el: HTMLTextAreaElement) => {
     setNote(el.value);
-    const m = el.value.slice(0, el.selectionStart).match(/(?:^|\s)[@/]([\w-]*)$/);
-    setMenu(m ? m[1]! : null);
+    const typed = typedTrigger(el.value.slice(0, el.selectionStart));
+    setMenu(typed?.kind === "issue" ? typed.query : null);
+    setCmd(typed?.kind === "command" ? typed.query : null);
     setMenuBtn(false);
     setHl(0);
   };
   const pick = (id: string) => {
     setTid(id);
-    if (menu !== null) setNote(note.replace(/(^|\s)[@/][\w-]*$/, "$1").replace(/\s+$/, ""));
+    if (menu !== null) setNote(withoutTrigger(note));
     setMenu(null);
     setMenuBtn(false);
+    ref.current?.focus();
+  };
+  const runCommand = (name: string) => {
+    const cleaned = withoutTrigger(note);
+    setCmd(null);
+    setHl(0);
+    const chosen = SLASH_COMMANDS.find((c) => c.cmd === name);
+    if (chosen?.worker) {
+      setNote(cleaned);
+      setHelper(chosen.worker);
+    } else if (chosen?.cmd === "issue") {
+      setNote(cleaned);
+      setMenuBtn(true); // /issue: the issue list, as the Issue button opens it
+    } else {
+      setNote(`${cleaned ? `${cleaned}\n` : ""}Use skill \`${name}\`: `);
+    }
     ref.current?.focus();
   };
   const ask = () => {
@@ -1603,103 +1825,135 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
     ref.current?.focus();
   };
   return (
-    <div className="ns">
-      <div className="session-start-header">
-        <SessionListToggle />
-      </div>
+    <div className="ns code-start">
       <div className="ns-mid">
         <Face c={CODING_AGENT.c} size={44} mood="idle" label={CODING_AGENT.name} />
         <h2 className="ns-title">Start a session</h2>
-        {!t && isLive() && (
+        {!t && (
           <div className="ns-source">
-            <label>
-              Repository
-              <select
+            <div className="ns-field">
+              <span className="ns-field-label">Repository</span>
+              <SelectField
+                aria-label="Repository"
+                placeholder="Choose a repository"
                 value={projectId}
-                onChange={(e) => {
-                  setProjectId(e.target.value);
+                onValueChange={(value) => {
+                  setProjectId(value);
                   setBranch("");
                 }}
-              >
-                <option value="">Choose a repository</option>
-                {projects
-                  .filter((p) => p.repo)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.repo} · {p.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {!!projectId && (
+                className="w-full"
+                options={[
+                  { value: "", label: "Choose a repository" },
+                  ...projects.map((p) => ({
+                    value: p.id,
+                    label: p.repo ? `${p.repo} · ${p.name}` : `${p.name} · No repository`,
+                  })),
+                ]}
+              />
+            </div>
+            {project?.repo && (
               <label>
                 Starting branch
-                <input value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Repository default" maxLength={200} />
+                <input className="input" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Repository default" maxLength={200} />
               </label>
+            )}
+            {liveSession && project && !project.repo && !allowed("projects:manage") && <p className="faint">Ask a project admin to connect a repository.</p>}
+            {liveSession && project && !project.repo && ws && allowed("projects:manage") && (
+              <a
+                className="btn btn-secondary"
+                href={`/onboarding?${new URLSearchParams({ workspace: ws, project: project.id, mode: "project", step: "github" })}`}
+              >
+                <Ic n="github" s={16} /> Connect repository
+              </a>
+            )}
+            {liveSession && !projects.length && allowed("projects:manage") && (
+              <button type="button" className="btn btn-secondary" onClick={newProject}>
+                New project
+              </button>
             )}
           </div>
         )}
-        {avail && (
-          <ChoiceCard
-            label="Choose environment"
-            choices={[
-              ...(avail.local_available || hereRunner || avail.local_runner
-                ? [
-                    {
-                      id: "local",
-                      label: (hereRunner ? hereRunner.folder.split(/[\\/]/).filter(Boolean).pop() : null) ?? avail?.local_runner ?? "Your computer",
-                      icon: <Ic n="laptop" s={16} />,
-                      group: "This computer",
-                      on: location === "local",
-                      disabled: !avail.local_available,
-                      note: avail.local_available ? undefined : hereRunner?.state === "failed" ? "Stopped" : "Starting…",
-                      tip:
-                        hereRunner?.isolation === "sbx"
-                          ? `In a Docker sandbox on this computer, on ${hereRunner.folder}: Kai may run commands there`
-                          : (hereRunner?.folder ?? "In a worktree of your checkout, with the coding tool signed in there"),
-                      onPick: () => setWhere("local"),
-                    } satisfies Choice,
-                  ]
-                : []),
-              {
-                id: "cloud",
-                label: "Cloud sandbox",
-                icon: <Ic n="cloud" s={16} />,
-                group: "Cloud",
-                on: location === "cloud",
-                note: avail.available ? undefined : "Off",
-                tip: avail.available ? "In a sandbox on the platform" : (avail.reason ?? undefined),
-                onPick: () => setWhere("cloud"),
-              },
-            ]}
-            extra={
-              here && slug && pkey
-                ? (close) => (
-                    <button
-                      type="button"
-                      className="cc-item"
-                      disabled={adding || hereRunner?.state === "starting"}
-                      onClick={() => {
-                        codeHere();
-                        setWhere("local");
-                        close();
-                      }}
-                    >
-                      <Ic n="folder-plus" s={16} />
-                      <span className="trunc grow">{hereRunner ? "Choose another folder" : "Add a folder"}</span>
-                    </button>
-                  )
-                : undefined
-            }
-          />
+        <ChoiceCard
+          label="Choose environment"
+          choices={[
+            ...(here || avail?.local_available || avail?.local_runner
+              ? [
+                  {
+                    id: "local",
+                    label: (hereRunner ? hereRunner.folder.split(/[\\/]/).filter(Boolean).pop() : null) ?? avail?.local_runner ?? "Your computer",
+                    icon: <Ic n="laptop" s={16} />,
+                    group: "This computer",
+                    on: location === "local",
+                    disabled: !here && !avail?.local_available,
+                    note: avail?.local_available ? undefined : hereRunner?.state === "failed" ? "Stopped" : hereRunner ? "Starting…" : undefined,
+                    tip:
+                      hereRunner?.isolation === "sbx"
+                        ? `In a Docker sandbox on this computer, on ${hereRunner.folder}: Kai may run commands there`
+                        : (hereRunner?.folder ?? "In a worktree of your checkout, with the coding tool signed in there"),
+                    onPick: () => setWhere("local"),
+                  } satisfies Choice,
+                ]
+              : []),
+            {
+              id: "cloud",
+              label: "Cloud sandbox",
+              icon: <Ic n="cloud" s={16} />,
+              group: "Cloud",
+              on: location === "cloud",
+              note: avail?.available === false ? "Off" : undefined,
+              tip: avail?.reason ?? "In a sandbox on the platform",
+              onPick: () => setWhere("cloud"),
+            },
+          ]}
+          extra={
+            here && slug && pkey
+              ? (close) => (
+                  <button
+                    type="button"
+                    className="cc-item"
+                    disabled={adding || hereRunner?.state === "starting"}
+                    onClick={() => {
+                      codeHere();
+                      setWhere("local");
+                      close();
+                    }}
+                  >
+                    <Ic n="folder-plus" s={16} />
+                    <span className="trunc grow">{hereRunner ? "Choose another folder" : "Add a folder"}</span>
+                  </button>
+                )
+              : undefined
+          }
+        />
+        {liveSession && location === "local" && here && slug && pkey && !avail?.local_available && (
+          <button type="button" className="btn btn-secondary" disabled={adding || hereRunner?.state === "starting"} onClick={codeHere}>
+            <Ic n="folder-plus" s={16} /> {hereRunner ? "Choose another folder" : "Add a folder"}
+          </button>
         )}
       </div>
       <div className="ns-bottom">
-        <div ref={composerWrap} className={`dotrix-composer-wrap ${optionsOpen || menuOpen ? "menu-open" : ""}`}>
+        <div className="dotrix-composer-wrap">
           <ChatComposer
-            className={`dotrix-composer compact-composer coding-start-composer ${note ? "has-draft" : ""}`}
             value={note}
             onSubmit={go_}
+            header={
+              t || helper ? (
+                <>
+                  {t && (
+                    <span className="cmp-chip" title={`${t.key} ${t.title}`}>
+                      <Ic n="square-check" s={12} />
+                      <span className="trunc">
+                        {t.key} {t.title}
+                      </span>
+                      <ActionButton className="ibtn ibtn-xs" onClick={() => setTid("")} aria-label={`Remove ${t.key}`}>
+                        <Ic n="x" s={11} />
+                      </ActionButton>
+                    </span>
+                  )}
+                  {helper && <WorkerChip worker={helper} onRemove={() => setHelper(null)} />}
+                </>
+              ) : undefined
+            }
             input={
               <textarea
                 data-dotrix-control
@@ -1707,16 +1961,26 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
                 ref={ref}
                 rows={1}
                 value={note}
-                autoFocus
-                placeholder={
-                  t
-                    ? `What should Kai do on ${t.key}?`
-                    : pid
-                      ? "What should Kai do?"
-                      : `Choose a repository or type @ to pick ${personal ? "an issue" : "one of your issues"}`
-                }
+                placeholder={t ? `What should Kai do on ${t.key}?` : "What should Kai do? / for commands"}
                 onChange={(e) => onText(e.target)}
                 onKeyDown={(e) => {
+                  if (cmd !== null && commands.length) {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setHl((hl + (e.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);
+                      return;
+                    }
+                    if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
+                      e.preventDefault();
+                      runCommand(commands[hl % commands.length]!.cmd);
+                      return;
+                    }
+                  }
+                  if (e.key === "Escape" && cmd !== null) {
+                    e.stopPropagation();
+                    setCmd(null);
+                    return;
+                  }
                   if (menuOpen && found.length) {
                     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                       e.preventDefault();
@@ -1745,76 +2009,92 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
               />
             }
             footerActions={
-              <CodingOptions
-                mode={codingMode}
-                setMode={setCodingMode}
-                local={location === "local"}
-                onOpenChange={setOptionsOpen}
-                focusInput={() => ref.current?.focus()}
-              >
-                {(close) => (
-                  <>
-                    <DesignButton
-                      label="Pick an issue"
-                      variant="ghost"
-                      className="composer-menu-option"
-                      icon={<Ic n="square-check" s={16} />}
-                      onClick={() => {
-                        close();
-                        ask();
-                      }}
-                    />
-                    {approvals.length > 1 && (
-                      <span data-tip={APPROVAL_MODES.find(([v]) => v === approval)?.[2]}>
-                        <Pick
-                          plain
-                          value={approval}
-                          onChange={(v) => setApproval(v as ApprovalMode)}
-                          options={approvals.map(([v, l]): [string, string] => [v, l])}
-                          label="Approvals"
-                        />
-                      </span>
-                    )}
-                    {avail && (avail.local_available || location === "local" || here) && (
-                      <WhereItCodes
-                        location={location}
-                        setWhere={setWhere}
-                        cloudReady={avail.available}
-                        cloudWhy={avail.reason}
-                        localReady={avail.local_available}
-                        localName={avail.local_runner}
-                        localWhy={avail.local_reason}
-                        folder={hereRunner}
-                        canAdd={Boolean(here && slug && pkey)}
-                        adding={adding}
-                        onAdd={codeHere}
-                        onClose={() => {
+              <div className="cmp-footer-left">
+                <CodingOptions mode={codingMode} setMode={setCodingMode} local={location === "local"} placement="above" focusInput={() => ref.current?.focus()}>
+                  {(close) => (
+                    <>
+                      <div className="composer-menu-sep" />
+                      <DesignButton
+                        label="Pick an issue"
+                        variant="ghost"
+                        className="composer-menu-option"
+                        icon={<Ic n="square-check" s={15} />}
+                        onClick={() => {
                           close();
-                          ref.current?.focus();
+                          ask();
                         }}
                       />
-                    )}
-                  </>
+                      {avail && (avail.local_available || location === "local" || here) && (
+                        <>
+                          <div className="composer-menu-sep" />
+                          <WhereItCodes
+                            location={location}
+                            setWhere={setWhere}
+                            cloudReady={avail.available}
+                            cloudWhy={avail.reason}
+                            localReady={avail.local_available}
+                            localName={avail.local_runner}
+                            localWhy={avail.local_reason}
+                            folder={hereRunner}
+                            canAdd={Boolean(here && slug && pkey)}
+                            adding={adding}
+                            onAdd={codeHere}
+                            onClose={() => {
+                              close();
+                              ref.current?.focus();
+                            }}
+                          />
+                        </>
+                      )}
+                    </>
+                  )}
+                </CodingOptions>
+                <span className="cmp-status-badge accent" aria-label={`Coding mode: ${codingMode === "plan" ? "Plan" : "Build"}`} data-tip="Mode">
+                  <Ic n={codingMode === "plan" ? "list-checks" : "hammer"} s={12} />
+                  <span>{codingMode === "plan" ? "Plan" : "Build"}</span>
+                </span>
+                {approvals.length > 1 ? (
+                  <ApprovalPick value={approval} onChange={setApproval} options={approvals} />
+                ) : (
+                  <span
+                    className={`cmp-status-badge ${approval === "auto" ? "amber" : ""}`}
+                    aria-label={`Approval mode: ${modeName(approval)}`}
+                    data-tip="Approvals"
+                  >
+                    <Ic n="shield-check" s={12} />
+                    <span>{modeName(approval)}</span>
+                  </span>
                 )}
-              </CodingOptions>
+                {!t && (
+                  <button type="button" className="cmp-status-pill" onClick={ask} aria-label="Link an issue" data-tip="Pick an issue">
+                    <Ic n="square-check" s={12} />
+                    <span className="cmp-pill-label-compact">Issue</span>
+                  </button>
+                )}
+              </div>
             }
             sendActions={
-              <ComposerModel
-                model={model}
-                models={models.map((m): [string, string] => [m, modelName(m)])}
-                onChange={setChosenModel}
-                empty={location === "local" ? "Model managed locally" : !pid ? "Choose a repository or issue" : "No models connected"}
-              />
+              <>
+                <ComposerModel
+                  model={model}
+                  models={models.map((m): [string, string] => [m, modelName(m)])}
+                  onChange={setChosenModel}
+                  empty={location === "local" ? "Model managed locally" : "No models connected"}
+                />
+                {location === "cloud" && <EffortPick value={effort} effort={effortLevels} onChange={setEffort} />}
+              </>
             }
             sendButton={
               <>
                 <span
                   data-tip={
-                    !pid
-                      ? "Choose a repository or issue"
-                      : !ready
-                        ? ((location === "local" ? avail?.local_reason : avail?.reason) ?? "Kai can't code here yet")
-                        : "Start coding"
+                    !liveSession
+                      ? "Sign in to start coding"
+                      : !pid
+                        ? "Choose a repository or issue"
+                        : !ready
+                          ? ((location === "local" ? avail?.local_reason : avail?.reason) ?? "Kai can't code here yet")
+                          : "Start coding"
                   }
                 >
                   <button className="kt-send" onClick={go_} disabled={!pid || (!t && !note.trim()) || !ready || start.isPending} aria-label="Start coding">
@@ -1824,21 +2104,12 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
               </>
             }
           />
-          <div className="kt-foot cmp-foot">
-            {t && (
-              <span className="cmp-chip" title={`${t.key} ${t.title}`}>
-                <Ic n="square-check" s={12} />
-                <span className="trunc">
-                  {t.key} {t.title}
-                </span>
-                <ActionButton className="ibtn ibtn-xs" onClick={() => setTid("")} aria-label={`Remove ${t.key}`}>
-                  <Ic n="x" s={11} />
-                </ActionButton>
-              </span>
-            )}
-
-            <span className="sp" />
-          </div>
+          {cmd !== null && (
+            <>
+              <span className="pick-veil" aria-hidden onClick={() => setCmd(null)} />
+              <CommandMenu items={commands} highlighted={hl % Math.max(commands.length, 1)} onHighlight={setHl} onPick={runCommand} />
+            </>
+          )}
           {menuOpen && (
             <>
               <span
@@ -1850,12 +2121,22 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
                 }}
               />
               <div
-                className="pop"
+                className="pop cs-issue-pop"
                 id="cs-issues"
                 role="listbox"
                 aria-label="Issues"
-                style={{ position: "absolute", bottom: 0, left: 0, right: 0, maxHeight: "min(320px, 40dvh)", maxWidth: 520, zIndex: 80 }}
+                style={{
+                  position: "absolute",
+                  bottom: "calc(100% + 8px)",
+                  left: 0,
+                  right: 0,
+                  overflowY: "auto",
+                  maxHeight: "min(320px, 40dvh)",
+                  maxWidth: 520,
+                  zIndex: 80,
+                }}
               >
+                <div className="composer-menu-heading">Link an issue</div>
                 {found.length ? (
                   found.map((x, i) => (
                     <button
@@ -1878,13 +2159,18 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
                   ))
                 ) : (
                   <div className="faint" style={{ padding: "8px 10px", fontSize: 12.5 }}>
-                    {mine.length ? "No issue matches." : personal ? "No open issues." : "No open issues are assigned to you."}
+                    {mine.length ? "No issue matches." : canManageIssues() ? "No open issues." : "No open issues are assigned to you."}
                   </div>
                 )}
               </div>
             </>
           )}
         </div>
+        {!liveSession && (
+          <p className="ns-sample-note faint">
+            Sample preview · <a href="/login">Sign in</a> to start coding sessions.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -1897,7 +2183,7 @@ const fileOf = (f: Record<string, unknown>) => String(f.path ?? f.file ?? f.name
 const lineCounts = (files: Record<string, unknown>[]) =>
   files.reduce<[number, number]>((sum, f) => [sum[0] + (Number(f.added) || 0), sum[1] + (Number(f.removed) || 0)], [0, 0]);
 /** Lines added and removed, as Claude Code shows them; a button when it opens the changes. */
-function LineCounts({ files, onClick, tip }: { files: Record<string, unknown>[]; onClick?: () => void; tip?: string }) {
+export function LineCounts({ files, onClick, tip }: { files: Record<string, unknown>[]; onClick?: () => void; tip?: string }) {
   const [added, removed] = lineCounts(files);
   const body = (
     <>
@@ -1987,8 +2273,15 @@ function CiCard({ turn, scope, canFix, onFix }: { turn: CodingRun; scope: Scope 
   );
 }
 
+/** What a turn ended as when it used no tools: a refused or cut-off turn didn't work on anything. */
+const NO_STEPS: Partial<Record<CodingRun["status"], string>> = {
+  failed: "Failed before any steps",
+  stopped: "Stopped before any steps",
+  recovery_required: "Interrupted before any steps",
+};
+
 /** What a turn did, in a line, as Claude Code folds its tool calls: "Read 2 files, ran 2 commands, edited 3 files". */
-function stepsSummary(events: CodingRun["events"]): string {
+function stepsSummary(events: CodingRun["events"], status?: CodingRun["status"]): string {
   let read = 0,
     edited = 0,
     ran = 0,
@@ -2007,10 +2300,11 @@ function stepsSummary(events: CodingRun["events"]): string {
     other && `used ${other} other tool${other > 1 ? "s" : ""}`,
   ].filter(Boolean) as string[];
   const line = parts.join(", ");
-  return line ? line[0]!.toUpperCase() + line.slice(1) : "Worked on it";
+  if (line) return line[0]!.toUpperCase() + line.slice(1);
+  return (status && NO_STEPS[status]) ?? "Worked on it";
 }
 
-function copyText(text: string) {
+export function copyText(text: string) {
   void navigator.clipboard
     ?.writeText(text)
     .then(() => toast("Copied"))
@@ -2028,6 +2322,7 @@ function KaiTurn({
   onChanges,
   onShot,
   shotSrc,
+  writing,
 }: {
   turn: CodingRun;
   issueTitle: string;
@@ -2037,64 +2332,92 @@ function KaiTurn({
   onChanges: (turnId: string) => void;
   onShot: (src: string, name: string) => void;
   shotSrc: (runId: string, index: number) => string;
+  writing?: string; // the message Kai is writing now, as it's written (`useCodingLive`)
 }) {
-  // output: under its command; background tasks: listed on their own (KaiBackground)
-  const steps = turn.events.filter((e) => e.kind !== "text" && !e.kind.startsWith("output") && !e.kind.startsWith("background-"));
+  // output: under its command; background tasks: listed on their own (KaiBackground); plan: rendered by TurnPlan
+  const steps = turn.events.filter((e) => e.kind !== "text" && e.kind !== "plan" && !e.kind.startsWith("output") && !e.kind.startsWith("background-"));
+  const hasPlan = extractTurnPlan(turn.events).length > 0;
   const working = turn.status === "running";
+  const liveText = !turn.summary
+    ? working && writing?.trim()
+      ? writing
+      : turn.events.filter((e) => e.kind === "text" && e.text.trim()).at(-1)?.text
+    : undefined;
+  const replyText = turn.summary || liveText;
   const asked = turn.note || `Work on ${turn.issue_key}${issueTitle ? `: ${issueTitle}` : ""}`;
   const mine = turn.requested_by_id === D().me;
   const added = turn.files_changed.reduce((n, f) => n + Number(f.added ?? 0), 0);
   const removed = turn.files_changed.reduce((n, f) => n + Number(f.removed ?? 0), 0);
+  const receipt = codePromptReceipt(turn.status, CODING_AGENT.name, {
+    started: Boolean(turn.events.length || turn.summary || turn.files_changed.length || turn.commit_sha),
+  });
   return (
     <div className="kt">
-      <div className="kt-ask">
-        <div className="kt-bubble">{asked}</div>
-        <div className="kt-meta">
-          {!mine && <span>{who(turn.requested_by_id ?? "")?.name ?? "Someone"} ·</span>}
-          <span>{ago(ms(turn.created_at))}</span>
-          <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(asked)} aria-label="Copy the request" data-tip="Copy">
-            <Ic n="copy" s={13} />
-          </ActionButton>
-        </div>
-      </div>
-      {(steps.length > 0 || turn.summary || turn.error) && (
-        <div className="kt-reply">
-          <div className="kt-who">
-            <Av id={CODING_AGENT.id} cls="sm" tip={false} />
-            <b>{CODING_AGENT.name}</b>
+      <ChatMessage
+        side="outgoing"
+        footer={
+          <div className="chat-ask-meta">
+            {!mine && <span>{who(turn.requested_by_id ?? "")?.name ?? "Someone"} ·</span>}
+            <time>{ago(ms(turn.created_at))}</time>
+            {receipt && (
+              <span className="row" style={{ gap: 3 }} aria-label={receipt.label}>
+                <Ic n={receipt.read ? "check-check" : "clock"} s={12} />
+                {receipt.label}
+              </span>
+            )}
+            <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(asked)} aria-label="Copy prompt" data-tip="Copy prompt">
+              <Ic n="copy" s={13} />
+            </ActionButton>
           </div>
-          {steps.length > 0 && (
-            <Trace className="agent-trace kt-trace">
-              <TraceCollapsible>
-                <TraceCollapsibleTrigger>
-                  <TraceLine status={working ? "running" : undefined}>
-                    <TraceIcon>{working ? <Ic n="spinner-gap" cls="animate-spin" /> : <Ic n="list-checks" />}</TraceIcon>
-                    <TraceTitle>{working ? (steps.at(-1)?.text ?? "Working") : stepsSummary(turn.events)}</TraceTitle>
-                  </TraceLine>
-                </TraceCollapsibleTrigger>
-                <TraceCollapsibleContent>
-                  <ToolCalls
-                    events={turn.events.slice(-200)}
-                    running={working}
-                    onPath={(path) => onPath(path, turn.id)}
-                    known={turn.files_changed.map(fileOf)}
-                    render={(text) => <PathLinks text={text} paths={turn.files_changed.map(fileOf)} onPath={(path) => onPath(path, turn.id)} />}
-                  />
-                </TraceCollapsibleContent>
-              </TraceCollapsible>
-            </Trace>
-          )}
-          {turn.summary && (
-            <div className="md">
+        }
+      >
+        {asked}
+      </ChatMessage>
+      {(steps.length > 0 || hasPlan || replyText || turn.error) && (
+        <ChatTranscriptReply
+          avatar={<Av id={CODING_AGENT.id} cls="sm" tip={false} />}
+          author={CODING_AGENT.name}
+          bubbleProps={{ className: "md kt-markdown" }}
+          beforeBody={
+            steps.length > 0 || hasPlan ? (
+              <>
+                {hasPlan && <TurnPlan events={turn.events} running={working} />}
+                {steps.length > 0 && (
+                  <Trace className="agent-trace kt-trace">
+                    <TraceCollapsible>
+                      <TraceCollapsibleTrigger>
+                        <TraceLine status={working ? "running" : undefined}>
+                          <TraceIcon>{working ? <Ic n="spinner-gap" cls="animate-spin" /> : <Ic n="list-checks" />}</TraceIcon>
+                          <TraceTitle>{working ? (steps.at(-1)?.text ?? "Working") : stepsSummary(turn.events, turn.status)}</TraceTitle>
+                        </TraceLine>
+                      </TraceCollapsibleTrigger>
+                      <TraceCollapsibleContent>
+                        <ToolCalls
+                          events={turn.events.slice(-200)}
+                          running={working}
+                          onPath={(path) => onPath(path, turn.id)}
+                          known={turn.files_changed.map(fileOf)}
+                          render={(text) => <PathLinks text={text} paths={turn.files_changed.map(fileOf)} onPath={(path) => onPath(path, turn.id)} />}
+                        />
+                      </TraceCollapsibleContent>
+                    </TraceCollapsible>
+                  </Trace>
+                )}
+              </>
+            ) : undefined
+          }
+          body={
+            replyText ? (
               <Markdown
                 onCode={(code) =>
                   turn.files_changed.some((f) => fileOf(f) === code.replace(/:\d+$/, "")) ? () => onPath(code.replace(/:\d+$/, ""), turn.id) : undefined
                 }
               >
-                {turn.summary}
+                {replyText}
               </Markdown>
-            </div>
-          )}
+            ) : undefined
+          }
+        >
           {turn.error && <div className="kt-error">{turn.error}</div>}
           {(turn.screenshots ?? []).length > 0 && (
             <div className="cs-shots" aria-label="Screenshots from the browser">
@@ -2130,7 +2453,7 @@ function KaiTurn({
               </button>
             )}
           </div>
-        </div>
+        </ChatTranscriptReply>
       )}
       {turn.commit_sha && (
         <Checkpoint
@@ -2154,22 +2477,24 @@ function KaiTurn({
 }
 
 /** The panes a session can show beside it; the address keeps the open ones (`panel=changes,files`). */
-const paneList = (value: string | null, PANES: typeof CODING_VIEWS): CodingView[] =>
+const paneList = (value: string | null, PANES: typeof CODING_VIEWS): CodingPaneId[] =>
   (value ?? "")
     .split(",")
     .map((v) => (v === "coding" ? "changes" : v))
-    .filter((v): v is CodingView => PANES.some((p) => p.id === v))
+    .filter((v): v is CodingPaneId => /^(changes|files|terminal|review|browser)$|^(terminal|browser)-[1-9]\d{0,5}$/.test(v))
+    .filter((v) => PANES.some((p) => p.id === codingPaneType(v)))
     .filter((v, i, all) => all.indexOf(v) === i);
 
 export function Session({ cs }: { cs: CodingSession }) {
   const ws = wsId();
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: cs.project_id } : undefined), [ws, cs.project_id]);
-  const turns = useCodingSession(scope, cs.session_id).data ?? [];
+  const turnsQuery = useCodingSession(scope, cs.session_id);
+  const turns = turnsQuery.data ?? [];
   const latest = turns.at(-1);
   const [codingMode, setCodingMode] = useState<"plan" | "build">("build");
-  const [optionsOpen, setOptionsOpen] = useState(false);
   // The open session is followed as it happens; its turns land in the query above.
-  useCodingSessionStream(scope, cs.session_id, turns.some(isOpenTurn));
+  const streamConnection = useCodingSessionStream(scope, cs.session_id, turns.some(isOpenTurn));
+  const writing = useCodingLive(cs.session_id);
   const decide = useDecideCoding(scope, cs.issue_key);
   const stop = useStopCoding(scope, cs.issue_key);
   const recover = useRecoverCoding(scope, cs.issue_key);
@@ -2189,7 +2514,7 @@ export function Session({ cs }: { cs: CodingSession }) {
   const browserOff = useBrowserSettings()?.enabled === false;
   const PANES = useMemo(() => CODING_VIEWS.filter((view) => view.id !== "browser" || !browserOff), [browserOff]);
   const panes = paneList(asked ?? (search.has("file") ? "files" : lastPanes), PANES);
-  const setPanes = (next: CodingView[], extra: Record<string, string> = {}) => {
+  const setPanes = (next: CodingPaneId[], extra: Record<string, string> = {}) => {
     const query = new URLSearchParams(search);
     // Opening a file or a turn sets them; closing the last pane lets them go.
     for (const key of !next.length || Object.keys(extra).length ? ["panel", "file", "line", "turn", "ref"] : ["panel"]) query.delete(key);
@@ -2198,19 +2523,25 @@ export function Session({ cs }: { cs: CodingSession }) {
     go("codes", {}, { search: query.toString(), replace: true });
     setLastPanes(next.join(","));
   };
-  const openPane = (view: CodingView, extra: Record<string, string> = {}) => setPanes(panes.includes(view) ? panes : [...panes, view], extra);
-  const closePane = (view: CodingView) => setPanes(panes.filter((v) => v !== view));
+  const [activePane, setActivePane] = useActivePane(panes);
+  const openPane = (view: CodingView, extra: Record<string, string> = {}) => {
+    setActivePane(view);
+    setPanes(panes.includes(view) ? panes : [...panes, view], extra);
+  };
+  const addPane = (view: CodingView) => {
+    const id = newCodingPane(view, panes);
+    setActivePane(id);
+    if (!panes.includes(id)) setPanes([...panes, id]);
+  };
+  const closePane = (view: CodingPaneId) => setPanes(panes.filter((v) => v !== view));
   const togglePane = (view: CodingView) => (panes.includes(view) ? closePane(view) : openPane(view));
   // The address always says which panes are open (the list beside the session folds for them: screens/Coding.tsx).
   useEffect(() => {
     if (panes.length && !search.has("panel")) setPanes(panes);
   });
-  // The session's details: a column beside it on wide screens (hidden by its button), a popover on narrow ones.
-  const [detailsHidden, setDetailsHidden] = useStoredFlag("dotrix.coding.detailsHidden");
+  // The session's details (environment, background tasks, PR, outputs, usage): a popover anchored under its button across viewports.
   const [detailsPop, setDetailsPop] = useState(false);
-  const wide = useWide("(min-width: 1280px)");
-  const detailsColumn = wide && !detailsHidden && panes.length === 0;
-  const toggleDetails = () => (wide && panes.length === 0 ? setDetailsHidden(!detailsHidden) : setDetailsPop(!detailsPop));
+  const toggleDetails = () => setDetailsPop((open) => !open);
   /** A file the session changed, opened in Files (in the latest turn that changed it, or the latest). */
   const openPath = (path: string, turnId?: string) => {
     const owner = turnId ?? [...turns].reverse().find((t) => t.files_changed.some((f) => fileOf(f) === path))?.id ?? latest?.id;
@@ -2249,6 +2580,12 @@ export function Session({ cs }: { cs: CodingSession }) {
   // People see Kai; the engine underneath (cs.agent) stays on the run and in the logs.
   const kai = CODING_AGENT.name;
   const [ask, setAsk] = useState("");
+  // The next turn's effort (undefined: the session's last) and worker (from "/"), as in a new session.
+  const [nextEffort, setNextEffort] = useState<string | null | undefined>(undefined);
+  const [helper, setHelper] = useState<WorkerName | null>(null);
+  const [cmd, setCmd] = useState<string | null>(null);
+  const [cmdHl, setCmdHl] = useState(0);
+  const sessionEfforts = useCodingAvailability(cs.location === "local" ? undefined : scope).data?.efforts;
   const [label0, c] = STATUS[cs.status];
   const label = latest ? statusLabel(latest) : label0;
   const busy = BUSY.includes(cs.status) || cs.state === "closed";
@@ -2309,39 +2646,64 @@ export function Session({ cs }: { cs: CodingSession }) {
       return;
     }
     if (busy) return;
-    follow.mutate({ message, work_mode: codingMode });
+    follow.mutate({
+      message,
+      work_mode: codingMode,
+      ...(nextEffort !== undefined ? { effort: nextEffort ?? "default" } : {}),
+      ...(helper ? { helper } : {}),
+    });
     setAsk("");
+    setHelper(null);
   };
+  const sessionRegistry = useApi(skillRegistry, [live.ws?.id]).data;
+  const sessionSkills = useMemo(() => codingSlashSkills(sessionRegistry?.items), [sessionRegistry]);
+  const followCommands = cmd === null || working ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", issues: false, skills: sessionSkills });
+  const runFollowCommand = (name: string) => {
+    const cleaned = withoutTrigger(ask);
+    setCmd(null);
+    setCmdHl(0);
+    const chosen = SLASH_COMMANDS.find((c) => c.cmd === name);
+    if (chosen?.worker) {
+      setAsk(cleaned);
+      setHelper(chosen.worker);
+    } else {
+      setAsk(`${cleaned ? `${cleaned}\n` : ""}Use skill \`${name}\`: `);
+    }
+  };
+  const followEffortLevels = latest?.model ? sessionEfforts?.[latest.model] : undefined;
+  const followEffort = nextEffort !== undefined ? nextEffort : (latest?.effort ?? null);
   const box = useRef<HTMLTextAreaElement>(null);
   // The message box grows with what's typed, up to about eight lines.
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    if (!ask) {
+      el.style.height = "";
+      return;
+    }
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [ask]);
   const shotSrc = (runId: string, index: number) => `/v1/workspaces/${ws}/projects/${cs.project_id}/coding/runs/${runId}/screenshots/${index}`;
-  // The bar's height (it wraps on phones): the panes float under it on narrow screens.
-  const convRef = useRef<HTMLDivElement>(null);
-  const headRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const head = headRef.current;
-    if (!head) return;
-    const ro = new ResizeObserver(() => convRef.current?.style.setProperty("--cs-head-h", `${head.offsetHeight}px`));
-    ro.observe(head);
-    return () => ro.disconnect();
-  }, []);
   const details = (
-    <SessionDetails cs={cs} turns={turns} onOpenFile={openPath} onOpenChanges={openChanges} onShot={(src, name) => setShot({ src, name })} shotSrc={shotSrc} />
+    <SessionDetails
+      scope={scope}
+      cs={cs}
+      turns={turns}
+      onOpenFile={openPath}
+      onOpenChanges={openChanges}
+      onShot={(src, name) => setShot({ src, name })}
+      shotSrc={shotSrc}
+      onClose={() => setDetailsPop(false)}
+      onRefresh={() => void turnsQuery.refetch()}
+      refreshing={turnsQuery.isFetching}
+    />
   );
-  const detailsOn = detailsColumn || detailsPop;
+  const detailsOn = detailsPop;
   return (
-    <div className="conv" ref={convRef}>
+    <div className="conv">
       <div className="conv-main">
-        <SessionHeader ref={headRef}>
-          <ActionButton className="ibtn ibtn-sm cs-back" onClick={() => openCoding("")} aria-label="Back to sessions" data-tip="Sessions">
-            <Ic n="arrow-left" s={15} />
-          </ActionButton>
+        <SessionHeader className="cs-meta">
           <div className="cs-title-wrap">
             <button
               className={`cs-title ${menu === "title" ? "on" : ""}`}
@@ -2349,9 +2711,10 @@ export function Session({ cs }: { cs: CodingSession }) {
               onClick={() => setMenu(menu === "title" ? null : "title")}
               aria-haspopup="menu"
               aria-expanded={menu === "title"}
+              aria-label="Session actions"
             >
-              <span className="trunc">{cs.title ?? cs.issue_title}</span>
-              <Ic n="chevron-down" s={14} />
+              <span className={`badge ${c}`}>{label}</span>
+              <Ic n="chevron-down" s={13} />
             </button>
             {menu === "title" && (
               <div className="pop cs-menu" role="menu" aria-label="Session">
@@ -2380,7 +2743,6 @@ export function Session({ cs }: { cs: CodingSession }) {
               </div>
             )}
           </div>
-          <span className={`badge ${c}`}>{label}</span>
           {cs.thread_id && (
             // Started from a conversation: its outcome goes back there (it stays private to whoever started it).
             <span className="cs-from" data-tip="Started from a conversation">
@@ -2388,67 +2750,53 @@ export function Session({ cs }: { cs: CodingSession }) {
             </span>
           )}
           <span className="sp" />
-          {/* As Claude Code's session bar: the details, then each pane (several can be open, stacked), then the menu of panes. */}
-          <div className="cs-views" role="group" aria-label="Session panes">
+          {streamConnection !== "live" && (
+            <span className={`badge ${streamConnection === "offline" ? "red" : "amber"}`} role="status" aria-live="polite">
+              <Ic
+                n={streamConnection === "offline" ? "wifi-off" : "spinner-gap"}
+                s={11}
+                cls={streamConnection === "reconnecting" ? "animate-spin" : undefined}
+              />
+              {streamConnection === "offline" ? "Offline" : "Reconnecting…"}
+            </span>
+          )}
+          {(latest?.files_changed?.length ?? 0) > 0 && latest && (
+            <LineCounts files={latest.files_changed} onClick={() => openChanges(latest.id)} tip="Open changes" />
+          )}
+          {pushed?.ci_state && (
             <button
-              className={`cs-view ${detailsOn ? "on" : ""}`}
-              data-details
-              onClick={toggleDetails}
-              aria-pressed={detailsOn}
-              aria-label="Session details"
-              data-tip="Details"
+              className={`pillbtn cs-ci-pill ${pushed.ci_state}`}
+              onClick={() => openPane(pushed.ci_state === "failed" ? "review" : "terminal")}
+              data-tip={`CI ${pushed.ci_state}`}
+              aria-label={`CI ${pushed.ci_state}`}
             >
-              <Ic n="list-bullets" s={16} />
+              <Ic n={pushed.ci_state === "passed" ? "circle-check" : "circle-x"} s={12} />
+              CI
             </button>
-            {PANES.filter((v) => v.id === "changes" || v.id === "files").map((v) => (
-              <button
-                key={v.id}
-                className={`cs-view ${panes.includes(v.id) ? "on" : ""}`}
-                onClick={() => togglePane(v.id)}
-                aria-pressed={panes.includes(v.id)}
-                aria-label={v.label}
-                data-tip={v.id === "changes" ? `${v.label}  ${MOD}⇧D` : v.label}
-              >
-                <Ic n={v.id === "changes" ? "plus-minus" : "folder-simple"} s={16} />
-              </button>
-            ))}
-            <div className="cs-title-wrap">
-              <button
-                className={`cs-view ${menu === "panes" ? "on" : ""}`}
-                data-menu
-                onClick={() => setMenu(menu === "panes" ? null : "panes")}
-                aria-haspopup="menu"
-                aria-expanded={menu === "panes"}
-                aria-label="Panes"
-                data-tip={menu === "panes" ? undefined : "Panes"}
-              >
-                <Ic n="dots-three" s={18} />
-              </button>
-              {menu === "panes" && (
-                <div className="pop cs-menu right" role="menu" aria-label="Panes">
-                  {PANES.map((v) => (
-                    <button key={v.id} role="menuitemcheckbox" aria-checked={panes.includes(v.id)} onClick={() => togglePane(v.id)}>
-                      <Ic n={v.icon} s={14} />
-                      <span className="grow">{v.label}</span>
-                      {v.id === "changes" && <kbd>{MOD}⇧D</kbd>}
-                      {v.id === "terminal" && <kbd>Ctrl `</kbd>}
-                      {panes.includes(v.id) && <Ic n="check" s={14} />}
-                    </button>
-                  ))}
-                  {panes.length > 0 && (
-                    <>
-                      <hr />
-                      <button role="menuitem" onClick={() => (setMenu(null), setPanes([]))}>
-                        <Ic n="x" s={14} />
-                        <span className="grow">Close all panes</span>
-                        <kbd>{MOD}\</kbd>
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
+          )}
+          <button
+            className={`cs-view ${detailsOn ? "on" : ""}`}
+            data-details
+            onClick={toggleDetails}
+            aria-pressed={detailsOn}
+            aria-label="Session details"
+            data-tip={detailsOn ? undefined : "Details"}
+          >
+            <Ic n="list-bullets" s={16} />
+          </button>
+          {/* Last in the bar, where the session meets the panes: shows them (Changes first) or hides them all. */}
+          <button
+            className={`cs-view cs-pane-toggle ${panes.length ? "on" : ""}`}
+            onClick={() => {
+              setPanes(panes.length ? [] : ["changes"]);
+              setMenu(null);
+            }}
+            aria-pressed={panes.length > 0}
+            aria-label={panes.length ? "Hide the panes" : "Show the panes"}
+            data-tip={panes.length ? "Hide panes" : "Show panes"}
+          >
+            <Ic n="panel-right" s={16} />
+          </button>
         </SessionHeader>
         {shot && (
           <Lightbox
@@ -2469,20 +2817,20 @@ export function Session({ cs }: { cs: CodingSession }) {
           className="dotrix-chat-layout"
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
-            <div className={`chat-input kt-input dotrix-composer-wrap ${optionsOpen ? "menu-open" : ""}`}>
+            <div className="chat-input kt-input dotrix-composer-wrap">
               {latest && <KaiBackground run={latest} kai={kai} />}
               {working && (
                 <div className="chat-delivery-row">
                   <label htmlFor="coding-delivery-kind">Send as</label>
-                  <select
+                  <SelectField
                     id="coding-delivery-kind"
+                    size="sm"
+                    className="chat-delivery-select"
                     aria-label="Delivery action"
                     value={inputKind}
-                    onChange={(event) => setPickedKind(event.target.value as "steer" | "queue")}
-                  >
-                    {steerable && <option value="steer">Steer this turn</option>}
-                    <option value="queue">Queue for the next turn</option>
-                  </select>
+                    onValueChange={(value) => setPickedKind(value as "steer" | "queue")}
+                    options={[...(steerable ? [{ value: "steer", label: "Steer this turn" }] : []), { value: "queue", label: "Queue for the next turn" }]}
+                  />
                 </div>
               )}
               <Queue
@@ -2516,64 +2864,119 @@ export function Session({ cs }: { cs: CodingSession }) {
                     cancelling: cancelInput.isPending,
                   }))}
               />
-              <ChatComposer
-                className={`dotrix-composer compact-composer ${ask ? "has-draft" : ""}`}
-                value={ask}
-                isDisabled={busy && !working}
-                isStopShown={Boolean(latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim())}
-                onSubmit={send}
-                footerActions={
-                  <CodingOptions
-                    mode={codingMode}
-                    setMode={setCodingMode}
-                    local={latest?.location === "local"}
-                    disabled={busy && !(working && inputKind === "queue")}
-                    onOpenChange={setOptionsOpen}
-                    focusInput={() => box.current?.focus()}
-                  >
-                    {() => <span className="composer-menu-note">Approvals: {modeName(latest?.approval_mode)}</span>}
-                  </CodingOptions>
-                }
-                input={
-                  <textarea
-                    data-dotrix-control
-                    className="composer-textarea"
-                    ref={box}
-                    rows={1}
-                    placeholder={
-                      cs.state === "closed"
-                        ? "This session is closed"
-                        : working && inputKind === "steer"
-                          ? `Tell ${kai} something while it works`
-                          : working
-                            ? `Queue a message for ${kai}'s next turn`
-                            : (latest?.questions ?? []).length
-                              ? `Answer ${kai}'s questions`
-                              : `Ask ${kai} for a follow-up on the same branch`
-                    }
-                    value={ask}
-                    disabled={busy && !working}
-                    onChange={(e) => setAsk(e.target.value)}
-                    aria-label="Follow-up"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        send();
-                      }
-                    }}
-                  />
-                }
-                sendActions={<ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />}
-                sendButton={
+              <div className="dotrix-composer-wrap" style={{ position: "relative" }}>
+                {cmd !== null && followCommands.length > 0 && (
                   <>
-                    {latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim() ? (
-                      <ChatSendButton isStopShown isDisabled={stop.isPending} onStop={() => stop.mutate(latest.id)} aria-label="Stop coding turn" />
-                    ) : (
-                      <ChatSendButton isDisabled={(busy && !working) || !ask.trim() || follow.isPending || sendInput.isPending} onSend={send} />
-                    )}
+                    <span className="pick-veil" aria-hidden onClick={() => setCmd(null)} />
+                    <CommandMenu items={followCommands} highlighted={cmdHl % followCommands.length} onHighlight={setCmdHl} onPick={runFollowCommand} />
                   </>
-                }
-              />
+                )}
+                <ChatComposer
+                  value={ask}
+                  isDisabled={busy && !working}
+                  isStopShown={Boolean(latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim())}
+                  onSubmit={send}
+                  footerActions={
+                    <div className="cmp-footer-left">
+                      <CodingOptions
+                        mode={codingMode}
+                        setMode={setCodingMode}
+                        local={latest?.location === "local"}
+                        disabled={busy && !(working && inputKind === "queue")}
+                        placement="above"
+                        focusInput={() => box.current?.focus()}
+                      />
+                      <span className="cmp-status-badge accent" aria-label={`Coding mode: ${codingMode === "plan" ? "Plan" : "Build"}`} data-tip="Mode">
+                        <Ic n={codingMode === "plan" ? "list-checks" : "hammer"} s={12} />
+                        <span>{codingMode === "plan" ? "Plan" : "Build"}</span>
+                      </span>
+                      {latest?.approval_mode && (
+                        <span
+                          className={`cmp-status-badge ${latest.approval_mode === "auto" ? "amber" : ""}`}
+                          aria-label={`Approval mode: ${modeName(latest.approval_mode)}`}
+                          data-tip="Approvals"
+                        >
+                          <Ic n="shield-check" s={12} />
+                          <span>{modeName(latest.approval_mode)}</span>
+                        </span>
+                      )}
+                    </div>
+                  }
+                  input={
+                    <textarea
+                      data-dotrix-control
+                      className="composer-textarea"
+                      ref={box}
+                      rows={1}
+                      placeholder={
+                        cs.state === "closed"
+                          ? "This session is closed"
+                          : working && inputKind === "steer"
+                            ? `Tell ${kai} something while it works`
+                            : working
+                              ? `Queue a message for ${kai}'s next turn`
+                              : (latest?.questions ?? []).length
+                                ? `Answer ${kai}'s questions`
+                                : `Ask ${kai} for a follow-up on the same branch`
+                      }
+                      value={ask}
+                      disabled={busy && !working}
+                      onChange={(e) => {
+                        setAsk(e.target.value);
+                        const typed = typedTrigger(e.target.value.slice(0, e.target.selectionStart));
+                        setCmd(typed?.kind === "command" && !working ? typed.query : null);
+                        setCmdHl(0);
+                      }}
+                      aria-label="Follow-up"
+                      onKeyDown={(e) => {
+                        if (cmd !== null && followCommands.length) {
+                          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                            e.preventDefault();
+                            setCmdHl((cmdHl + (e.key === "ArrowDown" ? 1 : followCommands.length - 1)) % followCommands.length);
+                            return;
+                          }
+                          if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
+                            e.preventDefault();
+                            runFollowCommand(followCommands[cmdHl % followCommands.length]!.cmd);
+                            return;
+                          }
+                        }
+                        if (e.key === "Escape" && cmd !== null) {
+                          e.stopPropagation();
+                          setCmd(null);
+                          return;
+                        }
+                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                          e.preventDefault();
+                          send();
+                        }
+                      }}
+                    />
+                  }
+                  header={helper && !working ? <WorkerChip worker={helper} onRemove={() => setHelper(null)} /> : undefined}
+                  sendActions={
+                    <>
+                      <ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />
+                      {!working && cs.location !== "local" && (
+                        <EffortPick value={followEffort} effort={followEffortLevels} onChange={(value) => setNextEffort(value)} />
+                      )}
+                    </>
+                  }
+                  sendButton={
+                    <>
+                      {latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim() ? (
+                        <ChatSendButton isStopShown isDisabled={stop.isPending} onStop={() => stop.mutate(latest.id)} aria-label="Stop coding turn" />
+                      ) : (
+                        <ChatSendButton
+                          status={sendInput.isPending || follow.isPending ? "sending" : busy && !working ? "waiting" : "ready"}
+                          isDisabled={(busy && !working) || !ask.trim() || follow.isPending || sendInput.isPending}
+                          onSend={send}
+                        />
+                      )}
+                    </>
+                  }
+                />
+              </div>
               <div className="kt-foot">
                 <span className="sp" />
                 {cs.location !== "local" && cs.sandbox && (
@@ -2593,7 +2996,7 @@ export function Session({ cs }: { cs: CodingSession }) {
             </div>
           }
         >
-          <ChatMessageList>
+          <ChatMessageList followKey={latest?.id ?? cs.session_id}>
             <div className="chat-col kt-col">
               {turns.map((turn) => (
                 <Fragment key={turn.id}>
@@ -2606,6 +3009,7 @@ export function Session({ cs }: { cs: CodingSession }) {
                     onChanges={openChanges}
                     onShot={(src, name) => setShot({ src, name })}
                     shotSrc={shotSrc}
+                    writing={writing[turn.id]}
                   />
                   <BackgroundTasks scope={scope} run={turn} />
                 </Fragment>
@@ -2616,76 +3020,83 @@ export function Session({ cs }: { cs: CodingSession }) {
                     <Ic n="question" s={14} />
                     <b style={{ fontWeight: 500 }}>{kai} has questions</b>
                   </div>
-                  <ol>
-                    {(latest.questions ?? []).map((question, index) => (
-                      <li key={index}>{question}</li>
-                    ))}
-                  </ol>
+                  <div className="change-b">
+                    <ol className="cs-plan-list">
+                      {(latest.questions ?? []).map((question, index) => (
+                        <li key={index}>{question}</li>
+                      ))}
+                    </ol>
+                  </div>
                   <div className="change-f">
-                    <span className="faint" style={{ fontSize: 12 }}>
-                      Answer below: your reply is the next turn. Anything queued waits until then.
-                    </span>
                     <span className="sp" />
-                    <ActionButton className="btn btn-primary" onClick={() => box.current?.focus()}>
+                    <ActionButton className="btn btn-sm btn-primary" onClick={() => box.current?.focus()}>
                       Answer
                     </ActionButton>
                   </div>
                 </div>
               )}
-              {latest?.plan_result && (
-                <div className="change" aria-label="Kai's saved plan">
-                  <h3>{String(latest.plan_result.title ?? "Implementation plan")}</h3>
-                  <p>{String(latest.plan_result.summary ?? "")}</p>
-                  <ol>
-                    {(Array.isArray(latest.plan_result.tasks) ? latest.plan_result.tasks : []).map((task, index) => (
-                      <li key={index}>
-                        <b>{String(task.title)}</b>
-                        <p>{String(task.detail ?? "")}</p>
-                      </li>
-                    ))}
-                  </ol>
-                  <TraceList
-                    title="Acceptance criteria"
-                    items={Array.isArray(latest.plan_result.acceptance_criteria) ? latest.plan_result.acceptance_criteria.map(String) : []}
-                    icon="check-square"
-                  />
-                  <TraceList
-                    title="Open questions"
-                    items={Array.isArray(latest.plan_result.open_questions) ? latest.plan_result.open_questions.map(String) : []}
-                    icon="question"
-                  />
-                  <ActionButton
-                    className="btn btn-primary"
-                    disabled={busy || follow.isPending}
-                    onClick={() =>
-                      follow.mutate({
-                        message: "Build the selected plan",
-                        work_mode: "build",
-                        source_plan_id: latest.id,
-                      })
-                    }
-                  >
-                    Build this plan
-                  </ActionButton>
-                  {(Array.isArray(latest.plan_result.tasks) ? latest.plan_result.tasks.length : 0) > 1 && (
-                    <ActionButton
-                      className="btn"
-                      disabled={busy || follow.isPending}
-                      title="A turn for each task, in order: the next starts when one finishes, and you can cancel what's left"
-                      onClick={() =>
-                        follow.mutate({
-                          message: "Build the selected plan, one task at a time",
-                          work_mode: "build",
-                          source_plan_id: latest.id,
-                          step_by_step: true,
-                        })
-                      }
-                    >
-                      Build step by step
-                    </ActionButton>
-                  )}
-                </div>
-              )}
+              {latest?.plan_result &&
+                (() => {
+                  const planTasks = Array.isArray(latest.plan_result.tasks) ? latest.plan_result.tasks : [];
+                  const planCriteria = Array.isArray(latest.plan_result.acceptance_criteria) ? latest.plan_result.acceptance_criteria.map(String) : [];
+                  const planQuestions = Array.isArray(latest.plan_result.open_questions) ? latest.plan_result.open_questions.map(String) : [];
+                  return (
+                    <div className="change" aria-label="Kai's saved plan">
+                      <div className="change-h">
+                        <Ic n="list-checks" s={14} />
+                        <b style={{ fontWeight: 500 }}>{String(latest.plan_result.title ?? "Implementation plan")}</b>
+                        <span className="badge">Saved plan</span>
+                      </div>
+                      <div className="agent-plan-body">
+                        {Boolean(latest.plan_result.summary) && <p style={{ margin: 0 }}>{String(latest.plan_result.summary)}</p>}
+                        <PlanSteps
+                          title={`${planTasks.length} task${planTasks.length === 1 ? "" : "s"}`}
+                          steps={planTasks.map((planTask) => ({
+                            title: String(planTask.title ?? ""),
+                            detail: planTask.detail ? String(planTask.detail) : undefined,
+                            note: Array.isArray(planTask.depends_on) && planTask.depends_on.length ? `after ${planTask.depends_on.join(", ")}` : undefined,
+                          }))}
+                        />
+                        <TraceList title="Acceptance criteria" items={planCriteria} icon="check-square" />
+                        <TraceList title="Open questions" items={planQuestions} icon="question" />
+                      </div>
+                      <div className="change-f">
+                        <span className="sp" />
+                        {planTasks.length > 1 && (
+                          <ActionButton
+                            className="btn btn-sm btn-secondary"
+                            disabled={busy || follow.isPending}
+                            title="A turn for each task, in order: the next starts when one finishes, and you can cancel what's left"
+                            onClick={() =>
+                              follow.mutate({
+                                message: "Build the selected plan, one task at a time",
+                                work_mode: "build",
+                                source_plan_id: latest.id,
+                                step_by_step: true,
+                              })
+                            }
+                          >
+                            Build step by step
+                          </ActionButton>
+                        )}
+                        <ActionButton
+                          className="btn btn-sm btn-primary"
+                          disabled={busy || follow.isPending}
+                          onClick={() =>
+                            follow.mutate({
+                              message: "Build the selected plan",
+                              work_mode: "build",
+                              source_plan_id: latest.id,
+                            })
+                          }
+                        >
+                          <Ic n="hammer" s={12} />
+                          Build this plan
+                        </ActionButton>
+                      </div>
+                    </div>
+                  );
+                })()}
               {latest?.status === "awaiting_approval" && (
                 <div className="change">
                   <div className="change-h">
@@ -2693,9 +3104,6 @@ export function Session({ cs }: { cs: CodingSession }) {
                     <b style={{ fontWeight: 500 }}>Waiting for someone who may approve agent changes</b>
                   </div>
                   <div className="change-f">
-                    <span className="faint" style={{ fontSize: 12 }}>
-                      It works on its own branch and opens a pull request; a person merges.
-                    </span>
                     <span className="sp" />
                     {latest.can_decide && (
                       <>
@@ -2723,7 +3131,7 @@ export function Session({ cs }: { cs: CodingSession }) {
                 <div className="change" role="group" aria-label="Changes waiting to be accepted">
                   <div className="change-h">
                     <Ic n="shield-check" s={14} />
-                    <b style={{ fontWeight: 500 }}>Changes ready: nothing is pushed until someone accepts them</b>
+                    <b style={{ fontWeight: 500 }}>Changes ready for review</b>
                     <span className="sp" />
                     <LineCounts files={latest.files_changed} onClick={() => openChanges(latest.id)} tip="Open the changes" />
                   </div>
@@ -2743,8 +3151,7 @@ export function Session({ cs }: { cs: CodingSession }) {
                   {(latest.ci_sensitive ?? []).length > 0 && <CiSensitiveNote files={latest.ci_sensitive ?? []} />}
                   <div className="change-f">
                     <span className="faint" style={{ fontSize: 12 }}>
-                      Accepted, they're pushed to {latest.branch ? <InlineCode>{latest.branch}</InlineCode> : "a new branch"} and the pull request is opened or
-                      updated.
+                      Pushes to {latest.branch ? <InlineCode>{latest.branch}</InlineCode> : "a new branch"}
                     </span>
                     <span className="sp" />
                     {latest.can_stop && !latest.can_decide && (
@@ -2775,15 +3182,35 @@ export function Session({ cs }: { cs: CodingSession }) {
                 </div>
               )}
               {pushed?.ci_state && <CiCard turn={pushed} scope={scope} canFix={!busy && !follow.isPending} onFix={(message) => follow.mutate(message)} />}
+              {turns.length === 0 && (turnsQuery.isLoading || follow.isPending) && (
+                <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
+                  <Ic n="spinner-gap" s={14} cls="animate-spin" />
+                  <span>
+                    {codeInitLabel({
+                      loading: turnsQuery.isLoading,
+                      submitting: follow.isPending,
+                      queued: false,
+                      hasTurns: false,
+                      location: cs.location,
+                    })}
+                  </span>
+                </div>
+              )}
               {(latest?.status === "running" || latest?.status === "queued") && (
-                <div className="row" style={{ gap: 8 }}>
+                <div className="row" style={{ gap: 8 }} role="status" aria-live="polite">
                   <span className="chat-typing">
                     <i />
                     <i />
                     <i />
                   </span>
                   <span className="muted" style={{ fontSize: 12.5 }}>
-                    {latest.status === "queued" ? `${kai} starts soon` : `${kai} is working`}
+                    {codeInitLabel({
+                      loading: false,
+                      submitting: false,
+                      queued: latest.status === "queued",
+                      hasTurns: turns.length > 0,
+                      location: cs.location,
+                    }) ?? `${kai} is working`}
                   </span>
                 </div>
               )}
@@ -2828,7 +3255,11 @@ export function Session({ cs }: { cs: CodingSession }) {
         <CodingPanes
           scope={scope}
           cs={cs}
+          active={activePane}
           views={panes}
+          items={PANES}
+          onAdd={addPane}
+          onSelect={setActivePane}
           onOpen={openPane}
           onClose={closePane}
           onCloseAll={() => setPanes([])}
@@ -2836,25 +3267,8 @@ export function Session({ cs }: { cs: CodingSession }) {
           fixLabel={`Ask ${CODING_AGENT.name} to fix`}
         />
       )}
-      {detailsColumn && (
-        <aside className="cs-details" aria-label="Session details">
-          {details}
-        </aside>
-      )}
     </div>
   );
-}
-
-/** Whether the window matches `query` now, kept current as it's resized. */
-function useWide(query: string): boolean {
-  const [on, setOn] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const change = () => setOn(media.matches);
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
-  }, [query]);
-  return on;
 }
 
 const MISSING_THREAD = "This conversation isn't here: it was deleted, or isn't one you can see.";
@@ -2874,27 +3288,35 @@ export const Pending = ({
 }) => (
   <>
     <SessionHeader />
-    <div className="chat-scroll" style={{ display: "flex" }}>
-      <div className="chat-pending" role={loading ? "status" : undefined}>
-        {loading && <DotsLoader px={44} />}
-        <span>{text}</span>
-        {onRetry && (
-          <ActionButton className="btn btn-secondary btn-sm" onClick={onRetry}>
-            Try again
-          </ActionButton>
-        )}
-        {inbox && (
-          <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("inbox", {}, { search: "tab=needs" })}>
-            Open Inbox
-          </ActionButton>
-        )}
-        {!loading && (
+    {loading ? (
+      <div className="chat-scroll">
+        <div className="chat-col">
+          <p className="muted" aria-hidden="true">
+            {text}
+          </p>
+          <ChatLoadingState label={text} />
+        </div>
+      </div>
+    ) : (
+      <div className="chat-scroll" style={{ display: "flex" }}>
+        <div className="chat-pending">
+          <span>{text}</span>
+          {onRetry && (
+            <ActionButton className="btn btn-secondary btn-sm" onClick={onRetry}>
+              Try again
+            </ActionButton>
+          )}
+          {inbox && (
+            <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("inbox", {}, { search: "tab=needs" })}>
+              Open Inbox
+            </ActionButton>
+          )}
           <ActionButton className="btn btn-ghost btn-sm" onClick={back[1]}>
             {back[0]}
           </ActionButton>
-        )}
+        </div>
       </div>
-    </div>
+    )}
   </>
 );
 
@@ -2912,21 +3334,82 @@ function ToCoding({ search }: { search: URLSearchParams }) {
 
 function DemoConversation({ id }: { id: string }) {
   const thread = D().threads.find((item) => item.id === id);
+  const [mode, setMode] = useState<WorkMode>("discuss");
+  const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
+  const modelOptions = useMemo(
+    () =>
+      [...(thread?.model && !SAMPLE_COMPOSER_MODELS.includes(thread.model) ? [thread.model] : []), ...SAMPLE_COMPOSER_MODELS].map((item): [string, string] => [
+        item,
+        modelName(item),
+      ]),
+    [thread?.model],
+  );
+  const [chosenModel, setModel] = useState<string>(thread?.model ?? SAMPLE_COMPOSER_MODELS[0] ?? "");
   if (!thread) return <Pending text="This sample conversation is no longer available." />;
+  const p = proj(thread.project ?? "");
   return (
-    <>
-      <SessionHeader>
-        <b className="trunc">{thread.title}</b>
-      </SessionHeader>
-      <div className="chat-scroll">
-        <div className="chat-col">
-          <p className="muted">Sample conversation · Sign in to work with Nova.</p>
-          {thread.messages.map((message) => (
-            <Message key={message.id} m={message} projectId={thread.project} />
-          ))}
-        </div>
+    <div className="conv">
+      <div className="conv-main">
+        <SessionHeader className="cs-meta">
+          {p ? (
+            <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
+              <PIcon p={p} s={12} />
+              {p.name}
+            </button>
+          ) : (
+            <span className="pillbtn">
+              <Ic n="layers" s={13} />
+              General
+            </span>
+          )}
+        </SessionHeader>
+        <ChatLayout
+          className="dotrix-chat-layout"
+          density={S.prefs.density === "compact" ? "compact" : "balanced"}
+          composer={
+            <div className="chat-input">
+              <Composer
+                placeholder="Draft a reply"
+                agent="auto"
+                model={chosenModel}
+                setModel={setModel}
+                models={modelOptions}
+                context={p?.name ?? "General"}
+                mode={mode}
+                setMode={setMode}
+                modeOptions={WORK_MODES}
+                approval={approval}
+                setApproval={setApproval}
+                onSend={() => {}}
+                draftOnly
+              />
+            </div>
+          }
+        >
+          <ChatMessageList>
+            <div className="chat-col">
+              <p className="muted">
+                Sample conversation · <a href="/login">Sign in to work with Nova.</a>
+              </p>
+              {thread.messages.map((message) => (
+                <Message key={message.id} m={message} projectId={thread.project}>
+                  {message.changes?.map((change) => (
+                    <ChangeCard key={change.id} ch={change} />
+                  ))}
+                  {message.limit && (
+                    <LimitNotice
+                      said={`${message.limit.provider}: rate limit reached`}
+                      resetsAt={message.limit.resetsAt}
+                      onContinue={() => toast("Sign in to continue conversations")}
+                    />
+                  )}
+                </Message>
+              ))}
+            </div>
+          </ChatMessageList>
+        </ChatLayout>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -2952,80 +3435,51 @@ function Conversations({ search }: { search: URLSearchParams }) {
       : null;
   // Conversations waiting on a decision, Kai's in them included.
   const waitingIn = new Set(allSessions.filter((c) => c.thread_id && WAITING.includes(c.status)).map((c) => c.thread_id));
-  const threads = rows
-    .filter((r) => !q || r.title.toLowerCase().includes(q))
-    .map((r) => (waitingIn.has(r.id) ? { ...r, waiting: true } : r))
-    .sort((a, b) => b.at - a.at);
-  const hasSel = Boolean(threadId || projectKey || across || search.get("q") || search.get("new"));
-  // Column widths, dragged by their edges and kept in this browser.
-  const [listW, setListW] = useStoredSize("dotrix.chat.listWidth", 240, 220, 480);
-  const sidebar = useSessionSidebar("chat", hasSel ? search.toString() : "");
+  const threads = rows.map((r) => (waitingIn.has(r.id) ? { ...r, waiting: true } : r)).sort((a, b) => b.at - a.at);
+  const matches = threads.filter((r) => !q || r.title.toLowerCase().includes(q));
   return (
-    <SessionSidebarContext value={sidebar}>
-      <div className="page flush">
-        <div
-          className={`chat-grid ${hasSel ? "has-sel" : ""} ${sidebar.listOpen ? "list-open" : ""}`}
-          style={css({ "--list-w": sidebar.hidden ? "0px" : `${listW}px` })}
-        >
-          <aside className="chat-side" id={sidebar.id} hidden={sidebar.hidden}>
-            <Splitter dir="col" className="edge-r" label="Resize the list" size={listW} min={220} max={480} onResize={setListW} />
-            <div style={{ padding: "18px 16px 8px" }} className="row">
-              <h1 style={{ fontSize: "var(--fs-xl)", margin: 0, fontWeight: 600, letterSpacing: "-.015em" }}>Chat</h1>
-              <span className="sp" />
-              <SessionListToggle />
-            </div>
-            <div className="chat-new">
-              <ActionButton className="btn btn-secondary" onClick={() => open("new=1")}>
-                <Ic n="square-pen" s={14} /> New chat
-              </ActionButton>
-            </div>
-            <div style={{ padding: "0 14px 8px" }}>
-              <div className="inwrap">
-                <Ic n="search" s={13} />
-                <DesignInput
-                  className="input search-sm"
-                  style={{ width: "100%" }}
-                  placeholder="Find a conversation"
-                  value={S.ui.chatQ}
-                  onChange={(e) => ((S.ui.chatQ = e.target.value), render())}
-                  aria-label="Find"
-                />
-              </div>
-            </div>
-            <nav className="chat-list" aria-label="Conversations" onClick={sidebar.closeList}>
-              {threads.length ? (
-                threads.map((t) => <ThreadRow key={t.id} row={t} on={threadId === t.id} />)
-              ) : (
-                <div className="faint" style={{ fontSize: 12, padding: "6px 8px" }}>
-                  {q ? "No conversation matches." : loaded ? "No conversations yet" : "Loading…"}
-                </div>
-              )}
-            </nav>
-          </aside>
-          <section className="chat-main">
-            {!isLive() && threadId ? (
-              <DemoConversation key={threadId} id={threadId} />
-            ) : threadId ? (
-              thread ? (
-                <Conversation key={thread.id} id={thread.id} projectId={thread.projectId} title={thread.title} />
-              ) : failed ? (
-                <Pending text="The conversation couldn't be loaded." onRetry={retry} />
-              ) : (
-                <Pending text={loaded ? MISSING_THREAD : "Loading the conversation…"} loading={!loaded} />
-              )
+    <div className="page flush session-page">
+      <SessionTabs
+        area="chat"
+        activeId={threadId}
+        tabs={threads.map((r) => ({ id: r.id, title: r.title, waiting: r.waiting, onSelect: () => open(threadSearch(r)) }))}
+        onNew={() => open("new=1")}
+        copyLink={() => copyText(location.href)}
+        query={S.ui.chatQ}
+        setQuery={(next) => ((S.ui.chatQ = next), render())}
+      >
+        {(close) => (
+          <nav className="chat-list" aria-label="Conversations">
+            {matches.length ? (
+              matches.map((t) => <ThreadRow key={t.id} row={t} on={threadId === t.id} onPick={close} />)
             ) : (
-              <NewChat
-                key={`${projectKey}-${across}-${search.get("q")}`}
-                projectKey={projectKey}
-                across={across}
-                q={search.get("q") ?? ""}
-                agent0={search.get("agent")}
-                mode0={search.get("mode")}
-              />
+              <p className="session-list-empty">{q ? "No conversation matches." : loaded ? "No conversations yet" : "Loading…"}</p>
             )}
-          </section>
-        </div>
-      </div>
-    </SessionSidebarContext>
+          </nav>
+        )}
+      </SessionTabs>
+      <section className="chat-main">
+        {!isLive() && threadId ? (
+          <DemoConversation key={threadId} id={threadId} />
+        ) : threadId ? (
+          thread ? (
+            <Conversation key={thread.id} id={thread.id} projectId={thread.projectId} />
+          ) : failed ? (
+            <Pending text="The conversation couldn't be loaded." onRetry={retry} />
+          ) : (
+            <Pending text={loaded ? MISSING_THREAD : "Loading the conversation…"} loading={!loaded} />
+          )
+        ) : (
+          <NewChat
+            key={`${projectKey}-${across}-${search.get("q")}`}
+            projectKey={projectKey}
+            across={across}
+            q={search.get("q") ?? ""}
+            agent0={search.get("agent")}
+            mode0={search.get("mode")}
+          />
+        )}
+      </section>
+    </div>
   );
 }

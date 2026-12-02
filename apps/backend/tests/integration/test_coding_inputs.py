@@ -283,6 +283,40 @@ async def test_a_local_fx_turn_is_steered_through_its_runners_heartbeat(db_clien
     assert item["status"] == "delivered" and item["delivered_run_id"] == run["id"]
 
 
+async def test_a_local_turns_heartbeat_carries_the_message_kai_is_writing(db_client: AsyncClient, queued) -> None:
+    """A runner's heartbeat says what Kai has written of its message so far; Code's stream reads it from the
+    same store as a cloud turn's. Empty clears it, and so does the turn's result."""
+    from dotrix_backend.modules.coding.live import live_replies
+    from dotrix_backend.modules.coding.models import CodingLocation, CodingRunner
+
+    ada, _, ws, _, _, _ = queued
+    base, run = await _asked(db_client, queued)
+    async with _ctx(db_client).session_factory() as session:
+        runner = CodingRunner(id=uuid.uuid4(), workspace_id=uuid.UUID(ws.rsplit("/", 1)[-1]), user_id=uuid.UUID(ada.id),
+                              name="laptop", tools=["claude-code"], project_ids=[run["project_id"]],
+                              created_at=datetime.now(UTC), last_seen_at=datetime.now(UTC))
+        session.add(runner)
+        await session.commit()
+    await _set_run(db_client, run["id"], status=CodingRunStatus.RUNNING, location=CodingLocation.LOCAL,
+                   runner_id=runner.id, lease_token=3)
+    store, run_id = live_replies(None), uuid.UUID(run["id"])
+    beat = f"{ws}/coding/runners/{runner.id}/runs/{run['id']}/heartbeat"
+    assert (await db_client.post(beat, json={"lease_token": 3, "live": "Reading the"}, headers=ada.headers)).status_code == 200
+    assert await store.get(run_id) == "Reading the"
+    await db_client.post(beat, json={"lease_token": 3}, headers=ada.headers)  # unchanged: left out, and kept
+    assert await store.get(run_id) == "Reading the"
+    await db_client.post(beat, json={"lease_token": 3, "live": ""}, headers=ada.headers)
+    assert await store.get(run_id) is None
+    await db_client.post(beat, json={"lease_token": 3, "live": "Done with"}, headers=ada.headers)
+    done = await db_client.post(f"{ws}/coding/runners/{runner.id}/runs/{run['id']}/result", headers=ada.headers,
+                                json={"lease_token": 3, "outcome": "no_changes"})
+    assert done.status_code in (200, 204), done.text
+    assert await store.get(run_id) is None
+    # Someone else's lease is refused before anything is kept.
+    assert (await db_client.post(beat, json={"lease_token": 2, "live": "x"}, headers=ada.headers)).status_code >= 400
+    assert await store.get(run_id) is None
+
+
 async def test_a_queued_message_after_a_local_turn_is_the_next_turn_on_the_same_computer(db_client: AsyncClient, queued) -> None:
     from dotrix_backend.modules.coding.models import CodingLocation, CodingRunner
 

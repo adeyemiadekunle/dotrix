@@ -1,9 +1,8 @@
-import { Code as InlineCode } from "@dotrix/ui/astryx";
 import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
 import { SelectionInput } from "@dotrix/ui/components/selection-input";
 import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { Switch, Selector, SegmentedControl, SegmentedControlItem } from "@dotrix/ui/astryx";
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { SelectField } from "@dotrix/ui/components/select";
 // Settings: a left nav of sections, each a set of rows.
 // dotrix adds the agents' sections (owners and admins): Agents, Rules and skills, Automations,
 // GitHub, What members can do, Audit log; and Devices and tokens (the CLI) under Security.
@@ -21,14 +20,14 @@ import {
   type BrowserSettings,
   type DevCommand,
 } from "../core/desktop";
-import { CODING_AGENT } from "../data/seed-dotrix";
-import { organisations, personal, tasksLabel } from "../core/features";
+import { CODING_AGENT } from "../core/team";
+import { teams, personal, tasksLabel } from "../core/features";
 import { Ic, WsLogo } from "../core/icons";
 import { confirmDlg, invite, promptDlg, restoreProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
 import { storageLine } from "../core/storage";
 import { ago, dOff, fmtDate, uid } from "../core/utils";
-import { ApiError } from "@/lib/api";
+import { ApiError, api, unwrap } from "@/lib/api";
 import { useBuiltinTeam } from "@/lib/team";
 
 import {
@@ -51,6 +50,11 @@ import {
   myCodingToolSaved,
   myCodeMode,
   myCodeModeSaved,
+  myRemoteControl,
+  myRemoteControlSaved,
+  myRemotePairCreated,
+  codingRunners,
+  codingRunnerRevoked,
   myKeyRemoved,
   myKeySaved,
   myModels,
@@ -75,8 +79,7 @@ import {
   tokenRevoked,
   tokens,
   cloudEnvironment,
-  cloudEnvironmentSaved,
-  type CloudEnvironment,
+  codingSecrets,
   sandboxNetwork,
   sandboxNetworkSaved,
   unlinkGitHub,
@@ -90,7 +93,11 @@ import { automationAdded, automationRemoved, automationToggled, isLive, live, re
 import { D, S, me, mutate, proj, render, save, visibleProjects, who } from "../data/store";
 import { useAgents, useAudit, useAutomations, useMembers, useProjects } from "../data/lists";
 import { SHORTCUTS } from "../overlays/Modals";
+import { SharedSecrets } from "../components/SharedSecrets";
+import { CodingWorkersSettings } from "../components/CodingWorkersSettings";
+import { EditEnvironment, networkSummary } from "../components/EditEnvironment";
 import { Av, Empty, PIcon } from "../ui/helpers";
+import { QrCode } from "../ui/QrCode";
 import { toast } from "../ui/toast";
 import { PermsTable } from "./Members";
 import { moodOf } from "../core/presence";
@@ -118,8 +125,8 @@ const SET_NAV: [string, [string, string, string][], boolean?][] = [
     "Agents",
     [
       ["agents", "Agents", "bot"],
-      ["github", "GitHub", "github"],
-      ["sandbox", "Environments & network", "shield-check"],
+      ["integrations", "Integrations", "plug"],
+      ["sandbox", "Environments", "shield-check"],
       ["audit", "Audit log", "list-checks"],
     ],
     true,
@@ -130,8 +137,8 @@ const SET_NAV: [string, [string, string, string][], boolean?][] = [
     [
       ["profile", "Profile", "user"],
       ["my-models", "Your models", "key-round"],
-      ["my-agents", "Your agents", "bot"],
       ["browser", "Browser", "globe"],
+      ["remote", "Remote control", "smartphone"],
       ["preferences", "Preferences", "sliders-horizontal"],
     ],
   ],
@@ -167,7 +174,7 @@ function SRow({ t, d, children }: { t: ReactNode; d?: ReactNode; children?: Reac
   );
 }
 function Tog({ on, set, label, disabled }: { on: boolean; set: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return <Switch value={on} onChange={set} label={label} isLabelHidden isDisabled={disabled} />;
+  return <input type="checkbox" role="switch" className="toggle" checked={on} onChange={(e) => set(e.target.checked)} aria-label={label} disabled={disabled} />;
 }
 const PTog = ({ k, def = true }: { k: string; def?: boolean }) => <Tog on={P()[k] === undefined ? def : Boolean(P()[k])} set={(v) => setP(k, v)} label={k} />;
 const NTog = ({ k, def = false }: { k: string; def?: boolean }) => (
@@ -175,30 +182,31 @@ const NTog = ({ k, def = false }: { k: string; def?: boolean }) => (
 );
 function Sel({ k, opts, v }: { k: string; opts: (string | [string, string])[]; v: unknown }) {
   return (
-    <Selector
-      label={k}
-      isLabelHidden
+    <SelectField
+      aria-label={k}
       value={String(v)}
-      onChange={(value) => setP(k, k === "weekStart" ? Number(value) : value)}
+      onValueChange={(next) => setP(k, k === "weekStart" ? +next : next)}
+      style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
       options={opts.map((o) => {
-        const [value, label] = Array.isArray(o) ? o : [o, o];
-        return { value, label };
+        const [val, n] = Array.isArray(o) ? o : [o, o];
+        return { value: val, label: n };
       })}
     />
   );
 }
 function Seg({ k, opts }: { k: "side" | "density"; opts: string[] }) {
   return (
-    <SegmentedControl label={k} value={S.prefs[k]} onChange={(value) => setPref(k, value)}>
-      {opts.map((value) => (
-        <SegmentedControlItem key={value} value={value} label={value[0]!.toUpperCase() + value.slice(1)} />
+    <div className="seg">
+      {opts.map((o) => (
+        <button key={o} className={S.prefs[k] === o ? "on" : ""} onClick={() => setPref(k, o)}>
+          {o[0]!.toUpperCase() + o.slice(1)}
+        </button>
       ))}
-    </SegmentedControl>
+    </div>
   );
 }
 
 const ACCENTS: [string, string][] = [
-  ["astryx", "#15110C"],
   ["indigo", "#4B5BD6"],
   ["blue", "#2F6CD4"],
   ["violet", "#7348CC"],
@@ -330,7 +338,6 @@ function StorageUsage() {
             {line.note}
           </span>
         )}
-        <span className="hint">Counts uploaded documents and task attachments.</span>
       </div>
     </div>
   );
@@ -369,14 +376,24 @@ function Workspace() {
                 Workspace icon
               </div>
               <div className="swatches">
-                {["#2F2E2A", "#5A67D8", "#3B82C4", "#23918A", "#C54B78", "#C48A1E"].map((c) => (
-                  <button
+                {(
+                  [
+                    ["#2F2E2A", "Charcoal"],
+                    ["#5A67D8", "Indigo"],
+                    ["#3B82C4", "Blue"],
+                    ["#23918A", "Teal"],
+                    ["#C54B78", "Rose"],
+                    ["#C48A1E", "Amber"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <ActionButton
                     key={c}
                     type="button"
                     className={`sw ${d.ws.c === c ? "on" : ""}`}
                     style={css({ "--c": c, width: 22, height: 22 })}
                     onClick={() => mutate(() => (d.ws.c = c))}
-                    aria-label={`Color ${c}`}
+                    aria-label={`Workspace color: ${label}`}
+                    aria-pressed={d.ws.c === c}
                   />
                 ))}
               </div>
@@ -429,17 +446,17 @@ function Workspace() {
         </div>
       </form>
       <StorageUsage />
-      {d.ws.kind === "personal" && organisations() && (
+      {d.ws.kind === "personal" && teams() && (
         <div className="sblock">
           <h2>Work with a team</h2>
-          <SRow t="Create an organisation" d="Keep this workspace personal. Create a separate organisation, then move selected projects when needed.">
+          <SRow t="Create a Team workspace" d="Keep this workspace personal. Manage projects and assign tasks in a separate Team workspace.">
             {isLive() ? (
               <a className="btn btn-secondary" href="/onboarding?mode=project&team=1">
-                Create organisation workspace
+                Create Team workspace
               </a>
             ) : (
               <ActionButton className="btn btn-secondary" onClick={() => toast("Sample workspace setup is read-only")}>
-                Create organisation workspace
+                Create Team workspace
               </ActionButton>
             )}
           </SRow>
@@ -451,6 +468,7 @@ function Workspace() {
           <ActionButton
             className="btn btn-danger-ghost"
             style={{ border: "1px solid color-mix(in srgb,var(--red) 35%,transparent)" }}
+            data-agent-confirm="Deletes the workspace and all of its data"
             onClick={() => toast("Deleting a workspace isn't available yet", { kind: "info" })}
           >
             Delete workspace
@@ -534,37 +552,33 @@ function LiveAgent({ handle }: { handle: string }) {
       <SRow t="Name">
         <DesignInput className="input" style={{ width: 220 }} value={v.name} readOnly aria-label="Name" />
       </SRow>
-      <SRow t="Description" d="One line, shown in Chat's agent picker.">
+      <SRow t="Description">
         <DesignInput className="input" style={{ width: 320 }} value={v.description} readOnly aria-label="Description" />
       </SRow>
       {handle === "coding-agent" ? (
-        <SRow t="Coding tool and model" d="Kai uses your coding preferences and credentials.">
+        <SRow t="Coding tool and model">
           <ActionButton className="btn btn-secondary" onClick={() => go("settings", { sec: "my-models" })}>
             Your models
           </ActionButton>
         </SRow>
       ) : (
-        <SRow t="Model" d="Which model this agent uses. Specialists use the project's specialist model when unset.">
-          <select
-            className="select"
-            style={{ width: "auto", minWidth: 180 }}
+        <SRow t="Model">
+          <SelectField
+            style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
             value={v.model ?? ""}
-            onChange={(e) => set({ model: e.target.value || null })}
+            onValueChange={(value) => set({ model: value || null })}
             aria-label="Model"
-          >
-            <option value="">Project or conversation default</option>
-            {(ms.data ?? []).map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-            {v.model && !(ms.data ?? []).some((m) => m.id === v.model) && <option value={v.model}>{v.model}</option>}
-          </select>
+            options={[
+              { value: "", label: "Project or conversation default" },
+              ...(ms.data ?? []).map((m) => ({ value: m.id, label: m.name })),
+              ...(v.model && !(ms.data ?? []).some((m) => m.id === v.model) ? [{ value: v.model, label: v.model }] : []),
+            ]}
+          />
         </SRow>
       )}
       {handle !== "coding-agent" && (
         <>
-          <SRow t="Token budget" d="Tokens one run it leads may use; empty uses the project's.">
+          <SRow t="Token budget">
             <DesignInput
               className="input"
               inputMode="numeric"
@@ -579,9 +593,6 @@ function LiveAgent({ handle }: { handle: string }) {
           </SRow>
           <div className="sblock">
             <h2>Tools</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              From the catalogue. Writes wait for approval unless an owner allows them below.
-            </p>
             {cat.data.tools
               .filter((tool) => ag.available_tools.includes(tool.id))
               .map((t) => (
@@ -592,13 +603,9 @@ function LiveAgent({ handle }: { handle: string }) {
           </div>
           <div className="sblock">
             <h2>Without asking</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              Only owners can let an agent act without asking; each change is recorded as approved by the owner who saved this version. Closing issues and
-              coding always wait for a person, folder access still applies, and a run makes at most a few changes this way.
-            </p>
             {live.ws?.unattended_paused && (
               <div className="alert warn" style={{ marginBottom: 8 }}>
-                Paused for this workspace: every change waits for approval until an owner resumes it.
+                Paused — all changes require approval until resumed.
               </div>
             )}
             {cat.data.tools
@@ -609,19 +616,17 @@ function LiveAgent({ handle }: { handle: string }) {
                 const risky = !cat.data!.low_risk_actions.includes(act);
                 return (
                   <SRow key={act} t={t.label} d={rule === "allow" && risky ? "Changes go through without anyone approving them." : undefined}>
-                    <select
-                      className="select"
-                      style={{ width: "auto" }}
+                    <SelectField
+                      style={{ width: "auto", minWidth: 140, maxWidth: "100%" }}
                       value={rule}
-                      onChange={(e) => set({ autonomy: { ...v.autonomy, [act]: e.target.value as "allow" | "ask" | "block" } })}
+                      onValueChange={(value) => set({ autonomy: { ...v.autonomy, [act]: value as "allow" | "ask" | "block" } })}
                       aria-label={`${t.label} without asking`}
-                    >
-                      <option value="ask">Ask first</option>
-                      <option value="allow" disabled={!owner}>
-                        Allow
-                      </option>
-                      <option value="block">Block</option>
-                    </select>
+                      options={[
+                        { value: "ask", label: "Ask first" },
+                        { value: "allow", label: "Allow", disabled: !owner },
+                        { value: "block", label: "Block" },
+                      ]}
+                    />
                   </SRow>
                 );
               })}
@@ -685,6 +690,11 @@ function Agents() {
           {kaiGuidance && <span className="badge">Customised</span>}
         </h2>
         <p className="muted">Implements instructed work through Nova in Build mode.</p>
+        <SRow t="Coding tool and model" d="Kai uses your coding preferences and credentials.">
+          <ActionButton className="btn btn-secondary" onClick={() => go("settings", { sec: "my-models" })}>
+            Your models
+          </ActionButton>
+        </SRow>
         <div className="sblock">
           <h2>Built-in instructions</h2>
           <DesignTextarea
@@ -751,20 +761,19 @@ function Agents() {
           <span className="badge">Built-in</span>
           {sel.customised && <span className="badge">Customised</span>}
         </div>
-        <SRow t="Model" d="Which model this agent uses; the project's model when unset.">
-          <select
-            className="select"
-            style={{ width: "auto", minWidth: 180 }}
+        <SRow t="Model">
+          <SelectField
+            style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
             value={sel.model ?? ""}
-            onChange={(e) => mutate(() => ((sel.model = e.target.value || undefined), (sel.customised = true)))}
-          >
-            <option value="">Project default</option>
-            {["Gemini 3.8 Flash", "Claude Sonnet 5.5", "Claude Opus 5.5", "GPT-5.5"].map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
+            aria-label="Model"
+            onValueChange={(value) => mutate(() => ((sel.model = value || undefined), (sel.customised = true)))}
+            options={[
+              { value: "", label: "Project default" },
+              ...["Gemini 3.8 Flash", "Claude Sonnet 5.5", "Claude Opus 5.5", "GPT-5.5"].map((m) => ({ value: m, label: m })),
+            ]}
+          />
         </SRow>
-        <SRow t="Tools" d="From the catalogue. Writes wait for approval unless an owner allows them.">
+        <SRow t="Tools">
           <span className="row" style={{ gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>
             {sel.tools.map((t) => (
               <span key={t} className="badge mono">
@@ -775,28 +784,25 @@ function Agents() {
         </SRow>
         <div className="sblock">
           <h2>Without asking</h2>
-          <p className="muted" style={{ fontSize: 13 }}>
-            Changes an owner lets this agent make without waiting for approval. &ldquo;Always allow&rdquo; on a waiting change sets one here.
-          </p>
           {Object.values(ACTION_OF).map(([act, what]) => (
             <SRow key={act} t={what[0]!.toUpperCase() + what.slice(1)}>
-              <select
-                className="select"
-                style={{ width: "auto" }}
+              <SelectField
+                style={{ width: "auto", minWidth: 140, maxWidth: "100%" }}
                 value={sel.allows?.includes(act) ? "allow" : "ask"}
-                onChange={(e) =>
+                onValueChange={(value) =>
                   mutate(
                     () => (
-                      (sel.allows = e.target.value === "allow" ? [...(sel.allows ?? []), act] : (sel.allows ?? []).filter((x) => x !== act)),
+                      (sel.allows = value === "allow" ? [...(sel.allows ?? []), act] : (sel.allows ?? []).filter((x) => x !== act)),
                       (sel.customised = sel.builtIn || undefined)
                     ),
                   )
                 }
                 aria-label={`${what} without asking`}
-              >
-                <option value="ask">Ask first</option>
-                <option value="allow">Allow</option>
-              </select>
+                options={[
+                  { value: "ask", label: "Ask first" },
+                  { value: "allow", label: "Allow" },
+                ]}
+              />
             </SRow>
           ))}
         </div>
@@ -855,13 +861,27 @@ function Agents() {
     <>
       <div className="row" style={{ marginBottom: 12 }}>
         <span className="muted" style={{ fontSize: 13 }}>
-          {agents.length + 1} built-in agents · Nova leads the team
+          {agents.length + 1} built-in agents · {D().ws.kind === "team" ? "Tools for Chat and Codes" : "Nova leads your agent team"}
         </span>
       </div>
       <UnattendedPause />
       <div className="panel" style={{ overflow: "hidden" }}>
         {agents.map((a) => (
-          <div key={a.handle} className="mini" style={{ minHeight: 52 }} onClick={() => ((S.ui.agentSel = a.handle), render())}>
+          <div
+            key={a.handle}
+            className="mini"
+            style={{ minHeight: 52 }}
+            role="button"
+            tabIndex={0}
+            onClick={() => ((S.ui.agentSel = a.handle), render())}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                S.ui.agentSel = a.handle;
+                render();
+              }
+            }}
+          >
             <Face c={a.c} size={26} mood={moodOf(a.handle)} />
             <div className="grow" style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 500 }}>
@@ -918,14 +938,7 @@ function UnattendedPause() {
   const paused = isLive() ? !!live.ws?.unattended_paused : demo;
   return (
     <div className="panel" style={{ padding: "4px 14px", marginBottom: 12 }}>
-      <SRow
-        t="Pause changes without approval"
-        d={
-          paused
-            ? "Every agent asks before every change, whatever its contract allows."
-            : "Agents make the changes their contracts allow without waiting. Pause to make every change ask."
-        }
-      >
+      <SRow t="Pause changes without approval" d={paused ? "All agent changes require approval." : undefined}>
         <Tog
           on={paused}
           set={(on) => (isLive() ? void unattendedPaused(on) : setDemo(on))}
@@ -938,10 +951,10 @@ function UnattendedPause() {
   );
 }
 
-const CAPS: [string, string][] = [
-  ["manual", "Manual: every change waits for a yes"],
-  ["accept_edits", "Accept edits: what people ask for goes through, and coding starts at once"],
-  ["auto", "Auto: the same, and checkpoints don't pause"],
+const CAPS: [string, string, string][] = [
+  ["manual", "Manual", "Approve every change."],
+  ["accept_edits", "Accept edits", "Auto-approve requested edits."],
+  ["auto", "Auto", "Auto-approve edits and checkpoints."],
 ];
 
 /** The highest approval mode people may work in (only those who may approve agent changes go above Manual). */
@@ -951,27 +964,15 @@ function ApprovalCap({ role }: { role: string | undefined }) {
   const paused = isLive() && !!live.ws?.unattended_paused;
   const at = CAPS.findIndex(([v]) => v === cap);
   return (
-    <SRow
-      t="Highest approval mode"
-      d={
-        paused
-          ? "Paused: everyone works in Manual until changes without approval are resumed."
-          : "How much people may let go through without waiting, in chat and coding. Only people who may approve agent changes go above Manual; closing issues, merging, and agent rules always need a person."
-      }
-    >
-      <select
-        className="input"
-        value={cap}
+    <SRow t="Highest approval mode" d={paused ? "Paused (Manual only)." : CAPS[Math.max(at, 0)][2]}>
+      <SelectField
         aria-label="Highest approval mode"
+        style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
+        value={cap}
         disabled={paused}
-        onChange={(e) => (isLive() ? void approvalCap(e.target.value as "manual" | "accept_edits" | "auto") : setDemo(e.target.value))}
-      >
-        {CAPS.map(([v, l], i) => (
-          <option key={v} value={v} disabled={role !== "owner" && i > at}>
-            {l}
-          </option>
-        ))}
-      </select>
+        onValueChange={(v) => (isLive() ? void approvalCap(v as "manual" | "accept_edits" | "auto") : setDemo(v))}
+        options={CAPS.map(([v, l], i) => ({ value: v, label: l, disabled: role !== "owner" && i > at }))}
+      />
     </SRow>
   );
 }
@@ -993,9 +994,7 @@ function KeyRow({ k, canEdit, onSave, onRemove }: { k: KeyLook; canEdit: boolean
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
-  const state = k.connected
-    ? `Connected · key ending ${k.last4}${k.updated_at ? ` · added ${ago(Date.parse(k.updated_at))}` : ""}`
-    : "Not connected · add your own key to use this provider";
+  const state = k.connected ? `Connected · key ending ${k.last4}${k.updated_at ? ` · added ${ago(Date.parse(k.updated_at))}` : ""}` : "Not connected";
   const save = () => {
     if (!value.trim()) return;
     setBusy(true);
@@ -1045,8 +1044,7 @@ function KeyRow({ k, canEdit, onSave, onRemove }: { k: KeyLook; canEdit: boolean
         <div className="alert warn" style={{ marginTop: 6 }}>
           <Ic n="triangle-alert" s={15} />
           <div>
-            <b>Limit reached {ago(Date.parse(k.limit_reached_at))}.</b> {k.label} refused a run: {k.limit_message} Runs on its models stop until the limit
-            resets; choose a smaller model in Your agents, or use a key with more room.
+            <b>Limit reached {ago(Date.parse(k.limit_reached_at))}.</b> {k.limit_message}
           </div>
         </div>
       )}
@@ -1070,6 +1068,239 @@ const DEMO_MODELS = ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5",
 
 /* ---------- Personal: your own keys and model, your touches to the agents ---------- */
 
+function formatCountdown(seconds: number): string {
+  const clamped = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function RemoteControlSettings() {
+  const loaded = useApi(myRemoteControl);
+  const runnersLoaded = useApi(codingRunners);
+  const projects = visibleProjects();
+  const [sampleEnabled, setSampleEnabled] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [selectedProject, setSelectedProject] = useState("");
+  const [pairState, setPairState] = useState<{ code: string; expiresAt: number } | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const data = isLive() ? loaded.data : { enabled: sampleEnabled };
+  const enabled = Boolean(data?.enabled);
+
+  const issuePairCode = (projectKey: string) => {
+    if (!isLive()) {
+      setPairState({ code: `sample-${uid()}`, expiresAt: Date.now() + 300_000 });
+      setNowMs(Date.now());
+      return;
+    }
+    setPairing(true);
+    void myRemotePairCreated(projectKey || null)
+      .then((res) => {
+        setPairState({ code: res.code, expiresAt: Date.parse(res.expires_at) });
+        setNowMs(Date.now());
+      })
+      .catch((error: unknown) => toast(errText(error), { kind: "err" }))
+      .finally(() => setPairing(false));
+  };
+
+  useEffect(() => {
+    if (!enabled) {
+      setPairState(null);
+      return;
+    }
+    issuePairCode(selectedProject);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, selectedProject, live.ws?.id]);
+
+  useEffect(() => {
+    if (!pairState) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [pairState]);
+
+  if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
+  if (!data) return <div className="faint">Loading remote control…</div>;
+
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://app.dotrix.cc";
+  const remainingSec = pairState ? Math.max(0, Math.ceil((pairState.expiresAt - nowMs) / 1000)) : 0;
+  const expired = Boolean(pairState && remainingSec <= 0);
+  const pairUrl = pairState && !expired ? `${origin}/remote-pair?code=${encodeURIComponent(pairState.code)}` : "";
+  const cliCommand = selectedProject ? `dotrix remote -p ${selectedProject} --open` : "dotrix remote --open";
+  const runners = isLive()
+    ? (runnersLoaded.data ?? [])
+    : [
+        {
+          id: "sample-runner-1",
+          name: "MacBook Pro · dotrix",
+          platform: "darwin",
+          tools: [],
+          isolation: "none",
+          online: true,
+          last_seen_at: new Date().toISOString(),
+        },
+      ];
+
+  return (
+    <>
+      <div className="sblock" style={{ marginTop: 0 }}>
+        <h2>Remote control</h2>
+        <SRow t="Enable remote control" d="View and control Kai's local Code sessions on this computer from another browser or phone.">
+          <Tog
+            label="Enable remote control"
+            on={enabled}
+            disabled={saving}
+            set={(next) => {
+              if (!isLive()) {
+                setSampleEnabled(next);
+                toast(next ? "Remote control enabled" : "Remote control disabled");
+                return;
+              }
+              setSaving(true);
+              void myRemoteControlSaved(next)
+                .then(() => {
+                  toast(next ? "Remote control enabled" : "Remote control disabled");
+                  loaded.reload();
+                })
+                .catch((error: unknown) => toast(errText(error), { kind: "err" }))
+                .finally(() => setSaving(false));
+            }}
+          />
+        </SRow>
+      </div>
+
+      {enabled && (
+        <>
+          <div className="sblock">
+            <h2>Connect a device</h2>
+            <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
+              Scan this QR code to open Kai&apos;s Code sessions on your phone. Each code works once and expires after 5 minutes.
+            </p>
+            {projects.length > 0 && (
+              <SRow t="Project" d="Open all Code sessions in this workspace, or jump directly to one project.">
+                <SelectField
+                  style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
+                  aria-label="Remote control project"
+                  value={selectedProject}
+                  onValueChange={setSelectedProject}
+                  options={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p.key, label: `${p.key} · ${p.name}` }))]}
+                />
+              </SRow>
+            )}
+            <div className="row" style={{ gap: 20, alignItems: "center", flexWrap: "wrap", marginTop: 12 }}>
+              <div style={{ position: "relative", width: 184, height: 184 }}>
+                {pairState ? (
+                  <div style={{ filter: expired ? "blur(6px)" : undefined, opacity: expired ? 0.35 : 1 }}>
+                    <QrCode value={pairUrl || `${origin}/remote-pair`} size={184} label="Expiring QR code to connect a device to Kai" />
+                  </div>
+                ) : (
+                  <div
+                    className="faint"
+                    style={{
+                      width: 184,
+                      height: 184,
+                      display: "grid",
+                      placeItems: "center",
+                      border: "1px solid var(--border)",
+                      borderRadius: 10,
+                    }}
+                  >
+                    {pairing ? "Generating…" : "No active code"}
+                  </div>
+                )}
+                {expired && (
+                  <div
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      display: "grid",
+                      placeItems: "center",
+                      textAlign: "center",
+                      padding: 12,
+                    }}
+                  >
+                    <ActionButton className="btn btn-primary btn-sm" disabled={pairing} onClick={() => issuePairCode(selectedProject)}>
+                      Generate new QR
+                    </ActionButton>
+                  </div>
+                )}
+              </div>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
+                  <span className={`badge ${expired ? "amber" : "green"}`}>
+                    {pairing ? "Generating…" : expired ? "Expired" : `Expires in ${formatCountdown(remainingSec)}`}
+                  </span>
+                  <ActionButton className="btn btn-secondary btn-sm" disabled={pairing} onClick={() => issuePairCode(selectedProject)}>
+                    {expired ? "Reconnect · New QR" : "Regenerate QR"}
+                  </ActionButton>
+                </div>
+                {pairUrl && (
+                  <div className="row" style={{ gap: 8, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
+                    <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(pairUrl, "One-time link")}>
+                      Copy one-time link
+                    </ActionButton>
+                  </div>
+                )}
+                <div className="faint" style={{ fontSize: 12, marginBottom: 4 }}>
+                  Or start from any linked checkout
+                </div>
+                <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <code style={{ fontSize: 12 }}>{cliCommand}</code>
+                  <ActionButton className="btn btn-secondary btn-sm" onClick={() => copy(cliCommand, "CLI command")}>
+                    Copy
+                  </ActionButton>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="sblock">
+            <h2>Connected computers</h2>
+            {runnersLoaded.error && <div className="alert danger">{runnersLoaded.error}</div>}
+            {!runners.length ? (
+              <p className="muted" style={{ fontSize: 13 }}>
+                No computers connected yet. Keep the Dotrix desktop app open or run <code>dotrix remote</code> in a linked repository.
+              </p>
+            ) : (
+              runners.map((runner) => (
+                <SRow
+                  key={runner.id}
+                  t={
+                    <span className="row" style={{ gap: 8 }}>
+                      <Ic n="monitor" s={15} />
+                      {runner.name}
+                      <span className={`badge ${runner.online ? "green" : ""}`}>{runner.online ? "Online" : "Offline"}</span>
+                    </span>
+                  }
+                  d={`${runner.platform} · ${runner.isolation === "sbx" ? "Docker sandbox" : "local sandbox"}`}
+                >
+                  <ActionButton
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      if (!isLive()) {
+                        toast("Disconnected");
+                        return;
+                      }
+                      void codingRunnerRevoked(runner.id)
+                        .then(() => {
+                          toast(`Disconnected ${runner.name}`);
+                          runnersLoaded.reload();
+                        })
+                        .catch((error: unknown) => toast(errText(error), { kind: "err" }));
+                    }}
+                  >
+                    Disconnect
+                  </ActionButton>
+                </SRow>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
+
 function CodeModeSettings() {
   const loaded = useApi(myCodeMode);
   const [sample, setSample] = useState(true);
@@ -1078,14 +1309,7 @@ function CodeModeSettings() {
   if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
   if (!data) return <div className="faint">Loading Code Mode…</div>;
   return (
-    <SRow
-      t="Code Mode"
-      d={
-        data.available
-          ? "Let Nova combine reads and filter results in a script. Applies to new chat turns. Experimental; savings depend on the model and task."
-          : "Code Mode is not enabled on this server."
-      }
-    >
+    <SRow t="Code Mode" d={data.available ? "Experimental." : "Not enabled on this server."}>
       <Tog
         label="Code Mode"
         on={data.available && data.enabled}
@@ -1110,16 +1334,18 @@ function CodeModeSettings() {
 }
 
 function MyModels() {
+  const [demoModel, setDemoModel] = useState<string | null>(null);
+  const [demoTool, setDemoTool] = useState<"codex" | "claude-code" | "opencode" | "fx" | "antigravity" | null>("codex");
   const demo = {
     keys: DEMO_KEYS.map((k) => ({ ...k, connected: false, last4: null, limit_reached_at: null })),
-    default_model: null,
-    default_coding_tool: "codex" as const,
+    default_model: demoModel,
+    default_coding_tool: demoTool,
     models: DEMO_MODELS,
   };
   const loaded = useApi<{
     keys: KeyLook[];
     default_model?: string | null;
-    default_coding_tool?: "codex" | "claude-code" | "opencode" | "fx" | null;
+    default_coding_tool?: "codex" | "claude-code" | "opencode" | "fx" | "antigravity" | null;
     models: string[];
   }>(myModels);
   const data = isLive() ? loaded : { ...loaded, data: demo };
@@ -1133,10 +1359,6 @@ function MyModels() {
       <div className="sblock" style={{ marginTop: 0 }}>
         <h2>Your keys</h2>
         {!isLive() && <p className="hint">Sample settings · Sign in to connect your own model keys.</p>}
-        <p className="muted" style={{ fontSize: 13 }}>
-          Your own provider keys pay for your chat, coding, and scheduled runs in every workspace. Stored encrypted; only the last four characters are shown.
-          Every person connects their own key.
-        </p>
         {d.keys.map((k) => (
           <KeyRow
             key={k.provider}
@@ -1151,48 +1373,46 @@ function MyModels() {
       </div>
       <div className="sblock">
         <h2>Your default model</h2>
-        <SRow
-          t="New conversations and coding sessions"
-          d="The model your new conversations and Kai's new coding sessions start on, when you have its provider key."
-        >
-          <select
-            className="select"
-            style={{ width: "auto", minWidth: 220 }}
+        <SRow t="New conversations and coding sessions">
+          <SelectField
+            style={{ width: "auto", minWidth: 220, maxWidth: "100%" }}
             value={d.default_model ?? ""}
-            onChange={(e) => (isLive() ? void save(myDefaultModelSaved(e.target.value || null), "Default model saved") : toast("Default model saved"))}
+            onValueChange={(value) => {
+              if (isLive()) void save(myDefaultModelSaved(value || null), "Default model saved");
+              else {
+                setDemoModel(value || null);
+                toast("Default model saved");
+              }
+            }}
             aria-label="Your default model"
-          >
-            <option value="">Each project&apos;s model</option>
-            {d.models.map((m) => (
-              <option key={m} value={m}>
-                {m.split(":")[1] ?? m}
-              </option>
-            ))}
-          </select>
+            options={[{ value: "", label: "Each project's model" }, ...d.models.map((m) => ({ value: m, label: m.split(":")[1] ?? m }))]}
+          />
         </SRow>
       </div>
       <div className="sblock">
         <h2>Kai&apos;s coding engine</h2>
-        <SRow
-          t="Runs the model you pick"
-          d="Kai codes on the model you pick for a session (your default model to start). Auto runs Anthropic models on Claude Code, OpenAI's on Codex, and the rest on OpenCode. A preferred engine is used wherever it can run the model. Existing sessions keep theirs."
-        >
-          <select
-            className="select"
+        <SRow t="Preferred engine">
+          <SelectField
+            style={{ width: "auto", minWidth: 220, maxWidth: "100%" }}
             aria-label="Kai's coding engine"
             value={d.default_coding_tool ?? ""}
-            onChange={(e) => {
-              const tool = e.target.value as "codex" | "claude-code" | "opencode" | "fx" | "";
+            onValueChange={(value) => {
+              const tool = value as "codex" | "claude-code" | "opencode" | "fx" | "antigravity" | "";
               if (isLive()) void save(myCodingToolSaved(tool || null), "Coding engine saved");
-              else toast("Coding engine saved");
+              else {
+                setDemoTool(tool || null);
+                toast("Coding engine saved");
+              }
             }}
-          >
-            <option value="">Auto · follows the model</option>
-            <option value="codex">Codex · OpenAI</option>
-            <option value="claude-code">Claude Code · Anthropic</option>
-            <option value="opencode">OpenCode · any connected provider</option>
-            <option value="fx">fx · OpenAI-compatible providers</option>
-          </select>
+            options={[
+              { value: "", label: "Auto · follows the model" },
+              { value: "codex", label: "Codex · OpenAI" },
+              { value: "claude-code", label: "Claude Code · Anthropic" },
+              { value: "opencode", label: "OpenCode · any connected provider" },
+              { value: "fx", label: "fx · OpenAI-compatible providers" },
+              { value: "antigravity", label: "Antigravity · Google" },
+            ]}
+          />
         </SRow>
       </div>
     </>
@@ -1241,20 +1461,13 @@ function MyAgentRow({
             Coding tool and model
           </ActionButton>
         ) : (
-          <select
-            className="select"
-            style={{ width: "auto", minWidth: 200 }}
+          <SelectField
+            style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
             value={model}
-            onChange={(e) => setModel(e.target.value)}
+            onValueChange={setModel}
             aria-label={`${a.name}'s model for you`}
-          >
-            <option value="">As the workspace set it</option>
-            {models.map((m) => (
-              <option key={m} value={m}>
-                {m.split(":")[1] ?? m}
-              </option>
-            ))}
-          </select>
+            options={[{ value: "", label: "As the workspace set it" }, ...models.map((m) => ({ value: m, label: m.split(":")[1] ?? m }))]}
+          />
         )}
         <span className="faint" style={{ fontSize: 12 }}>
           {text.length}/2000
@@ -1280,10 +1493,6 @@ function MyAgents() {
   if (!prefs.data || !ms.data) return <div className="faint">Loading…</div>;
   return (
     <>
-      <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-        Within limits: your touches can&apos;t change what an agent may do, read, or change, and automations don&apos;t use them. A model of your own needs your
-        key for it.
-      </p>
       {agents.map((a) => (
         <MyAgentRow
           key={a.handle}
@@ -1389,16 +1598,10 @@ function RulesEditor({
     <>
       <div className="sblock" style={{ marginTop: 0 }}>
         <h2>Rules for every project</h2>
-        <p className="muted" style={{ fontSize: 13 }}>
-          Layered under each project's own <span className="mono">agent-rules/</span>, so a project's rules win.
-        </p>
         <VersionedText title="Rules" content={base?.content ?? ""} version={base?.version ?? 0} save={(t, b) => saveRule(t, b)} />
       </div>
       <div className="sblock">
         <h2>Skills</h2>
-        <p className="muted" style={{ fontSize: 13 }}>
-          Procedures every project's agents can read when the work calls for one. A project's own skill of the same name wins.
-        </p>
         {items.map((x) => (
           <div key={x.name}>
             <SRow
@@ -1421,7 +1624,7 @@ function RulesEditor({
             )}
           </div>
         ))}
-        {!items.length && <p className="faint">No workspace skills yet. Each project starts with its own in agent-rules/skills/.</p>}
+        {!items.length && <p className="faint">No workspace skills yet.</p>}
         <div style={{ marginTop: 12 }}>
           <ActionButton
             className="btn btn-secondary btn-sm"
@@ -1662,7 +1865,7 @@ function GitHubContent({
     return (
       <div className="alert info">
         <Ic n="info" s={15} />
-        <span>The GitHub App isn't set up on this server yet. Its owner registers it and adds its keys; then connect accounts here.</span>
+        <span>The GitHub App isn't set up on this server yet.</span>
       </div>
     );
   return (
@@ -1702,9 +1905,7 @@ function GitHubContent({
             )}
           </SRow>
         ))}
-        {!s.installations.length && (
-          <p className="faint">No GitHub accounts yet. Install the app on an account to connect its repositories, private ones too.</p>
-        )}
+        {!s.installations.length && <p className="faint">No GitHub accounts connected.</p>}
         {admin && s.install_url && (
           <div style={{ marginTop: 12 }}>
             <ActionButton className="btn btn-secondary" onClick={onInstall}>
@@ -1729,24 +1930,22 @@ function GitHubContent({
               }
               d={cur ? <span className="mono">{cur.full_name}</span> : p.repo ? <span className="mono">{p.repo}</span> : "No repository"}
             >
-              <select
-                className="select"
-                style={{ width: "auto", minWidth: 200 }}
+              <SelectField
+                style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
                 value={cur ? `${cur.installation_ref}:${cur.github_repo_id}` : ""}
                 disabled={!admin || busy === p.key || !options}
-                onChange={(e) => onConnect(p.id, p.key, e.target.value)}
+                onValueChange={(value) => onConnect(p.id, p.key, value)}
                 aria-label={`Repository for ${p.name}`}
-              >
-                <option value="">No repository</option>
-                {(options ?? [])
-                  .filter((r) => !r.project_key || r.project_key === p.key)
-                  .map((r) => (
-                    <option key={`${r.installation_ref}:${r.github_repo_id}`} value={`${r.installation_ref}:${r.github_repo_id}`}>
-                      {r.full_name}
-                      {r.private ? " (private)" : ""}
-                    </option>
-                  ))}
-              </select>
+                options={[
+                  { value: "", label: "No repository" },
+                  ...(options ?? [])
+                    .filter((r) => !r.project_key || r.project_key === p.key)
+                    .map((r) => ({
+                      value: `${r.installation_ref}:${r.github_repo_id}`,
+                      label: `${r.full_name}${r.private ? " (private)" : ""}`,
+                    })),
+                ]}
+              />
             </SRow>
           );
         })}
@@ -1762,219 +1961,147 @@ const DEMO_PRESETS: Record<string, { label: string; hosts: string[] }> = {
   go: { label: "Go modules", hosts: ["proxy.golang.org", "sum.golang.org"] },
 };
 
-/** Owners and admins choose the hosts Kai's sandboxes may reach besides the model API: for every project,
- *  and on top of that for one. Each is somewhere an agent could send data, so it stays a short list. */
-function CloudEnvironmentSettings({ projectId }: { projectId: string }) {
-  const loaded = useApi(() => cloudEnvironment(projectId), [projectId]);
-  const [draft, setDraft] = useState<CloudEnvironment | null>(null);
-  const [busy, setBusy] = useState(false);
-  const data = draft ?? loaded.data;
-  if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
-  if (!data) return <div className="faint">Loading cloud environment…</div>;
-  const change = (patch: Partial<CloudEnvironment>) => setDraft({ ...data, ...patch });
-  const save = async () => {
-    setBusy(true);
-    try {
-      await cloudEnvironmentSaved(projectId, {
-        revision: data.revision,
-        enabled: data.enabled,
-        name: data.name,
-        image: data.image,
-        setup_script: data.setup_script,
-        verify_script: data.verify_script,
-        timeout_seconds: data.timeout_seconds,
-      });
-      setDraft(null);
-      loaded.reload();
-      toast("Cloud environment saved");
-    } catch (error) {
-      toast(errText(error), { kind: "err", ms: 6000 });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="sblock">
-      <h2>Cloud environment</h2>
-      <p className="faint">
-        Use an operator-approved coding image and the network policy below. Saving does not run scripts. New cloud sessions pin this revision before approval;
-        local sessions keep their own setup. Keep secrets out of these fields. Environment secrets are not supported here yet.
-      </p>
-      <SRow t="Use this environment" d={`Revision ${data.revision}`}>
-        <Tog on={data.enabled} set={(enabled) => change({ enabled })} label="Use cloud environment" />
-      </SRow>
-      <SRow t="Name">
-        <DesignInput value={data.name} maxLength={100} onChange={(e) => change({ name: e.target.value })} aria-label="Environment name" />
-      </SRow>
-      <SRow t="Coding image" d="Custom images must be approved by the server operator and pinned by digest. They run on Docker only.">
-        <select
-          style={{ width: 240, maxWidth: "100%" }}
-          title={data.image ?? "Platform coding image"}
-          className="select"
-          aria-label="Environment coding image"
-          value={data.image ?? ""}
-          onChange={(e) => change({ image: e.target.value || null })}
-        >
-          <option value="">Platform coding image</option>
-          {data.image && !(data.available_images ?? []).includes(data.image) && <option value={data.image}>No longer approved: {data.image}</option>}
-          {(data.available_images ?? []).map((image) => (
-            <option key={image} value={image}>
-              {image}
-            </option>
-          ))}
-        </select>
-      </SRow>
-      <div style={{ marginTop: 16 }}>
-        <label htmlFor={`environment-setup-${projectId}`}>Setup script</label>
-        <p className="faint">Runs in a fresh sandbox before Kai. Use frozen dependency installs; repository file changes are refused.</p>
-        <DesignTextarea
-          id={`environment-setup-${projectId}`}
-          style={{ width: "100%" }}
-          className="textarea mono"
-          rows={6}
-          value={data.setup_script}
-          onChange={(e) => change({ setup_script: e.target.value })}
-          maxLength={16000}
-          aria-label="Environment setup script"
-        />
-      </div>
-      <div style={{ marginTop: 16 }}>
-        <label htmlFor={`environment-verify-${projectId}`}>Verification command</label>
-        <p className="faint">Must pass before changes can be accepted. Runs with the repository read-only; write test artifacts to $TMPDIR.</p>
-        <DesignTextarea
-          id={`environment-verify-${projectId}`}
-          style={{ width: "100%" }}
-          className="textarea mono"
-          rows={4}
-          value={data.verify_script}
-          onChange={(e) => change({ verify_script: e.target.value })}
-          maxLength={16000}
-          aria-label="Environment verification command"
-        />
-      </div>
-      <SRow t="Time limit per script" d="10–900 seconds">
-        <DesignInput
-          type="number"
-          min={10}
-          max={900}
-          value={data.timeout_seconds}
-          onChange={(e) => change({ timeout_seconds: Number(e.target.value) })}
-          aria-label="Environment script time limit"
-        />
-      </SRow>
-      <ActionButton className="btn btn-primary btn-sm" disabled={!draft || busy} onClick={save}>
-        Save environment
-      </ActionButton>
-    </div>
-  );
-}
-
 function SandboxNetworkSettings() {
   const { items: projects } = useProjects();
   const [scope, setScope] = useState("");
   const loaded = useApi(() => sandboxNetwork(scope || undefined), [scope]);
+  const environment = useApi(() => (scope ? cloudEnvironment(scope) : Promise.resolve(null)), [scope]);
+  const secretList = useApi(() => (scope && isLive() ? codingSecrets(scope) : Promise.resolve([])), [scope]);
+  const [editing, setEditing] = useState(false);
   const [presets, setPresets] = useState<string[] | null>(null);
   const [hosts, setHosts] = useState<string | null>(null);
+  const [limited, setLimited] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
-  const data = isLive() ? loaded.data : { presets: [], hosts: [], effective: [], available_presets: DEMO_PRESETS };
+  const data = isLive()
+    ? loaded.data
+    : { presets: [], hosts: [], effective: [], limited: false, limit: null, outside_limit: [], available_presets: DEMO_PRESETS };
   if (isLive() && loaded.error) return <div className="alert danger">{loaded.error}</div>;
   if (!data) return <div className="faint">Loading…</div>;
   const available = data.available_presets as Record<string, { label: string; hosts: string[] }>;
+  const workspace = !scope;
+  const isLimited = limited ?? data.limited ?? false;
   const chosen = presets ?? data.presets;
   const typed = hosts ?? data.hosts.join("\n");
-  const changed = presets !== null || hosts !== null;
+  const changed = presets !== null || hosts !== null || limited !== null;
+  const reset = () => (setPresets(null), setHosts(null), setLimited(null));
   const pick = (scopeId: string) => {
     setScope(scopeId);
-    setPresets(null);
-    setHosts(null);
+    setEditing(false);
+    reset();
   };
-  const save = () => {
-    const body = { presets: chosen, hosts: typed.split(/[\s,]+/).filter(Boolean) };
+  const saveLimit = () => {
+    const body = isLimited ? { limited: true, presets: chosen, hosts: typed.split(/[\s,]+/).filter(Boolean) } : { limited: false, presets: [], hosts: [] };
     if (!isLive()) {
-      toast("Saved");
+      toast("Network access saved");
       return;
     }
     setBusy(true);
-    sandboxNetworkSaved(body, scope || undefined)
+    sandboxNetworkSaved(body)
       .then(() => {
-        setPresets(null);
-        setHosts(null);
+        reset();
         loaded.reload();
-        toast("Network saved");
+        toast("Network access saved");
       })
       .catch((e: unknown) => toast(`It didn't save: ${errText(e)}`, { kind: "err", ms: 6000 }))
       .finally(() => setBusy(false));
   };
+  const env = environment.data;
+  const variableCount = Object.keys(env?.variables ?? {}).length;
+  const secretCount = secretList.data?.length ?? 0;
+  const setupLines = (env?.setup_script ?? "").split("\n").filter((l) => l.trim() && !l.startsWith("#!")).length;
   return (
     <>
-      <div className="alert info" style={{ marginBottom: 16 }}>
-        <Ic n="shield-check" s={15} />
-        <span>
-          Kai's sandboxes reach only the model API. Each host you allow is somewhere an agent could also send your code, so allow only what turns need, such as
-          a package registry. They apply to Docker Cloud sandboxes, which keep the model key out of the sandbox; other sandboxes refuse a turn while any are
-          allowed.
-        </span>
-      </div>
       <div className="sblock" style={{ marginTop: 0 }}>
-        <SRow t="Applies to" d={scope ? "This project, on top of what every project may reach" : "Every project"}>
-          <select className="select" style={{ width: "auto", minWidth: 200 }} value={scope} onChange={(e) => pick(e.target.value)} aria-label="Applies to">
-            <option value="">Every project</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+        <SRow t="Settings for">
+          <SelectField
+            style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
+            value={scope}
+            onValueChange={pick}
+            aria-label="Settings for"
+            options={[{ value: "", label: "Workspace (all projects)" }, ...projects.map((p) => ({ value: p.id, label: p.name }))]}
+          />
         </SRow>
       </div>
-      {scope && isLive() && <CloudEnvironmentSettings key={scope} projectId={scope} />}
-      <div className="sblock">
-        <h2>Package registries</h2>
-        {Object.entries(available).map(([key, preset]) => (
-          <SRow key={key} t={preset.label} d={<span className="mono">{preset.hosts.join(", ")}</span>}>
-            <Tog on={chosen.includes(key)} set={(on) => setPresets(on ? [...chosen, key] : chosen.filter((k) => k !== key))} label={preset.label} />
-          </SRow>
-        ))}
-      </div>
-      <div className="sblock">
-        <h2>Other hosts</h2>
-        <p className="faint" style={{ marginTop: 0 }}>
-          One per line: an exact name such as <span className="mono">api.example.com</span>, or <span className="mono">*.example.com</span> for that domain's
-          hosts. HTTPS only.
-        </p>
-        <DesignTextarea
-          className="textarea mono"
-          rows={5}
-          value={typed}
-          onChange={(e) => setHosts(e.target.value)}
-          placeholder="api.example.com"
-          aria-label="Other hosts"
-          style={{ maxWidth: 520 }}
-        />
-        <div className="row" style={{ gap: 8, marginTop: 12 }}>
-          <ActionButton className="btn btn-primary btn-sm" disabled={!changed || busy} onClick={save}>
-            Save
-          </ActionButton>
-          {changed && (
-            <ActionButton className="btn btn-secondary btn-sm" disabled={busy} onClick={() => (setPresets(null), setHosts(null))}>
-              Discard
+      {workspace ? (
+        <>
+          <div className="sblock" style={{ marginTop: 0 }}>
+            <SRow t="Limit network access for all projects">
+              <Tog on={isLimited} set={(on) => setLimited(on)} label="Limit network access for all projects" />
+            </SRow>
+          </div>
+          {isLimited && (
+            <>
+              <div className="sblock">
+                <h2>Package registries</h2>
+                {Object.entries(available).map(([key, preset]) => (
+                  <SRow key={key} t={preset.label} d={<span className="mono">{preset.hosts.join(", ")}</span>}>
+                    <Tog on={chosen.includes(key)} set={(on) => setPresets(on ? [...chosen, key] : chosen.filter((k) => k !== key))} label={preset.label} />
+                  </SRow>
+                ))}
+              </div>
+              <div className="sblock">
+                <h2>Other hosts</h2>
+                <p className="faint" style={{ marginTop: 0 }}>
+                  One per line (HTTPS only).
+                </p>
+                <DesignTextarea
+                  className="textarea mono"
+                  rows={5}
+                  value={typed}
+                  onChange={(e) => setHosts(e.target.value)}
+                  placeholder="*.example.com"
+                  aria-label="Other hosts"
+                  style={{ maxWidth: 520 }}
+                />
+              </div>
+            </>
+          )}
+          <div className="row" style={{ gap: 8, marginTop: 12 }}>
+            <ActionButton className="btn btn-primary btn-sm" disabled={!changed || busy} onClick={saveLimit}>
+              Save
             </ActionButton>
-          )}
-        </div>
-      </div>
-      {isLive() && (
-        <div className="sblock">
-          <h2>{scope ? "This project's sandboxes may reach" : "Every project's sandboxes may reach"}</h2>
-          {data.effective.length ? (
-            <div className="mono" style={{ fontSize: 12.5, display: "flex", flexDirection: "column", gap: 2 }}>
-              {data.effective.map((h) => (
-                <span key={h}>{h}</span>
-              ))}
+            {changed && (
+              <ActionButton className="btn btn-secondary btn-sm" disabled={busy} onClick={reset}>
+                Discard
+              </ActionButton>
+            )}
+          </div>
+          <SharedSecrets />
+          <CodingWorkersSettings canEdit={allowed("workspace:manage")} />
+        </>
+      ) : (
+        <>
+          <div className="sblock">
+            <h2>Environment</h2>
+            {isLive() && environment.error && <div className="alert danger">{environment.error}</div>}
+            <SRow t="Name" d={env?.name ?? "Project environment"} />
+            <SRow t="Network access" d={networkSummary(data.presets, data.hosts, available)} />
+            <SRow t="Setup script" d={setupLines ? `${setupLines} ${setupLines === 1 ? "line" : "lines"}` : "None"} />
+            <SRow t="Environment variables" d={variableCount ? `${variableCount} set` : "None"} />
+            <SRow t="Secrets" d={secretCount ? `${secretCount} set` : "None"} />
+            {(data.outside_limit ?? []).length > 0 && (
+              <div className="alert warn" style={{ margin: "8px 0" }}>
+                <span>
+                  Outside the workspace's limit, so not reached: <span className="mono">{(data.outside_limit ?? []).join(", ")}</span>
+                </span>
+              </div>
+            )}
+            <div className="env-edit-wrap">
+              <ActionButton className="btn btn-primary env-edit-btn" onClick={() => setEditing(true)} disabled={isLive() && !environment.data}>
+                Edit environment
+              </ActionButton>
             </div>
-          ) : (
-            <p className="faint">Only the model API.</p>
-          )}
-        </div>
+            {editing && (
+              <EditEnvironment
+                projectId={scope}
+                network={data}
+                onClose={() => (setEditing(false), secretList.reload())}
+                onSaved={() => (loaded.reload(), environment.reload())}
+              />
+            )}
+          </div>
+          <CodingWorkersSettings key={scope} projectId={scope} canEdit={allowed("workspace:manage")} />
+        </>
       )}
     </>
   );
@@ -2000,7 +2127,7 @@ function GitHub() {
   const sampleAction = () => toast("Sign in to connect your GitHub account. Sample connections are read-only.", { kind: "info" });
   return (
     <>
-      <p className="muted">Sample GitHub connections. Your live workspace uses your own installations and repository permissions.</p>
+      <p className="muted">Sample GitHub connections (read-only).</p>
       <GitHubContent
         status={{
           configured: true,
@@ -2061,7 +2188,10 @@ function Audit() {
 function Profile() {
   const [name, setName] = useState(S.prefs.name);
   const [title, setTitle] = useState(S.prefs.title);
+  const [resending, setResending] = useState(false);
   const methods = useApi(signInMethods);
+  const meProfile = useApi(() => unwrap(api.GET("/v1/me")));
+  const emailVerified = !isLive() || meProfile.data?.email_verified !== false;
   const err = !name.trim() ? "Enter your name" : "";
   const gh = methods.data?.accounts.find((a) => a.provider === "github");
   const keep = () => {
@@ -2092,14 +2222,24 @@ function Profile() {
             Avatar color
           </div>
           <div className="swatches">
-            {["#5A67D8", "#C54B78", "#3B82C4", "#23918A", "#C48A1E", "#8662C9"].map((c) => (
-              <button
+            {(
+              [
+                ["#5A67D8", "Indigo"],
+                ["#C54B78", "Rose"],
+                ["#3B82C4", "Blue"],
+                ["#23918A", "Teal"],
+                ["#C48A1E", "Amber"],
+                ["#8662C9", "Violet"],
+              ] as const
+            ).map(([c, label]) => (
+              <ActionButton
                 key={c}
                 type="button"
                 className={`sw ${me()!.c === c ? "on" : ""}`}
                 style={css({ "--c": c, width: 22, height: 22 })}
                 onClick={() => mutate(() => (me()!.c = c))}
-                aria-label="Color"
+                aria-label={`Avatar color: ${label}`}
+                aria-pressed={me()!.c === c}
               />
             ))}
           </div>
@@ -2128,11 +2268,31 @@ function Profile() {
           Email
         </label>
         <DesignInput aria-label="Email" className="input" id="pf-email" value={me()!.email} disabled />
-        <span className="hint">Verified. Contact a workspace owner to change your sign-in email.</span>
+        {emailVerified ? (
+          <span className="hint">Verified.</span>
+        ) : (
+          <span className="hint row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <span>Not verified yet. Confirm your email to protect your account.</span>
+            <ActionButton
+              type="button"
+              className="link"
+              disabled={resending}
+              onClick={() => {
+                setResending(true);
+                void unwrap(api.POST("/v1/auth/verify-email/resend"))
+                  .then(() => toast("Verification email sent"))
+                  .catch((er: unknown) => toast(`Couldn't send verification email: ${errText(er)}`, { kind: "err" }))
+                  .finally(() => setResending(false));
+              }}
+            >
+              {resending ? "Sending…" : "Resend verification email"}
+            </ActionButton>
+          </span>
+        )}
       </div>
       <div className="sblock" style={{ marginTop: 4 }}>
         <h2>Sign-in methods</h2>
-        <SRow t="Password" d={!isLive() || methods.data?.password ? "Set" : "Not set: you sign in with an email link or GitHub"}>
+        <SRow t="Password" d={!isLive() || methods.data?.password ? "Set" : "Not set"}>
           <ActionButton type="button" className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "password" })}>
             {!isLive() || methods.data?.password ? "Change" : "Set one"}
           </ActionButton>
@@ -2234,7 +2394,7 @@ function Password() {
         </div>
       )}
       <form onSubmit={submit} className="col" style={{ gap: 14, maxWidth: 400 }}>
-        {hasPassword ? (
+        {hasPassword && (
           <div className="field">
             <label className="label" htmlFor="pw-cur">
               Current password
@@ -2249,11 +2409,6 @@ function Password() {
               onChange={(e) => setCur(e.target.value)}
             />
             <Err k="cur" />
-          </div>
-        ) : (
-          <div className="alert info">
-            <Ic n="info" s={14} />
-            <span>You don't have a password yet: set one to sign in with your email and a password too.</span>
           </div>
         )}
         <div className="field">
@@ -2324,66 +2479,40 @@ function LiveNotifs({ sec }: { sec: string }) {
   switch (sec) {
     case "notif-email":
       return (
-        <>
-          <SRow
-            t="Email me"
-            d="What you get in the app, by email too: as it happens (a run's changes together), a daily digest at 08:00 UTC of what's unread, or never."
-          >
-            <select
-              className="select"
-              style={{ width: "auto", minWidth: 180 }}
-              value={v.email}
-              onChange={(e) => put({ email: e.target.value as NotifSettings["email"] })}
-              aria-label="Email me"
-            >
-              <option value="immediately">As it happens</option>
-              <option value="daily">Daily digest</option>
-              <option value="off">Never</option>
-            </select>
-          </SRow>
-          <p className="faint" style={{ fontSize: 12.5, marginTop: 12 }}>
-            Which kinds reach you follows Mentions, Task assignments, and Agents. Emails go only to a verified address.
-          </p>
-        </>
-      );
-    case "notif-mentions":
-      return (
-        <SRow t="@mentions in comments and chat" d="When someone picks you after typing @.">
-          {T("mention", "Mentions")}
+        <SRow t="Email me">
+          <SelectField
+            style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
+            value={v.email}
+            onValueChange={(value) => put({ email: value as NotifSettings["email"] })}
+            aria-label="Email me"
+            options={[
+              { value: "immediately", label: "As it happens" },
+              { value: "daily", label: "Daily digest" },
+              { value: "off", label: "Never" },
+            ]}
+          />
         </SRow>
       );
+    case "notif-mentions":
+      return <SRow t="@mentions in comments and chat">{T("mention", "Mentions")}</SRow>;
     case "notif-assign":
       return (
         <>
-          <SRow t="When I'm assigned a task" d="Not when you assign yourself.">
-            {T("assigned", "Assignments")}
-          </SRow>
-          <SRow t="When I'm watching a task and it changes" d="Its changes and comments, not your own.">
-            {T("watching", "Watching")}
-          </SRow>
+          <SRow t="When I'm assigned a task">{T("assigned", "Assignments")}</SRow>
+          <SRow t="When I'm watching a task and it changes">{T("watching", "Watching")}</SRow>
         </>
       );
     default:
       return (
         <>
-          <SRow t="Changes waiting for approval" d="Always on: an agent's change never goes through without someone deciding.">
+          <SRow t="Changes waiting for approval" d="Always on">
             {always("Approvals")}
           </SRow>
-          <SRow t="Plans to steer" d="When an agent pauses before an expensive step.">
-            {always("Checkpoints")}
-          </SRow>
-          <SRow t="Findings" d="When a review or research run finds something.">
-            {T("finding", "Findings")}
-          </SRow>
-          <SRow t="Decisions on my requests" d="When someone else approves or rejects a change you asked for.">
-            {T("decided", "Decisions")}
-          </SRow>
-          <SRow t="Kai's turns" d="When a coding turn you asked for opens or updates its pull request, finishes without changes, or fails.">
-            {T("coding", "Coding turns")}
-          </SRow>
-          <SRow t="Wiki pages out of date" d="When a push changes code that the project's wiki pages cite (if you edit documents).">
-            {T("stale", "Out-of-date pages")}
-          </SRow>
+          <SRow t="Plans to steer">{always("Checkpoints")}</SRow>
+          <SRow t="Findings">{T("finding", "Findings")}</SRow>
+          <SRow t="Decisions on my requests">{T("decided", "Decisions")}</SRow>
+          <SRow t="Kai's turns">{T("coding", "Coding turns")}</SRow>
+          <SRow t="Wiki pages out of date">{T("stale", "Out-of-date pages")}</SRow>
         </>
       );
   }
@@ -2442,6 +2571,7 @@ function LiveSessions() {
         <ActionButton
           className="btn btn-danger-ghost"
           disabled={r.data.length < 2}
+          data-agent-confirm="Signs out of all other active sessions"
           onClick={() =>
             otherSessionsSignedOut()
               .then(() => (r.reload(), toast("Signed out of every other browser and app")))
@@ -2454,15 +2584,15 @@ function LiveSessions() {
       <div className="sblock">
         <h2>Tokens</h2>
         <p className="muted" style={{ fontSize: 13 }}>
-          Let something other than this browser act as you: the CLI gets one when you run{" "}
+          Personal access tokens for{" "}
           <ActionButton
             className="btn btn-ghost btn-sm mono"
             style={{ padding: "0 4px", height: "auto" }}
             onClick={() => void copy("dotrix login", "Command copied")}
           >
             dotrix login
-          </ActionButton>
-          , and a script or CI job uses one in <span className="mono">DOTRIX_TOKEN</span>. A token can do what you can, and expires after 90 days.
+          </ActionButton>{" "}
+          or <span className="mono">DOTRIX_TOKEN</span>. Expire after 90 days.
         </p>
         {made && (
           <div className="alert ok" style={{ marginBottom: 12 }}>
@@ -2470,9 +2600,9 @@ function LiveSessions() {
             <div className="grow" style={{ minWidth: 0 }}>
               <b>{made.name}</b>: copy it now, it isn't shown again.
               <div className="row" style={{ gap: 6, marginTop: 6 }}>
-                <InlineCode className="mono grow trunc" style={{ fontSize: 12 }}>
+                <code className="mono grow trunc" style={{ fontSize: 12 }}>
                   {made.token}
-                </InlineCode>
+                </code>
                 <ActionButton className="btn btn-secondary btn-sm" onClick={() => void copy(made.token, "Token copied")}>
                   Copy
                 </ActionButton>
@@ -2497,7 +2627,7 @@ function LiveSessions() {
             </ActionButton>
           </SRow>
         ))}
-        {cli.data && !cli.data.length && <p className="faint">No tokens. Nothing but your browsers is signed in as you.</p>}
+        {cli.data && !cli.data.length && <p className="faint">No tokens.</p>}
         <div style={{ marginTop: 12 }}>
           <ActionButton className="btn btn-secondary btn-sm" onClick={create}>
             <Ic n="plus" s={13} />
@@ -2512,87 +2642,115 @@ function LiveSessions() {
 /** What members can do, in a real workspace: the grants owners and admins set. */
 function LivePermissions() {
   const ws = live.ws!;
-  const admin = ws.role === "owner" || ws.role === "admin";
   const grants = ws.member_permissions ?? [];
+  const [saving, setSaving] = useState(false);
+
+  const saveGrant = async (permission: (typeof grants)[number], enabled: boolean) => {
+    setSaving(true);
+    try {
+      await memberPermissionsSaved(enabled ? [...grants, permission] : grants.filter((grant) => grant !== permission));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <>
-      {ws.kind === "personal" ? (
-        <div className="alert info" style={{ marginBottom: 14 }}>
-          <Ic n="info" s={15} />
-          <span>A personal workspace is just for you. Create a separate organisation workspace to invite people and decide what they can do.</span>
-        </div>
-      ) : null}
       <div className="sblock" style={{ marginTop: 0 }}>
-        <h2>What members can do with the agents</h2>
+        <h2>Member grants</h2>
         <p className="muted" style={{ fontSize: 13 }}>
-          Off by default: a member's request that would change something waits for an owner or admin. Guests never get these.
+          These grants apply to everyone with the Member role.
         </p>
-        {GRANTABLE.map(([perm, t, d]) => (
-          <SRow key={perm} t={t} d={d}>
+        {GRANTABLE.filter(([perm]) => perm !== "agents:code").map(([perm, title, description]) => (
+          <SRow key={perm} t={title} d={description}>
             <SelectionInput
               type="checkbox"
               className="toggle"
               checked={grants.includes(perm)}
-              disabled={!admin}
-              onChange={(e) => void memberPermissionsSaved(e.target.checked ? [...grants, perm] : grants.filter((x) => x !== perm))}
-              aria-label={t}
+              disabled={saving}
+              onChange={(event) => void saveGrant(perm, event.target.checked)}
+              aria-label={title}
             />
           </SRow>
         ))}
       </div>
       <div className="sblock">
         <h2>Role permissions</h2>
-        <div style={{ marginTop: 12 }}>
-          <PermsTable />
-        </div>
+        <p className="muted" style={{ fontSize: 13 }}>
+          To change a person’s role, open{" "}
+          <button className="link" onClick={() => go("settings", { sec: "members" })}>
+            Members
+          </button>
+          .
+        </p>
+        <PermsTable />
       </div>
     </>
   );
 }
 
+const SAMPLE_BROWSER_RUNNERS = [
+  { folder: "~/code/website-redesign", projectKey: "WEB" },
+  { folder: "~/code/mobile-app", projectKey: "MOB" },
+];
+
 /** The desktop app's Browser pane: on or off, Kai's use of it, and what its pages keep. Saved by the app, for this computer. */
 function BrowserSettingsPage() {
   const bridge = desktopBrowser();
-  const settings = useBrowserSettings();
-  if (!bridge) return <p className="muted">The Browser pane is part of the dotrix desktop app. Open Settings there to change it.</p>;
-  const change = (send: () => Promise<BrowserSettings>) => () =>
+  const liveSettings = useBrowserSettings();
+  const [sampleSettings, setSampleSettings] = useState<BrowserSettings>({
+    enabled: true,
+    keepCookies: false,
+    kaiAllowed: true,
+    partition: "persist:dotrix-browser",
+  });
+  const settings = bridge ? liveSettings : sampleSettings;
+  const change = (send: () => Promise<BrowserSettings>, patch: Partial<BrowserSettings>) => () => {
+    if (!bridge) {
+      setSampleSettings((current) => ({ ...current, ...patch }));
+      toast("Browser setting saved");
+      return;
+    }
     void send()
       .then(setBrowserSettings)
       .catch(() => toast("The setting couldn't be saved"));
+  };
   const on = settings?.enabled ?? false;
   return (
     <>
-      <SRow t="Browser pane" d="Open your running app or any web page beside a coding session, in a profile apart from dotrix and your everyday browser.">
-        <Tog on={on} set={(v) => change(() => bridge.setEnabled(v))()} label="Browser pane" disabled={!settings} />
+      {!bridge && <p className="hint">Sample settings · Available in the desktop app.</p>}
+      <SRow t="Browser pane">
+        <Tog on={on} set={(v) => change(() => bridge!.setEnabled(v), { enabled: v })()} label="Browser pane" disabled={!settings} />
       </SRow>
-      <SRow
-        t={`Let ${CODING_AGENT.name} use the browser`}
-        d={`On a turn coding on this computer, ${CODING_AGENT.name} can open your running app in a tab of its own to check its change. Its tab opens only pages on this computer.`}
-      >
+      <SRow t={`Let ${CODING_AGENT.name} use the browser`}>
         <Tog
           on={on && (settings?.kaiAllowed ?? false)}
-          set={(v) => change(() => bridge.setKaiAllowed(v))()}
+          set={(v) => change(() => bridge!.setKaiAllowed(v), { kaiAllowed: v })()}
           label={`Let ${CODING_AGENT.name} use the browser`}
           disabled={!on}
         />
       </SRow>
-      <SRow t="Keep cookies after quitting" d="Off, pages in the pane are signed out each time you quit dotrix.">
+      <SRow t="Keep cookies after quitting">
         <Tog
           on={on && (settings?.keepCookies ?? false)}
-          set={(v) => change(() => bridge.setKeepCookies(v))()}
+          set={(v) => change(() => bridge!.setKeepCookies(v), { keepCookies: v })()}
           label="Keep cookies after quitting"
           disabled={!on}
         />
       </SRow>
-      <SRow t="Browsing data" d="Cookies, storage and cache saved by pages in the pane.">
+      <SRow t="Browsing data">
         <ActionButton
           className="btn btn-sm"
-          onClick={() =>
+          onClick={() => {
+            if (!bridge) {
+              toast("Browsing data cleared");
+              return;
+            }
             void bridge.clear().then(
               () => toast("Browsing data cleared"),
               () => toast("The browsing data couldn't be cleared"),
-            )
-          }
+            );
+          }}
         >
           Clear browsing data
         </ActionButton>
@@ -2605,27 +2763,27 @@ function BrowserSettingsPage() {
 /** The command that starts each folder's app, for Kai to start in its worktree and open in the pane. */
 function AppCommands() {
   const bridge = desktopDevServers();
-  const runners = useDesktopRunners();
-  const [saved, setSaved] = useState<Record<string, DevCommand> | null>(null);
+  const liveRunners = useDesktopRunners();
+  const [saved, setSaved] = useState<Record<string, DevCommand> | null>(() =>
+    bridge ? null : { "~/code/website-redesign": { command: "pnpm dev", port: 3000 } },
+  );
   useEffect(() => {
+    if (!bridge) return;
     let live = true;
-    void bridge?.list().then((found) => live && setSaved(found));
+    void bridge.list().then((found) => live && setSaved(found));
     return () => {
       live = false;
     };
   }, [bridge]);
-  if (!bridge) return null;
+  const runners = bridge ? liveRunners : SAMPLE_BROWSER_RUNNERS;
   return (
     <div className="sblock">
       <h2>Start your app for {CODING_AGENT.name}</h2>
       <p className="faint" style={{ marginTop: 0 }}>
-        On a turn coding on this computer, {CODING_AGENT.name} can start your app in its own copy of the repository with the command you save here, and open it
-        in the browser to check its change. {CODING_AGENT.name} can't change the command, but the command runs the code {CODING_AGENT.name} just wrote, on this
-        computer and without a sandbox, so it can read and change your files like any program you run: save one only for a project you trust it to run. Its
-        environment carries none of your keys or tokens, and it stops when the turn ends.
+        Runs locally without a sandbox — only add commands for trusted repositories.
       </p>
       {!runners.length ? (
-        <p className="muted">No folders code on this computer yet. Pick one when you start a coding session on this computer.</p>
+        <p className="muted">No local folders linked yet.</p>
       ) : (
         runners.map((runner) => (
           <AppCommand
@@ -2634,7 +2792,18 @@ function AppCommands() {
             label={runner.projectKey}
             saved={saved?.[runner.folder] ?? null}
             loading={saved === null}
-            onSave={async (next) => setSaved(await bridge.save(runner.folder, next))}
+            onSave={async (next) => {
+              if (bridge) {
+                setSaved(await bridge.save(runner.folder, next));
+                return;
+              }
+              setSaved((current) => {
+                const copy = { ...(current ?? {}) };
+                if (next) copy[runner.folder] = next;
+                else delete copy[runner.folder];
+                return copy;
+              });
+            }}
           />
         ))
       )}
@@ -2706,11 +2875,11 @@ function AppCommand({
             disabled={loading || busy}
           />
         </div>
-        <div className="d" style={{ marginTop: 6 }}>
-          {badPort
-            ? "The port is a number from 1024 to 65535."
-            : "Leave the port empty if the app reads the PORT variable; give it if the app always listens on one port."}
-        </div>
+        {badPort && (
+          <div className="d" style={{ marginTop: 6, color: "var(--red)" }}>
+            The port is a number from 1024 to 65535.
+          </div>
+        )}
       </div>
       <div className="row" style={{ gap: 6, marginTop: 22 }}>
         <ActionButton
@@ -2741,7 +2910,7 @@ function Body({ sec }: { sec: string }) {
     case "datetime":
       return (
         <>
-          <SRow t="Time zone" d="Used for due dates and reminders.">
+          <SRow t="Time zone">
             <Sel
               k="tz"
               v={Pr.tz}
@@ -2774,7 +2943,7 @@ function Body({ sec }: { sec: string }) {
               ]}
             />
           </SRow>
-          <SRow t="Start week on" d="Affects calendars and the timeline.">
+          <SRow t="Start week on">
             <Sel
               k="weekStart"
               v={Pr.weekStart}
@@ -2810,6 +2979,12 @@ function Body({ sec }: { sec: string }) {
             <ActionButton className="btn btn-secondary" onClick={() => go("members")}>
               Open member directory
             </ActionButton>
+            {allowed("workspace:manage") && (
+              <ActionButton className="btn btn-secondary" onClick={() => go("settings", { sec: "permissions" })}>
+                <Ic n="shield" s={14} />
+                Manage permissions
+              </ActionButton>
+            )}
           </div>
           <div className="panel" style={{ overflow: "hidden" }}>
             {d.members.map((m) => (
@@ -2845,7 +3020,7 @@ function Body({ sec }: { sec: string }) {
       const arch = d.projects.filter((p) => p.archived);
       return (
         <>
-          <SRow t="Default project view" d="The tab that opens when you open a project.">
+          <SRow t="Default project view">
             <Sel
               k="defaultTab"
               v={P().defaultTab ?? "board"}
@@ -2877,7 +3052,7 @@ function Body({ sec }: { sec: string }) {
               ))
             ) : (
               <p className="faint" style={{ padding: "12px 0" }}>
-                No archived projects. Archived projects are hidden from the sidebar but keep all their tasks.
+                No archived projects.
               </p>
             )}
           </div>
@@ -2896,19 +3071,16 @@ function Body({ sec }: { sec: string }) {
           </SRow>
           <div className="sblock">
             <h2>What members can do with the agents</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              Off by default: a member's request that would change something waits for an owner or admin.
-            </p>
-            <SRow t="Edit documents" d="Change the project's knowledge directly.">
+            <SRow t="Edit documents">
               <PTog k="mEditDocs" def={false} />
             </SRow>
-            <SRow t="Approve agents' changes" d="Approve or reject what an agent proposes.">
+            <SRow t="Approve agents' changes">
               <PTog k="mApprove" def={false} />
             </SRow>
-            <SRow t="Start coding" d="Ask Kai, the coding agent, to work on a task.">
+            <SRow t="Start coding">
               <PTog k="mCoding" def={false} />
             </SRow>
-            <SRow t="Choose the agents' model" d="Bigger models cost more.">
+            <SRow t="Choose the agents' model">
               <PTog k="mModel" def={false} />
             </SRow>
           </div>
@@ -2932,8 +3104,17 @@ function Body({ sec }: { sec: string }) {
       return <Rules />;
     case "automations":
       return <Automations />;
+    case "integrations":
     case "github":
-      return <GitHub />;
+      return (
+        <>
+          <div className="row" style={{ gap: 8, marginBottom: 14 }}>
+            <Ic n="github" s={18} />
+            <h2 style={{ margin: 0, fontSize: 16 }}>GitHub</h2>
+          </div>
+          <GitHub />
+        </>
+      );
     case "sandbox":
       return <SandboxNetworkSettings />;
     case "audit":
@@ -2941,19 +3122,19 @@ function Body({ sec }: { sec: string }) {
     case "notif-email":
       return (
         <>
-          <SRow t="Mentions" d="When someone @mentions you.">
+          <SRow t="Mentions">
             <NTog k="email_mention" />
           </SRow>
-          <SRow t="Assignments" d="When a task is assigned to you.">
+          <SRow t="Assignments">
             <NTog k="email_assign" />
           </SRow>
-          <SRow t="Comments" d="On tasks you created or are assigned.">
+          <SRow t="Comments">
             <NTog k="email_comment" />
           </SRow>
-          <SRow t="Agents' changes" d="When an agent's change waits for you, and when yours are decided.">
+          <SRow t="Agents' changes">
             <NTog k="email_approval" def />
           </SRow>
-          <SRow t="Daily digest" d="A summary of what's unread, every weekday at 8:00.">
+          <SRow t="Daily digest">
             <NTog k="email_digest" />
           </SRow>
         </>
@@ -2964,7 +3145,7 @@ function Body({ sec }: { sec: string }) {
           <SRow t="@mentions in comments, chat, and descriptions">
             <NTog k="mention_all" />
           </SRow>
-          <SRow t="@workspace mentions" d="Announcements to everyone.">
+          <SRow t="@workspace mentions">
             <NTog k="mention_ws" />
           </SRow>
         </>
@@ -2989,19 +3170,19 @@ function Body({ sec }: { sec: string }) {
     case "notif-agents":
       return (
         <>
-          <SRow t="Changes waiting for approval" d="Always on: an agent's change never goes through without someone deciding.">
+          <SRow t="Changes waiting for approval" d="Always on">
             <Tog on set={() => toast("Approvals always come through", { kind: "info" })} label="Approvals" />
           </SRow>
-          <SRow t="Plans to steer" d="When an agent pauses before an expensive step.">
+          <SRow t="Plans to steer">
             <Tog on set={() => toast("Checkpoints always come through", { kind: "info" })} label="Checkpoints" />
           </SRow>
-          <SRow t="Findings" d="When a review or research run finds something.">
+          <SRow t="Findings">
             <NTog k="findings" def />
           </SRow>
-          <SRow t="Decisions on my requests" d="When someone else approves or rejects a change you asked for.">
+          <SRow t="Decisions on my requests">
             <NTog k="decided" def />
           </SRow>
-          <SRow t="Kai's turns" d="When a coding turn you asked for opens or updates its pull request, finishes without changes, or fails.">
+          <SRow t="Kai's turns">
             <NTog k="coding" def />
           </SRow>
         </>
@@ -3020,7 +3201,7 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="sblock">
             <h2>Accent color</h2>
-            <SRow t="Accent" d="Used for primary buttons, focus rings, and selection.">
+            <SRow t="Accent">
               <div className="swatches" role="radiogroup" aria-label="Accent color">
                 {ACCENTS.map(([k, c]) => (
                   <button
@@ -3041,13 +3222,13 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="sblock">
             <h2>Density</h2>
-            <SRow t="Sidebar density" d="Compact fits more projects on screen.">
+            <SRow t="Sidebar density">
               <Seg k="side" opts={["comfortable", "compact"]} />
             </SRow>
-            <SRow t="Task display" d="Row height in lists and card padding on boards.">
+            <SRow t="Task display">
               <Seg k="density" opts={["comfortable", "compact"]} />
             </SRow>
-            <SRow t="Motion" d="Reduce animations for drawers, modals, and transitions.">
+            <SRow t="Motion">
               <Sel
                 k="motion"
                 v={Pr.motion}
@@ -3060,7 +3241,7 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="gh">Personal defaults</div>
           <CodeModeSettings />
-          <SRow t="Open on launch" d="The page you see when dotrix opens.">
+          <SRow t="Open on launch">
             <Sel
               k="home"
               v={Pr.home}
@@ -3072,7 +3253,7 @@ function Body({ sec }: { sec: string }) {
               ]}
             />
           </SRow>
-          <SRow t="Open tasks in" d="Side panel keeps your place in the list.">
+          <SRow t="Open tasks in">
             <Sel
               k="openTasks"
               v={Pr.openTasks}
@@ -3114,6 +3295,8 @@ function Body({ sec }: { sec: string }) {
       return <Password />;
     case "browser":
       return <BrowserSettingsPage />;
+    case "remote":
+      return <RemoteControlSettings />;
     case "sessions":
       if (isLive()) return <LiveSessions />;
       return (
@@ -3144,6 +3327,7 @@ function Body({ sec }: { sec: string }) {
             <ActionButton
               className="btn btn-danger-ghost"
               disabled={d.sessions.length < 2}
+              data-agent-confirm="Signs out of all other active sessions"
               onClick={() => (mutate(() => (d.sessions = d.sessions.filter((x) => x.cur))), toast("Signed out of all other sessions"))}
             >
               Sign out of all other sessions
@@ -3151,9 +3335,6 @@ function Body({ sec }: { sec: string }) {
           </div>
           <div className="sblock">
             <h2>Tokens</h2>
-            <p className="muted" style={{ fontSize: 13 }}>
-              Let something other than this browser act as you: the CLI after <span className="mono">dotrix login</span>, or a script or CI job.
-            </p>
             {[
               ["terminal", "dotrix CLI on MacBook Pro", "last used 2 hours ago · expires Jan 3"],
               ["key-round", "CI (dtx_…7f3a)", "last used yesterday · expires Dec 11"],
@@ -3181,26 +3362,7 @@ function Body({ sec }: { sec: string }) {
 }
 
 const LEADS: Record<string, string> = {
-  workspace: "Your workspace name, address, and identity.",
-  language: "Language and regional formats.",
-  datetime: "How dates and times appear across the workspace.",
   members: `people have access to this workspace.`,
-  projects: "Defaults for new projects and archived work.",
-  permissions: "Control what each role can do.",
-  agents: "The agents every project uses: what they may do, their model, and their instructions. Versioned and audited.",
-  rules: "Rules every agent follows, and skills they can use, across every project.",
-  automations: "Agents that run on a schedule or when something happens. Their changes still wait for approval.",
-  github: "The GitHub App's installations, and the repository each project reads code from.",
-  sandbox: "The hosts Kai's sandboxes may reach besides the model API. Owners and admins; every change is audited.",
-  audit: "Everything people and agents changed, who asked, and who approved.",
-  "notif-email": "Choose what reaches you, and where.",
-  profile: "How you appear to others in the workspace.",
-  preferences: "Personal defaults for how you work.",
-  "my-models": "Your own model keys and the model you start conversations on.",
-  "my-agents": "How you like each agent to work, for the conversations you start. Only you see these.",
-  password: "Use a long password you don't use anywhere else.",
-  sessions: "Browsers and apps signed in to your account, and the tokens that act as you.",
-  browser: "The Browser pane beside a coding session in the desktop app. These settings are this computer's.",
 };
 
 // Old sec ids fold into a page: Agents holds Rules and Automations, Notifications holds the
@@ -3228,7 +3390,7 @@ const SEC_TABS: Record<string, [string, string][]> = {
   ],
 };
 
-/** Pages only an organisation has. */
+/** Pages only a Team workspace has. */
 const TEAM_ONLY = new Set(["members", "permissions"]);
 
 const ITEM_NEEDS: Record<string, Perm> = {
@@ -3241,14 +3403,12 @@ export function Settings() {
   const { items: members } = useMembers();
   const { params } = useRoute();
   const asked = params.sec || S.ui.settings || "profile";
-  const renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked;
-  // A personal workspace is just yours: no members or roles to manage (an old link opens your profile).
-  const sec = personal() && TEAM_ONLY.has(renamed) ? "profile" : renamed;
+  const renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked === "github" ? "integrations" : asked;
   const admin = allowed("workspace:manage");
+  const unavailable = (personal() && TEAM_ONLY.has(renamed)) || (renamed === "permissions" && !admin);
+  const sec = unavailable ? "profile" : renamed;
   // Pages only some people may open: shown to them alone (the API refuses the rest anyway).
-  // The Browser pane is the desktop app's: its page is listed only there.
-  const shown = (k: string) =>
-    (ITEM_NEEDS[k] ? allowed(ITEM_NEEDS[k]) : true) && !(personal() && TEAM_ONLY.has(k)) && (k !== "browser" || Boolean(desktopBrowser()));
+  const shown = (k: string) => (ITEM_NEEDS[k] ? allowed(ITEM_NEEDS[k]) : true) && !(personal() && TEAM_ONLY.has(k));
   const page = SEC_PAGE[sec] ?? sec;
   const title = SET_NAV.flatMap((g) => g[1]).find((x) => x[0] === page);
   const lead = sec === "members" ? `${members.length} ${LEADS.members}` : LEADS[page];
@@ -3260,22 +3420,27 @@ export function Settings() {
   };
   return (
     <div className="set">
-      <label className="set-section-picker" htmlFor="settings-section">
+      <div className="set-section-picker">
         <span className="label">Settings section</span>
-        <select id="settings-section" className="select" value={page} onChange={(event) => openSection(event.target.value)}>
-          {groups.map(([group, items]) => (
-            <optgroup key={group} label={group}>
-              {items
+        <SelectField
+          id="settings-section"
+          aria-label="Settings section"
+          className="w-full"
+          value={page}
+          onValueChange={openSection}
+          options={groups
+            .map(([group, items]) => ({
+              label: group,
+              options: items
                 .filter(([key]) => shown(key))
-                .map(([key, name]) => (
-                  <option key={key} value={key}>
-                    {name}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
+                .map(([key, name]) => ({
+                  value: key,
+                  label: name,
+                })),
+            }))
+            .filter((g) => g.options.length > 0)}
+        />
+      </div>
       <nav className="set-nav" aria-label="Settings">
         {groups.map(([g, items]) => (
           <div key={g} style={{ display: "contents" }}>
@@ -3300,8 +3465,8 @@ export function Settings() {
         <div className="set-in" key={sec}>
           {title && (
             <>
-              <h1>{title[1]}</h1>
-              <p className="lead">{lead}</p>
+              <h1 style={lead ? undefined : { marginBottom: 20 }}>{title[1]}</h1>
+              {lead && <p className="lead">{lead}</p>}
             </>
           )}
           {SEC_TABS[page] && (

@@ -1,5 +1,5 @@
 import { Button } from "@dotrix/ui/components/button";
-import { SpinnerGapIcon } from "@phosphor-icons/react";
+import { LoaderCircleIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
 import { useState } from "react";
 
@@ -32,7 +32,11 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
     return (
       <AuthCard
         title="This link is incomplete"
-        footer={<Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"}>Back to sign in</Link>}
+        footer={
+          <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+            Back to sign in
+          </Link>
+        }
       >
         <p className="text-muted-foreground text-sm">Open the link from your email again, or ask for a new one.</p>
       </AuthCard>
@@ -41,13 +45,16 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
   return (
     <AuthCard
       title="Sign in to dotrix"
-      description="You opened a sign-in link from your email."
-      footer={<Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"}>Sign in another way</Link>}
+      footer={
+        <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+          Sign in another way
+        </Link>
+      }
     >
       <div className="grid gap-4">
         <FormError message={error ? `${error.replace(/\.$/, "")}. Ask for a new link from the sign-in page.` : null} />
         <Button className="w-full" disabled={pending} onClick={() => void signIn()}>
-          {pending && <SpinnerGapIcon className="animate-spin" />}
+          {pending && <LoaderCircleIcon className="animate-spin" />}
           Sign in
         </Button>
       </div>

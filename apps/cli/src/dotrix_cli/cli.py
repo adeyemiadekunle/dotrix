@@ -57,6 +57,7 @@ from .platform import (
     api_url,
     device_login,
 )
+from .skills_cmd import skills_app
 from .sync import LinkState, find_project, find_workspace, follow_move, pull
 
 app = typer.Typer(help="Multi-agent project management for any repo (init or connect).")
@@ -95,6 +96,17 @@ def local_codex(browser_config: Path | None = typer.Option(None, "--browser-conf
     raise typer.Exit(run(browser_config))
 
 
+@app.command("_local-antigravity", hidden=True)
+def local_antigravity(
+    browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False),
+    model: str | None = typer.Option(None, "--model"),
+) -> None:
+    """Internal entry point also bundled by the standalone desktop CLI."""
+    from .agy_local import run
+
+    raise typer.Exit(run(browser_config, model))
+
+
 task_app = typer.Typer(help="Create, list, and update tasks on the project board.")
 calendar_app = typer.Typer(help="Calendar views derived from task due/scheduled dates.")
 handoff_app = typer.Typer(help="Hand-off instructions for coding agents (Claude Code, Codex).")
@@ -106,6 +118,7 @@ app.add_typer(issue_app, name="issue")
 architecture_app = typer.Typer(help="Project setup: the architecture overview (owners and admins).")
 app.add_typer(architecture_app, name="architecture")
 app.add_typer(codes_app, name="codes")
+app.add_typer(skills_app, name="skills")
 worktree_app = typer.Typer(help="Snapshot, clean up, and restore managed local Code worktrees.")
 app.add_typer(worktree_app, name="worktree")
 
@@ -352,7 +365,7 @@ def chat(
         "and yours). Change it in the chat with /approvals NAME.",
     ),
     runtime: str | None = typer.Option(
-        None, "--runtime", help="The chat runtime for a new conversation: deepagents (the default) or fx."
+        None, "--runtime", help="The chat runtime for a new conversation: fx (the default) or deepagents."
     ),
 ):
     """Interactive session. Any write pauses for your approval. That pause IS Action Mode.
@@ -578,10 +591,15 @@ class _AsyncApi:
 @app.command("runner")
 def runner_command(
     project: str = ProjectOpt,
-    tool: str = typer.Option(None, "--tool", help="claude-code, opencode, codex or fx (default: the first found here)"),
+    tool: str = typer.Option(None, "--tool", help="claude-code, opencode, codex, fx or antigravity (default: the first found here)"),
     command: str = typer.Option(None, "--command", help="Any other command instead: the brief on stdin, its output as events"),
     once: bool = typer.Option(False, "--once", help="Code at most one waiting turn, then exit"),
     poll: float = typer.Option(5.0, "--poll", help="Seconds between asks for a turn"),
+    parallel: int = typer.Option(
+        None, "--parallel", min=1, max=16,
+        help="How many turns to code at once (each session in a worktree of its own; 1 codes them one after another). "
+             "Default: one per 4 GB of this computer's memory, 1 to 4",
+    ),
     name: str = typer.Option(None, "--name", help="This checkout's name on the platform (default: the hostname and folder)"),
     worktrees: Path = typer.Option(None, "--worktrees", help="Where turns' worktrees go (default: ~/.dotrix/worktrees)"),
     as_json: bool = typer.Option(False, "--json", help="A JSON line per event, for a program running this one (the desktop app)"),
@@ -598,7 +616,7 @@ def runner_command(
     Start a local turn with `dotrix code KEY`, or "On my computer" in the web app."""
     import asyncio
 
-    from .runner import LocalRunner
+    from .runner import LocalRunner, default_parallel
 
     def say(text: str) -> None:
         if as_json:
@@ -609,7 +627,7 @@ def runner_command(
     config, state, client = _linked(project)
     runner = LocalRunner(
         _AsyncApi(client), Path(config.root_dir), state.workspace_id, state.project_id, tool=tool, command=command,
-        isolation=isolation.strip().lower(), echo=say,
+        isolation=isolation.strip().lower(), echo=say, parallel=parallel or default_parallel(),
         notify=_json_line if as_json else (lambda event: None), **({"name": name} if name else {}), **({"worktrees": worktrees} if worktrees else {}),
     )
     try:
@@ -629,6 +647,104 @@ def runner_command(
             asyncio.run(runner.serve(poll_seconds=poll))
     except KeyboardInterrupt:
         say("Stopped; a turn in progress needs recovery once its lease lapses")
+    except PlatformError as exc:
+        _fail(str(exc))
+
+
+@app.command("remote")
+def remote_command(
+    prompt: str | None = typer.Argument(None, help="Optional initial prompt to start a local session right away"),
+    project: str = ProjectOpt,
+    issue: str | None = typer.Option(None, "--issue", help="Link the new local session to a board issue key (e.g. KUN-12)"),
+    session: str | None = typer.Option(None, "--session", help="Attach to an existing session by id prefix or issue key"),
+    tool: str | None = typer.Option(None, "--tool", help="claude-code, opencode, codex, fx or antigravity (default: the first found here)"),
+    approvals: str | None = typer.Option(None, "--approvals", help="Approval mode: manual, accept-edits or auto"),
+    branch: str | None = typer.Option(None, "--branch", help="Base branch for a new standalone session"),
+    open_browser: bool = typer.Option(False, "--open", help="Open the live web session URL in your browser"),
+    web_url: str | None = typer.Option(None, "--web-url", help="Override the Dotrix Web URL (or set DOTRIX_WEB_URL)"),
+    once: bool = typer.Option(False, "--once", help="Run at most one turn, then exit"),
+    poll: float = typer.Option(5.0, "--poll", help="Seconds between polls for follow-up turns"),
+    parallel: int | None = typer.Option(None, "--parallel", min=1, max=16, help="Max concurrent turns on this machine"),
+    name: str | None = typer.Option(None, "--name", help="This computer's name on the platform"),
+    worktrees: Path | None = typer.Option(None, "--worktrees", help="Where turns' worktrees go (default: ~/.dotrix/worktrees)"),
+    as_json: bool = typer.Option(False, "--json", help="Emit one JSON line per event"),
+    isolation: str = typer.Option("auto", "--isolation", help="auto, sbx, or none"),
+):
+    """Bridge local coding sessions to Dotrix Web so you can watch, steer, and follow up from any browser."""
+    import asyncio
+    import webbrowser
+
+    from .remote import (
+        enable_remote_control,
+        resolve_workspace_slug,
+        session_web_url,
+        start_remote_session,
+        web_base_url,
+    )
+    from .runner import LocalRunner, default_parallel
+
+    def say(text: str) -> None:
+        if as_json:
+            _json_line({"event": "log", "text": text})
+        else:
+            typer.echo(text)
+
+    config, state, client = _linked(project)
+    slug = resolve_workspace_slug(client, state.workspace_id)
+    base_web = web_base_url(state.api_url, override=web_url)
+    seen_sessions: set[str] = set()
+
+    def on_event(event: dict) -> None:
+        if as_json:
+            _json_line(event)
+            return
+        if event.get("event") == "turn" and event.get("session_id"):
+            sid = str(event["session_id"])
+            if sid not in seen_sessions:
+                seen_sessions.add(sid)
+                typer.echo(f"  View on web: {session_web_url(base_web, slug, state.project_key, sid)}")
+
+    runner = LocalRunner(
+        _AsyncApi(client), Path(config.root_dir), state.workspace_id, state.project_id, tool=tool,
+        isolation=isolation.strip().lower(), echo=say, parallel=parallel or default_parallel(),
+        notify=on_event, **({"name": name} if name else {}), **({"worktrees": worktrees} if worktrees else {}),
+    )
+    try:
+        registered = asyncio.run(runner.register())
+        enable_remote_control(client)
+        session_id, started = start_remote_session(
+            client, state, prompt=prompt, issue=issue, session=session, tool=tool, approvals=approvals, branch=branch,
+        )
+    except (PlatformError, RuntimeError, ValueError) as exc:
+        _fail(str(exc))
+
+    live_url = session_web_url(base_web, slug, state.project_key, session_id)
+    if session_id:
+        seen_sessions.add(session_id)
+    if as_json:
+        _json_line({
+            "event": "remote",
+            "url": live_url,
+            "session_id": session_id,
+            "run_id": started["id"] if started else None,
+            "runner_id": registered["id"],
+            "tools": registered["tools"],
+        })
+    else:
+        say(f"Kai remote bridge active on {registered['name']}")
+        say(f"View on Dotrix Web: {live_url}")
+    if open_browser:
+        webbrowser.open(live_url)
+
+    try:
+        if once:
+            if not asyncio.run(runner.once()):
+                say("No turn waiting for this computer")
+        else:
+            say("Connected — send follow-ups, steer, or stop from Dotrix Web (Ctrl-C to disconnect)…")
+            asyncio.run(runner.serve(poll_seconds=poll))
+    except KeyboardInterrupt:
+        say("Disconnected; any turn in progress will need recovery once its lease lapses")
     except PlatformError as exc:
         _fail(str(exc))
 
@@ -1206,11 +1322,13 @@ class _ChatSession:
 
     def __init__(self, project: str, thread: str | None, *, agent: str, model: str | None, work_mode: str | None,
                  approval_mode: str | None, runtime: str | None) -> None:
+        self.project_root = Path(os.path.abspath(registry.resolve(project))).resolve()
         self.state, self.client = _platform_agent(project)
         self.thread, self.agent, self.model, self.runtime = thread, agent, model, runtime
         self.work_mode, self.approval_mode = work_mode, approval_mode
         self.limited: dict | None = None  # the last run, when it stopped at its model's limit
         self.sessions: set[str] = set()  # Kai's sessions from this conversation already named
+        self.attached_context: list[str] = []  # /file, /folder, /skills context for the next message
 
     def prompt(self) -> str:
         return f"{MODE_NAMES[self.work_mode]} >" if self.work_mode else ">"
@@ -1254,12 +1372,95 @@ class _ChatSession:
             self.list_plans()
         elif name == "/build":
             self.build_plan(arg)
+        elif name == "/file":
+            self.attach_path(arg, want_dir=False)
+        elif name == "/folder":
+            self.attach_path(arg, want_dir=True)
+        elif name == "/skills":
+            self.handle_skills(arg)
+        elif name == "/compact":
+            self.compact_thread(instructions=arg or None)
+        elif name == "/model":
+            self.switch_model(arg)
         else:
             typer.secho(
-                "Commands: /mode NAME, /approvals NAME, /agent NAME, /plans, /build [VERSION], /continue [later], /new, /quit",
+                "Commands: /mode NAME, /model [ID], /compact [FOCUS], /file PATH, /folder PATH, "
+                "/skills [ID], /approvals NAME, /agent NAME, /plans, /build [VERSION], /continue [later], /new, /quit",
                 fg=typer.colors.RED,
             )
         return True
+
+    def compact_thread(self, *, model: str | None = None, instructions: str | None = None) -> None:
+        if not self.thread:
+            typer.secho("Start a conversation first before compacting.", fg=typer.colors.YELLOW)
+            return
+        run = _platform_call(lambda: self.client.compact(self.thread, model=model, instructions=instructions))
+        self.thread = run["thread_id"]
+        if run.get("conversation_model"):
+            self.model = run["conversation_model"]
+        self.limited = None
+        typer.secho(
+            f"Compacted conversation{f' onto {self.model}' if model else ''}.",
+            fg=typer.colors.GREEN,
+        )
+        self.follow(run)
+
+    def switch_model(self, raw: str) -> None:
+        target = raw.strip()
+        if not target:
+            typer.echo(f"Model: {self.model or 'default'}. Use /model <provider:model> to switch.")
+            return
+        if self.thread and target != self.model:
+            self.compact_thread(model=target)
+        else:
+            self.model = target
+            typer.echo(f"Model set to {target}.")
+
+    def attach_path(self, raw: str, *, want_dir: bool) -> None:
+        if not raw:
+            kind = "folder" if want_dir else "file"
+            typer.secho(f"Usage: /{kind} <path>", fg=typer.colors.RED)
+            return
+        candidate = (self.project_root / raw).resolve()
+        try:
+            rel = candidate.relative_to(self.project_root).as_posix()
+        except ValueError:
+            typer.secho("Path must stay inside this repository.", fg=typer.colors.RED)
+            return
+        if want_dir and not candidate.is_dir():
+            typer.secho(f"Folder not found: {rel}", fg=typer.colors.RED)
+            return
+        if not want_dir and not candidate.is_file():
+            typer.secho(f"File not found: {rel}", fg=typer.colors.RED)
+            return
+        label = f"Folder: {rel}/" if want_dir else f"File: {rel}"
+        if label not in self.attached_context:
+            self.attached_context.append(label)
+        typer.echo(f"Attached {label} for your next message.")
+
+    def handle_skills(self, arg: str) -> None:
+        if arg.lower() in ("off", "clear"):
+            self.attached_context = [c for c in self.attached_context if not c.startswith("Use skill `")]
+            typer.echo("Cleared attached skills.")
+            return
+        if arg:
+            entry = f"Use skill `{arg}`"
+            if entry not in self.attached_context:
+                self.attached_context.append(entry)
+            typer.echo(f"Attached skill `{arg}` for your next message.")
+            return
+        try:
+            reg = self.client.client.get(f"/workspaces/{self.state.workspace_id}/skills/registry")
+        except PlatformError as exc:
+            typer.secho(f"Couldn't load skills: {exc}", fg=typer.colors.RED)
+            return
+        items = [i for i in (reg.get("items") or []) if i.get("enabled")] if isinstance(reg, dict) else []
+        if not items:
+            typer.echo("No enabled skills in this workspace.")
+            return
+        for item in items:
+            typer.echo(f"  {item['id']:<40}  {item.get('description', '')}")
+        typer.secho("Use /skills <id> to apply a skill on your next message.", dim=True)
 
     def _plans(self) -> list[dict]:
         """The conversation's saved plans, newest first (none before it has a thread)."""
@@ -1295,6 +1496,10 @@ class _ChatSession:
         self.send("Build this plan", plan_id=chosen["id"])
 
     def send(self, message: str, *, plan_id: str | None = None) -> None:
+        if self.attached_context:
+            prefix = "\n".join(self.attached_context)
+            message = f"{prefix}\n\n{message}"
+            self.attached_context.clear()
         if self.work_mode == "build":
             self.sessions |= self._kai_sessions().keys()
         run = self.client.start(

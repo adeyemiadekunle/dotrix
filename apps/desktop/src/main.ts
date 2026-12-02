@@ -2,15 +2,16 @@
 // (tray, notifications for pending approvals, deep links) added over time. It also codes local turns
 // itself (runner.ts): the bundled dotrix CLI's runner, for the folders a person picks.
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, Notification, shell } from "electron";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 
 import { Browser } from "./browser";
 import { KaiBrowser } from "./browserKai";
 import { LocalActions, localProfile } from "./localActions";
 import { DevServers, KaiApp } from "./devServer";
-import { McpServer, type ToolSet } from "./mcp";
+import { callerParts, McpServer, turnCaller, type ToolSet } from "./mcp";
 import { readChangelog } from "./changelog";
-import { webUrl } from "./config";
+import { stagingBuild, webUrl } from "./config";
 import { opensOutside, staysInside } from "./links";
 import { Runners, sameOrigin } from "./runner";
 import { Updates } from "./updates";
@@ -20,6 +21,11 @@ import { createWorktreeBranch, ownWorktree, worktreeEditorUrl, worktreeFile, wor
 const WEB_URL = webUrl();
 // The web app is served on the API's origin, so the runner talks to the same one unless told otherwise.
 const API_URL = process.env.DOTRIX_API_URL ?? new URL(WEB_URL).origin;
+if (stagingBuild()) {
+  const profile = path.join(app.getPath("appData"), "dotrix-staging");
+  mkdirSync(profile, { recursive: true });
+  app.setPath("userData", profile);
+}
 
 let browser: Browser; // the Browser pane's profile and rules (made once the app is ready)
 let kai: KaiBrowser; // Kai's use of the pane on a turn coding here
@@ -31,15 +37,22 @@ const runners = new Runners(
   API_URL,
   WEB_URL,
   (folder): Record<string, string> => (kaiTools?.url ? { DOTRIX_BROWSER_MCP_URL: kaiTools.url, DOTRIX_BROWSER_MCP_TOKEN: kaiTools.tokenFor(folder) } : {}),
-  (folder) => void devServers?.stop(folder),
+  (folder, sessionId) => void (sessionId ? devServers?.stop(turnCaller(folder, sessionId)) : devServers?.stopFolder(folder)),
 );
-/** The coding session and issue of the turn a folder's runner is coding now, or null. */
-const turnOf = (folder: string) => {
-  const turn = runners.list().find((runner) => runner.folder === folder)?.turn;
+/** The turn a caller (a runner's folder's session, by its token: mcp.ts) is coding now, or null. A folder's own
+ *  token stands for its one turn, when it codes only one. */
+const callerTurn = (caller: string) => {
+  const { folder, session } = callerParts(caller);
+  const turns = runners.list().find((runner) => runner.folder === folder)?.turns ?? [];
+  return session ? (turns.find((turn) => turn.sessionId === session) ?? null) : turns.length === 1 ? turns[0] : null;
+};
+/** The coding session and issue of the turn a caller is coding now, or null. */
+const turnOf = (caller: string) => {
+  const turn = callerTurn(caller);
   return turn?.sessionId ? { sessionId: turn.sessionId, issueKey: turn.issueKey } : null;
 };
-/** The worktree a folder's runner is coding in now (one the runner made), or null. */
-const worktreeOf = (folder: string) => ownWorktree(runners.list().find((runner) => runner.folder === folder)?.turn?.worktree);
+/** The worktree a caller's turn is coding in now (one the runner made), or null. */
+const worktreeOf = (caller: string) => ownWorktree(callerTurn(caller)?.worktree);
 /** The app's own page, where the pane lives. */
 const appPage = () => BrowserWindow.getAllWindows().find((win) => !win.isDestroyed() && sameOrigin(win.webContents.getURL(), WEB_URL))?.webContents ?? null;
 let stopped = false; // the runners were stopped for quitting (or restarting into an update)
@@ -47,7 +60,7 @@ let stopped = false; // the runners were stopped for quitting (or restarting int
 const updates = new Updates(async () => {
   stopped = true;
   await Promise.all([runners.stopAll(), devServers?.stopAll(), localActions?.stopAll()]);
-});
+}, !stagingBuild());
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -165,6 +178,28 @@ function bridge(): void {
   handle("dotrix:local-actions:run", (_e, id: unknown, tree: unknown, action: unknown) => {
     if (action !== "setup" && action !== "tests") throw new Error("Choose setup or tests");
     return localActions.run(runnerFolder(id), worktree(tree), action);
+  });
+  const trustedTerminalTrees = new Set<string>();
+  handle("dotrix:local-actions:exec", async (event, id: unknown, tree: unknown, command: unknown) => {
+    const folder = runnerFolder(id);
+    const treePath = worktree(tree);
+    if (typeof command !== "string" || !command.trim()) throw new Error("Enter a command to run");
+    const trimmed = command.trim();
+    if (!trustedTerminalTrees.has(treePath)) {
+      const window = parent(event);
+      if (!window) throw new Error("Open the desktop window to approve this command");
+      const { response, checkboxChecked } = await dialog.showMessageBox(window, {
+        message: "Run command in local worktree?",
+        detail: `${treePath}\n\n$ ${trimmed}\n\nThis command runs directly on this computer.`,
+        buttons: ["Run command", "Cancel"],
+        cancelId: 1,
+        defaultId: 1,
+        checkboxLabel: "Allow terminal commands in this worktree until Dotrix closes",
+      });
+      if (response !== 0) return { exitCode: null, output: "Command cancelled.", timedOut: false };
+      if (checkboxChecked) trustedTerminalTrees.add(treePath);
+    }
+    return localActions.exec(folder, treePath, trimmed);
   });
   handle("dotrix:dev-servers:list", () => devServers.commands);
   handle("dotrix:dev-servers:save", (_e, folder: unknown, given: unknown) => {

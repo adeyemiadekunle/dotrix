@@ -1,4 +1,3 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // A run that stopped at its model's limit (the person's key, or the workspace's): what happened,
 // when it resets if the provider said, and Continue now or when it resets. In Chat under the
 // reply where it stopped, and in the Inbox.
@@ -28,8 +27,8 @@ export function LimitNotice({
     <div className="alert warn" role="status" style={{ marginTop: 8 }}>
       <Ic n="gauge" s={16} />
       <div style={{ flex: 1 }}>
-        <b>Stopped at {provider ? `${provider}'s` : "the model's"} limit.</b> {said ? `${said}.` : "The key reached its rate limit, quota, or credit."}
-        {resetsIn(resetsAt)} Nothing is lost: it continues from where it stopped.
+        <b>Stopped at {provider ? `${provider}'s` : "the model's"} limit.</b> {said ? `${said}.` : "Rate limit or quota reached."}
+        {said && /reset/i.test(said) ? "" : resetsIn(resetsAt)}
         <div className="row" style={{ gap: 6, marginTop: 8 }}>
           {whenReset ? (
             <span className="faint" style={{ fontSize: 12.5 }}>
@@ -37,13 +36,13 @@ export function LimitNotice({
             </span>
           ) : (
             <>
-              <ActionButton className="btn btn-sm btn-primary" onClick={() => onContinue(false)}>
+              <button className="btn btn-sm btn-primary" onClick={() => onContinue(false)}>
                 Continue now
-              </ActionButton>
+              </button>
               {(later || resetsAt == null) && (
-                <ActionButton className="btn btn-sm btn-secondary" onClick={() => onContinue(true)}>
+                <button className="btn btn-sm btn-secondary" onClick={() => onContinue(true)}>
                   Continue when it resets
-                </ActionButton>
+                </button>
               )}
             </>
           )}

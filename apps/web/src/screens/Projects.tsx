@@ -1,8 +1,8 @@
-import { TabList, Tab } from "@dotrix/ui/astryx";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Projects. The workspace Overview folded into Home.
 
+import { ActionButton } from "@dotrix/ui/components/action-button";
+import { SelectField } from "@dotrix/ui/components/select";
+import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { openPop } from "../core/actions";
 import { PSTAT } from "../core/constants";
 import { allowed } from "../core/can";
@@ -32,14 +32,22 @@ function ProjectCard({ p }: { p: Project }) {
   const open = ts.filter((t) => t.status !== "done").length;
   const locked = !canSee(p);
   return (
-    <div className="pcard" onClick={() => go("project", { id: p.key })} onContextMenu={ctx(p)} role="link" tabIndex={0} aria-label={p.name}>
+    <div className="pcard" onClick={() => go("project", { id: p.key })} onContextMenu={ctx(p)}>
       <div className="row">
         <PIcon p={p} />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="row" style={{ gap: 6 }}>
-            <b className="trunc" style={{ fontWeight: 600, fontSize: 14 }}>
+            <ActionButton
+              className="trunc rounded-xs border-0 bg-transparent p-0 text-left hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+              style={{ fontWeight: 600, fontSize: 14, minWidth: 0, cursor: "pointer" }}
+              onClick={(e) => {
+                e.stopPropagation();
+                go("project", { id: p.key });
+              }}
+              aria-label={`Open project ${p.name}`}
+            >
               {p.name}
-            </b>
+            </ActionButton>
             {p.fav && (
               <span style={{ color: "var(--amber)" }}>
                 <Ic n="star" s={12} />
@@ -54,7 +62,7 @@ function ProjectCard({ p }: { p: Project }) {
         </div>
         <PStatus s={p.status} />
       </div>
-      <div className="desc">{p.desc}</div>
+      <div className="desc">{p.desc?.trim() || <span className="faint">No description added yet.</span>}</div>
       {locked ? (
         <div className="row faint" style={{ fontSize: 12 }}>
           <Ic n="lock" s={12} />
@@ -87,7 +95,7 @@ function ProjectCard({ p }: { p: Project }) {
       <ActionButton
         className="ibtn ibtn-sm more"
         onClick={more(p)}
-        aria-label="Project options"
+        aria-label={`Project options for ${p.name}`}
         style={{ background: "var(--surface)", boxShadow: "0 0 0 1px var(--border)" }}
       >
         <Ic n="ellipsis" s={14} />
@@ -121,10 +129,10 @@ export function Projects() {
       <div className="panel">
         <Empty icon="folder-kanban" title="No projects yet" text="Create your first project to start organizing your work.">
           {allowed("projects:manage") && (
-            <ActionButton className="btn btn-primary btn-sm" onClick={newProject}>
+            <button className="btn btn-primary btn-sm" onClick={newProject}>
               <Ic n="plus" s={14} />
               Create project
-            </ActionButton>
+            </button>
           )}
         </Empty>
       </div>
@@ -133,9 +141,9 @@ export function Projects() {
     body = (
       <div className="panel">
         <Empty icon="search-x" title="No results found" text="No projects match your search or filters. Try a different term.">
-          <ActionButton className="btn btn-secondary btn-sm" onClick={() => ((u.projQ = ""), (u.projStatus = "all"), render())}>
+          <button className="btn btn-secondary btn-sm" onClick={() => ((u.projQ = ""), (u.projStatus = "all"), render())}>
             Clear filters
-          </ActionButton>
+          </button>
         </Empty>
       </div>
     );
@@ -161,7 +169,7 @@ export function Projects() {
                   {p.private && <Ic n="lock" s={12} />}
                 </div>
                 <div className="trunc faint" style={{ fontSize: 12 }}>
-                  {p.desc}
+                  {p.desc?.trim() || "No description added yet."}
                 </div>
               </div>
               <span className="hide-m">
@@ -177,9 +185,9 @@ export function Projects() {
                 {fmtDate(p.due)}
               </span>
               {!personal() && <AvStack ids={p.members} max={3} />}
-              <ActionButton className="ibtn ibtn-sm" onClick={more(p)} aria-label="Options">
+              <button className="ibtn ibtn-sm" onClick={more(p)} aria-label="Options">
                 <Ic n="ellipsis" s={14} />
-              </ActionButton>
+              </button>
             </div>
           );
         })}
@@ -243,9 +251,9 @@ export function Projects() {
                     {ago(minsAgo(p.last))}
                   </td>
                   <td>
-                    <ActionButton className="ibtn ibtn-sm" onClick={more(p)} aria-label="Options">
+                    <button className="ibtn ibtn-sm" onClick={more(p)} aria-label="Options">
                       <Ic n="ellipsis" s={14} />
-                    </ActionButton>
+                    </button>
                   </td>
                 </tr>
               );
@@ -260,22 +268,22 @@ export function Projects() {
         <div>
           <h1>Projects</h1>
           <p>
-            {projects.filter((p) => p.status !== "complete").length} active · {projects.filter((p) => p.status === "complete").length} completed
+            {base.filter((p) => p.status !== "complete").length} active · {base.filter((p) => p.status === "complete").length} completed
           </p>
         </div>
         <div className="acts">
           {allowed("projects:manage") && (
-            <ActionButton className="btn btn-primary" onClick={newProject}>
+            <button className="btn btn-primary" onClick={newProject}>
               <Ic n="plus" s={14} />
               New project
-            </ActionButton>
+            </button>
           )}
         </div>
       </div>
       <div className="row" style={{ marginBottom: 16, flexWrap: "wrap", gap: 8 }}>
         <div className="inwrap">
           <Ic n="search" s={13} />
-          <DesignInput
+          <input
             className="input search-sm"
             placeholder="Search projects"
             value={u.projQ}
@@ -283,58 +291,50 @@ export function Projects() {
             aria-label="Search projects"
           />
         </div>
-        <select
-          className="select"
-          style={{ height: 26, width: "auto", fontSize: 12 }}
-          value={st}
-          onChange={(e) => set("projStatus", e.target.value)}
+        <SelectField
+          size="sm"
           aria-label="Filter by status"
-        >
-          <option value="all">All statuses</option>
-          {Object.entries(PSTAT).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.name}
-            </option>
-          ))}
-        </select>
-        <select
-          className="select"
-          style={{ height: 26, width: "auto", fontSize: 12 }}
-          value={sort}
-          onChange={(e) => set("projSort", e.target.value)}
+          value={st}
+          onValueChange={(value) => set("projStatus", value)}
+          options={[{ value: "all", label: "All statuses" }, ...Object.entries(PSTAT).map(([k, v]) => ({ value: k, label: v.name }))]}
+        />
+        <SelectField
+          size="sm"
           aria-label="Sort"
-        >
-          {[
+          value={sort}
+          onValueChange={(value) => set("projSort", value)}
+          options={[
             ["recent", "Recently active"],
             ["name", "Name"],
             ["due", "Due date"],
             ["progress", "Progress"],
-          ].map(([k, n]) => (
-            <option key={k} value={k}>
-              Sort: {n}
-            </option>
-          ))}
-        </select>
+          ].map(([k, n]) => ({ value: k, label: `Sort: ${n}` }))}
+        />
         <span className="sp" />
-        <TabList
-          aria-label="Layout"
+        <Tabs
           value={view}
-          onChange={(value) => {
-            u.projView = value as typeof view;
-            render();
+          onValueChange={(next) => {
+            if (next) {
+              u.projView = next;
+              render();
+            }
           }}
-          size="sm"
         >
-          {(
-            [
-              ["grid", "Grid", "layout-grid"],
-              ["list", "List", "list"],
-              ["table", "Table", "table-2"],
-            ] as const
-          ).map(([key, label, icon]) => (
-            <Tab key={key} value={key} label={label} icon={<Ic n={icon} s={13} />} />
-          ))}
-        </TabList>
+          <TabsList className="seg" aria-label="Layout">
+            {(
+              [
+                ["grid", "Grid", "layout-grid"],
+                ["list", "List", "list"],
+                ["table", "Table", "table-2"],
+              ] as const
+            ).map(([k, n, i]) => (
+              <TabsTab key={k} value={k} className={view === k ? "on" : ""} aria-label={n}>
+                <Ic n={i} s={13} />
+                <span className="hide-m">{n}</span>
+              </TabsTab>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
       {body}
     </div>

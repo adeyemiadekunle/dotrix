@@ -40,6 +40,7 @@ from .schemas import (
     RepoCreate,
     RepoOption,
     RepositoryReadiness,
+    RepoTemplateRead,
 )
 from .service import ConnectorService
 
@@ -77,6 +78,23 @@ async def remove_github_installation(
     """Forget a GitHub account here; its projects' repos are disconnected. The app stays
     installed on GitHub until uninstalled there. Owners and admins."""
     await ConnectorService(session, app).remove_installation(member, installation_ref)
+
+
+@workspace_router.get("/templates")
+async def list_repo_templates(member: Manager) -> list[RepoTemplateRead]:
+    """Starter codebase boilerplates available when creating a new repository."""
+    from dotrix_engine.boilerplates import BOILERPLATES
+
+    return [
+        RepoTemplateRead(
+            id=spec.id,
+            label=spec.label,
+            summary=spec.summary,
+            stack=list(spec.stack),
+            verify_commands=list(spec.verify_commands),
+        )
+        for spec in BOILERPLATES
+    ]
 
 
 @workspace_router.get("/repos", responses=errors(503))

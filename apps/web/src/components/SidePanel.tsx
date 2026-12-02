@@ -1,9 +1,21 @@
+import { canManageIssues } from "../core/can";
 import { ActionButton } from "@dotrix/ui/components/action-button";
-// The right side panel beside one of Kai's sessions in Codes, resizable by its left edge.
+import { SelectField } from "@dotrix/ui/components/select";
+// The right side panel beside one of Kai's sessions in Code.
 // It shows one of the selected turn's Changes, Files, Terminal, or Juno's Review (and, in the desktop app, a Browser), picked by the buttons in the
 // session header (as Claude Code's title bar opens its panes); Juno's findings also show on their lines in Changes.
 // A turn picker and a close button in its header; on narrow screens the panel floats over the page.
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  type CSSProperties,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import type { Run } from "@/lib/agent";
@@ -17,10 +29,9 @@ import { allowed } from "../core/can";
 import { Ic } from "../core/icons";
 import { parseDiff } from "../core/kaiWork";
 import { go, useRoute } from "../core/nav";
-import { isLive, live } from "../data/live";
-import { me } from "../data/store";
+import { isLive } from "../data/live";
 import { Splitter, useStoredSize } from "../ui/splitter";
-import { TabList, Tab } from "@dotrix/ui/astryx";
+import { tabKeys } from "../ui/tabs";
 import { toast } from "../ui/toast";
 import { desktopBrowser } from "../core/desktop";
 import { BrowserPane } from "./BrowserPane";
@@ -28,6 +39,7 @@ import { ChangesView, FilesView, TerminalView, type DiffNote } from "./TurnViews
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 const narrowPanel = () => window.matchMedia("(max-width: 1200px)").matches;
+const narrowCodePanes = () => window.matchMedia("(max-width: 900px)").matches;
 
 /** The panel's frame: the drag edge, a one-line header (what it shows, the turn, close), and the body.
  *  Stacked (Codes' panes, several at once in one column), it has no edge of its own: the column has it. */
@@ -39,6 +51,7 @@ export function PanelFrame({
   onClose,
   closeLabel = "Close the panel",
   stacked = false,
+  tabbed = false,
   expanded = false,
   onExpand,
   children,
@@ -50,6 +63,9 @@ export function PanelFrame({
   onClose: () => void;
   closeLabel?: string;
   stacked?: boolean;
+  /** One tab of the panes' tab strip (PaneTabs): the tab names it and closes it, so no header of its own,
+   *  only a toolbar line when the pane has something to say (the turn's branch, its tools). */
+  tabbed?: boolean;
   expanded?: boolean;
   onExpand?: () => void;
   children: ReactNode;
@@ -58,21 +74,34 @@ export function PanelFrame({
   const closeButton = useRef<HTMLButtonElement>(null);
   // Floating over the page on narrow screens: focus moves in, and Escape closes it.
   useEffect(() => {
-    if (stacked || !narrowPanel()) return;
+    if (stacked || tabbed || !narrowPanel()) return;
     const previous = document.activeElement;
     closeButton.current?.focus();
     return () => {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
-  }, [stacked]);
+  }, [stacked, tabbed]);
   useEffect(() => {
-    if (stacked) return;
+    if (stacked || tabbed) return;
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape" && narrowPanel()) onClose();
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, [onClose, stacked]);
+  }, [onClose, stacked, tabbed]);
+  if (tabbed)
+    return (
+      <section className="pane pane-tabbed" aria-label={label}>
+        {(title || tools) && (
+          <div className="side-panel-head pane-toolbar">
+            {title}
+            <span className="sp" />
+            {tools}
+          </div>
+        )}
+        {children}
+      </section>
+    );
   const head = (
     <div className="side-panel-head">
       {title}
@@ -102,19 +131,269 @@ export function PanelFrame({
     );
   return (
     <aside className="side-panel" style={{ width }} aria-label={label}>
-      <Splitter dir="col" className="side-panel-split" label="Resize the panel" size={width} min={300} max={960} onResize={setWidth} reversed />
+      <Splitter dir="col" className="side-panel-split" label="Resize the panel" onDrag={(delta) => setWidth((w) => w - delta)} />
       {head}
       {children}
     </aside>
   );
 }
 
-/** Codes' panes: the views a session has open (Changes, Files, Terminal, Review), stacked in one resizable
- *  column, as Claude Code stacks its panes; one can be expanded to the whole column. */
+const PANE_DESCRIPTIONS: Record<CodingView, string> = {
+  changes: "Diffs and modified files",
+  files: "Browse repository files",
+  terminal: "Command output and logs",
+  review: "Code review and checks",
+  browser: "Preview running app",
+};
+
+/** A tab strip over the panes, as a browser's: one tab per open pane (its icon, name, and a close button;
+ *  a middle click closes it too), a + chooser for opening panes, and at the end, expand and close all.
+ *  The arrow keys, Home and End move between tabs, as WAI-ARIA's tabs pattern has them. */
+export function PaneTabs({
+  items,
+  open,
+  active,
+  idPrefix,
+  onSelect,
+  onClose,
+  onAdd,
+  onCloseAll,
+  expanded,
+  onExpand,
+  children,
+}: {
+  items: { id: CodingView; label: string; icon: string }[];
+  open: CodingPaneId[];
+  active: CodingPaneId | null;
+  idPrefix: string;
+  onSelect: (view: CodingPaneId) => void;
+  onClose: (view: CodingPaneId) => void;
+  onAdd: (view: CodingView) => void;
+  onCloseAll: () => void;
+  expanded: boolean;
+  onExpand: () => void;
+  children: ReactNode;
+}) {
+  const [adding, setAdding] = useState(false);
+  const strip = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const firstChoice = useRef<HTMLButtonElement>(null);
+  const item = (view: CodingPaneId) => items.find((candidate) => candidate.id === codingPaneType(view));
+  useEffect(() => {
+    if (!adding) return;
+    firstChoice.current?.focus();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setAdding(false);
+      addButton.current?.focus();
+    };
+    document.addEventListener("keydown", escape, true);
+    return () => document.removeEventListener("keydown", escape, true);
+  }, [adding]);
+  // Expanded over Code, Escape restores the panes (an open chooser takes Escape first).
+  useEffect(() => {
+    if (!expanded) return;
+    const restore = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        onExpand();
+      }
+    };
+    document.addEventListener("keydown", restore);
+    return () => document.removeEventListener("keydown", restore);
+  }, [expanded, onExpand]);
+  const focusTab = (view: CodingPaneId) => {
+    setAdding(false);
+    onSelect(view);
+    requestAnimationFrame(() => {
+      const tab = strip.current?.querySelector<HTMLButtonElement>(`#${idPrefix}-tab-${view}`);
+      tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      tab?.focus();
+    });
+  };
+  const move = (event: ReactKeyboardEvent, view: CodingPaneId) => {
+    const index = open.indexOf(view);
+    const next =
+      event.key === "ArrowRight"
+        ? open[(index + 1) % open.length]
+        : event.key === "ArrowLeft"
+          ? open[(index - 1 + open.length) % open.length]
+          : event.key === "Home"
+            ? open[0]
+            : event.key === "End"
+              ? open.at(-1)
+              : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    focusTab(next);
+  };
+  return (
+    <>
+      <div className="ptabs">
+        <div ref={strip} className="ptabs-list" role="tablist" aria-label="Panes">
+          {open.map((view) => {
+            const on = !adding && view === active;
+            const name = item(view)?.label ?? view;
+            const index = view.split("-")[1];
+            const label = index ? `${name} ${index}` : name;
+            return (
+              <div
+                key={view}
+                className={`ptab ${on ? "on" : ""}`}
+                onAuxClick={(event) => {
+                  if (event.button === 1) {
+                    event.preventDefault();
+                    onClose(view);
+                  }
+                }}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id={`${idPrefix}-tab-${view}`}
+                  aria-selected={on}
+                  aria-controls={`${idPrefix}-panel-${view}`}
+                  tabIndex={view === active ? 0 : -1}
+                  className="ptab-main"
+                  onClick={() => focusTab(view)}
+                  onKeyDown={(event) => move(event, view)}
+                  title={label}
+                >
+                  {item(view) && <Ic n={item(view)!.icon} s={14} />}
+                  <span className="ptab-label">{label}</span>
+                </button>
+                <button type="button" className="ptab-x" tabIndex={on ? 0 : -1} aria-label={`Close ${label}`} onClick={() => onClose(view)}>
+                  <Ic n="x" s={12} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <ActionButton
+          ref={addButton}
+          className="ibtn ibtn-sm ptabs-add"
+          onClick={() => setAdding((current) => !current)}
+          aria-expanded={adding}
+          aria-controls={`${idPrefix}-chooser`}
+          aria-label="Open a pane"
+          data-tip={adding ? undefined : "Open a pane"}
+        >
+          <Ic n="plus" s={14} />
+        </ActionButton>
+        <span className="sp" />
+        <ActionButton
+          className="ibtn ibtn-sm ptabs-expand"
+          onClick={onExpand}
+          aria-pressed={expanded}
+          aria-label={expanded ? "Restore the panes" : "Expand the panes over Code"}
+          data-tip={expanded ? "Restore" : "Expand"}
+        >
+          <Ic n={expanded ? "arrows-in" : "arrows-out"} s={14} />
+        </ActionButton>
+        <ActionButton className="ibtn ibtn-sm" onClick={onCloseAll} aria-label="Close all panes" data-tip="Close all">
+          <Ic n="x" s={14} />
+        </ActionButton>
+      </div>
+      <div className="ptabs-content">
+        <div className="ptabs-content-body" hidden={adding} inert={adding}>
+          {children}
+        </div>
+        {adding && (
+          <section className="ptabs-chooser" id={`${idPrefix}-chooser`} aria-labelledby={`${idPrefix}-chooser-title`}>
+            <div className="ptabs-chooser-inner">
+              <div className="ptabs-chooser-head">
+                <h2 id={`${idPrefix}-chooser-title`}>Open a pane</h2>
+                <p>Choose a view to open in a new tab.</p>
+              </div>
+              <div className="ptabs-chooser-grid">
+                {items.map((candidate, index) => (
+                  <ActionButton
+                    key={candidate.id}
+                    ref={index === 0 ? firstChoice : undefined}
+                    className="ptabs-chooser-card"
+                    aria-label={candidate.label}
+                    onClick={() => {
+                      setAdding(false);
+                      onAdd(candidate.id);
+                      requestAnimationFrame(() => {
+                        const activeTab = strip.current?.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+                        activeTab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+                        activeTab?.focus();
+                      });
+                    }}
+                  >
+                    <span className="ptabs-chooser-ic" aria-hidden="true">
+                      <Ic n={candidate.icon} s={18} />
+                    </span>
+                    <span className="ptabs-chooser-copy">
+                      <span className="ptabs-chooser-label">{candidate.label}</span>
+                      <span className="ptabs-chooser-desc">{PANE_DESCRIPTIONS[candidate.id]}</span>
+                    </span>
+                  </ActionButton>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The tab to show: the one picked while it's open, else the pane opened most recently (a file link or
+ *  the session header opens one: it comes to the front, as a browser's new tab does), else the first. */
+export function useActivePane<V extends string>(open: V[]): [V | null, (view: V) => void] {
+  const [picked, setPicked] = useState<V | null>(open.at(-1) ?? null);
+  const seen = useRef(open);
+  useEffect(() => {
+    const added = open.filter((view) => !seen.current.includes(view));
+    seen.current = open;
+    if (added.length) setPicked(added.at(-1)!);
+  }, [open]);
+  const active = picked && open.includes(picked) ? picked : (open.at(-1) ?? null);
+  return [active, setPicked];
+}
+
+/** Shared dock for the sample and live Code panes. */
+export function CodePaneAside({ expanded, column, children }: { expanded: boolean; column?: RefObject<HTMLElement | null>; children: ReactNode }) {
+  const local = useRef<HTMLElement>(null);
+  const ref = column ?? local;
+  const [width, setWidth] = useStoredSize("dotrix.code.paneWidth", 0, 0, 1100);
+  return (
+    <aside
+      ref={ref}
+      className={`side-panel panes ${expanded ? "wide" : ""}`}
+      style={width ? ({ "--code-panes-width": `${width}px` } as CSSProperties) : undefined}
+      aria-label="Session panes"
+    >
+      {!expanded && (
+        <Splitter
+          dir="col"
+          className="code-pane-resize"
+          label="Resize the panes"
+          onDrag={(delta) => {
+            const pane = ref.current;
+            if (pane) setWidth(Math.max(220, pane.getBoundingClientRect().width - delta));
+          }}
+        />
+      )}
+      {children}
+    </aside>
+  );
+}
+
+/** Codes' panes: the views a session has open (Changes, Files, Terminal, Review, and in the desktop app,
+ *  Browser), as tabs in one docked column that can expand over the session. */
 export function CodingPanes({
   scope,
   cs,
+  active,
   views,
+  items,
+  onAdd,
+  onSelect,
   onOpen,
   onClose,
   onCloseAll,
@@ -123,73 +402,99 @@ export function CodingPanes({
 }: {
   scope: Scope | undefined;
   cs: CodingSession;
-  views: CodingView[];
+  active: CodingPaneId | null;
+  views: CodingPaneId[];
+  items: typeof CODING_VIEWS;
+  onAdd: (view: CodingView) => void;
+  onSelect: (view: CodingPaneId) => void;
   onOpen: (view: CodingView, extra?: Record<string, string>) => void;
-  onClose: (view: CodingView) => void;
+  onClose: (view: CodingPaneId) => void;
   onCloseAll: () => void;
   onAskFix?: (message: string) => void;
   fixLabel: string;
 }) {
-  const [width, setWidth] = useStoredSize("dotrix.coding.panes.width", 560, 320, 1100);
-  const [expanded, setExpanded] = useState<CodingView | null>(null);
-  const shown = expanded && views.includes(expanded) ? [expanded] : views;
+  const [expanded, setExpanded] = useState(false);
+  const panelId = useId().replace(/:/g, "");
   // Over the page on narrow screens: Escape closes the panes.
   const closeAll = useRef(onCloseAll);
   closeAll.current = onCloseAll;
   const column = useRef<HTMLElement>(null);
   // Over the page on narrow screens: focus moves into the panes, and back to where it was when they close.
   useEffect(() => {
-    if (!narrowPanel()) return;
+    if (!narrowCodePanes()) return;
     const previous = document.activeElement;
-    column.current?.querySelector<HTMLButtonElement>('button[aria-label^="Close"]')?.focus();
+    column.current?.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
     return () => {
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
     };
   }, []);
   useEffect(() => {
+    // Expanded, PaneTabs takes Escape to restore; otherwise, over the page on narrow screens, it closes them.
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && narrowPanel()) closeAll.current();
+      if (event.key === "Escape" && !expanded && !event.defaultPrevented && narrowCodePanes()) closeAll.current();
     };
     document.addEventListener("keydown", escape);
     return () => document.removeEventListener("keydown", escape);
-  }, []);
+  }, [expanded]);
+  if (!views.length || !active) return null;
   return (
-    <aside ref={column} className="side-panel panes" style={{ width }} aria-label="Session panes">
-      <Splitter dir="col" className="side-panel-split" label="Resize the panes" size={width} min={320} max={1100} onResize={setWidth} reversed />
-      {shown.map((view) =>
-        view === "browser" ? (
-          <BrowserPane
-            key={view}
-            sessionId={cs.session_id}
-            stacked
-            expanded={expanded === view}
-            onExpand={views.length > 1 ? () => setExpanded(expanded === view ? null : view) : undefined}
-            onClose={() => {
-              if (expanded === view) setExpanded(null);
-              onClose(view);
-            }}
-          />
-        ) : (
-          <CodingPanel
-            key={view}
-            scope={scope}
-            cs={cs}
-            view={view}
-            onView={(next, extra) => onOpen(next, extra)}
-            onClose={() => {
-              if (expanded === view) setExpanded(null);
-              onClose(view);
-            }}
-            onAskFix={onAskFix}
-            onCloseAll={onCloseAll}
-            fixLabel={fixLabel}
-            stacked
-            expanded={expanded === view}
-            onExpand={views.length > 1 ? () => setExpanded(expanded === view ? null : view) : undefined}
-          />
-        ),
-      )}
-    </aside>
+    <CodePaneAside column={column} expanded={expanded}>
+      <PaneTabs
+        items={items}
+        open={views}
+        active={active}
+        idPrefix={panelId}
+        onSelect={onSelect}
+        onClose={onClose}
+        onAdd={onAdd}
+        onCloseAll={onCloseAll}
+        expanded={expanded}
+        onExpand={() => setExpanded((current) => !current)}
+      >
+        {views
+          .filter((id) => id === active || codingPaneType(id) === "browser")
+          .map((id) => {
+            const view = codingPaneType(id);
+            return (
+              <div
+                key={id}
+                className="ptabs-panel"
+                data-inactive={id !== active || undefined}
+                inert={id !== active}
+                role="tabpanel"
+                id={`${panelId}-panel-${id}`}
+                aria-labelledby={`${panelId}-tab-${id}`}
+              >
+                {view === "browser" ? (
+                  <BrowserPane
+                    sessionId={cs.session_id}
+                    primary={id === "browser"}
+                    visible={id === active}
+                    stacked
+                    tabbed
+                    expanded={false}
+                    onClose={() => onClose(id)}
+                  />
+                ) : (
+                  <CodingPanel
+                    scope={scope}
+                    cs={cs}
+                    view={view}
+                    onView={(next, extra) => onOpen(next, extra)}
+                    onClose={() => onClose(id)}
+                    onAskFix={onAskFix}
+                    onCloseAll={onCloseAll}
+                    fixLabel={fixLabel}
+                    stacked
+                    tabbed
+                    expanded={false}
+                  />
+                )}
+              </div>
+            );
+          })}
+      </PaneTabs>
+    </CodePaneAside>
   );
 }
 
@@ -219,7 +524,20 @@ function NoTurn({ query }: { query: ReturnType<typeof useCodingSession> }) {
 
 /** What Coding's panel shows; the session header's buttons pick it (screens/Chat.tsx Session). */
 export type CodingView = "changes" | "files" | "terminal" | "review" | "browser";
-const VIEWS: { id: CodingView; label: string; icon: string }[] = [
+export type CodingPaneId = CodingView | `${"terminal" | "browser"}-${number}`;
+
+export function codingPaneType(id: CodingPaneId): CodingView {
+  return id.split("-")[0] as CodingView;
+}
+
+export function newCodingPane(view: CodingView, open: CodingPaneId[]): CodingPaneId {
+  if (!open.includes(view) || (view !== "browser" && view !== "terminal")) return view;
+  let number = 2;
+  while (open.includes(`${view}-${number}`)) number += 1;
+  return `${view}-${number}`;
+}
+
+export const CODE_PANE_ITEMS: { id: CodingView; label: string; icon: string }[] = [
   { id: "changes", label: "Changes", icon: "git-compare" },
   { id: "files", label: "Files", icon: "folder-tree" },
   { id: "terminal", label: "Terminal", icon: "square-terminal" },
@@ -227,7 +545,7 @@ const VIEWS: { id: CodingView; label: string; icon: string }[] = [
   { id: "browser", label: "Browser", icon: "globe" },
 ];
 /** The panes there are here: Browser only in the desktop app (components/BrowserPane.tsx), whose bridge is set before the page loads. */
-export const CODING_VIEWS = VIEWS.filter((view) => view.id !== "browser" || desktopBrowser());
+export const CODING_VIEWS = CODE_PANE_ITEMS.filter((view) => view.id !== "browser" || desktopBrowser());
 
 /** Juno's findings with a `path:line` reference, by path: shown on those lines in Changes. */
 function findingNotes(review: Run | undefined, turn: CodingRun | undefined): Map<string, DiffNote[]> {
@@ -259,6 +577,7 @@ function CodingPanel({
   onAskFix,
   fixLabel,
   stacked = false,
+  tabbed = false,
   expanded = false,
   onExpand,
   onCloseAll,
@@ -271,6 +590,7 @@ function CodingPanel({
   onAskFix?: (message: string) => void;
   fixLabel: string;
   stacked?: boolean;
+  tabbed?: boolean;
   expanded?: boolean;
   onExpand?: () => void;
   onCloseAll?: () => void;
@@ -337,24 +657,28 @@ function CodingPanel({
       onClose={onClose}
       closeLabel={`Close ${current.label}`}
       stacked={stacked}
+      tabbed={tabbed}
       expanded={expanded}
       onExpand={onExpand}
       title={
-        <span className="side-panel-title">
-          <Ic n={current.icon} s={14} />
-          {view === "changes" && turn?.base_branch ? (
-            // Where the turn's changes go, as Claude Code's diff header says it: base → branch.
-            <b className="mono side-panel-branch" title={`${turn.base_branch} → ${turn.branch ?? cs.branch ?? "a new branch"}`}>
-              {turn.base_branch} <span className="faint">→</span> {turn.branch ?? cs.branch ?? "new branch"}
-            </b>
-          ) : (
-            <b>{current.label}</b>
-          )}
-          {view === "terminal" && <span className="faint">Recorded output · read-only</span>}
-        </span>
+        // In a tab, the tab names the pane: the toolbar keeps only what it adds (the branch, the terminal's note).
+        tabbed && !(view === "changes" && turn?.base_branch) && view !== "terminal" ? null : (
+          <span className="side-panel-title">
+            {!tabbed && <Ic n={current.icon} s={14} />}
+            {view === "changes" && turn?.base_branch ? (
+              // Where the turn's changes go, as Claude Code's diff header says it: base → branch.
+              <b className="mono side-panel-branch" title={`${turn.base_branch} → ${turn.branch ?? cs.branch ?? "a new branch"}`}>
+                {turn.base_branch} <span className="faint">→</span> {turn.branch ?? cs.branch ?? "new branch"}
+              </b>
+            ) : tabbed ? null : (
+              <b>{current.label}</b>
+            )}
+            {view === "terminal" && <span className="faint">Recorded output · read-only</span>}
+          </span>
+        )
       }
     >
-      <div className="side-panel-body">
+      <div className={`side-panel-body ${view === "files" ? "is-files" : ""}`}>
         {view === "review" ? (
           <ReviewPanel
             scope={scope}
@@ -370,7 +694,7 @@ function CodingPanel({
               onAskFix
                 ? (message) => {
                     onAskFix(message);
-                    if (narrowPanel()) (onCloseAll ?? onClose)();
+                    if (narrowCodePanes()) (onCloseAll ?? onClose)();
                   }
                 : undefined
             }
@@ -393,7 +717,7 @@ function CodingPanel({
                 onNote={() => onView("review")}
               />
             </div>
-            <div hidden={view !== "files"}>
+            <div className="kp-files-host" hidden={view !== "files"}>
               <FilesView
                 scope={scope}
                 run={turn}
@@ -452,9 +776,9 @@ function ReviewPanel({
     .filter((output) => output.kind === "finding")
     .flatMap((output) => output.items.map((item) => ({ item, outputId: output.id })));
   const detailTab = tab ?? (findings.length ? "findings" : "summary");
-  const canCreate = isLive() ? Boolean(live.ws?.permissions?.includes("issues:write" as never)) : me()?.role !== "Guest";
+  const canCreate = canManageIssues();
   const createFromFinding = async (outputId: string, index: number, title: string, detail: string, fix: string) => {
-    if (!scope || !run || saving) return;
+    if (!canCreate || !scope || !run || saving) return;
     if (!isLive()) {
       const task = createTask({ project: scope.projectId, title, desc: `${detail}\n\n${fix}`, type: "bug" });
       openTask(task.id);
@@ -483,7 +807,7 @@ function ReviewPanel({
   };
   // A finding as an issue in the project's GitHub repository, opened by the GitHub App at your request.
   const openOnGitHub = async (outputId: string, index: number) => {
-    if (!scope || !run || saving) return;
+    if (!canCreate || !scope || !run || saving) return;
     setSaving(true);
     try {
       const updated = await unwrap(
@@ -505,35 +829,37 @@ function ReviewPanel({
         <b>Juno · Review</b>
       </div>
       {reviews.length > 1 && (
-        <select className="input" aria-label="Review" value={run?.id ?? ""} onChange={(event) => onSelectReview(event.target.value)}>
-          {!run && <option value="">Select a review</option>}
-          {reviews.map((review) => (
-            <option key={review.id} value={review.id}>
-              {text(review.review_context?.issue_key) || "Review"} · {new Date(review.created_at).toLocaleString()}
-            </option>
-          ))}
-        </select>
+        <SelectField
+          size="sm"
+          aria-label="Review"
+          className="w-full mb-3"
+          value={run?.id ?? ""}
+          onValueChange={onSelectReview}
+          placeholder="Select a review"
+          options={reviews.map((review) => ({
+            value: review.id,
+            label: `${text(review.review_context?.issue_key) || "Review"} · ${new Date(review.created_at).toLocaleString()}`,
+          }))}
+        />
       )}
-      <TabList
-        role="tablist"
-        className="work-panel-nav"
-        aria-label="Review details"
-        value={detailTab}
-        onChange={(value) => setTab(value as typeof detailTab)}
-        size="sm"
-      >
+      <div className="tabs work-panel-nav" role="tablist" aria-label="Review details" onKeyDown={tabKeys}>
         {(["summary", "findings", "evidence"] as const).map((value) => (
-          <Tab
+          <button
             key={value}
             id={`${id}-${value}-tab`}
-            value={value}
-            onFocus={() => setTab(value)}
-            label={value[0].toUpperCase() + value.slice(1)}
-            endContent={value === "findings" && findings.length ? String(findings.length) : undefined}
+            type="button"
+            role="tab"
+            aria-selected={detailTab === value}
             aria-controls={`${id}-panel`}
-          />
+            className={`tab ${detailTab === value ? "on" : ""}`}
+            tabIndex={detailTab === value ? 0 : -1}
+            onClick={() => setTab(value)}
+          >
+            {value[0].toUpperCase() + value.slice(1)}
+            {value === "findings" && findings.length ? <span className="cnt">{findings.length}</span> : null}
+          </button>
         ))}
-      </TabList>
+      </div>
       <div className="review-panel-body" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${detailTab}-tab`}>
         {failed && (
           <p className="muted">
@@ -544,9 +870,7 @@ function ReviewPanel({
           </p>
         )}
         {!run ? (
-          <p className="muted">
-            {loading ? "Loading Juno's review…" : failed ? "The review is unavailable." : "No review yet. Juno's progress and findings will appear here."}
-          </p>
+          <p className="muted">{loading ? "Loading Juno's review…" : failed ? "The review is unavailable." : "No review yet."}</p>
         ) : (
           <>
             <div className="row" style={{ gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
@@ -554,12 +878,9 @@ function ReviewPanel({
               {superseded && <span className="badge">Superseded by a later coding turn</span>}
             </div>
             {detailTab === "summary" ? (
-              <>
-                <div className="md">
-                  <Markdown>{run.reply || run.error || "Juno is reviewing the recorded evidence…"}</Markdown>
-                </div>
-                <p className="faint">Juno's review is separate from human acceptance, passing checks, and merging.</p>
-              </>
+              <div className="md">
+                <Markdown>{run.reply || run.error || "Juno is reviewing the recorded evidence…"}</Markdown>
+              </div>
             ) : detailTab === "findings" ? (
               findings.length ? (
                 findings.map(({ item, outputId }, index) => {
@@ -632,7 +953,7 @@ function ReviewPanel({
                   );
                 })
               ) : (
-                <p className="muted">No findings recorded. This does not establish that all checks passed.</p>
+                <p className="muted">No findings.</p>
               )
             ) : (
               <>
@@ -642,7 +963,7 @@ function ReviewPanel({
                   <dt>Coding turn</dt>
                   <dd className="mono">{text(context?.coding_run_id) || "Not linked to a coding turn"}</dd>
                   <dt>Verification</dt>
-                  <dd>{text(context?.verification) || "Independent check results are unavailable; reported results remain unchecked."}</dd>
+                  <dd>{text(context?.verification) || "Not verified independently."}</dd>
                 </dl>
                 {(run.sources ?? []).map((source) => (
                   <p key={source.label}>

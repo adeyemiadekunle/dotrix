@@ -65,6 +65,7 @@ from dotrix_backend.modules.model_keys.service import run_keys
 from dotrix_backend.modules.notifications.notify import Notifier
 from dotrix_backend.modules.projects.deps import ProjectAccess
 from dotrix_backend.modules.projects.models import Project
+from dotrix_backend.modules.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
 from dotrix_backend.modules.workspaces.models import Workspace
 from dotrix_backend.modules.workspaces.repository import MembershipRepository
@@ -72,7 +73,9 @@ from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
 
 from . import guard
 from .brief import split_contract, with_task
+from .environments import with_variables
 from .inputs import accepts_steering, steer_states, take_steers
+from .live import LiveReplies, LiveWriter, live_replies
 from .models import (
     CODING_AGENT_NAME,
     CodingAgent,
@@ -85,8 +88,9 @@ from .models import (
     PrState,
     waiting_patch,
 )
-from .network import allowed_hosts, network_digest
+from .network import for_run, network_digest
 from .planning import parse_plan, planning_brief, readonly_command
+from .research import RESEARCH_RULE, serve_research
 from .sandbox import CodingSandbox, SandboxError, SandboxSession
 from .slots import RunSlots, Stopped
 from .tools import BROWSER_RULE, CodingTool, Usage, run_key, tool_for
@@ -200,6 +204,7 @@ class CodingWorker:
     secrets: Secrets = field(default_factory=lambda: Secrets(None))  # encrypts saved transcripts
     pool: WarmPool = field(default_factory=lambda: WarmPool(30 * 60, 3))  # sessions' sandboxes between turns
     slots: RunSlots = field(default_factory=lambda: RunSlots(2))  # coding runs working at once (0: no limit)
+    live: LiveReplies = field(default_factory=lambda: live_replies(None))  # the message Kai is writing, for Code
     _reaper: asyncio.Task[None] | None = field(default=None, repr=False)
     # Kai's kept commands in each warm fx sandbox: the turn they're recorded on, and each one's state there.
     _kept: dict[uuid.UUID, tuple[uuid.UUID, dict[str, str]]] = field(default_factory=dict, repr=False)
@@ -444,8 +449,15 @@ class CodingWorker:
             claude_session, transcript_key, cost_before = sess.claude_session, sess.transcript_key, sess.cost_reported
             profile_digest = sess.profile_digest
             sleeping, slept_at = (dict(sess.sandbox_handle) if sess.sandbox_handle else None), sess.sandbox_slept_at
-            # The hosts its sandbox may reach besides the model API (owners and admins set them).
-            allow = allowed_hosts(await session.get(Workspace, run.workspace_id), await session.get(Project, run.project_id))
+            # The hosts its sandbox may reach besides the model API: what its session pinned, within the
+            # workspace's limit as it is now (network.py).
+            allow = for_run(await session.get(Workspace, run.workspace_id), await session.get(Project, run.project_id),
+                            run.network_snapshot)
+            # The session's host secrets this turn may send (secrets.py): their values as they are now.
+            from .secrets import for_turn as secrets_for_turn
+
+            turn_secrets = await secrets_for_turn(session, self.secrets, await session.get(Project, run.project_id),
+                                                  run.secret_snapshot, allow)
             sess.last_active_at = datetime.now(UTC)
             await session.commit()
             # A follow-up builds on its session's branch and PR (carried over when it was asked for).
@@ -474,6 +486,7 @@ class CodingWorker:
             logger.info("coding run %s: Kai on %s (model %s)%s", run.id, agent.value, model or "default",
                         ", publishing only" if publish_only else "")
             key: str | None = None
+            tuning = dict(run.workers_snapshot or {})  # the session's own models and levels for Kai's workers
             if not publish_only:
                 if self.sandbox is None:
                     raise RunFailed("Cloud coding isn't set up on this server (DOTRIX_CODING_SANDBOX): "
@@ -531,6 +544,22 @@ class CodingWorker:
             raise RunFailed("Cloud environment scripts require a supported isolated sandbox")
         if environment and not plan_mode and execution_plan and self.settings.coding_parallel:
             raise RunFailed("Cloud environment profiles are not yet supported for parallel coding")
+        if turn_secrets.secrets and self.sandbox.kind == "local":
+            raise RunFailed("Host secrets need a sandbox that keeps them out (OpenShell or Docker Cloud); "
+                            "this server's local sandbox can't")
+        if turn_secrets.secrets and not plan_mode and execution_plan and self.settings.coding_parallel:
+            raise RunFailed("Host secrets are not yet supported for parallel coding")
+        # Setup-only secrets go to the setup script of a fresh sandbox and are removed before Kai runs: without a
+        # setup script that runs this turn (Plan, none configured), nothing gets them.
+        from .environments import profile as environment_profile
+
+        setup_runs = bool(environment and not plan_mode and environment_profile(environment).setup_script.strip())
+        if turn_secrets.setup_only and not setup_runs:
+            turn_secrets = turn_secrets.without_setup()
+        if turn_secrets.setup_only and not getattr(self.sandbox, "drops_secrets", False):
+            raise RunFailed("This sandbox can't remove setup only secrets before Kai runs, so it can't take them")
+        for note in turn_secrets.skipped:
+            await self._update(run_id, step=f"Host secret left out: {note}")
         run_sandbox = self.sandbox
         if environment:
             from dotrix_backend.core.errors import Conflict
@@ -542,8 +571,8 @@ class CodingWorker:
                 require_approved_image(configured.image, self.settings.coding_environment_images)
             except Conflict as exc:
                 raise RunFailed("The environment image is no longer approved; ask the operator to review it") from exc
-            if configured.image and self.sandbox.kind != "docker":
-                raise RunFailed("Approved custom images currently require the Docker sandbox")
+            if configured.image and self.sandbox.kind != "openshell":
+                raise RunFailed("Approved custom images currently require the OpenShell sandbox")
             if hasattr(self.sandbox, "pin_image"):
                 try:
                     run_sandbox = await self.sandbox.pin_image(environment_image_id or configured.image or self.settings.coding_image)
@@ -577,6 +606,8 @@ class CodingWorker:
         resumable = tool.resumes
         # Which key and network the sandbox has: a warm or sleeping one opened with others isn't reused.
         credential = hashlib.sha256(f"{key}\n{network_digest(allow)}".encode()).hexdigest()
+        if turn_secrets.secrets:
+            credential = hashlib.sha256(f"{credential}\n{turn_secrets.digest}".encode()).hexdigest()
         if environment:
             credential = hashlib.sha256((credential + json.dumps(environment, sort_keys=True) + (environment_image_id or "")).encode()).hexdigest()
         restored_patch = self._checkpoint_patch(checkpoint, run_id, github_repo_id, base_sha, key) if checkpoint else None
@@ -617,7 +648,8 @@ class CodingWorker:
             copy = work / "upload" / "repo"
             await _export(host, copy)
             await _baseline(copy)
-            box = await run_sandbox.open(run_id, copy, tool, key, **({"allow": allow} if allow else {}))
+            box = await run_sandbox.open(run_id, copy, tool, key, **({"allow": allow} if allow else {}),
+                                         **({"secrets": turn_secrets.secrets} if turn_secrets.secrets else {}))
             if resumable and transcript_key:
                 try:
                     resumed = await self._restore_transcript(box, tool, claude_session, transcript_key)
@@ -637,6 +669,13 @@ class CodingWorker:
                 if (clean.code != 0 or clean.stdout.strip() or after_setup.code != 0
                         or before_setup.stdout.strip() != after_setup.stdout.strip()):
                     raise RunFailed("Environment setup changed repository files; use a frozen dependency install and keep generated files ignored")
+            if not warm and turn_secrets.setup_only:
+                # Gone before Kai runs: if they can't be removed, the turn stops here.
+                try:
+                    await box.drop_secrets([secret.name for secret in turn_secrets.setup_only])
+                except SandboxError as exc:
+                    raise RunFailed(f"Setup only secrets couldn't be removed before Kai runs: {exc}") from exc
+                await self._update(run_id, step="Removed the setup only secrets")
             baseline = (await box.exec(["git", "rev-parse", "HEAD"], timeout=60)).stdout.strip()
             if restored_patch:
                 applied = await box.exec(["git", "apply", "--index", "--binary", "--whitespace=nowarn", "-"],
@@ -654,7 +693,7 @@ class CodingWorker:
                 resumed = False
                 claude_session = uuid.uuid4()
             extra = tool.session_args(claude_session, resumed)
-            brief, profile_args = _profile(tool, brief, resumed, profile_digest)
+            brief, profile_args = _profile(tool, brief, resumed, profile_digest, plan=plan_mode, tuning=tuning)
             extra += profile_args
             started = datetime.now(UTC)
             summary, reported = await self._code(run_id, box, tool, model, claude_session, brief, extra,
@@ -819,8 +858,9 @@ class CodingWorker:
             return
         if hosts:
             shown = ", ".join(hosts[:8]) + (f" and {len(hosts) - 8} more" if len(hosts) > 8 else "")
-            await self._update(run_id, step=f"The sandbox blocked {shown}. Owners and admins can allow hosts in "
-                                            "Settings → Network")
+            await self._update(run_id, step=f"The sandbox blocked {shown}. Owners and admins can allow hosts in the "
+                                            "project's network access (Settings → Environments); a new session "
+                                            "gets them")
 
     async def _hold_for_acceptance(
         self, run_id: uuid.UUID, diff: bytes, files: list[dict[str, Any]], summary: str | None,
@@ -976,7 +1016,7 @@ class CodingWorker:
 
         watcher = asyncio.create_task(watch())
         try:
-            command = ["sh", "-eu", "-c", script]
+            command = with_variables(["sh", "-eu", "-c", script], environment)
             if phase == "verify_script":
                 command = readonly_command(command)
             result = await box.exec(command, timeout=configured.timeout_seconds, cancel=cancel)
@@ -1005,6 +1045,10 @@ class CodingWorker:
             if skill_run is None or not self._holds(skill_run) or skill_run.status is not CodingRunStatus.RUNNING:
                 raise _ReconciliationRequired()
             skill_snapshot = skill_run.skill_snapshot or {}
+            effort = skill_run.effort  # the level this turn asked for, sent by the engine (None: the provider's own)
+            tuning = dict(skill_run.workers_snapshot or {})
+            # The session's environment: its variables are set for the tool and every command it runs.
+            environment = dict(skill_run.environment_snapshot) if skill_run.environment_snapshot else None
             tool_capabilities = describe(skill_run, self.settings)
             # A person can steer this turn while it works (fx, in the cloud; not a parallel build's task).
             steering = getattr(tool, "steers", False) and task_key is None and accepts_steering(skill_run)
@@ -1020,6 +1064,8 @@ class CodingWorker:
         stop_reason: list[str] = []
         last_flush = time.monotonic()
         inbox_open = asyncio.Event()  # the driver's inbox takes steers from now on
+        # The message Kai is writing, word by word, for Code (a parallel build's tasks aren't shown live).
+        live = LiveWriter(self.live, run_id) if task_key is None else None
 
         async def flush() -> None:
             nonlocal last_flush
@@ -1048,6 +1094,12 @@ class CodingWorker:
             now = datetime.now(UTC).isoformat()
             pending.extend({"at": now, "kind": s.kind, "text": s.text, **({"ref": s.ref} if s.ref else {})}
                            for s in parsed.steps)
+            if live is not None:
+                if parsed.live:
+                    await live.add(parsed.live)
+                if any(s.kind == "text" for s in parsed.steps):  # the message is whole: recorded now, then not live
+                    await flush()
+                    await live.finished()
             summary = parsed.summary or summary
             failed = parsed.failed or failed
             if parsed.profile_digest:
@@ -1095,26 +1147,54 @@ class CodingWorker:
 
         # The browser comes with the coding image: the Docker and OpenShell sandboxes, not the local one.
         browser = not plan_mode and self.sandbox is not None and self.sandbox.kind != "local" and tool.browser
+        research = None
+        research_job = None
+        if self.settings.coding_web_tools and not plan_mode and self.settings.research_max_fetches:
+            from .docker_cloud import DockerCloudSession
+
+            if isinstance(box, DockerCloudSession) and box.secret is not None and box.placeholder is not None:
+                search = bool(self.settings.searxng_url and self.settings.research_max_searches
+                              and self.settings.search_provider in ("auto", "searxng"))
+                research = (tool_session.hex, search)
         watcher = asyncio.create_task(watch_stop())
         steerer = asyncio.create_task(send_steers()) if steering else None
         checkpointer = asyncio.create_task(save_checkpoints()) if checkpoint is not None else None
         try:
+            plan_extra = extra + (["--plan"] if getattr(tool, "takes_profile", False) and "--plan" not in extra else [])
+            browser_argv = (
+                tool.command(model, browser=True, browser_engine=self.settings.coding_browser_engine, effort=effort, tuning=tuning)
+                if browser
+                else tool.command(model, browser=False, effort=effort, tuning=tuning)
+            )
+            if research is not None:
+                browser_argv = tool.command(model, browser=browser, browser_engine=self.settings.coding_browser_engine,
+                                            research=research, effort=effort, tuning=tuning)
+                research_job = asyncio.create_task(serve_research(box, research[0], self.settings, cancel))
+            command = readonly_command(tool.command(model, browser=False, effort=effort, tuning=tuning) + plan_extra) if plan_mode else browser_argv + extra
+            command = with_variables(command, environment)
             result = await box.exec(
-                readonly_command(tool.command(model, browser=False) + extra) if plan_mode
-                else tool.command(model, browser=browser) + extra,
-                stdin=(brief + (BROWSER_RULE if browser else "")).encode(), on_line=on_line,
+                command,
+                stdin=(brief + (BROWSER_RULE if browser else "") + (RESEARCH_RULE if research else "")).encode(), on_line=on_line,
                 timeout=self.settings.coding_timeout_minutes * 60, cancel=cancel,
             )
             # However the turn ended: a stopped or failed one was paid for too.
             await self._totals(box, tool, tool_session, usage, reported, cost_before)
+            now = datetime.now(UTC).isoformat()  # what only the totals said (how OpenCode's subagents ended)
+            pending.extend({"at": now, "kind": s.kind, "text": s.text, **({"ref": s.ref} if s.ref else {})}
+                           for s in usage.late)
         finally:
             watcher.cancel()
+            if research_job is not None:
+                research_job.cancel()
+                await asyncio.gather(research_job, return_exceptions=True)
             if steerer is not None:
                 steerer.cancel()
             if checkpointer is not None:
                 checkpointer.cancel()
                 await asyncio.gather(checkpointer, return_exceptions=True)
             await flush()
+            if live is not None:
+                await live.finished()
         if profile_digests and not plan_mode and task_key is None:  # a plan turn's session is thrown away
             await self._record_profile(run_id, profile_digests[-1])
         if result.timed_out:
@@ -1605,7 +1685,13 @@ def add_events(run: CodingRun, session: AsyncSession, *, events: list[dict[str, 
         ))
         run.event_count += 1
     if added:
-        run.events = (list(run.events) + added)[-MAX_EVENTS:]
+        combined = list(run.events) + added
+        tail = combined[-MAX_EVENTS:]
+        if not any(e.get("kind") == "plan" for e in tail):
+            latest_plan = next((e for e in reversed(combined) if e.get("kind") == "plan"), None)
+            if latest_plan is not None:
+                tail = [latest_plan, *tail[-(MAX_EVENTS - 1):]]
+        run.events = tail
 
 
 async def ready_for_acceptance(
@@ -1780,7 +1866,7 @@ def pr_body(
 
 def build_coding_worker(
     settings: Settings, session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]], reviewer: Any = None,
-    storage: BlobStorage | None = None,
+    storage: BlobStorage | None = None, redis: Any = None,
 ) -> CodingWorker | None:
     """The coding worker for the process that runs agents (None: coding runs are off). Without a
     sandbox it still pushes what's accepted from local turns (and reverts), when the GitHub App is set up."""
@@ -1795,7 +1881,7 @@ def build_coding_worker(
     return CodingWorker(
         session_factory, settings, sandbox, app if app.configured else None, reviewer=reviewer, storage=storage,
         secrets=Secrets.from_settings(settings), pool=WarmPool(settings.coding_idle_minutes * 60, settings.coding_warm_max),
-        slots=RunSlots(settings.coding_max_runs),
+        slots=RunSlots(settings.coding_max_runs), live=live_replies(redis),
     )
 
 
@@ -1806,7 +1892,7 @@ async def issue_to_review(session: AsyncSession, run: CodingRun, title: str, *, 
     project = await session.get(Project, run.project_id)
     member = await MembershipRepository(session).get(run.workspace_id, run.requested_by_id) \
         if run.requested_by_id else None
-    if project is None or member is None:
+    if project is None or member is None or not await ProjectRepository(session).can_see(project, member.user_id):
         return
     issues = IssueService(session)
     try:
@@ -1816,7 +1902,8 @@ async def issue_to_review(session: AsyncSession, run: CodingRun, title: str, *, 
             links.append(Link(kind="pr", url=run.pr_url or "", title=f"PR #{run.pr_number}: {title}"[:200]))
         said = f"Opened PR #{run.pr_number} for review" if opened else f"Pushed turn {run.turn} to PR #{run.pr_number}"
         await issues.update(project, run.issue_key, IssueActor(member, agent=run.agent.assignee,
-                                                               approved_by_id=run.decided_by_id),
+                                                               approved_by_id=run.decided_by_id,
+                                                               team_coding_assistance=True),
                             IssueUpdate(status=IssueStatus.REVIEW, links=links,
                                         note=f"{said}: {run.pr_url}"))
     except DomainError as exc:  # reassigned or closed meanwhile: the PR still stands
@@ -1853,7 +1940,9 @@ async def end_cut_off_runs(session: AsyncSession, settings: Settings, *, everyth
     return len(runs)
 
 
-def _profile(tool: CodingTool, brief: str, resumed: bool, pinned: str | None) -> tuple[str, list[str]]:
+def _profile(
+    tool: CodingTool, brief: str, resumed: bool, pinned: str | None, *, plan: bool = False, tuning: dict | None = None,
+) -> tuple[str, list[str]]:
     """For an engine that takes a system profile (fx): the brief without Kai's contract, and the arguments that
     give the engine the contract. A new session starts with it; a resumed one keeps the profile it started with,
     which must match `pinned`. A session started before profiles, resumed, keeps its brief whole."""
@@ -1861,8 +1950,9 @@ def _profile(tool: CodingTool, brief: str, resumed: bool, pinned: str | None) ->
         return brief, []
     task, contract = split_contract(brief)
     if contract is None or (resumed and pinned is None):
-        return brief, []
-    return task, tool.profile_args(contract, pinned if resumed else None)
+        return brief, ["--plan"] if plan else []
+    return task, tool.profile_args(contract, pinned if resumed else None, **({"plan": True} if plan else {}),
+                                   **({"tuning": tuning} if tuning else {}))
 
 
 async def _session_row(session: AsyncSession, run: CodingRun) -> CodingSession:

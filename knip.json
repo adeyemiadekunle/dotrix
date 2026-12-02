@@ -3,6 +3,10 @@
   "ignoreBinaries": ["uv"],
   "ignoreWorkspaces": ["apps/backend", "apps/cli", "packages/engine"],
   "workspaces": {
+    ".": {
+      "entry": ["deploy/cloudflare/build-assets.mjs", "deploy/cloudflare/configure.mjs", "deploy/cloudflare/worker.mjs", "infra/coding/research-mcp.mjs"],
+      "ignoreDependencies": ["cloudflare"]
+    },
     "apps/web": {
       "project": ["**/*.{ts,tsx,css}"],
       "ignoreDependencies": ["tailwindcss"]
@@ -16,7 +20,7 @@
       "project": ["src/**/*.ts"]
     },
     "packages/ui": {
-      "entry": ["src/components/*.tsx", "src/hooks/*.ts", "src/lib/*.ts", "src/theme/source.tsx", "src/theme/reduced.ts"],
+      "entry": ["src/components/*.tsx", "src/hooks/*.ts", "src/lib/*.ts"],
       "project": ["src/**/*.{ts,tsx,css}"]
     },
     "packages/api-client": {
@@ -24,7 +28,8 @@
     }
   },
   "ignore": [
-    "infra/coding/egress-proxy.mjs",
+    "infra/coding/agent-browser-mcp.mjs",
+    "infra/coding/benchmark-browser.mjs",
     "infra/coding/fx-acp.mjs",
     "infra/coding/fx-host.mjs",
     "infra/coding/mcp-check.mjs",

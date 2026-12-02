@@ -120,12 +120,15 @@ def test_the_kai_runtime_is_admitted_only_as_its_own_package(tmp_path):
 
     assert LIBFX_ARTIFACTS["0.0.17-kai.1"] == ("0.0.16",)
     assert LIBFX_ARTIFACTS["0.0.17-kai.2"] == ("0.0.17-kai.1", "0.0.16")
+    assert LIBFX_ARTIFACTS["0.0.17-kai.3"] == ("0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
+    assert LIBFX_ARTIFACTS["0.0.18-kai.1"] == ("0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
+    assert LIBFX_ARTIFACTS["0.0.18-kai.2"] == ("0.0.18-kai.1", "0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
     kai = "npm:@kunemi-group/kai@0.0.17-kai.1"
     assert libfx_version(_host(tmp_path / "kai", kai)) == "0.0.17-kai.1"
     assert installed_libfx_version(_host(tmp_path / "kai-installed", kai, installed="0.0.17-kai.1")) == "0.0.17-kai.1"
     for refused in ("0.0.17-kai.1", "npm:@someone/kai@0.0.17-kai.1", "npm:@kunemi-group/kai@0.0.16"):
         with pytest.raises(RuntimeError):
-            libfx_version(_host(tmp_path / refused.replace("/", "_").replace("@", "_"), refused))
+            libfx_version(_host(tmp_path / refused.replace("/", "_").replace("@", "_").replace(":", "_"), refused))
     # A package other than the one its version is published as, installed in its place.
     for name, version in (("libfx", "0.0.17-kai.1"), ("@kunemi-group/kai", "0.0.16"), ("@someone/kai", "0.0.17-kai.1")):
         with pytest.raises(RuntimeError, match="not a libfx artifact"):
@@ -171,7 +174,7 @@ def test_the_fx_chat_host_uses_the_environment_s_proxy(tmp_path):
         def log_message(self, *_):
             pass
 
-        def do_CONNECT(self):  # Node tunnels through the proxy, as it would to an HTTPS provider
+        def do_CONNECT(self):  # Node 24 tunnels even a plain http:// request, as it does to an HTTPS provider
             seen.append(self.path)
             self.send_response(200)
             self.end_headers()
@@ -179,6 +182,13 @@ def test_the_fx_chat_host_uses_the_environment_s_proxy(tmp_path):
                 pass
             self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
             self.close_connection = True
+
+        def do_GET(self):  # Node 26 sends a plain http:// request to the proxy as an absolute-form GET
+            seen.append(self.path)
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -189,4 +199,214 @@ def test_the_fx_chat_host_uses_the_environment_s_proxy(tmp_path):
         done = subprocess.run([node, "-e", script], env=env, capture_output=True, text=True, timeout=30)
     finally:
         server.shutdown()
-    assert done.stdout.strip() == "ok" and seen == ["provider.invalid:80"], done.stderr[-500:]
+    # Either way the request reached the proxy, not the provider: provider.invalid has no address.
+    assert done.stdout.strip() == "ok", done.stderr[-500:]
+    assert seen in (["provider.invalid:80"], ["http://provider.invalid/v1/models"]), seen
+
+
+async def test_fx_runtime_validates_and_propagates_correlation_id(tmp_path):
+    import http.server
+    import shutil
+    import threading
+
+    from dotrix_engine.runtimes import FxRuntime
+    from dotrix_engine.runtimes.contracts import validate_correlation_id
+    from dotrix_engine.runtimes.fx import installed_libfx_version, libfx_version
+
+    validate_correlation_id("dotrix-run:42/step:1")
+    for bad in ("", "x" * 257, "a\nb", "a\x7fb"):
+        with pytest.raises(ValueError, match="Correlation ID"):
+            validate_correlation_id(bad)
+
+    node = shutil.which("node")
+    if node is None or installed_libfx_version() != libfx_version():
+        pytest.skip("node or pinned libfx addon is not installed")
+
+    class Model(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            base = {"id": "c1", "object": "chat.completion.chunk", "created": 1, "model": body["model"]}
+            chunks = [
+                {**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": "ok"}, "finish_reason": None}]},
+                {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+            ]
+            payload = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(payload.encode())
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        config = AgentRuntimeConfig("nova", "Answer concisely.", ())
+        runtime = await FxRuntime.create(
+            config, model="test-model", base_url=f"http://127.0.0.1:{server.server_port}/v1",
+            api_key="synthetic", engine_session="sess-corr-1", ephemeral_engine=True,
+        )
+        try:
+            with pytest.raises(ValueError, match="Correlation ID"):
+                await runtime.prompt("sess-corr-1", "Hi", correlation_id="bad\nvalue")
+            seen = []
+            async def on_event(event):
+                seen.append(event)
+            result = await runtime.prompt("sess-corr-1", "Hi", on_event=on_event, correlation_id="run-corr-42")
+            assert result.text == "ok"
+            assert result.correlation_id == "run-corr-42"
+            assert seen and all(ev.correlation_id == "run-corr-42" for ev in seen)
+
+            plain = await runtime.prompt("sess-corr-1", "Again")
+            assert plain.correlation_id is None
+        finally:
+            await runtime.close()
+    finally:
+        server.shutdown()
+
+
+async def test_fx_runtime_recovers_saved_write_once_and_preserves_correlation_id_across_restart():
+    """D7 durable recovery: a saved side-effecting tool result replays once without re-running on resume,
+    and `correlation_id` survives across process restart."""
+    import http.server
+    import shutil
+    import threading
+
+    from dotrix_engine.runtimes import FxRuntime, RuntimeJournalSnapshot, RuntimeTool
+    from dotrix_engine.runtimes.fx import installed_libfx_version, libfx_version
+
+    node = shutil.which("node")
+    if node is None or installed_libfx_version() != libfx_version():
+        pytest.skip("node or pinned libfx addon is not installed")
+
+    class MemoryJournal:
+        def __init__(self) -> None:
+            self.records: list[tuple[str, bytes]] = []
+            self.checkpoint: tuple[str, bytes] | None = None
+            self.keys: dict[str, str] = {}
+            self.result_saved = asyncio.Event()
+
+        async def load(self) -> RuntimeJournalSnapshot:
+            return RuntimeJournalSnapshot(checkpoint=self.checkpoint, records=tuple(self.records))
+
+        async def append(self, *, expected: str | None, idempotency_key: str, data: bytes) -> str:
+            if idempotency_key in self.keys:
+                return self.keys[idempotency_key]
+            current = self.records[-1][0] if self.records else None
+            if expected != current:
+                raise ValueError(f"Expected cursor {current}, got {expected}")
+            cursor = str(len(self.records) + 1)
+            self.records.append((cursor, data))
+            self.keys[idempotency_key] = cursor
+            payload = json.loads(data)
+            if any(ev.get("type") == "tool_result" for ev in payload.get("events", [])):
+                self.result_saved.set()
+            return cursor
+
+        async def save_checkpoint(self, *, through: str, data: bytes) -> None:
+            self.checkpoint = (through, data)
+
+    gate = threading.Event()
+    gate.set()
+
+    class Model(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            gate.wait(timeout=15)
+            tool_msg = next((m for m in reversed(body["messages"]) if m["role"] == "tool"), None)
+            if tool_msg is None:
+                delta = {
+                    "role": "assistant",
+                    "tool_calls": [
+                        {
+                            "index": 0,
+                            "id": "call-write-1",
+                            "type": "function",
+                            "function": {"name": "write_note", "arguments": json.dumps({"text": "saved-once"})},
+                        }
+                    ],
+                }
+                finish = "tool_calls"
+            else:
+                delta, finish = {"role": "assistant", "content": f"Confirmed: {tool_msg['content']}"}, "stop"
+            base = {"id": "c-d7", "object": "chat.completion.chunk", "created": 1, "model": body["model"]}
+            chunks = [
+                {**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+                {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]},
+            ]
+            payload = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(payload.encode())
+
+    executions: list[str] = []
+
+    async def write_note(arguments: dict, context) -> str:
+        executions.append(context.execution_id)
+        gate.clear()  # Pause the follow-up model call so we kill the host right after journaling tool_result.
+        return f"wrote:{arguments['text']}:{len(executions)}"
+
+    config = AgentRuntimeConfig(
+        "nova",
+        "Record notes.",
+        (
+            RuntimeTool(
+                "write_note",
+                "Write a note once",
+                {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]},
+                execute_scoped=write_note,
+                writes=True,
+            ),
+        ),
+    )
+    journal = MemoryJournal()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/v1"
+        first = await FxRuntime.create(
+            config, model="test-model", base_url=url, api_key="synthetic",
+            journal=journal, engine_session="sess-d7-1",
+        )
+        task = asyncio.create_task(
+            first.prompt("sess-d7-1", "Save note", message_id="turn-d7-1", correlation_id="run-d7-99")
+        )
+        try:
+            await asyncio.wait_for(journal.result_saved.wait(), 20)
+        finally:
+            first.process.kill()
+            gate.set()
+        with pytest.raises(RuntimeError):
+            await task
+        await first.close()
+
+        assert len(executions) == 1
+        resumed_events = []
+
+        async def on_event(event):
+            resumed_events.append(event)
+
+        second = await FxRuntime.create(
+            config, model="test-model", base_url=url, api_key="synthetic",
+            journal=journal, engine_session="sess-d7-1",
+        )
+        try:
+            resumed = await asyncio.wait_for(
+                second.resume("sess-d7-1", rerun_tools=(), correlation_id="run-d7-99", on_event=on_event),
+                30,
+            )
+            assert resumed.stop_reason == "end_turn"
+            assert "wrote:saved-once:1" in resumed.text
+            assert resumed.correlation_id == "run-d7-99"
+            assert resumed_events and all(ev.correlation_id == "run-d7-99" for ev in resumed_events)
+            assert len(executions) == 1
+        finally:
+            await second.close()
+    finally:
+        gate.set()
+        server.shutdown()

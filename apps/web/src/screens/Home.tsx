@@ -1,11 +1,10 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Home, with dotrix's "Waiting for a decision": what the
 // agents ask you to approve or steer, first in the right column. The workspace's Overview and
 // Activity pages folded into this: its stats, workload, and milestones sit here, and the
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { openTask } from "../core/actions";
-import { allowed, canInvite } from "../core/can";
+import { allowed, canInvite, canManageIssues } from "../core/can";
 import { Ic } from "../core/icons";
 import { invite, newProject, newTask } from "../core/more";
 import { go } from "../core/nav";
@@ -20,7 +19,7 @@ import { STATUSES } from "../core/constants";
 import { MiniRow } from "../components/TaskList";
 import { sortTasks, viewOf } from "../shell/viewEngine";
 import { Av, AvStack, Empty, PIcon, PStatus, PrIcon, ProgBar, StIcon } from "../ui/helpers";
-import { TabList, Tab } from "@dotrix/ui/astryx";
+import { tabKeys } from "../ui/tabs";
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
 
@@ -45,7 +44,18 @@ function AgentItem({ n }: { n: Notif }) {
   const open = () =>
     isLive() && n.thread && !n.codingRun ? go("chat", {}, { search: `thread=${n.thread}&project=${p?.key ?? ""}` }) : go("inbox", {}, { search: `n=${n.id}` });
   return (
-    <div className="row" style={{ alignItems: "flex-start", gap: 10, padding: "8px 0", cursor: "pointer" }} onClick={open} role="button" tabIndex={0}>
+    <div
+      className="row home-decision-item"
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open();
+        }
+      }}
+      role="button"
+      tabIndex={0}
+    >
       <Av id={n.by} cls="md" tip={false} />
       <div className="grow" style={{ fontSize: 13, lineHeight: 1.45, minWidth: 0 }}>
         <div>
@@ -54,7 +64,7 @@ function AgentItem({ n }: { n: Notif }) {
         <div className="trunc muted" style={{ fontSize: 12.5 }}>
           {n.snippet}
         </div>
-        <div className="row faint" style={{ gap: 6, marginTop: 3, fontSize: 12 }}>
+        <div className="row faint" style={{ gap: 6, marginTop: 3, fontSize: 11.5 }}>
           {p && (
             <>
               <span className="pdot" style={css({ "--c": pColor(p), width: 6, height: 6 })} />
@@ -78,9 +88,9 @@ function DecisionPanel({ waiting }: { waiting: Notif[] }) {
         <h2>Waiting for a decision</h2>
         <span className="badge amber">{waiting.length}</span>
         <div className="acts">
-          <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("inbox", {}, { search: "tab=needs" })}>
+          <button className="btn btn-sm btn-ghost" onClick={() => go("inbox", {}, { search: "tab=needs" })}>
             View all
-          </ActionButton>
+          </button>
         </div>
       </div>
       <div className="panel-b" style={{ paddingBottom: 6 }}>
@@ -153,37 +163,35 @@ export function Home() {
     .filter((m) => diffD(parse(m.date)!, TODAY) >= 0)
     .sort((a, b) => (a.date > b.date ? 1 : -1))
     .slice(0, 4);
+  const firstName = S.prefs.name.trim().split(/\s+/)[0];
   return (
     <div className="page">
       <div className="ph">
         <div>
-          <h1>
-            {greeting()}, {S.prefs.name.split(" ")[0]}
-          </h1>
-          <p>
-            <span className="num">
-              {WDL[TODAY.getDay()]}, {MONL[TODAY.getMonth()]} {TODAY.getDate()}
-            </span>{" "}
-            · Here&apos;s what&apos;s happening across your workspace.
+          <h1>{firstName ? `${greeting()}, ${firstName}` : greeting()}</h1>
+          <p className="num">
+            {WDL[TODAY.getDay()]}, {MONL[TODAY.getMonth()]} {TODAY.getDate()}
           </p>
         </div>
         <div className="acts">
           {canInvite() && !personal && (
-            <ActionButton className="btn btn-secondary hide-m" onClick={invite}>
+            <button className="btn btn-secondary hide-m" onClick={invite}>
               <Ic n="user-plus" s={14} />
               Invite member
-            </ActionButton>
+            </button>
           )}
           {allowed("projects:manage") && (
-            <ActionButton className="btn btn-secondary hide-m" onClick={newProject}>
+            <button className="btn btn-secondary hide-m" onClick={newProject}>
               <Ic n="folder-plus" s={14} />
               New project
-            </ActionButton>
+            </button>
           )}
-          <ActionButton className="btn btn-primary" onClick={() => newTask()}>
-            <Ic n="plus" s={14} />
-            New task
-          </ActionButton>
+          {canManageIssues() && (
+            <button className="btn btn-primary" onClick={() => newTask()}>
+              <Ic n="plus" s={14} />
+              New task
+            </button>
+          )}
         </div>
       </div>
       {waiting.length > 0 && (
@@ -233,28 +241,31 @@ export function Home() {
             <div className="panel-h">
               <h2 id="h-mytasks">{personal ? "Tasks" : "My tasks"}</h2>
               <div className="acts">
-                <TabList role="tablist" aria-label={personal ? "Tasks" : "My tasks"} value={tab} onChange={(value) => setTab(value as typeof tab)} size="sm">
+                <div className="seg" role="tablist" aria-label={personal ? "Tasks" : "My tasks"} onKeyDown={tabKeys}>
                   {(
                     [
                       ["upcoming", "Upcoming"],
                       ["overdue", "Overdue"],
                       ["completed", "Completed"],
                     ] as const
-                  ).map(([key, label]) => (
-                    <Tab
-                      key={key}
-                      id={`home-tab-${key}`}
-                      value={key}
-                      onFocus={() => setTab(key)}
-                      label={label}
-                      endContent={<span className="faint">{lists[key].length}</span>}
+                  ).map(([k, n]) => (
+                    <button
+                      key={k}
+                      id={`home-tab-${k}`}
+                      role="tab"
+                      aria-selected={tab === k}
                       aria-controls="home-task-panel"
-                    />
+                      tabIndex={tab === k ? 0 : -1}
+                      className={tab === k ? "on" : ""}
+                      onClick={() => setTab(k)}
+                    >
+                      {n} <span className="faint">{lists[k].length}</span>
+                    </button>
                   ))}
-                </TabList>
-                <ActionButton className="ibtn ibtn-sm" onClick={() => go("mytasks")} data-tip={`Open ${tasksLabel()}`} aria-label={`Open ${tasksLabel()}`}>
+                </div>
+                <button className="ibtn ibtn-sm" onClick={() => go("mytasks")} data-tip={`Open ${tasksLabel()}`} aria-label={`Open ${tasksLabel()}`}>
                   <Ic n="arrow-up-right" s={15} />
-                </ActionButton>
+                </button>
               </div>
             </div>
             <div id="home-task-panel" role="tabpanel" aria-labelledby={`home-tab-${tab}`}>
@@ -272,7 +283,14 @@ export function Home() {
                       : "Add a task to get things moving."
                   }
                   cls="sm"
-                />
+                >
+                  {tab !== "overdue" && (
+                    <button className="btn btn-secondary btn-sm" onClick={() => newTask()}>
+                      <Ic n="plus" s={13} />
+                      New task
+                    </button>
+                  )}
+                </Empty>
               )}
               {lists[tab].length > 7 && (
                 <button className="addrow" style={{ paddingLeft: 14, borderTop: "1px solid var(--divider)", borderBottom: 0 }} onClick={() => go("mytasks")}>
@@ -285,82 +303,97 @@ export function Home() {
             <div className="panel-h">
               <h2>Project progress</h2>
               <div className="acts">
-                <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("projects")}>
+                <button className="btn btn-sm btn-ghost" onClick={() => go("projects")}>
                   All projects
-                </ActionButton>
+                </button>
               </div>
             </div>
-            {tableOverflow && (
-              <div className="home-table-hint">
-                Scroll to see more columns <Ic n="arrow-right" s={12} />
-              </div>
-            )}
-            <div
-              ref={tableRef}
-              className="home-table-scroll"
-              role="region"
-              aria-label={tableOverflow ? "Project progress, scroll to see more columns" : "Project progress"}
-              tabIndex={tableOverflow ? 0 : undefined}
-            >
-              <table className="perm-t" style={{ minWidth: 560 }}>
-                <thead>
-                  <tr>
-                    <th style={{ paddingLeft: 14 }}>Project</th>
-                    <th style={{ textAlign: "left" }}>Status</th>
-                    <th style={{ textAlign: "left", width: "26%" }}>Progress</th>
-                    <th>Open</th>
-                    <th>Overdue</th>
-                    <th style={{ textAlign: "left" }}>Due</th>
-                    {!personal && <th style={{ textAlign: "right", paddingRight: 14 }}>Team</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {activeP.map((p) => {
-                    const pr = progressOf(p.id);
-                    const pts = all.filter((t) => t.project === p.id);
-                    const ov = pts.filter(isOver).length;
-                    return (
-                      <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => go("project", { id: p.key, tab: "overview" })}>
-                        <td style={{ paddingLeft: 14 }}>
-                          <span className="row">
-                            <PIcon p={p} s={14} />
-                            <b style={{ fontWeight: 500 }}>{p.name}</b>
-                          </span>
-                        </td>
-                        <td style={{ textAlign: "left" }}>
-                          <PStatus s={p.status} />
-                        </td>
-                        <td>
-                          <span className="row">
-                            <ProgBar v={pr} cls={p.status === "risk" ? "red" : ""} />
-                            <span className="num faint" style={{ fontSize: 12, width: 30 }}>
-                              {pr}%
-                            </span>
-                          </span>
-                        </td>
-                        <td className="num">{pts.filter((t) => t.status !== "done").length}</td>
-                        <td className="num" style={{ color: ov ? "var(--red)" : "var(--text-3)" }}>
-                          {ov}
-                        </td>
-                        <td style={{ textAlign: "left" }} className="num muted">
-                          {fmtDate(p.due)}
-                        </td>
-                        {!personal && (
-                          <td style={{ textAlign: "right", paddingRight: 14 }}>
-                            <AvStack ids={p.members} max={3} />
-                          </td>
-                        )}
+            {!activeP.length ? (
+              <Empty icon="folder-kanban" title="No active projects" text="Create a project to organize tasks, documents, and agent work." cls="sm">
+                {allowed("projects:manage") && (
+                  <button className="btn btn-secondary btn-sm" onClick={newProject}>
+                    <Ic n="folder-plus" s={13} />
+                    New project
+                  </button>
+                )}
+              </Empty>
+            ) : (
+              <>
+                {tableOverflow && (
+                  <div className="home-table-hint">
+                    Scroll to see more columns <Ic n="arrow-right" s={12} />
+                  </div>
+                )}
+                <div
+                  ref={tableRef}
+                  className="home-table-scroll"
+                  role="region"
+                  aria-label={tableOverflow ? "Project progress, scroll to see more columns" : "Project progress"}
+                  tabIndex={tableOverflow ? 0 : undefined}
+                >
+                  <table className="perm-t" style={{ minWidth: 500 }}>
+                    <thead>
+                      <tr>
+                        <th style={{ paddingLeft: 14 }}>Project</th>
+                        <th style={{ textAlign: "left" }}>Status</th>
+                        <th style={{ textAlign: "left", width: "15%" }}>Progress</th>
+                        <th>Open</th>
+                        <th>Overdue</th>
+                        <th style={{ textAlign: "left" }}>Due</th>
+                        {!personal && <th style={{ textAlign: "right", paddingRight: 14 }}>Team</th>}
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody>
+                      {activeP.map((p) => {
+                        const pr = progressOf(p.id);
+                        const pts = all.filter((t) => t.project === p.id);
+                        const ov = pts.filter(isOver).length;
+                        return (
+                          <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => go("project", { id: p.key, tab: "overview" })}>
+                            <td style={{ paddingLeft: 14, maxWidth: 175 }}>
+                              <span className="row" style={{ minWidth: 0 }}>
+                                <PIcon p={p} s={14} />
+                                <b className="trunc" style={{ fontWeight: 500 }}>
+                                  {p.name}
+                                </b>
+                              </span>
+                            </td>
+                            <td style={{ textAlign: "left" }}>
+                              <PStatus s={p.status} />
+                            </td>
+                            <td>
+                              <span className="row">
+                                <ProgBar v={pr} cls={p.status === "risk" ? "red" : ""} />
+                                <span className="num faint" style={{ fontSize: 11.5, width: 30 }}>
+                                  {pr}%
+                                </span>
+                              </span>
+                            </td>
+                            <td className="num">{pts.filter((t) => t.status !== "done").length}</td>
+                            <td className="num" style={{ color: ov ? "var(--red)" : "var(--text-3)" }}>
+                              {ov}
+                            </td>
+                            <td style={{ textAlign: "left", whiteSpace: "nowrap" }} className="num muted">
+                              {fmtDate(p.due)}
+                            </td>
+                            {!personal && (
+                              <td style={{ textAlign: "right", paddingRight: 14 }}>
+                                <AvStack ids={p.members} max={3} />
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </section>
           <section className="panel">
             <div className="panel-h">
               <h2>Tasks by status</h2>
-              <span className="faint" style={{ fontSize: 12 }}>
+              <span className="faint" style={{ fontSize: 11.5 }}>
                 {all.length} across {activeP.length} projects
               </span>
             </div>
@@ -400,7 +433,7 @@ export function Home() {
             <div className="panel-b" style={{ paddingBottom: 6 }}>
               {ms.length > 0 && (
                 <div style={{ marginBottom: 10 }}>
-                  <div className="row" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-2)", marginBottom: 4 }}>
+                  <div className="row" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-2)", marginBottom: 4 }}>
                     Milestones
                     <span className="faint" style={{ fontWeight: 500 }}>
                       {ms.length}
@@ -426,7 +459,7 @@ export function Home() {
               )}
               {dls.map((g) => (
                 <div key={g.lab} style={{ marginBottom: 10 }}>
-                  <div className="row" style={{ fontSize: 12, fontWeight: 600, color: "var(--text-2)", marginBottom: 4 }}>
+                  <div className="row" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-2)", marginBottom: 4 }}>
                     {g.lab}
                     <span className="faint" style={{ fontWeight: 500 }}>
                       {g.ts.length}
@@ -443,7 +476,7 @@ export function Home() {
                         </div>
                       ))}
                       {g.ts.length > 4 && (
-                        <div className="faint" style={{ fontSize: 12, paddingLeft: 16 }}>
+                        <div className="faint" style={{ fontSize: 11.5, paddingLeft: 16 }}>
                           +{g.ts.length - 4} more
                         </div>
                       )}
@@ -462,11 +495,6 @@ export function Home() {
             <section className="panel">
               <div className="panel-h">
                 <h2>Workload</h2>
-                <div className="acts">
-                  <span className="faint" style={{ fontSize: 12 }}>
-                    Open tasks per person
-                  </span>
-                </div>
               </div>
               <div className="panel-b">
                 {load.map((l) => (

@@ -1,9 +1,10 @@
 """The coding tools we wrap, run headless: the command line, and their JSON events read into
 what the run page shows (steps) and what the run used (tokens).
 
-- Claude Code: `claude -p --bare --output-format stream-json --verbose`, the brief on stdin.
+- Claude Code: `claude -p --setting-sources "" --output-format stream-json --verbose`, the brief on stdin.
   Headless has no prompts, so the tools it may use are pre-allowed (`--permission-mode dontAsk`
-  refuses the rest); the sandbox's policy is the boundary for what Bash can reach.
+  refuses the rest); the sandbox's policy is the boundary for what Bash can reach. No settings file,
+  CLAUDE.md, skill, command, agent or MCP server of the repository's (or of its home folder's) loads.
 - Codex: `codex exec --json … -`, the brief on stdin, with Codex's own sandbox off
   (`danger-full-access`) because the run is already in one, and the repo's AGENTS.md not read
   (`project_doc_max_bytes=0`).
@@ -29,7 +30,13 @@ from dotrix_backend.modules.agents.llm import PROVIDERS, available_models
 from .models import CODING_AGENT_NAME, CodingAgent
 
 MAX_STEP = 300  # characters of one step shown on the run page
-CLAUDE_TOOLS = "Read,Edit,Write,MultiEdit,Glob,Grep,Bash,TodoWrite"
+# Claude Code's built-in tools on a cloud turn (`--tools`; MCP servers' are added to `--allowedTools`). `Agent` starts
+# its subagents: Kai's workers (`--agents`) and its own general-purpose one, each within these tools.
+CLAUDE_TOOLS = "Read,Edit,Write,Glob,Grep,Bash,TodoWrite,Agent"
+# Before `claude` (`env …`), since the sandbox is given nothing but the key: no memory of its own carried between
+# turns, no CLAUDE.md, and none of its own side calls to the model (summaries and the like) on the person's key.
+CLAUDE_ENV = ("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1",
+              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
 
 # The agent's browser: Playwright MCP in the sandbox (infra/coding/Dockerfile), headless Chromium with
 # its profile in memory. It opens what the agent serves on localhost; the sandbox's network rules apply
@@ -54,9 +61,31 @@ BROWSER_MCP = {
         }
     }
 }
+AGENT_BROWSER_MCP = {
+    "mcpServers": {
+        BROWSER_SERVER: {
+            "command": "node",
+            "args": ["/opt/dotrix/agent-browser-mcp.mjs", "--output-dir", BROWSER_OUTPUT],
+        }
+    }
+}
+
+
+def browser_mcp(engine: str = "playwright") -> dict[str, Any]:
+    """Return the sandbox MCP server configuration for the configured browser engine."""
+    return AGENT_BROWSER_MCP if engine == "agent-browser" else BROWSER_MCP
 # fx 0.0.16 and Codex 0.169.0 go on silently when an MCP server doesn't start, so the image's mcp-check.mjs checks it
 # first and prints {"type":"warning","message":"The browser didn't start"} (fx-acp.mjs imports it; Codex runs it).
 MCP_CHECK = "/opt/dotrix/mcp-check.mjs"
+RESEARCH_MCP = "/opt/dotrix/research-mcp.mjs"
+
+
+def coding_mcp(browser: bool, browser_engine: str, research: tuple[str, bool] | None) -> dict:
+    servers = dict(browser_mcp(browser_engine)["mcpServers"]) if browser else {}
+    if research is not None:
+        session, search = research
+        servers["research"] = {"command": "node", "args": [RESEARCH_MCP, "serve", session, "search" if search else "fetch"]}
+    return {"mcpServers": servers}
 BROWSER_RULE = """\
 - You have a headless browser (the `browser` tools). When the change shows in a web page, start
   the app's dev server on localhost. Use a managed shell session if available and keep its session
@@ -119,6 +148,12 @@ class Usage:
     # and each call's input, which its refusal event leaves out.
     _denied: set[str] = field(default_factory=set)
     _inputs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # The helpers (subagents) this turn started, by the engine's id for each: what Codes lists them as.
+    _helpers: dict[str, str] = field(default_factory=dict)
+    _helpers_ended: set[str] = field(default_factory=set)
+    # Steps only `read_usage` learns, after the turn (OpenCode: how its subagents ended): the runner adds them.
+    late: list[Step] = field(default_factory=list)
+    _started: bool = False  # Claude Code: its start was said
 
     @property
     def total(self) -> int:
@@ -135,6 +170,9 @@ class Parsed:
     # whether the turn's inbox is open to take them.
     steering: list[tuple[str, str, str | None]] = field(default_factory=list)
     steering_open: bool = False
+    # A piece of the message Kai is writing now, as the engine streams it (its whole message is a "text" step,
+    # later): Code shows it live (`live.py`). Only an engine that streams its words sets it.
+    live: str = ""
 
 
 class CodingTool(Protocol):
@@ -149,7 +187,7 @@ class CodingTool(Protocol):
     resumes: bool  # its conversation carries over between turns (saved, and restored in a fresh sandbox)
     browser: bool  # it can use the sandbox's browser (Playwright MCP)
 
-    def command(self, model: str | None, browser: bool = False) -> list[str]: ...
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]: ...
     def session_args(self, session: uuid.UUID, resumed: bool) -> list[str]: ...
     # Shell, run in the sandbox: the session's conversation as base64 on stdout, and back from stdin.
     def save_state(self, session: uuid.UUID) -> str: ...
@@ -192,16 +230,18 @@ def _relative(path: str) -> str:
 def _describe_browser(action: str, args: dict[str, Any]) -> str:
     target = _clip(str(args.get("element") or args.get("target") or args.get("ref") or ""), 80)
     match action:
-        case "browser_navigate":
+        case "browser_navigate" | "browser_open":
             return f"Opened {_clip(str(args.get('url', '')), 120)} in the browser"
-        case "browser_take_screenshot":
+        case "browser_take_screenshot" | "browser_screenshot":
             return "Took a screenshot"
         case "browser_snapshot":
             return "Read the page"
         case "browser_click":
             return f"Clicked {target}" if target else "Clicked in the page"
-        case "browser_type" | "browser_fill_form" | "browser_select_option":
+        case "browser_fill" | "browser_type" | "browser_fill_form" | "browser_select_option":
             return f"Filled in {target}" if target else "Filled in the page"
+        case "browser_close":
+            return "Closed the browser"
         case "browser_console_messages":
             return "Read the browser console"
         case "browser_wait_for":
@@ -232,8 +272,72 @@ def _describe_claude_tool(name: str, args: dict[str, Any]) -> str | None:
             return f"Searched for {_clip(str(args.get('pattern', '')), 80)}"
         case "TodoWrite" | "TaskCreate" | "TaskUpdate" | "TaskGet" | "TaskList":  # its own checklist
             return None
+        case "Agent" | "Task":  # a subagent: one of Kai's workers, or its own general-purpose one
+            return _asked(args.get("subagent_type"), args.get("description") or args.get("prompt"))
         case _:
             return f"Used {name}"
+
+
+def _asked(who: Any, task: Any) -> str:
+    return f"Asked {_clip(str(who or 'a helper'), 40)} to {_clip(str(task or 'help'), 120)}"
+
+
+_PLAN_STATUS_MAP = {
+    "completed": "completed",
+    "done": "completed",
+    "in_progress": "in_progress",
+    "in-progress": "in_progress",
+    "active": "in_progress",
+    "running": "in_progress",
+    "pending": "pending",
+    "todo": "pending",
+    "not_started": "pending",
+}
+
+
+def _plan_step(entries: Any) -> Step | None:
+    """Normalize a coding engine's live task checklist into a bounded `plan` step for Code UI."""
+    if not isinstance(entries, list):
+        return None
+    items: list[dict[str, str]] = []
+    for raw in entries[:30]:
+        if not isinstance(raw, dict):
+            continue
+        title = _clip(str(raw.get("content") or raw.get("title") or raw.get("text") or raw.get("subject") or "").strip(), 200)
+        if not title:
+            continue
+        if isinstance(raw.get("completed"), bool):
+            status = "completed" if raw["completed"] else "pending"
+        else:
+            status = _PLAN_STATUS_MAP.get(str(raw.get("status") or "").strip().lower(), "pending")
+        items.append({"title": title, "status": status})
+    if not items:
+        return None
+    return Step("plan", json.dumps(items, ensure_ascii=False, separators=(",", ":")), "turn-plan")
+
+
+# A helper's states as Codes lists them (`background-<state>`, as fx's driver reports its workers).
+_HELPER_ENDS = {"completed": "done", "failed": "failed", "errored": "failed", "error": "failed",
+                "killed": "stopped", "stopped": "stopped", "interrupted": "stopped", "shutdown": "stopped"}
+
+
+def _claude_helper(event: dict[str, Any], usage: Usage) -> Step | None:
+    """A subagent starting (`task_started`, `local_agent`) or ending (`task_notification`), as Claude Code 2.1.323
+    reports them: Codes lists it with Kai's background tasks, by its task id. Its other tasks aren't helpers."""
+    task = _clip(str(event.get("task_id") or ""), 80)
+    if not task:
+        return None
+    if event.get("subtype") == "task_started":
+        if event.get("task_type") != "local_agent":
+            return None
+        label = f"{event.get('subagent_type') or 'a helper'}: {event.get('description') or ''}".rstrip(": ")
+        usage._helpers[task] = _clip(label, 300)
+        return Step("background-running", usage._helpers[task], f"worker:{task}")
+    if task not in usage._helpers or task in usage._helpers_ended:
+        return None
+    usage._helpers_ended.add(task)
+    state = _HELPER_ENDS.get(str(event.get("status") or ""), "ended")
+    return Step(f"background-{state}", usage._helpers[task], f"worker:{task}")
 
 
 def _denied_step(denial: dict[str, Any], usage: Usage) -> Step | None:
@@ -284,17 +388,28 @@ class ClaudeCode(_NoUsageCommand):
     def model(self, settings: Settings) -> str | None:
         return settings.coding_claude_model
 
-    def command(self, model: str | None, browser: bool = False) -> list[str]:
-        """`browser`: give it the browser (a sandbox with the coding image; not the local one)."""
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
+        """`browser`: give it the browser (a sandbox with the coding image; not the local one).
+
+        Not `--bare`: it offers only Bash, Edit and Read, whatever `--tools` says, so no subagents. What `--bare`
+        kept out stays out another way (checked on 2.1.323 against a scripted model, with the repository's and the
+        home folder's settings hooks, agents, skills, CLAUDE.md and AGENTS.md planted): `--setting-sources ""` loads
+        no settings file, `--disable-slash-commands` no skill or command, `--strict-mcp-config` no MCP server, and
+        `CLAUDE_ENV` the rest. A subagent gets only tools inside `--tools`, under the same `dontAsk` rules."""
+        from dotrix_engine.coding_helpers import claude_agents, workers
+
         allowed = CLAUDE_TOOLS + (f",mcp__{BROWSER_SERVER}" if browser else "")
+        if research is not None:
+            allowed += ",mcp__research"
         argv = [
-            "claude", "-p", "--bare", "--output-format", "stream-json", "--verbose",
-            "--permission-mode", "dontAsk", "--allowedTools", allowed,
-            "--disallowedTools", "WebFetch,WebSearch", "--strict-mcp-config",
+            "env", *CLAUDE_ENV,
+            "claude", "-p", "--setting-sources", "", "--disable-slash-commands", "--output-format", "stream-json",
+            "--include-partial-messages", "--verbose", "--permission-mode", "dontAsk", "--tools", CLAUDE_TOOLS, "--allowedTools", allowed,
+            "--disallowedTools", "WebFetch,WebSearch", "--strict-mcp-config", "--agents", claude_agents(workers(tuning=tuning)),
         ]
-        if browser:
-            argv += ["--mcp-config", json.dumps(BROWSER_MCP)]
-        return argv + (["--model", _bare(model)] if model else [])
+        if browser or research is not None:
+            argv += ["--mcp-config", json.dumps(coding_mcp(browser, browser_engine, research))]
+        return argv + (["--model", _bare(model)] if model else []) + (["--effort", effort] if effort else [])
 
     def parse(self, line: str, usage: Usage) -> Parsed:
         out = Parsed()
@@ -303,6 +418,9 @@ class ClaudeCode(_NoUsageCommand):
             return out
         kind = event.get("type")
         if kind == "system" and event.get("subtype") == "init":
+            if usage._started:  # again, when a subagent's report comes back: the same turn going on
+                return out
+            usage._started = True
             out.steps.append(Step("step", f"Started ({event.get('model') or 'default model'})"))
             for server in event.get("mcp_servers") or []:  # a server that didn't start is said, not skipped
                 if server.get("name") == BROWSER_SERVER and server.get("status") != "connected":
@@ -316,20 +434,41 @@ class ClaudeCode(_NoUsageCommand):
         elif kind == "system" and event.get("subtype") == "permission_denied":
             if step := _denied_step(event, usage):
                 out.steps.append(step)
+        elif kind == "system" and event.get("subtype") in ("task_started", "task_notification"):
+            if step := _claude_helper(event, usage):
+                out.steps.append(step)
+        elif kind == "stream_event":
+            # Its words as the model writes them (`--include-partial-messages`): Kai's own, not a subagent's. The
+            # whole message follows as an `assistant` event.
+            delta = (event.get("event") or {}).get("delta") or {}
+            if not event.get("parent_tool_use_id") and delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
+                out.live = delta["text"]
         elif kind == "assistant":
             message = event.get("message") or {}
+            # A subagent's own messages carry the Agent call that started it: its words are its report's, not Kai's,
+            # and what it does is named for it.
+            parent = str(event.get("parent_tool_use_id") or "")
+            helper = str((usage._inputs.get(parent) or {}).get("subagent_type") or "a helper") if parent else None
             for block in message.get("content") or []:
-                if block.get("type") == "text" and block.get("text", "").strip():
+                if block.get("type") == "text" and block.get("text", "").strip() and helper is None:
                     out.steps.append(Step("text", _clip(block["text"])))
                 elif block.get("type") == "tool_use":
-                    said = _describe_claude_tool(str(block.get("name")), block.get("input") or {})
+                    name = str(block.get("name"))
+                    args = block.get("input") or {}
+                    if name == "TodoWrite" and helper is None and isinstance(args, dict):
+                        if plan := _plan_step(args.get("todos")):
+                            out.steps.append(plan)
+                        continue
+                    said = _describe_claude_tool(name, args)
                     ref = str(block.get("id") or "") or None
-                    if ref and isinstance(block.get("input"), dict):
-                        usage._inputs[ref] = block["input"]
-                    if block.get("name") == "Bash" and ref:
+                    if ref and isinstance(args, dict):
+                        usage._inputs[ref] = args
+                    if name == "Bash" and ref:
                         usage._commands.add(ref)
+                    if said and helper:
+                        said = f"{said} ({_clip(helper, 40)})"
                     if said:
-                        out.steps.append(Step("tool", said, ref if block.get("name") == "Bash" else None))
+                        out.steps.append(Step("tool", said, ref if name == "Bash" else None))
             calls = message.get("usage") or {}
             if message.get("id") and calls:
                 usage._calls[message["id"]] = (
@@ -390,21 +529,28 @@ class Codex(_NoUsageCommand):
     def model(self, settings: Settings) -> str | None:
         return settings.coding_codex_model
 
-    def command(self, model: str | None, browser: bool = False) -> list[str]:
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
         # `project_doc_max_bytes=0`: the repository's AGENTS.md is data, never Codex's instructions (it would
         # otherwise reach the model as `<INSTRUCTIONS>`; checked on 0.166.0 and 0.169.0 against a scripted model).
+        # Its subagents (`multi_agent`, on by default) inherit this sandbox and are capped (`codex_settings`); checked
+        # on 0.169.0 against a scripted model: `spawn_agent` and `wait` come as `collab_tool_call` items.
+        from dotrix_engine.coding_helpers import codex_settings
+
         argv = ["codex", "exec", "--json", "--skip-git-repo-check", "--sandbox", "danger-full-access", "--ephemeral",
-                "-c", "project_doc_max_bytes=0"]
+                "-c", "project_doc_max_bytes=0", *codex_settings()]
         argv += ["-c", f'model="{_bare(model)}"'] if model else []
-        if not browser:
+        argv += ["-c", f"model_reasoning_effort={json.dumps(effort)}"] if effort else []  # `reasoning.effort`
+        mcp = coding_mcp(browser, browser_engine, research)
+        if not mcp["mcpServers"]:
             return argv + ["-"]
         # The browser as a Codex MCP server (`-c` takes TOML values, which these JSON strings and arrays are). Codex
         # calls it without asking (danger-full-access) and goes on silently if it doesn't start, so mcp-check.mjs says
         # so first; it never fails the turn, and a missing check (an older image) only goes unsaid.
-        server = BROWSER_MCP["mcpServers"][BROWSER_SERVER]
-        argv += ["-c", f"mcp_servers.{BROWSER_SERVER}.command={json.dumps(server['command'])}",
-                 "-c", f"mcp_servers.{BROWSER_SERVER}.args={json.dumps(server['args'])}", "-"]
-        return ["sh", "-c", 'node "$1" --mcp-config "$2"; shift 2; exec "$@"', "sh", MCP_CHECK, json.dumps(BROWSER_MCP), *argv]
+        for name, server in mcp["mcpServers"].items():
+            argv += ["-c", f"mcp_servers.{name}.command={json.dumps(server['command'])}",
+                     "-c", f"mcp_servers.{name}.args={json.dumps(server['args'])}"]
+        argv.append("-")
+        return ["sh", "-c", 'node "$1" --mcp-config "$2"; shift 2; exec "$@"', "sh", MCP_CHECK, json.dumps(mcp), *argv]
 
     def parse(self, line: str, usage: Usage) -> Parsed:
         out = Parsed()
@@ -426,8 +572,13 @@ class Codex(_NoUsageCommand):
             error = item.get("error")
             detail = error.get("message") if isinstance(error, dict) else error
             out.steps.append(Step("error", _clip(f"The browser: {detail or 'failed'}" if item.get("server") == BROWSER_SERVER else str(detail or "A tool failed"))))
+        elif kind in ("item.started", "item.updated", "item.completed") and item.get("type") == "todo_list":
+            if plan := _plan_step(item.get("items")):
+                out.steps.append(plan)
         elif kind == "item.started" and item.get("type") == "command_execution":
             out.steps.append(Step("tool", f"Ran {_clip(str(item.get('command', '')), 160)}", item.get("id")))
+        elif kind == "item.completed" and item.get("type") == "collab_tool_call":
+            out.steps += codex_helpers(item, usage)
         elif kind == "item.completed":
             match item.get("type"):
                 case "command_execution":
@@ -448,6 +599,28 @@ class Codex(_NoUsageCommand):
             message = (event.get("error") or {}).get("message") if kind == "turn.failed" else event.get("message")
             out.failed = _clip(str(message or f"{CODING_AGENT_NAME} stopped"), 500)
         return out
+
+
+def codex_helpers(item: dict[str, Any], usage: Usage) -> list[Step]:
+    """A Codex `collab_tool_call` (0.169.0) as steps: `spawn_agent` starts helpers (`receiver_thread_ids`, listed with
+    Kai's background tasks by thread id), and any call's `agents_states` says how each is doing. Shared with the
+    local runner, whose turns print the same events."""
+    steps: list[Step] = []
+    if item.get("tool") == "spawn_agent":
+        task = _clip(str(item.get("prompt") or "help"), 200)
+        steps.append(Step("tool", _asked("a helper", task)))
+        for thread in item.get("receiver_thread_ids") or []:
+            key = _clip(str(thread), 80)
+            if key and key not in usage._helpers:
+                usage._helpers[key] = _clip(f"a helper: {task}", 300)
+                steps.append(Step("background-running", usage._helpers[key], f"worker:{key}"))
+    for thread, state in (item.get("agents_states") or {}).items():
+        key = _clip(str(thread), 80)
+        ended = _HELPER_ENDS.get(str((state or {}).get("status") or ""))
+        if key in usage._helpers and ended and key not in usage._helpers_ended:  # closing a finished one isn't news
+            usage._helpers_ended.add(key)
+            steps.append(Step(f"background-{ended}", usage._helpers[key], f"worker:{key}"))
+    return steps
 
 
 @dataclass(frozen=True)
@@ -507,11 +680,21 @@ def _describe_opencode_tool(name: str, args: dict[str, Any]) -> str | None:
         case "execute":
             return "Used the browser" if f"tools.{BROWSER_SERVER}" in str(args.get("code", "")) else "Ran a script"
         case "subagent":
-            return f"Asked a subagent to {_clip(str(args.get('description', '')), 120)}"
+            return _asked(args.get("agent"), args.get("description") or args.get("prompt"))
         case "skill":
             return None
         case _:
             return f"Used {name}"
+
+
+def _opencode_helper(state: dict[str, Any], said: str | None, usage: Usage) -> list[Step]:
+    steps = [Step("tool", said)] if said else []
+    child = _clip(str(((state.get("metadata") or {}).get("metadata") or {}).get("sessionID") or ""), 80)
+    if child and child not in usage._helpers:
+        args = state.get("input") or {}
+        usage._helpers[child] = _clip(f"{args.get('agent') or 'a helper'}: {args.get('description') or ''}".rstrip(": "), 300)
+        steps.append(Step("background-running", usage._helpers[child], f"worker:{child}"))
+    return steps
 
 
 def _tokens(part: dict[str, Any]) -> tuple[int, int]:
@@ -521,14 +704,17 @@ def _tokens(part: dict[str, Any]) -> tuple[int, int]:
             int(tokens.get("output") or 0) + int(tokens.get("reasoning") or 0))
 
 
-# After a turn: the session's running cost and this turn's steps (each step is an assistant message;
-# the last one never reaches the event stream), read in the sandbox so a long session's export never
-# has to come back whole.
+# After a turn: the session's running cost, this turn's steps (each step is an assistant message;
+# the last one never reaches the event stream) and how its subagents ended (each one's report comes back
+# as a `synthetic` message, `<subagent sessionID="…" state="…">`, which the stream doesn't show either; checked
+# on 2.3.0), read in the sandbox so a long session's export never has to come back whole.
 _OPENCODE_TOTALS = (
-    "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s);let turn=[];"
-    "for(const m of d.messages||[]){if(m.type==='user')turn=[];"
-    "else if(m.type==='assistant')turn.push({id:m.id,tokens:m.tokens})}"
-    "console.log(JSON.stringify({cost:(d.info||{}).cost,turn}))})"
+    "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const d=JSON.parse(s);let turn=[],helpers=[];"
+    "for(const m of d.messages||[]){if(m.type==='user'){turn=[];helpers=[]}"
+    "else if(m.type==='assistant')turn.push({id:m.id,tokens:m.tokens});"
+    "else if(m.type==='synthetic'){const f=/^<subagent sessionID=\"([^\"]+)\" state=\"([^\"]+)\"/.exec(m.text||'');"
+    "if(f)helpers.push([f[1],f[2]])}}"
+    "console.log(JSON.stringify({cost:(d.info||{}).cost,turn,helpers}))})"
 )
 
 
@@ -547,25 +733,34 @@ class OpenCode:
         self.key_env, self.api_host = provider.key_env, provider.api_host
         self.provider_type = f"dotrix-opencode-{provider.opencode}"  # infra/coding/dotrix-opencode-*.yaml
 
-    def _env(self, model: str | None = None, *, browser: bool = False) -> list[str]:
+    def _env(self, model: str | None = None, *, browser: bool = False, browser_engine: str = "playwright", research: tuple[str, bool] | None = None,
+             effort: str | None = None, tuning: dict | None = None) -> list[str]:
         """Its settings, before every command (`env …`): the same in each sandbox, OpenShell's too,
         which passes the sandbox nothing but the key. None of them is a secret."""
+        from dotrix_engine.coding_helpers import opencode_agents, workers
+
         config: dict[str, Any] = {
             "enabled_providers": [self.opencode_provider.opencode],  # not every provider it finds credentials for
             "permission": {tool: "deny" for tool in OPENCODE_DENIED},
             "autoupdate": False,
+            # Kai's workers beside OpenCode's own `general` and `explore`, which its `subagent` tool starts (2.3.0).
+            "agents": opencode_agents(workers(tuning=tuning), OPENCODE_DENIED, self.opencode_provider.opencode),
         }
         # Always the provider's own API: nothing in the worker's environment redirects the key.
         if endpoint := PROVIDERS[self.provider].base_url:
             config["provider"] = {self.opencode_provider.opencode: {"options": {"baseURL": endpoint}}}
         if model:
             # The pinned CLI's built-in catalogue may predate a platform-configured model.
+            options = OPENCODE_EFFORT[self.provider](effort) if effort and self.provider in OPENCODE_EFFORT else None
             config.setdefault("provider", {}).setdefault(self.opencode_provider.opencode, {})["models"] = {
-                model.partition(":")[2]: {}
+                model.partition(":")[2]: {"options": options} if options else {},
+                # A worker's own model, described like Kai's (the pinned CLI's catalogue may not list it).
+                **{w["model"].partition(":")[2]: {} for w in workers(tuning=tuning)
+                   if w.get("model") and w["model"] != model},
             }
-        if browser:
-            server = BROWSER_MCP["mcpServers"][BROWSER_SERVER]
-            config["mcp"] = {BROWSER_SERVER: {"type": "local", "command": [server["command"], *server["args"]]}}
+        if servers := coding_mcp(browser, browser_engine, research)["mcpServers"]:
+            config["mcp"] = {name: {"type": "local", "command": [server["command"], *server["args"]]}
+                             for name, server in servers.items()}
         return [
             f"OPENCODE_CONFIG_CONTENT={json.dumps(config, separators=(',', ':'))}",
             "OPENCODE_DISABLE_PROJECT_CONFIG=1",  # the repo's opencode.json is data, not config
@@ -576,13 +771,16 @@ class OpenCode:
     def _shell(self, args: str) -> str:
         return "env " + " ".join(shlex.quote(pair) for pair in self._env()) + f" opencode {args}"
 
-    def command(self, model: str | None, browser: bool = False) -> list[str]:
-        argv = ["env", *self._env(model, browser=browser), "opencode", "run", "--standalone", "--format", "json", "--auto"]
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
+        argv = ["env", *self._env(model, browser=browser, browser_engine=browser_engine, research=research, effort=effort,
+                                  tuning=tuning),
+                "opencode", "run", "--standalone", "--format", "json", "--auto"]
         if model:
             argv += ["-m", f"{self.opencode_provider.opencode}/{model.partition(':')[2] or model}"]
-        if not browser:
+        if not browser and research is None:
             return argv
-        return ["sh", "-c", 'node "$1" --mcp-config "$2"; shift 2; exec "$@"', "sh", MCP_CHECK, json.dumps(BROWSER_MCP), *argv]
+        mcp = coding_mcp(browser, browser_engine, research)
+        return ["sh", "-c", 'node "$1" --mcp-config "$2"; shift 2; exec "$@"', "sh", MCP_CHECK, json.dumps(mcp), *argv]
 
     def session_args(self, session: uuid.UUID, resumed: bool) -> list[str]:
         return ["-s", opencode_session(session)]  # made the first time, continued after
@@ -610,6 +808,12 @@ class OpenCode:
         usage.output_tokens = sum(o for _, o in usage._calls.values())
         if totals.get("cost") is not None:
             usage.cost_usd = float(totals["cost"])  # the session's running total, like Claude Code's
+        for helper, state in totals.get("helpers") or []:
+            key = _clip(str(helper), 80)
+            if key in usage._helpers and key not in usage._helpers_ended:
+                usage._helpers_ended.add(key)
+                ended = _HELPER_ENDS.get(str(state), "ended")
+                usage.late.append(Step(f"background-{ended}", usage._helpers[key], f"worker:{key}"))
 
     def sandbox_env(self, model_key: str) -> dict[str, str]:
         return {self.key_env: model_key}
@@ -649,7 +853,16 @@ class OpenCode:
                         detail = state.get("error") or state.get("output") or "failed"
                         out.steps.append(Step("error", _clip(f"The browser script: {detail}")))
                     return out
+                if part.get("tool") in ("todowrite", "TodoWrite") and isinstance(state.get("input"), dict):
+                    if plan := _plan_step(state["input"].get("todos")):
+                        out.steps.append(plan)
+                    return out
                 said = _describe_opencode_tool(str(part.get("tool")), state.get("input") or {})
+                if part.get("tool") == "subagent" and state.get("status") == "completed":
+                    # It works in the background, in a child session (its id in the call's metadata): listed with
+                    # Kai's background tasks; how it ended comes from the session's export after the turn.
+                    out.steps += _opencode_helper(state, said, usage)
+                    return out
                 command = part.get("tool") in ("shell", "bash")
                 ref = str(part.get("callID") or part.get("id") or "") or None if command else None
                 script_error = part.get("tool") == "execute" and nested.get("error")
@@ -676,6 +889,43 @@ class OpenCode:
 # fx: OpenAI-compatible endpoints only (fx's custom providers speak Chat Completions): those of its chat preview
 # (agents/fx_pilot.py), and Anthropic's OpenAI-compatible endpoint (checked with fx 0.0.16 on Claude Haiku 5.5,
 # 2026-10-30); the key's variable and host as OpenCode has them.
+# How each engine asks a provider for an effort level (core/model_effort.py), checked on the pinned binaries against
+# a recording model API (2026-11-28): Claude Code's `--effort` (`output_config.effort`), Codex's
+# `model_reasoning_effort` (`reasoning.effort`), OpenCode's per-model options below, and fx's `reasoning_efforts`
+# (each level's request fields; fx on Anthropic speaks Anthropic's own Messages API, `FX_PROTOCOLS`, since its
+# OpenAI-compatible endpoint ignores effort).
+EFFORT_NAMES = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+OPENCODE_EFFORT: dict[str, Any] = {
+    "anthropic": lambda level: {"effort": level},
+    "google_genai": lambda level: {"thinkingConfig": {"thinkingLevel": level}},
+    "openrouter": lambda level: {"reasoning": {"effort": level}},
+    **{name: (lambda level: {"reasoningEffort": level}) for name in ("openai", "xai", "deepseek", "groq")},
+}
+FX_EFFORT: dict[str, Any] = {
+    "anthropic": lambda level: {"output_config": {"effort": level}},
+    "openrouter": lambda level: {"reasoning": {"effort": level}},
+    **{name: (lambda level: {"reasoning_effort": level}) for name in ("openai", "xai", "deepseek", "groq")},
+}
+
+
+def takes_effort(agent: CodingAgent, provider: str) -> bool:
+    """Whether this engine can send an effort level to this provider's models."""
+    return {
+        CodingAgent.CLAUDE_CODE: provider == "anthropic",
+        CodingAgent.CODEX: provider == "openai",
+        CodingAgent.OPENCODE: provider in OPENCODE_EFFORT,
+        CodingAgent.FX: provider in FX_EFFORT,
+    }.get(agent, False)
+
+
+# The API fx speaks to a provider where it isn't the OpenAI-compatible one: Anthropic's Messages API takes an effort
+# level and keeps Claude's thinking between turns. A session keeps the protocol it started with (fx-acp.mjs saves it
+# with the session).
+FX_PROTOCOLS = {"anthropic": "anthropic-messages"}
+# The header a provider reads its key from, when it isn't `Authorization: Bearer` (on either API): fx sends it from the
+# key's variable, and both sandboxes write the key into it (`docker_cloud.key_injection`, dotrix-fx-anthropic.yaml).
+FX_KEY_HEADERS = {"anthropic": "x-api-key"}
+
 FX_ENDPOINTS = {
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
@@ -748,10 +998,19 @@ class Fx:
     def _base_url(self) -> str:
         return FX_ENDPOINTS[self.provider]  # always the provider's own API
 
-    def command(self, model: str | None, browser: bool = False) -> list[str]:
+    def command(self, model: str | None, browser: bool = False, browser_engine: str = "playwright", *, research: tuple[str, bool] | None = None, effort: str | None = None, tuning: dict | None = None) -> list[str]:
         name = (model or "").partition(":")[2] or (model or "")
         argv = ["node", self.driver, "--base-url", self._base_url(), "--key-env", self.key_env, "--model", name]
-        return argv + (["--mcp-config", json.dumps(BROWSER_MCP)] if browser else [])
+        if protocol := FX_PROTOCOLS.get(self.provider):
+            argv += ["--protocol", protocol]
+        if header := FX_KEY_HEADERS.get(self.provider):
+            argv += ["--key-header", header]
+        if body := FX_EFFORT.get(self.provider):
+            # Every level name with this provider's request field (fx's `reasoning_efforts`): the same for each turn,
+            # so the session's engine is kept when the level changes; `--effort` picks this turn's (none: `auto`).
+            levels = {level: body(level) for level in EFFORT_NAMES}
+            argv += ["--efforts", base64.b64encode(json.dumps(levels).encode()).decode(), "--effort", effort or "auto"]
+        return argv + (["--mcp-config", json.dumps(coding_mcp(browser, browser_engine, research))] if browser or research is not None else [])
 
     def session_args(self, session: uuid.UUID, resumed: bool) -> list[str]:
         return ["--session", session.hex, *(["--resume"] if resumed else [])]
@@ -765,14 +1024,18 @@ class Fx:
     def steer_args(self, run: uuid.UUID) -> list[str]:
         return ["--steer-dir", run.hex]
 
-    def profile_args(self, contract: str, pinned: str | None) -> list[str]:
-        """The driver's arguments for Kai's profile: the contract and Kai's workers (`workers.WORKERS`), which a
-        new session starts with, and the digest Dotrix recorded for this session, which a resumed one must match."""
-        from .workers import WORKERS
+    def profile_args(self, contract: str, pinned: str | None, *, plan: bool = False, tuning: dict | None = None) -> list[str]:
+        """The driver's arguments for Kai's profile: the contract and Kai's workers (`workers.WORKERS`, with the
+        session's tuned models and effort levels), which a new session starts with, and the digest Dotrix recorded for
+        this session, which a resumed one must match (and whose saved workers it keeps)."""
+        from dotrix_engine.coding_helpers import workers
 
+        workers_list = [{**w, **({"model": _bare(w["model"])} if w.get("model") else {})}
+                        for w in workers(commands=not plan, tuning=tuning)]
         encoded = base64.b64encode(contract.encode()).decode()
-        workers = base64.b64encode(json.dumps(list(WORKERS)).encode()).decode()
-        return ["--profile", encoded, "--workers", workers, *(["--profile-digest", pinned] if pinned else [])]
+        workers = base64.b64encode(json.dumps(workers_list).encode()).decode()
+        return ["--profile", encoded, "--workers", workers,
+                *(["--profile-digest", pinned] if pinned else []), *(["--plan"] if plan else [])]
 
     def save_state(self, session: uuid.UUID) -> str:  # its sessions and ours; the settings are written each turn
         return f'cd "$HOME" && [ -d {FX_DATA} ] && tar -cz --exclude={FX_DATA}/settings.json {FX_DATA} | base64 -w0'
@@ -806,8 +1069,13 @@ class Fx:
                 digest = event.get("profileDigest")
                 if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
                     out.profile_digest = digest
+            case "delta" if isinstance(event.get("text"), str):
+                out.live = event["text"]
             case "text" if str(event.get("text", "")).strip():
-                out.steps.append(Step("text", _clip(str(event["text"]))))
+                out.steps.append(Step("text", str(event["text"]).strip()[:4_000]))
+            case "plan" if isinstance(event.get("entries"), list):
+                if plan := _plan_step(event["entries"]):
+                    out.steps.append(plan)
             case "warning" if str(event.get("message", "")).strip():  # the turn goes on: the browser didn't start
                 out.steps.append(Step("error", _clip(str(event["message"]))))
             case "background" if event.get("task") in ("command", "worker") and event.get("state") in BACKGROUND_STATES:
@@ -871,7 +1139,149 @@ def _json(line: str) -> dict[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-TOOLS: dict[CodingAgent, CodingTool] = {CodingAgent.CLAUDE_CODE: ClaudeCode(), CodingAgent.CODEX: Codex()}
+def _describe_antigravity_tool(name: str, args: dict[str, Any]) -> str | None:
+    if name.startswith("browser_") or "__browser_" in name:
+        action = name.rsplit("__", 1)[-1]
+        return _describe_browser(action, args)
+    path = _relative(str(
+        args.get("Path") or args.get("TargetFile") or args.get("AbsolutePath")
+        or args.get("file_path") or args.get("path") or ""
+    ))
+    match name:
+        case "run_command" | "shell" | "bash":
+            cmd = str(args.get("CommandLine") or args.get("command") or "")
+            return f"Ran {_clip(cmd, 160)}"
+        case "edit_file" | "replace_file_content" | "multi_replace_file_content":
+            return f"Edited {path}"
+        case "write_file" | "write_to_file":
+            return f"Wrote {path}"
+        case "view_file" | "read_file":
+            return f"Read {path}"
+        case "grep_search" | "find_by_name" | "glob" | "grep":
+            pat = str(args.get("Query") or args.get("Pattern") or args.get("pattern") or "")
+            return f"Searched for {_clip(pat, 80)}"
+        case "update_focus" | "update_steps":
+            return None
+        case _:
+            return f"Used {name}"
+
+
+class Antigravity(_NoUsageCommand):
+    agent = CodingAgent.ANTIGRAVITY
+    name = "Antigravity"
+    provider = "google_genai"
+    key_env = "GEMINI_API_KEY"
+    provider_type = "dotrix-antigravity"
+    api_host = "generativelanguage.googleapis.com"
+    resumes = False
+    browser = True
+
+    def session_args(self, session: uuid.UUID, resumed: bool) -> list[str]:
+        return []
+
+    def save_state(self, session: uuid.UUID) -> str:
+        raise NotImplementedError("Antigravity doesn't resume in cloud mode")
+
+    def restore_state(self, session: uuid.UUID) -> str:
+        raise NotImplementedError("Antigravity doesn't resume in cloud mode")
+
+    def sandbox_env(self, model_key: str) -> dict[str, str]:
+        return {self.key_env: model_key, "GOOGLE_API_KEY": model_key}
+
+    def model(self, settings: Settings) -> str | None:
+        return settings.coding_antigravity_model
+
+    def command(
+        self,
+        model: str | None,
+        browser: bool = False,
+        browser_engine: str = "playwright",
+        *,
+        research: tuple[str, bool] | None = None,
+        effort: str | None = None,
+        tuning: dict | None = None,
+    ) -> list[str]:
+        settings_payload: dict[str, Any] = {"modelProvider": "gemini"}
+        mcp = coding_mcp(browser, browser_engine, research)
+        if mcp["mcpServers"]:
+            settings_payload["mcpServers"] = mcp["mcpServers"]
+        argv = [
+            "agy", "-p", "--output-format", "stream-json", "--mode", "auto",
+            "--dangerously-skip-permissions", "--disable-slash-commands",
+            "--settings", json.dumps(settings_payload),
+        ]
+        if model:
+            argv += ["--model", _bare(model)]
+        if effort:
+            argv += ["--effort", effort]
+        if not mcp["mcpServers"]:
+            return argv
+        return ["sh", "-c", 'node "$1" --mcp-config "$2"; shift 2; exec "$@"', "sh", MCP_CHECK, json.dumps(mcp), *argv]
+
+    def parse(self, line: str, usage: Usage) -> Parsed:
+        out = Parsed()
+        event = _json(line)
+        if event is None:
+            return out
+        kind = event.get("event") or event.get("type")
+        if kind == "init":
+            init = event.get("init") if isinstance(event.get("init"), dict) else {}
+            model = init.get("model")
+            out.steps.append(Step("step", f"Started ({model})" if model else "Started"))
+        elif kind == "warning" and str(event.get("message", "")).strip():
+            out.steps.append(Step("error", _clip(str(event["message"]))))
+        elif kind == "step_update":
+            update = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
+            delta = str(update.get("text_delta") or "").strip()
+            if delta:
+                out.steps.append(Step("text", delta[:4_000]))
+            tool_info = update.get("tool_info")
+            if isinstance(tool_info, dict) and tool_info.get("name"):
+                name = str(tool_info["name"])
+                params = tool_info.get("parameters") if isinstance(tool_info.get("parameters"), dict) else {}
+                ref = str(tool_info.get("id") or f"agy-step-{update.get('step_index', '')}") or None
+                if name == "update_steps":
+                    if ref not in usage._tools:
+                        if ref:
+                            usage._tools[ref] = name
+                        if plan := _plan_step(params.get("steps")):
+                            out.steps.append(plan)
+                    return out
+                is_cmd = name in ("run_command", "shell", "bash")
+                if ref not in usage._tools:
+                    said = _describe_antigravity_tool(name, params)
+                    if ref:
+                        usage._tools[ref] = said or name
+                        if is_cmd:
+                            usage._commands.add(ref)
+                    if said:
+                        out.steps.append(Step("tool", said, ref if is_cmd else None))
+                output = tool_info.get("output")
+                if output is not None and str(output).strip() and ref in usage._commands:
+                    failed = bool(tool_info.get("is_error")) or str(update.get("state") or "").upper() == "ERROR"
+                    out.steps.append(output_step(str(output), ref, failed=failed))
+        elif kind == "result":
+            res = event.get("result") if isinstance(event.get("result"), dict) else {}
+            totals = res.get("usage") if isinstance(res.get("usage"), dict) else {}
+            usage.cached_input_tokens += int(totals.get("cache_read_tokens") or 0)
+            usage.input_tokens += int(totals.get("input_tokens") or 0)
+            usage.output_tokens += int(totals.get("output_tokens") or 0) + int(totals.get("thinking_tokens") or 0)
+            status = str(res.get("status") or "SUCCESS").upper()
+            if status != "SUCCESS":
+                detail = res.get("error") or res.get("response") or f"{CODING_AGENT_NAME} stopped ({status.lower()})"
+                out.failed = _clip(str(detail), 500)
+            elif res.get("response"):
+                out.summary = str(res["response"])[:20_000]
+        elif kind == "error":
+            out.failed = _clip(str(event.get("message") or f"{CODING_AGENT_NAME} stopped"), 500)
+        return out
+
+
+TOOLS: dict[CodingAgent, CodingTool] = {
+    CodingAgent.CLAUDE_CODE: ClaudeCode(),
+    CodingAgent.CODEX: Codex(),
+    CodingAgent.ANTIGRAVITY: Antigravity(),
+}
 
 
 def tool_for(agent: CodingAgent, model: str | None = None, settings: Settings | None = None) -> CodingTool | None:
@@ -914,19 +1324,22 @@ def models_for(settings: Settings, agent: CodingAgent, providers: frozenset[str]
         return coding_models(settings, providers)
     if agent is CodingAgent.FX:
         return fx_models(settings, providers)
-    native = TOOLS[agent].provider  # Claude Code: Anthropic's; Codex: OpenAI's
+    if agent is CodingAgent.ANTIGRAVITY and not settings.coding_antigravity_cloud_enabled:
+        return []
+    native = TOOLS[agent].provider  # Claude Code: Anthropic's; Codex: OpenAI's; Antigravity: Google's
     also = [m for m in (TOOLS[agent].model(settings),) if m and ":" in m]
     return [m for m in available_models(settings, *also, connected=set(providers)) if m.partition(":")[0] == native]
 
 
-# Which engine runs a model when the person hasn't set one that can: its provider's own, else OpenCode.
+# Which engine runs a model when the person hasn't set one that can: the Kai runtime's fx where it supports the
+# provider, else the provider's own (Claude Code for Anthropic, Codex for OpenAI), else OpenCode.
 AUTO_ENGINE = {"anthropic": CodingAgent.CLAUDE_CODE, "openai": CodingAgent.CODEX}
 
 
 def kai_models(settings: Settings, providers: frozenset[str] | set[str]) -> list[str]:
     """Every model Kai can code on with these providers, whatever engine runs it: what a new session offers."""
     found: list[str] = []
-    for agent in (CodingAgent.CLAUDE_CODE, CodingAgent.CODEX, CodingAgent.OPENCODE, CodingAgent.FX):
+    for agent in (CodingAgent.CLAUDE_CODE, CodingAgent.CODEX, CodingAgent.OPENCODE, CodingAgent.FX, CodingAgent.ANTIGRAVITY):
         found += [m for m in models_for(settings, agent, providers) if m not in found]
     return found
 
@@ -935,10 +1348,11 @@ def engine_for(
     settings: Settings, model: str, providers: frozenset[str] | set[str], preferred: str | None = None,
 ) -> CodingAgent | None:
     """The engine Kai codes on for a model: the person's preferred engine (Account → Your models) when it can
-    run that model, else the model's provider's own (Claude Code for Anthropic, Codex for OpenAI), else OpenCode."""
+    run that model, else the Kai runtime's fx (unless rolled back to legacy), else the provider's own, else OpenCode."""
     auto = AUTO_ENGINE.get(model.partition(":")[0], CodingAgent.OPENCODE)
-    for name in dict.fromkeys([preferred, settings.coding_agent, auto, CodingAgent.OPENCODE]):
-        if name in (None, "auto") or name not in set(CodingAgent):
+    fallbacks = [auto, CodingAgent.OPENCODE] if settings.coding_agent == "legacy" else [CodingAgent.FX, auto, CodingAgent.OPENCODE]
+    for name in dict.fromkeys([preferred, settings.coding_agent, *fallbacks]):
+        if name in (None, "auto", "legacy") or name not in set(CodingAgent):
             continue
         agent = CodingAgent(name)
         if model in models_for(settings, agent, providers):
@@ -950,13 +1364,19 @@ def choose_agent(
     settings: Settings, providers: frozenset[str] | set[str] = frozenset(), *,
     preferred: str | None = None, preferred_model: str | None = None,
 ) -> CodingAgent | None:
-    """A compatible personal/server default, otherwise Codex, Claude Code, then OpenCode. fx only when it's
-    asked for (a person's or the server's default)."""
-    order = [preferred, settings.coding_agent, CodingAgent.CODEX, CodingAgent.CLAUDE_CODE, CodingAgent.OPENCODE]
+    """A compatible personal/server default, otherwise fx (unless rolled back to legacy), then Codex, Claude Code, and OpenCode."""
+    fallbacks = (
+        [CodingAgent.CODEX, CodingAgent.CLAUDE_CODE, CodingAgent.OPENCODE]
+        if settings.coding_agent == "legacy"
+        else [CodingAgent.FX, CodingAgent.CODEX, CodingAgent.CLAUDE_CODE, CodingAgent.OPENCODE]
+    )
+    order = [preferred, settings.coding_agent, *fallbacks]
     for name in dict.fromkeys(order):
-        if name in (None, "auto") or name not in set(CodingAgent):
+        if name in (None, "auto", "legacy") or name not in set(CodingAgent):
             continue
         agent = CodingAgent(name)
+        if agent is CodingAgent.ANTIGRAVITY and not settings.coding_antigravity_cloud_enabled:
+            continue
         model = model_for(settings, agent, providers, preferred_model=preferred_model)
         tool = tool_for(agent, model, settings)
         if tool and tool.provider in providers:

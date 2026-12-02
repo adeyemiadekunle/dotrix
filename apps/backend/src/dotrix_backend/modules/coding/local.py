@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import logging
 import subprocess
 import tempfile
 import uuid
@@ -31,12 +32,13 @@ from dotrix_backend.modules.audit.models import AuthorType
 from dotrix_backend.modules.audit.service import AuditLog
 from dotrix_backend.modules.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.workspaces.models import Membership, Workspace
 from dotrix_backend.modules.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspaces.repository import MembershipRepository
 
 from . import guard
 from .inputs import steer_states_in, take_steers_in
+from .live import LiveReplies
 from .models import (
     CODING_AGENT_NAME,
     CodingAgent,
@@ -46,6 +48,7 @@ from .models import (
     CodingRunStatus,
     CodingSession,
 )
+from .network import for_run
 from .runner import _session_row, add_events, finish_run, issue_title, ready_for_acceptance
 from .schemas import (
     CodingClaim,
@@ -62,6 +65,8 @@ from .service import CodingService
 
 ONLINE = timedelta(minutes=2)  # a runner polls every few seconds; unseen this long, it's offline
 
+logger = logging.getLogger(__name__)
+
 
 class LeaseLost(Conflict):
     """This runner no longer holds the turn (stopped, recovered, or claimed again): it stops writing."""
@@ -70,8 +75,9 @@ class LeaseLost(Conflict):
 
 
 class LocalRunners:
-    def __init__(self, session: AsyncSession, settings: Settings, jobs: Jobs) -> None:
+    def __init__(self, session: AsyncSession, settings: Settings, jobs: Jobs, live: LiveReplies | None = None) -> None:
         self.session, self.settings, self.jobs = session, settings, jobs
+        self.live = live  # the message Kai is writing on a person's computer, for Code (`live.py`)
 
     # -- the runner itself ------------------------------------------------------------------
 
@@ -172,6 +178,7 @@ class LocalRunners:
             title=await issue_title(self.session, run), turn=run.turn, brief=run.brief, tool=run.agent,
             repo_full_name=run.repo_full_name, base_branch=run.base_branch, branch=run.branch, source_sha=run.source_sha,
             managed_worktree=use_worktree,
+            network=for_run(await self.session.get(Workspace, run.workspace_id), project, run.network_snapshot),
         )
         await self.session.commit()
         return CodingClaimed(run=claim)
@@ -196,7 +203,16 @@ class LocalRunners:
         await steer_states_in(self.session, run, [(str(r.id), r.state, r.message) for r in data.steering])
         steers = await take_steers_in(self.session, run) if data.steering_open and not stop else []
         await self.session.commit()
+        if data.live is not None and self.live is not None:  # after the events: a finished message lands first
+            await self._live(run.id, data.live)
         return RunnerHeartbeatRead(stop=stop, steers=[RunnerSteer(id=key, message=text) for key, text in steers])
+
+    async def _live(self, run_id: uuid.UUID, text: str) -> None:
+        assert self.live is not None
+        try:
+            await (self.live.set(run_id, text) if text else self.live.clear(run_id))
+        except Exception:  # best effort: the recorded message still lands
+            logger.debug("coding run %s: live text not kept", run_id, exc_info=True)
 
     async def result(self, member: Membership, runner_id: uuid.UUID, run_id: uuid.UUID, data: RunnerResult) -> None:
         """The turn's outcome. Changes go through the guard here (and again before the push): in
@@ -263,6 +279,8 @@ class LocalRunners:
                 coding = CodingService(self.session, self.settings, self.jobs)
                 dispatch = coding._dispatch(self.session, run)
         await self.session.commit()
+        if self.live is not None:
+            await self._live(run.id, "")
         if run.status is CodingRunStatus.QUEUED:
             await CodingService(self.session, self.settings, self.jobs)._send(run, dispatch)
 

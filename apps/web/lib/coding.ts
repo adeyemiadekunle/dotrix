@@ -1,16 +1,18 @@
 import type { Schemas } from "@dotrix/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { toast } from "@dotrix/ui/lib/toast";
+import { toast } from "../src/ui/toast";
 
 import { ApiError, api, ensureSession, errorMessage, unwrap } from "@/lib/api";
 import { issueQueriesOf, type Scope } from "@/lib/issues";
+import type { StreamConnection } from "@/lib/runStream";
 import { desktop } from "@/src/core/desktop";
 
 export type CodingRun = Schemas["CodingRunRead"];
 type CodingRunStatus = Schemas["CodingRunStatus"];
 export type CodingSession = Schemas["CodingSessionRead"];
 type ApprovalMode = NonNullable<Schemas["CodingRunCreate"]["approval_mode"]>;
+export type CodingHelper = NonNullable<Schemas["CodingRunCreate"]["helper"]>;
 
 const path = (scope: Scope) => ({ workspace_id: scope.workspaceId, project_id: scope.projectId });
 const runsKey = (scope: Scope | undefined, issueKey?: string | null) => ["coding-runs", scope?.projectId, issueKey];
@@ -73,7 +75,7 @@ function useCodingMutation<T, R = CodingRun>(scope: Scope | undefined, issueKey:
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (arg: T) => fn(scope!, arg),
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast(errorMessage(e), { kind: "err" }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["coding-runs", scope?.projectId] });
       void queryClient.invalidateQueries({ queryKey: ["coding-sessions"] });
@@ -97,9 +99,11 @@ export function useStartCoding(
   agent: Schemas["CodingAgent"] | null = null,
   model: string | null = null,
   workMode: "plan" | "build" = "build",
+  effort: string | null = null,
 ) {
-  return useCodingMutation(scope, issueKey, (s, { note, baseBranch }: { note: string | null; baseBranch?: string }) => {
-    const body = { approval_mode: approvalMode, location, agent, model, work_mode: workMode };
+  return useCodingMutation(scope, issueKey, (s, { note, baseBranch, helper }: { note: string | null; baseBranch?: string; helper?: CodingHelper | null }) => {
+    // Effort: one of the model's levels, or `default` (none sent). A worker (Code's /explore, /test, …) starts the turn.
+    const body = { approval_mode: approvalMode, location, agent, model, work_mode: workMode, effort: effort ?? "default", helper: helper ?? null };
     return issueKey
       ? unwrap(
           api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/issues/{key}/runs", {
@@ -221,21 +225,65 @@ function keepsRunning(turns: CodingRun[] | undefined): boolean {
   return [...states.values()].includes("background-running");
 }
 
+/** The message Kai is writing in a session's working turn, by turn, as the stream sends it (`live`). */
+const liveKey = (sessionId: string | null | undefined) => ["coding-live", sessionId];
+type LiveTexts = Record<string, string>;
+
+/** What Kai has written so far of the message it's writing in each working turn of a session ("" or absent: none). */
+export function useCodingLive(sessionId: string | null | undefined): LiveTexts {
+  return (
+    useQuery({
+      queryKey: liveKey(sessionId),
+      queryFn: () => ({}) as LiveTexts,
+      enabled: false,
+      staleTime: Infinity,
+      gcTime: 60_000,
+    }).data ?? {}
+  );
+}
+
 /**
  * Follow a session as it happens (Codes' open session): the server sends its turns each time one
- * moves, straight into `useCodingSession`'s data. While a turn waits or works only; a dropped
- * connection goes back to polling until it's open again.
+ * moves, straight into `useCodingSession`'s data, and the message Kai is writing as it's written
+ * (`useCodingLive`). While a turn waits or works only; a dropped connection goes back to polling
+ * until it's open again.
  */
-export function useCodingSessionStream(scope: Scope | undefined, sessionId: string | null | undefined, active: boolean): void {
+export function useCodingSessionStream(scope: Scope | undefined, sessionId: string | null | undefined, active: boolean): StreamConnection {
   const queryClient = useQueryClient();
   const [attempt, setAttempt] = useState(0);
+  const [connection, setConnection] = useState<StreamConnection>("live");
   const failures = useRef(0);
   useEffect(() => {
-    if (!scope || !sessionId || !active || typeof EventSource === "undefined") return;
+    if (!scope || !sessionId || !active || typeof EventSource === "undefined") {
+      setConnection("live");
+      return;
+    }
     let source: EventSource | undefined;
     let closed = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let statuses = "";
+    const onOffline = () => {
+      if (!closed) setConnection("offline");
+    };
+    const onOnline = () => {
+      if (closed) return;
+      clearTimeout(retry);
+      failures.current = 0;
+      setConnection("reconnecting");
+      setAttempt((a) => a + 1);
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("offline", onOffline);
+      window.addEventListener("online", onOnline);
+    }
+    const messages = new Map<string, number>(); // each turn's recorded messages: a new one replaces its live text
+    const setLive = (runId: string, text: string) =>
+      queryClient.setQueryData<LiveTexts>(liveKey(sessionId), (live) => {
+        const next = { ...(live ?? {}) };
+        if (text) next[runId] = text;
+        else delete next[runId];
+        return next;
+      });
     // An EventSource can't refresh an expired session itself: check it's current first.
     void ensureSession().then(() => {
       if (closed) return;
@@ -243,11 +291,20 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
       const stream = source;
       stream.addEventListener("open", () => {
         failures.current = 0;
+        if (!closed) setConnection("live");
         follow(sessionId, true);
+        // A new connection starts afresh: the server sends whatever is still being written, and a message
+        // that finished while we were away is in the turns it sends first.
+        queryClient.setQueryData<LiveTexts>(liveKey(sessionId), {});
       });
       stream.addEventListener("turns", (event) => {
         const turns = JSON.parse((event as MessageEvent).data) as CodingRun[];
         queryClient.setQueryData(["coding-session", scope.projectId, sessionId], turns);
+        for (const turn of turns) {
+          const count = turn.events.filter((e) => e.kind === "text").length;
+          if ((messages.get(turn.id) ?? count) < count || turn.status !== "running") setLive(turn.id, "");
+          messages.set(turn.id, count);
+        }
         // A turn moved on: the lists that show its status follow.
         const now = turns.map((turn) => `${turn.id}:${turn.status}`).join();
         if (statuses && statuses !== now) {
@@ -257,15 +314,23 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
         }
         statuses = now;
       });
+      stream.addEventListener("live", (event) => {
+        const { run_id: runId, text } = JSON.parse((event as MessageEvent).data) as { run_id: string; text: string };
+        setLive(runId, text);
+      });
       // Nothing waits or works any more: the server is done, so don't let EventSource reconnect.
       stream.addEventListener("end", () => {
         stream.close();
+        if (!closed) setConnection("live");
         follow(sessionId, false);
       });
       stream.onerror = () => {
         stream.close();
         follow(sessionId, false);
-        if (!closed) retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(1000 * 2 ** failures.current++, 15_000));
+        if (!closed) {
+          setConnection(typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "reconnecting");
+          retry = setTimeout(() => setAttempt((a) => a + 1), Math.min(1000 * 2 ** failures.current++, 15_000));
+        }
       };
     });
     return () => {
@@ -273,8 +338,13 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
       clearTimeout(retry);
       source?.close();
       follow(sessionId, false);
+      if (typeof window !== "undefined") {
+        window.removeEventListener("offline", onOffline);
+        window.removeEventListener("online", onOnline);
+      }
     };
   }, [scope, sessionId, active, queryClient, attempt]);
+  return active ? connection : "live";
 }
 
 /** One run (a notification's coding approval). */
@@ -298,7 +368,19 @@ export function useFollowUp(scope: Scope | undefined, sessionId: string, issueKe
   return useCodingMutation(
     scope,
     issueKey,
-    (s, request: string | { message: string; work_mode: "plan" | "build"; source_plan_id?: string; step_by_step?: boolean }) =>
+    (
+      s,
+      request:
+        | string
+        | {
+            message: string;
+            work_mode: "plan" | "build";
+            source_plan_id?: string;
+            step_by_step?: boolean;
+            effort?: string | null;
+            helper?: CodingHelper | null;
+          },
+    ) =>
       unwrap(
         api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions/{session_id}/turns", {
           params: { path: { ...path(s), session_id: sessionId } },
@@ -360,7 +442,7 @@ export function useSendCodingInput(scope: Scope | undefined, sessionId: string) 
         if (e instanceof ApiError && e.status === 409 && e.problem?.detail?.startsWith(NOT_WORKING)) return null;
         throw e;
       }),
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast(errorMessage(e), { kind: "err" }),
     onSettled: () => void client.invalidateQueries({ queryKey: inputsKey(scope, sessionId) }),
   });
 }
@@ -375,7 +457,7 @@ export function useCancelCodingInput(scope: Scope | undefined, sessionId: string
           params: { path: { ...sessionPath(scope!, sessionId), input_id: inputId } },
         }),
       ),
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => toast(errorMessage(e), { kind: "err" }),
     onSettled: () => void client.invalidateQueries({ queryKey: inputsKey(scope, sessionId) }),
   });
 }
@@ -457,6 +539,18 @@ export function useCodingTree(
     retry: false,
     staleTime: here ? 0 : 30_000,
     refetchInterval: here && run?.status === "running" ? 3000 : false,
+  });
+}
+
+export function useCodingTerminal(scope: Scope | undefined, runId: string | undefined) {
+  return useMutation({
+    mutationFn: (command: string) =>
+      unwrap(
+        api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/terminal", {
+          params: { path: { ...path(scope!), coding_run_id: runId! } },
+          body: { command },
+        }),
+      ),
   });
 }
 

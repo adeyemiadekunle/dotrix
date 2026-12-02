@@ -107,8 +107,11 @@ Earlier conversation entries, when supplied, are quoted context; answer the late
 """ + DECIDE_GUIDE
 _DELEGATION_GUIDE = _GUIDE.replace(
     "You cannot delegate in this conversation.",
-    "You can delegate selectively to built-in specialists with delegate_tasks; mark a task "
-    "changes_project only when the person asked for that change.",
+    "Answer straightforward lookups directly from project context; delegate to built-in specialists "
+    "with delegate_tasks when specialist depth or parallel analysis helps. Write self-contained briefs, "
+    "batch independent read-only tasks together, use depends_on only for true dependencies (and "
+    "allow_partial_dependencies only when safe), mark changes_project only when the person asked for "
+    "that change, and explicitly reconcile conflicting or partial specialist findings.",
 )
 
 
@@ -381,9 +384,11 @@ async def _turn(
             allowed = tuple(tool.name for tool in tools if tool.idempotent or tool.hands_off or tool.name == "delegate_tasks")
             turn = asyncio.create_task(
                 # A bound run's turn may be open (its worker died) or handed off (an approval, specialists).
-                runtime.resume(session_id, on_event=observe, message_id=str(run_id), rerun_tools=allowed, message=message)
+                runtime.resume(session_id, on_event=observe, message_id=str(run_id), rerun_tools=allowed,
+                               message=message, correlation_id=str(run_id))
                 if existing is not None else runtime.prompt(session_id, message, on_event=observe,
-                                                            message_id=str(run_id), rerun_tools=allowed))
+                                                            message_id=str(run_id), rerun_tools=allowed,
+                                                            correlation_id=str(run_id)))
 
             async def deliver_steering():
                 while not turn.done():

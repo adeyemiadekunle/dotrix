@@ -61,6 +61,24 @@ export const myCodingToolSaved = (tool: Schemas["DefaultCodingToolSave"]["defaul
 export const myCodeMode = () => unwrap(api.GET("/v1/me/code-mode"));
 export const myCodeModeSaved = (enabled: boolean) => send(api.PUT("/v1/me/code-mode", { body: { enabled } }), NOTHING);
 
+export const myRemoteControl = () => unwrap(api.GET("/v1/me/remote-control"));
+export const myRemoteControlSaved = (enabled: boolean) => send(api.PUT("/v1/me/remote-control", { body: { enabled } }), NOTHING);
+export const myRemotePairCreated = (projectKey?: string | null) =>
+  unwrap(
+    api.POST("/v1/me/remote-control/pair", {
+      body: { workspace_id: live.ws!.id, project_key: projectKey || null },
+    }),
+  );
+
+export const codingRunners = () => unwrap(api.GET("/v1/workspaces/{workspace_id}/coding/runners", wsPath()));
+export const codingRunnerRevoked = (runnerId: string) =>
+  send(
+    api.DELETE("/v1/workspaces/{workspace_id}/coding/runners/{runner_id}", {
+      params: { path: { workspace_id: live.ws!.id, runner_id: runnerId } },
+    }),
+    ["coding"],
+  );
+
 export async function profileSaved(name: string, title: string) {
   await send(api.PATCH("/v1/me", { body: { display_name: name, title } }), ["members", "projects", "onboarding-profile"]);
 }
@@ -107,23 +125,21 @@ export async function workspaceRenamed(name: string) {
 
 /** What a workspace grants its members on top of their role (owners and admins set it). */
 export const GRANTABLE: [Schemas["Permission"], string, string][] = [
-  ["knowledge:write", "Edit documents", "Change the project's knowledge directly."],
-  ["agents:approve", "Approve agents' changes", "Approve or reject what an agent proposes."],
+  ["agents:approve", "Approve other people’s agent work", "Decide eligible Chat and Codes approvals requested by teammates."],
   ["agents:code", "Start coding", "Ask Kai, the coding agent, to work on a task."],
-  ["agents:choose_model", "Choose the agents' model", "Bigger models cost more."],
 ];
 export async function memberPermissionsSaved(perms: Schemas["Permission"][]) {
-  const was = live.ws!.member_permissions ?? [];
-  live.ws = { ...live.ws!, member_permissions: perms };
-  render();
+  const { id } = live.ws!;
   try {
     const w = await send(api.PATCH("/v1/workspaces/{workspace_id}", { ...wsPath(), body: { member_permissions: perms } }), WORKSPACE);
-    live.ws = { ...live.ws!, member_permissions: w.member_permissions };
-  } catch (e) {
-    live.ws = { ...live.ws!, member_permissions: was };
-    failed("What members can do", e);
+    if (live.ws?.id === id) {
+      live.ws = { ...live.ws, member_permissions: w.member_permissions };
+      render();
+      toast("Member permissions updated");
+    }
+  } catch (error) {
+    if (live.ws?.id === id) failed("Member permissions", error);
   }
-  render();
 }
 
 /** The highest approval mode people may work in here: owners raise it, owners and admins lower it. */
@@ -191,7 +207,7 @@ function patchInvites(fn: (is: Schemas["InviteRead"][]) => Schemas["InviteRead"]
 
 /** Pending email invites, shown with the members as "Invite pending" (owners and admins see them): fetched again. */
 export async function loadInvites() {
-  if (!isLive() || live.ws!.kind !== "organization") return;
+  if (!isLive() || live.ws!.kind !== "team") return;
   await queryClient.invalidateQueries({ queryKey: invitesKey() });
 }
 
@@ -340,7 +356,7 @@ export const agentSaved = (handle: string, agent: AgentFields, base: number | nu
 export const agentReset = (handle: string) =>
   send(api.DELETE("/v1/workspaces/{workspace_id}/agents/{handle}", { params: { path: { workspace_id: live.ws!.id, handle: apiHandle(handle) } } }), AGENTS);
 
-/* ---------- models: the organisation's own keys, your own, and each agent's model ---------- */
+/* ---------- models: the Team workspace's own keys, your own, and each agent's model ---------- */
 
 export const myModels = () => unwrap(api.GET("/v1/me/models"));
 export const myDefaultModelSaved = (model: string | null) => send(api.PUT("/v1/me/models", { body: { default_model: model } }), MODELS);
@@ -371,10 +387,16 @@ export const ruleSaved = (handle: string, content: string, base: number) =>
     api.PUT("/v1/workspaces/{workspace_id}/rules/{handle}", { params: { path: { workspace_id: live.ws!.id, handle } }, body: { content, base_version: base } }),
   );
 export const skills = () => unwrap(api.GET("/v1/workspaces/{workspace_id}/skills", wsPath()));
+export type SkillRegistry = Schemas["SkillRegistryRead"];
+export type SkillRegistryItem = Schemas["SkillRegistryItemRead"];
+export const skillRegistry = () => unwrap(api.GET("/v1/workspaces/{workspace_id}/skills/registry", wsPath()));
 export const skillSaved = (name: string, content: string, base: number) =>
   unwrap(
     api.PUT("/v1/workspaces/{workspace_id}/skills/{name}", { params: { path: { workspace_id: live.ws!.id, name } }, body: { content, base_version: base } }),
   );
+export type GitHubSkillPreview = Schemas["GitHubSkillPreviewRead"];
+export const skillFetchedFromGitHub = (source: string) =>
+  unwrap(api.POST("/v1/workspaces/{workspace_id}/skills/fetch-github", { params: { path: { workspace_id: live.ws!.id } }, body: { source } }));
 
 /* ---------- GitHub ---------- */
 
@@ -405,9 +427,10 @@ export async function repoConnected(pid: string, r: Schemas["RepoOption"] | null
   );
 }
 
-/* ---------- Network: the hosts Kai's sandboxes may reach besides the model API ---------- */
+/* ---------- Network policy: the hosts Kai's sandboxes may reach besides the model API ---------- */
+// One policy: the workspace's optional limit, and each project's choice within it (new sessions pin it).
 export type SandboxNetwork = Schemas["SandboxNetworkRead"];
-type NetworkBody = Schemas["SandboxNetworkUpdate"];
+type NetworkBody = Schemas["SandboxNetworkUpdate"] & { limited?: boolean };
 
 export async function sandboxNetwork(projectId?: string): Promise<SandboxNetwork> {
   if (!projectId) return unwrap(api.GET("/v1/workspaces/{workspace_id}/coding/network", wsPath()));
@@ -419,11 +442,11 @@ export async function sandboxNetwork(projectId?: string): Promise<SandboxNetwork
 }
 
 export async function sandboxNetworkSaved(body: NetworkBody, projectId?: string): Promise<SandboxNetwork> {
-  if (!projectId) return unwrap(api.PUT("/v1/workspaces/{workspace_id}/coding/network", { ...wsPath(), body }));
+  if (!projectId) return unwrap(api.PUT("/v1/workspaces/{workspace_id}/coding/network", { ...wsPath(), body: { ...body, limited: body.limited ?? false } }));
   return unwrap(
     api.PUT("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/network", {
       params: { path: { workspace_id: live.ws!.id, project_id: projectId } },
-      body,
+      body: { presets: body.presets, hosts: body.hosts },
     }),
   );
 }
@@ -436,9 +459,77 @@ export async function cloudEnvironment(projectId: string): Promise<CloudEnvironm
     }),
   );
 }
-export async function cloudEnvironmentSaved(projectId: string, body: Schemas["EnvironmentUpdate"]): Promise<CloudEnvironment> {
+export async function cloudEnvironmentSaved(projectId: string, body: Schemas["EnvironmentSave"]): Promise<CloudEnvironment> {
   return unwrap(
     api.PUT("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/environment", {
+      params: { path: { workspace_id: live.ws!.id, project_id: projectId } },
+      body,
+    }),
+  );
+}
+
+/* ---------- Host secrets: write-only values the sandbox's proxy adds to one host's requests ---------- */
+export type CodingSecret = Schemas["CodingSecretRead"];
+const secretPath = (projectId: string) => ({ workspace_id: live.ws!.id, project_id: projectId });
+
+export async function codingSecrets(projectId: string): Promise<CodingSecret[]> {
+  return unwrap(api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/secrets", { params: { path: secretPath(projectId) } }));
+}
+export async function codingSecretSaved(projectId: string, name: string, body: Schemas["CodingSecretSave"]): Promise<CodingSecret> {
+  return unwrap(
+    api.PUT("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/secrets/{name}", {
+      params: { path: { ...secretPath(projectId), name } },
+      body,
+    }),
+  );
+}
+export async function codingSecretDeleted(projectId: string, name: string): Promise<void> {
+  await unwrap(
+    api.DELETE("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/secrets/{name}", {
+      params: { path: { ...secretPath(projectId), name } },
+    }),
+  );
+}
+
+/* ---------- Shared secrets: kept once for the workspace, used by projects that reference them by name ---------- */
+export type SharedSecret = Schemas["SharedSecretRead"];
+
+export async function sharedSecrets(): Promise<SharedSecret[]> {
+  return unwrap(api.GET("/v1/workspaces/{workspace_id}/coding/shared-secrets", wsPath()));
+}
+export async function sharedSecretSaved(name: string, body: Schemas["SharedSecretSave"]): Promise<SharedSecret> {
+  return unwrap(
+    api.PUT("/v1/workspaces/{workspace_id}/coding/shared-secrets/{name}", {
+      params: { path: { workspace_id: live.ws!.id, name } },
+      body,
+    }),
+  );
+}
+export async function sharedSecretDeleted(name: string): Promise<void> {
+  await unwrap(
+    api.DELETE("/v1/workspaces/{workspace_id}/coding/shared-secrets/{name}", {
+      params: { path: { workspace_id: live.ws!.id, name } },
+    }),
+  );
+}
+
+// Kai's workers' models and effort levels: the workspace's, and a project's over them (new sessions pin them).
+export type CodingWorkers = Schemas["CodingWorkersRead"];
+type WorkersBody = Schemas["CodingWorkersUpdate"];
+
+export async function codingWorkers(projectId?: string): Promise<CodingWorkers> {
+  if (!projectId) return unwrap(api.GET("/v1/workspaces/{workspace_id}/coding/workers", wsPath()));
+  return unwrap(
+    api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/workers", {
+      params: { path: { workspace_id: live.ws!.id, project_id: projectId } },
+    }),
+  );
+}
+
+export async function codingWorkersSaved(body: WorkersBody, projectId?: string): Promise<CodingWorkers> {
+  if (!projectId) return unwrap(api.PUT("/v1/workspaces/{workspace_id}/coding/workers", { ...wsPath(), body }));
+  return unwrap(
+    api.PUT("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/workers", {
       params: { path: { workspace_id: live.ws!.id, project_id: projectId } },
       body,
     }),

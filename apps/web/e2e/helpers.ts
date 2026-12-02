@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 export const PASSWORD = "e2e-only-password-1234";
 
@@ -14,14 +14,42 @@ export function newUser(name = "Ada Tester") {
   return { name, email: `e2e-${tag}@example.com`, password: PASSWORD };
 }
 
+/** Wait for the verification email job, including a replacement after resending. */
+export async function verificationToken(page: Page, previous?: string) {
+  let token: string | undefined;
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get("/api/e2e/verification-token", { headers: WRITE });
+        if (!response.ok()) return false;
+        ({ token } = (await response.json()) as { token: string });
+        return Boolean(token && token !== previous);
+      },
+      { message: "Waiting for a new verification email" },
+    )
+    .toBe(true);
+  return token!;
+}
+
+async function verifyEmail(page: Page) {
+  const token = await verificationToken(page);
+  const verified = await page.request.post("/v1/auth/verify-email", { headers: WRITE, data: { token } });
+  expect(verified.status()).toBe(204);
+}
+
 export async function signUp(page: Page, user = newUser()) {
   // Independent workspace tests opt out of first-account setup; onboarding has its own flow tests.
-  await page.goto("/signup?next=%2F");
+  await page.goto("/signup");
   await page.getByLabel("Name", { exact: true }).fill(user.name);
   await page.getByLabel("Email", { exact: true }).fill(user.email);
   await page.getByLabel("Password", { exact: true }).fill(user.password);
+  await page.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
-  // Explicit return destinations bypass first-account setup for independent workspace tests.
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
+  await verifyEmail(page);
+  const workspaces = (await (await page.request.get("/v1/workspaces")).json()) as { slug: string }[];
+  await page.goto(`/w/${workspaces[0]!.slug}`);
   await expect(page).toHaveURL(/\/w\/[^/]+$/);
   return user;
 }
@@ -30,7 +58,7 @@ export async function signUp(page: Page, user = newUser()) {
 export async function createOrganisation(page: Page, name = "Test organisation") {
   const response = await page.request.post("/v1/workspaces", {
     headers: { "X-Requested-With": "e2e" },
-    data: { kind: "organization", name },
+    data: { kind: "team", name },
   });
   expect(response.status()).toBe(201);
   const workspace = await response.json();
@@ -87,10 +115,16 @@ export async function createTask(page: Page, workspaceId: string, projectId: str
   return (await created.json()) as { id: string; key: string };
 }
 
+/** Pick an option from a revamped SelectField (Radix combobox + portaled listbox). */
+export async function pickSelect(page: Page, trigger: Locator, option: string | RegExp) {
+  await trigger.click();
+  await page.getByRole("option", { name: option, exact: typeof option === "string" }).click();
+}
+
 /** A mode is selected inside +; checking it must not change it or send a message. */
 export async function expectComposerMode(page: Page, name: "Discuss" | "Plan" | "Build" | "Review") {
-  const plus = page.getByRole("button", { name: /^(Project and mode|Mode)$/ });
-  const menu = page.getByRole("dialog", { name: /^(Project and mode|Mode)$/ });
+  const plus = page.getByRole("button", { name: /^(Chat options|Project and mode|Mode)$/ });
+  const menu = page.getByRole("dialog", { name: /^(Chat options|Project and mode|Mode)$/ });
   if (!(await menu.isVisible())) await plus.click();
   await expect(menu.getByRole("button", { name, exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");

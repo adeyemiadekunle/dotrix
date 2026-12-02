@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type ProxyOptions } from "vite";
 
+import { lucideDirectImports } from "../../scripts/vite-lucide-direct";
 import { iconSubset } from "./icons-plugin";
 
 // The web app and the API share one origin, so the session cookies the API sets are first-party
@@ -20,10 +21,24 @@ export default defineConfig(({ mode }) => {
     root: appRoot,
     envDir: appRoot,
     envPrefix: "VITE_",
-    plugins: [react(), tailwindcss(), iconSubset(fileURLToPath(new URL("./src", import.meta.url)))],
+    plugins: [lucideDirectImports(import.meta.url), react(), tailwindcss(), iconSubset(fileURLToPath(new URL("./src", import.meta.url)))],
     resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },
     server: { port: 3000, strictPort: true, proxy },
     preview: { port: 3000, strictPort: true, proxy },
-    build: { outDir: env.DOTRIX_WEB_OUT_DIR || "dist" },
+    build: {
+      outDir: env.DOTRIX_WEB_OUT_DIR || "dist",
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "vendor-react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
+              { name: "vendor-tanstack", test: /node_modules[\\/]@tanstack[\\/]/, priority: 25 },
+              { name: "vendor-ui", test: /node_modules[\\/](@ui-sdk|radix-ui|lucide-react|sonner)[\\/]/, priority: 20 },
+              { name: "vendor-markdown", test: /node_modules[\\/](react-markdown|remark-|rehype-|unified|mdast-|micromark|hast-)/, priority: 15 },
+            ],
+          },
+        },
+      },
+    },
   };
 });

@@ -1,6 +1,5 @@
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Search results. dotrix adds the projects' documents.
+import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import type { CSSProperties, ReactNode } from "react";
 
 import { openTask } from "../core/actions";
@@ -72,12 +71,15 @@ export function Search() {
     ) : null;
   return (
     <div className="page" style={{ maxWidth: 860 }}>
+      <div className="ph" style={{ marginBottom: 14 }}>
+        <h1>Search</h1>
+      </div>
       <div className="inwrap" style={{ marginBottom: 14 }}>
         <Ic n="search" s={16} />
-        <DesignInput
+        <input
           className="input input-lg"
           id="search-page-q"
-          placeholder="Search tasks, projects, people, files, documents, and comments"
+          placeholder="Search workspace…"
           value={q}
           onChange={(e) => setSearch(e.target.value)}
           style={{ paddingLeft: 34, fontSize: 15 }}
@@ -85,14 +87,24 @@ export function Search() {
           autoFocus
         />
       </div>
-      <div className="tabs" style={{ marginBottom: 18 }}>
-        {cats.map(([k, n]) => (
-          <button key={k} className={`tab ${cat === k ? "on" : ""}`} onClick={() => ((S.ui.searchCat = k), render())}>
-            {n}
-            <span className="cnt">{k === "all" ? total : r[k].length}</span>
-          </button>
-        ))}
-      </div>
+      <Tabs
+        value={cat}
+        onValueChange={(next) => {
+          if (next) {
+            S.ui.searchCat = next as typeof cat;
+            render();
+          }
+        }}
+      >
+        <TabsList className="tabs" style={{ marginBottom: 18 }} aria-label="Search categories">
+          {cats.map(([k, n]) => (
+            <TabsTab key={k} value={k} className={`tab ${cat === k ? "on" : ""}`}>
+              {n}
+              <span className="cnt">{k === "all" ? total : r[k].length}</span>
+            </TabsTab>
+          ))}
+        </TabsList>
+      </Tabs>
       {!q ? (
         <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
           <span className="faint" style={{ fontSize: 12.5 }}>
@@ -214,9 +226,9 @@ export function Search() {
       ) : (
         <div className="panel">
           <Empty icon="search-x" title="No results found" text={`Nothing matches “${q}”. Check the spelling or try a broader term.`}>
-            <ActionButton className="btn btn-secondary btn-sm" onClick={() => setSearch("")}>
+            <button className="btn btn-secondary btn-sm" onClick={() => setSearch("")}>
               Clear search
-            </ActionButton>
+            </button>
           </Empty>
         </div>
       )}

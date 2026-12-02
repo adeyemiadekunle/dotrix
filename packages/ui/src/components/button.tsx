@@ -1,5 +1,7 @@
-import { ActionButton } from "./action-button";
+"use client";
+
 import * as React from "react";
+import { Button as UiButton, type ButtonActionDetails } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@dotrix/ui/lib/utils";
 import { Slot } from "radix-ui";
@@ -16,7 +18,7 @@ const buttonVariants = cva(
         outline: "btn-secondary",
         secondary: "btn-secondary",
         ghost: "btn-ghost",
-        link: "h-auto! px-0! text-accent underline-offset-4 hover:underline",
+        link: "h-auto! px-0! text-primary underline-offset-4 hover:underline",
       },
       size: {
         default: "",
@@ -36,19 +38,37 @@ const buttonVariants = cva(
   },
 );
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  asChild = false,
-  ...props
-}: React.ComponentProps<"button"> &
+type ButtonProps = Omit<React.ComponentProps<typeof UiButton>, "onClick" | "children"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
-  }) {
+    children?: React.ReactNode;
+    onClick?: (event: React.MouseEvent<HTMLButtonElement>, details?: ButtonActionDetails) => unknown;
+  };
+
+function Button({ className, variant = "default", size = "default", asChild = false, children, onClick, render, ...props }: ButtonProps) {
   const classes = cn(buttonVariants({ variant, size, className }));
-  if (asChild) return <Slot.Root data-slot="button" className={classes} {...props} />;
-  return <ActionButton data-slot="button" className={classes} {...props} />;
+  const handleClick = onClick
+    ? (event: React.MouseEvent<HTMLElement>, details: ButtonActionDetails) =>
+        (onClick as (event: React.MouseEvent<HTMLElement>, details: ButtonActionDetails) => unknown)(event, details)
+    : undefined;
+
+  if (asChild) {
+    if (React.isValidElement(children)) {
+      return <UiButton data-variant={variant} data-size={size} className={classes} onClick={handleClick} render={children} {...props} />;
+    }
+    return (
+      <Slot.Root data-slot="button" data-variant={variant} data-size={size} className={classes} {...(props as React.ComponentProps<typeof Slot.Root>)}>
+        {children}
+      </Slot.Root>
+    );
+  }
+
+  return (
+    <UiButton data-variant={variant} data-size={size} className={classes} onClick={handleClick} render={render} {...props}>
+      {children}
+    </UiButton>
+  );
 }
 
 export { Button, buttonVariants };
+export type { ButtonProps };

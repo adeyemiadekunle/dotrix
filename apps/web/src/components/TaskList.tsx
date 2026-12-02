@@ -1,7 +1,7 @@
-import { SelectionInput } from "@dotrix/ui/components/selection-input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Shared task list: the editable cells, a row, the
 // grouped list with inline add and bulk selection, an activity line, and the small task row.
+import { canManageIssues } from "../core/can";
+import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Fragment, useState, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
 import { openPop, openTask, toggleDone, updateTask } from "../core/actions";
@@ -36,38 +36,58 @@ export const LCOLS: Record<string, [string, string]> = {
 };
 export function CellStatus({ t }: { t: Task }) {
   return (
-    <button className="pillbtn" onClick={pop("status", t)} aria-label={`Status: ${ST[t.status].name}`}>
+    <ActionButton className="pillbtn" onClick={pop("status", t)} aria-label={`Status for ${t.key}: ${ST[t.status].name}`}>
       <StPill st={t.status} />
-    </button>
+    </ActionButton>
   );
 }
 export function CellAssignee({ t }: { t: Task }) {
   const w = who(t.assignee);
+  if (!canManageIssues())
+    return (
+      <span className="pillbtn">
+        <Av id={t.assignee} cls="sm" tip={false} />
+        {w?.name ?? "Unassigned"}
+      </span>
+    );
   return (
-    <button className={`pillbtn ${w ? "" : "empty"}`} onClick={pop("assignee", t)} aria-label="Assignee">
+    <ActionButton className={`pillbtn ${w ? "" : "empty"}`} onClick={pop("assignee", t)} aria-label={`Assignee for ${t.key}`}>
       <Av id={t.assignee} cls="sm" tip={false} />
       <span className="trunc">{w ? w.name : "Unassigned"}</span>
-    </button>
+    </ActionButton>
   );
 }
 export function CellPrio({ t }: { t: Task }) {
   return (
-    <button className={`pillbtn ${t.priority === "none" ? "empty" : ""}`} onClick={pop("priority", t)} aria-label="Priority">
+    <ActionButton
+      className={`pillbtn ${t.priority === "none" ? "empty" : ""}`}
+      onClick={pop("priority", t)}
+      aria-label={`Priority for ${t.key}: ${PR[t.priority].name}`}
+    >
       <PrPill p={t.priority} />
-    </button>
+    </ActionButton>
   );
 }
 export function CellDue({ t }: { t: Task }) {
   return (
-    <button className={`pillbtn ${t.due ? (isOver(t) ? "over" : "") : "empty"}`} onClick={pop("date", t, { field: "due" })} aria-label="Due date">
+    <ActionButton
+      className={`pillbtn ${t.due ? (isOver(t) ? "over" : "") : "empty"}`}
+      onClick={pop("date", t, { field: "due" })}
+      aria-label={`Due date for ${t.key}`}
+    >
       <Ic n="calendar" s={13} />
       {t.due ? <span className="num">{relDate(t.due)}</span> : <span>Set date</span>}
-    </button>
+    </ActionButton>
   );
 }
 function CellLabels({ t }: { t: Task }) {
   return (
-    <button className={`pillbtn ${t.labels.length ? "" : "empty"}`} onClick={pop("labels", t)} aria-label="Labels" style={{ gap: 4, overflow: "hidden" }}>
+    <ActionButton
+      className={`pillbtn ${t.labels.length ? "" : "empty"}`}
+      onClick={pop("labels", t)}
+      aria-label={`Labels for ${t.key}`}
+      style={{ gap: 4, overflow: "hidden" }}
+    >
       {t.labels.length ? (
         <>
           {t.labels.slice(0, 2).map((l) => (
@@ -85,16 +105,16 @@ function CellLabels({ t }: { t: Task }) {
           <span>Add</span>
         </>
       )}
-    </button>
+    </ActionButton>
   );
 }
 export function CellProject({ t }: { t: Task }) {
   const p = proj(t.project);
   return (
-    <button className="pillbtn" onClick={pop("project", t)} aria-label="Project">
+    <ActionButton className="pillbtn" onClick={pop("project", t)} aria-label={`Project for ${t.key}`}>
       <span className="pdot" style={css({ "--c": pColor(p) })} />
       <span className="trunc">{p?.name}</span>
-    </button>
+    </ActionButton>
   );
 }
 const CELL: Record<string, (p: { t: Task }) => ReactElement> = {
@@ -137,19 +157,19 @@ function TitleCell({ t }: { t: Task }) {
       }}
     >
       {t.subtasks.length ? (
-        <span
+        <ActionButton
           className="ibtn ibtn-xs"
           onClick={(e) => {
             e.stopPropagation();
             openRows[t.id] = !open;
             render();
           }}
-          aria-label={`${open ? "Hide" : "Show"} subtasks`}
+          aria-label={`${open ? "Hide" : "Show"} subtasks for ${t.key}`}
           aria-expanded={Boolean(open)}
           style={{ marginLeft: -4 }}
         >
           <Ic n={open ? "chevron-down" : "chevron-right"} s={13} />
-        </span>
+        </ActionButton>
       ) : (
         <span style={{ width: 18, flexShrink: 0 }} />
       )}
@@ -172,7 +192,17 @@ function TitleCell({ t }: { t: Task }) {
           aria-label="Task title"
         />
       ) : (
-        <span className="tt">{t.title}</span>
+        <ActionButton
+          className="tt rounded-xs border-0 bg-transparent p-0 text-left hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+          style={{ cursor: "pointer" }}
+          onClick={(e) => {
+            e.stopPropagation();
+            openTask(t.id);
+          }}
+          aria-label={`Open ${t.key}: ${t.title}`}
+        >
+          {t.title}
+        </ActionButton>
       )}
       {t.recur && (
         <span className="meta-mini" data-tip={`Repeats ${t.recur.toLowerCase()}`}>
@@ -212,15 +242,16 @@ function TaskRow({ t, cols, tpl, group, complete, drag = true }: { t: Task; cols
         </div>
         <div className="c-check">
           {complete ? (
-            <SelectionInput
+            <input
               type="checkbox"
               className="check round"
               checked={t.status === "done"}
+              disabled={t.status !== "done" && !canManageIssues()}
               onChange={() => toggleDone(t.id)}
               aria-label={`Mark ${t.title} complete`}
             />
           ) : (
-            <SelectionInput
+            <input
               type="checkbox"
               className="check"
               checked={sel}
@@ -243,7 +274,11 @@ function TaskRow({ t, cols, tpl, group, complete, drag = true }: { t: Task; cols
           );
         })}
         <div className="c-more">
-          <ActionButton className="ibtn ibtn-sm" onClick={(e) => openPop(e.currentTarget, "ctx", { ctx: "task", id: t.id })} aria-label="More actions">
+          <ActionButton
+            className="ibtn ibtn-sm"
+            onClick={(e) => openPop(e.currentTarget, "ctx", { ctx: "task", id: t.id })}
+            aria-label={`More actions for ${t.key}`}
+          >
             <Ic n="ellipsis" s={15} />
           </ActionButton>
         </div>
@@ -252,7 +287,7 @@ function TaskRow({ t, cols, tpl, group, complete, drag = true }: { t: Task; cols
         <div className="subrows">
           {t.subtasks.map((s) => (
             <div key={s.id} className={`subrow ${s.done ? "done" : ""}`}>
-              <SelectionInput type="checkbox" className="check" checked={s.done} onChange={() => toggleSub(t, s.id)} aria-label="Complete subtask" />
+              <input type="checkbox" className="check" checked={s.done} onChange={() => toggleSub(t, s.id)} aria-label="Complete subtask" />
               <span>{s.title}</span>
             </div>
           ))}
@@ -313,11 +348,17 @@ export function ListView({
   const total = all.length;
   if (!total)
     return (
-      <Empty icon="list-checks" title="No tasks here" text="Add a task to get things moving.">
-        <ActionButton className="btn btn-primary btn-sm" onClick={() => newTask({ project })}>
-          <Ic n="plus" s={14} />
-          New task
-        </ActionButton>
+      <Empty
+        icon="list-checks"
+        title="No tasks here"
+        text={canManageIssues() ? "Add a task to get things moving." : "Tasks will appear here when an Owner or Admin creates them."}
+      >
+        {canManageIssues() && (
+          <button className="btn btn-primary btn-sm" onClick={() => newTask({ project })}>
+            <Ic n="plus" s={14} />
+            New task
+          </button>
+        )}
       </Empty>
     );
   const v = S.views[k];
@@ -332,7 +373,7 @@ export function ListView({
           <div />
           <div>
             {!complete && (
-              <SelectionInput
+              <input
                 type="checkbox"
                 className="check"
                 checked={nSel > 0 && nSel === total}
@@ -348,12 +389,24 @@ export function ListView({
               />
             )}
           </div>
-          <div onClick={() => sortBy("title")} style={{ cursor: "pointer" }}>
-            Task {v?.sort.f === "title" && <Ic n={v.sort.dir > 0 ? "arrow-up" : "arrow-down"} s={11} />}
+          <div>
+            <ActionButton
+              className="font-inherit inline-flex items-center gap-1 rounded-xs border-0 bg-transparent p-0 text-left text-inherit focus-visible:outline-2 focus-visible:outline-primary"
+              style={{ cursor: "pointer" }}
+              onClick={() => sortBy("title")}
+            >
+              Task {v?.sort.f === "title" && <Ic n={v.sort.dir > 0 ? "arrow-up" : "arrow-down"} s={11} />}
+            </ActionButton>
           </div>
           {cols.map((c) => (
-            <div key={c} onClick={() => sortBy(c === "labels" ? "manual" : c)} style={{ cursor: "pointer" }}>
-              {LCOLS[c]![0]} {v?.sort.f === c && <Ic n={v.sort.dir > 0 ? "arrow-up" : "arrow-down"} s={11} />}
+            <div key={c}>
+              <ActionButton
+                className="font-inherit inline-flex items-center gap-1 rounded-xs border-0 bg-transparent p-0 text-left text-inherit focus-visible:outline-2 focus-visible:outline-primary"
+                style={{ cursor: "pointer" }}
+                onClick={() => sortBy(c === "labels" ? "manual" : c)}
+              >
+                {LCOLS[c]![0]} {v?.sort.f === c && <Ic n={v.sort.dir > 0 ? "arrow-up" : "arrow-down"} s={11} />}
+              </ActionButton>
             </div>
           ))}
           <div />
@@ -373,15 +426,15 @@ export function ListView({
                       render();
                     }}
                     aria-expanded={!coll}
-                    aria-label="Toggle group"
+                    aria-label={`Toggle group ${g.name}`}
                   >
                     <Ic n={coll ? "chevron-right" : "chevron-down"} s={13} />
                   </ActionButton>
                   {g.html}
                   <span>{g.name}</span>
                   <span className="cnt">{g.tasks.length}</span>
-                  {!noAdd && (
-                    <ActionButton className="ibtn ibtn-xs" onClick={() => startComposer(k, g.key, g.set || {})} aria-label={`Add task to ${g.name}`}>
+                  {!noAdd && canManageIssues() && (
+                    <ActionButton className="ibtn ibtn-xs" onClick={() => startComposer(k, g.key, g.set || {})} aria-label={`Quick add task to ${g.name}`}>
                       <Ic n="plus" s={13} />
                     </ActionButton>
                   )}
@@ -390,13 +443,14 @@ export function ListView({
               {!coll && g.tasks.map((t) => <TaskRow key={t.id} t={t} cols={cols} tpl={tpl} group={g.key} complete={complete} drag={drag !== false} />)}
               {!coll &&
                 !noAdd &&
+                canManageIssues() &&
                 (comp ? (
                   <Composer k={k} g={g} />
                 ) : (
-                  <button className="addrow" onClick={() => startComposer(k, g.key, g.set || {})}>
+                  <ActionButton className="addrow" onClick={() => startComposer(k, g.key, g.set || {})} aria-label={`Add task to ${g.name}`}>
                     <Ic n="plus" s={14} />
                     Add task
-                  </button>
+                  </ActionButton>
                 ))}
             </Fragment>
           );
@@ -428,24 +482,26 @@ function BulkBar({ ids }: { ids: string[] }) {
     <div className="bulkbar enter" role="toolbar" aria-label="Bulk actions">
       <b style={{ fontWeight: 600 }}>{n} selected</b>
       <span className="sep" />
-      <ActionButton className="btn btn-sm" onClick={(e) => openPop(e.currentTarget, "bulk-status")}>
+      <button className="btn btn-sm" onClick={(e) => openPop(e.currentTarget, "bulk-status")}>
         <Ic n="circle-dot" s={14} />
         Status
-      </ActionButton>
-      <ActionButton className="btn btn-sm" onClick={(e) => openPop(e.currentTarget, "bulk-assignee")}>
-        <Ic n="user" s={14} />
-        Assignee
-      </ActionButton>
-      <ActionButton className="btn btn-sm" onClick={(e) => openPop(e.currentTarget, "bulk-priority")}>
+      </button>
+      {canManageIssues() && (
+        <button className="btn btn-sm" onClick={(e) => openPop(e.currentTarget, "bulk-assignee")}>
+          <Ic n="user" s={14} />
+          Assignee
+        </button>
+      )}
+      <button className="btn btn-sm" onClick={(e) => openPop(e.currentTarget, "bulk-priority")}>
         <Ic n="signal-high" s={14} />
         Priority
-      </ActionButton>
-      <ActionButton className="btn btn-sm" onClick={del}>
+      </button>
+      <button className="btn btn-sm" onClick={del}>
         <Ic n="trash-2" s={14} />
         Delete
-      </ActionButton>
+      </button>
       <span className="sep" />
-      <ActionButton
+      <button
         className="btn btn-sm"
         onClick={() => {
           S.ui.sel.clear();
@@ -454,7 +510,7 @@ function BulkBar({ ids }: { ids: string[] }) {
         aria-label="Clear selection"
       >
         <Ic n="x" s={14} />
-      </ActionButton>
+      </button>
     </div>
   );
 }
@@ -495,14 +551,12 @@ export function MiniRow({ t, av = true, noProj }: { t: Task; av?: boolean; noPro
         e.preventDefault();
         openPop(e.currentTarget, "ctx", { ctx: "task", id: t.id });
       }}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && openTask(t.id)}
     >
-      <SelectionInput
+      <input
         type="checkbox"
-        className="check round"
+        className="check"
         checked={t.status === "done"}
+        disabled={t.status !== "done" && !canManageIssues()}
         onClick={(e) => e.stopPropagation()}
         onChange={() => toggleDone(t.id)}
         aria-label={`Complete ${t.title}`}
@@ -510,7 +564,16 @@ export function MiniRow({ t, av = true, noProj }: { t: Task; av?: boolean; noPro
       <span data-tip={ST[t.status].name}>
         <StIcon st={t.status} />
       </span>
-      <span className="tt">{t.title}</span>
+      <ActionButton
+        className="tt rounded-xs border-0 bg-transparent p-0 text-left hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+        style={{ cursor: "pointer" }}
+        onClick={(e) => {
+          e.stopPropagation();
+          openTask(t.id);
+        }}
+      >
+        {t.title}
+      </ActionButton>
       {!noProj && (
         <span className="pj hide-m">
           <span className="pdot" style={css({ "--c": pColor(p) })} />

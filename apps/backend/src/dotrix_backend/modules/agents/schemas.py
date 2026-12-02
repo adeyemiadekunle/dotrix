@@ -33,12 +33,12 @@ class RunCreate(BaseModel):
         default=None,
         max_length=100,
         description="For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; "
-        "needs agents:choose_model unless it's the project's). Fixed for the whole conversation; omit to use "
-        "the project's model.",
+        "available through your connected provider). Fixed for the conversation. Omit to use your preference "
+        "or the project default.",
     )
     chat_runtime: ChatRuntime | None = Field(
         default=None,
-        description="For a new project conversation: `deepagents` (default) or the opt-in read-only `fx` preview. "
+        description="For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. "
         "A conversation keeps its runtime; omit on follow-up.",
     )
     work_mode: WorkMode | None = Field(
@@ -287,7 +287,7 @@ class WorkspaceRunCreate(BaseModel):
         "Fixed from then on; 409 `scope_locked` if a continuation sends others",
     )
     agent: AgentChoice = Field(default="auto", description="`auto` or one of the workspace's agents")
-    model: str | None = Field(default=None, max_length=100, description="For a new conversation only")
+    model: str | None = Field(default=None, max_length=100, description="For a new conversation only. Choose a model from your connected providers.")
 
 
 class WorkspaceConversation(BaseModel):
@@ -433,6 +433,19 @@ class DecisionsRequest(BaseModel):
 
 class ThreadRename(BaseModel):
     title: str = Field(min_length=1, max_length=120)
+
+
+class ThreadCompactRequest(BaseModel):
+    model: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Optional new model to switch to in the compacted continuation conversation.",
+    )
+    instructions: str | None = Field(
+        default=None,
+        max_length=2_000,
+        description="Optional focus instructions to carry into the compacted conversation.",
+    )
 
 
 class PlanTaskRead(BaseModel):

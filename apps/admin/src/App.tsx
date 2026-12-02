@@ -1,31 +1,31 @@
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { AppShell, SideNav, SideNavItem, TopNav } from "@dotrix/ui/astryx";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // dotrix admin: the console for whoever operates dotrix. It has its own accounts and sign-in
 // (/v1/admin/*, never the web app's session) and reads the whole platform's health and use, across
 // every workspace, without what people wrote.
 import {
   ArrowUpRightIcon,
-  ChartBarIcon,
+  ChartColumnIcon,
   CodeIcon,
   CpuIcon,
   EyeIcon,
-  EyeSlashIcon,
-  ListBulletsIcon,
-  LockKeyIcon,
+  EyeOffIcon,
+  ListIcon,
+  LockKeyholeIcon,
   FingerprintIcon,
+  GaugeIcon,
   ScrollIcon,
-  SignOutIcon,
-  SquaresFourIcon,
-  UsersThreeIcon,
-  WarningCircleIcon,
-  WarningOctagonIcon,
-  type Icon,
-} from "@phosphor-icons/react";
+  LogOutIcon,
+  LayoutGridIcon,
+  UsersIcon,
+  CircleAlertIcon,
+  OctagonAlertIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { DotrixMark } from "@dotrix/ui/components/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 
 import { call, rawCall, refreshSession, send, type LoginChallenge, type Me } from "./api";
+import { DEMO_PATH, localDemo, localDemoAvailable } from "./demo-route";
 
 // The pages (and their charts and tables) load after sign-in, so the sign-in page is small and quick.
 const pages = () => import("./pages");
@@ -33,6 +33,7 @@ const Overview = lazy(() => pages().then((m) => ({ default: m.Overview })));
 const Runs = lazy(() => pages().then((m) => ({ default: m.Runs })));
 const FailuresPage = lazy(() => pages().then((m) => ({ default: m.FailuresPage })));
 const CodingPage = lazy(() => pages().then((m) => ({ default: m.CodingPage })));
+const ResourcesPage = lazy(() => pages().then((m) => ({ default: m.ResourcesPage })));
 const ModelsPage = lazy(() => pages().then((m) => ({ default: m.ModelsPage })));
 const WorkspacesPage = lazy(() => pages().then((m) => ({ default: m.WorkspacesPage })));
 const AuditPage = lazy(() => pages().then((m) => ({ default: m.AuditPage })));
@@ -42,33 +43,49 @@ const AdminsPage = lazy(() => pages().then((m) => ({ default: m.AdminsPage })));
 /** Where people who use dotrix sign in: the web app (`VITE_APP_URL`, set at build time). */
 const APP_URL = (import.meta.env.VITE_APP_URL as string | undefined) ?? "https://app.dotrix.cc";
 
-const PAGES: { id: string; label: string; icon: Icon; owner?: boolean }[] = [
-  { id: "overview", label: "Overview", icon: ChartBarIcon },
-  { id: "runs", label: "Runs", icon: ListBulletsIcon },
-  { id: "failures", label: "Failures", icon: WarningOctagonIcon },
-  { id: "coding", label: "Coding", icon: CodeIcon },
-  { id: "models", label: "Models", icon: CpuIcon },
-  { id: "workspaces", label: "Workspaces", icon: SquaresFourIcon },
-  { id: "audit", label: "Audit log", icon: ScrollIcon },
-  { id: "admins", label: "Admins", icon: UsersThreeIcon, owner: true },
-  { id: "trail", label: "Admin activity", icon: FingerprintIcon, owner: true },
+type AdminPage = { id: string; label: string; icon: LucideIcon; owner?: boolean; liveOnly?: boolean };
+
+const NAV_GROUPS: { title?: string; pages: AdminPage[] }[] = [
+  { pages: [{ id: "overview", label: "Overview", icon: ChartColumnIcon }] },
+  {
+    title: "Operations",
+    pages: [
+      { id: "runs", label: "Runs", icon: ListIcon },
+      { id: "failures", label: "Failures", icon: OctagonAlertIcon },
+      { id: "resources", label: "Resources", icon: GaugeIcon },
+    ],
+  },
+  {
+    title: "Agent usage",
+    pages: [
+      { id: "coding", label: "Coding", icon: CodeIcon },
+      { id: "models", label: "Models", icon: CpuIcon },
+    ],
+  },
+  {
+    title: "Governance",
+    pages: [
+      { id: "workspaces", label: "Workspaces", icon: LayoutGridIcon, liveOnly: true },
+      { id: "audit", label: "Audit log", icon: ScrollIcon },
+    ],
+  },
+  {
+    title: "Administration",
+    pages: [
+      { id: "admins", label: "Admins", icon: UsersIcon, owner: true },
+      { id: "trail", label: "Admin activity", icon: FingerprintIcon, owner: true },
+    ],
+  },
 ];
 
 function Mark({ size = 20 }: { size?: number }) {
-  const dots = [3, 10, 17].flatMap((y) => [3, 10, 17].map((x) => [x, y] as const));
-  return (
-    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-      {dots.map(([x, y]) => (
-        <circle key={`${x}${y}`} cx={x} cy={y} r={x === 10 && y === 10 ? 3.2 : 1.7} fill="var(--brand)" opacity={x === 10 && y === 10 ? 1 : 0.62} />
-      ))}
-    </svg>
-  );
+  return <DotrixMark size={size} color="var(--brand)" />;
 }
 
 function usePage(): [string, (p: string) => void] {
   const read = () => {
     const id = location.hash.replace(/^#\/?/, "").split("?")[0];
-    return PAGES.some((p) => p.id === id) ? id : "overview";
+    return id || "overview";
   };
   const [page, setPage] = useState(read);
   useEffect(() => {
@@ -116,41 +133,30 @@ function Login({ onAuth }: { onAuth: () => void }) {
         </span>
         <div>
           <h1>{first ? "Create the first admin account" : "Sign in to the console"}</h1>
-          <p className="ad-auth-sub">
-            {first
-              ? "This form is open only until the first account exists. The account is separate from any dotrix app account."
-              : "For whoever operates dotrix. A dotrix app account doesn't sign in here."}
-          </p>
-          {first && boot.data?.token_required && <p className="ad-auth-sub">Ask whoever deployed dotrix for the setup token (DOTRIX_ADMIN_BOOTSTRAP_TOKEN).</p>}
+          <p className="ad-auth-sub">{first ? "Operator account setup." : "Operator sign-in only."}</p>
+          {first && boot.data?.token_required && <p className="ad-auth-sub">Setup token required (DOTRIX_ADMIN_BOOTSTRAP_TOKEN).</p>}
         </div>
         {auth.isError && (
           <p className="ad-auth-error" role="alert">
-            <WarningCircleIcon size={16} weight="fill" />
+            <CircleAlertIcon size={16} />
             {auth.error.message}
           </p>
         )}
         {first && (
           <label>
             Name
-            <DesignInput className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required autoComplete="name" autoFocus />
+            <input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required autoComplete="name" autoFocus />
           </label>
         )}
         {first && boot.data?.token_required && (
           <label>
             Setup token
-            <DesignInput
-              className="input"
-              type="password"
-              value={f.token}
-              onChange={(e) => setF({ ...f, token: e.target.value })}
-              required
-              autoComplete="off"
-            />
+            <input className="input" type="password" value={f.token} onChange={(e) => setF({ ...f, token: e.target.value })} required autoComplete="off" />
           </label>
         )}
         <label>
           Email
-          <DesignInput
+          <input
             className="input"
             type="email"
             value={f.email}
@@ -163,7 +169,7 @@ function Login({ onAuth }: { onAuth: () => void }) {
         <label>
           {first ? "Password (at least 8 characters)" : "Password"}
           <span className="ad-pw">
-            <DesignInput
+            <input
               className="input"
               type={show ? "text" : "password"}
               value={f.password}
@@ -172,25 +178,24 @@ function Login({ onAuth }: { onAuth: () => void }) {
               minLength={first ? 8 : 1}
               autoComplete={first ? "new-password" : "current-password"}
             />
-            <ActionButton
-              type="button"
-              className="icon-btn"
-              onClick={() => setShow(!show)}
-              aria-label={show ? "Hide password" : "Show password"}
-              aria-pressed={show}
-            >
-              {show ? <EyeSlashIcon size={16} /> : <EyeIcon size={16} />}
-            </ActionButton>
+            <button type="button" className="icon-btn" onClick={() => setShow(!show)} aria-label={show ? "Hide password" : "Show password"} aria-pressed={show}>
+              {show ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
+            </button>
           </span>
         </label>
-        <ActionButton type="submit" className="btn btn-primary" disabled={auth.isPending}>
+        <button type="submit" className="btn btn-primary" disabled={auth.isPending}>
           {auth.isPending ? "Signing in…" : first ? "Create and sign in" : "Sign in"}
-        </ActionButton>
+        </button>
         <p className="ad-auth-foot">
-          <LockKeyIcon size={13} />
+          <LockKeyholeIcon size={13} />
           Sessions last 12 hours.
         </p>
       </form>
+      {import.meta.env.DEV && localDemoAvailable && (
+        <a className="ad-auth-out" href={DEMO_PATH}>
+          Open local demo
+        </a>
+      )}
       <a className="ad-auth-out" href={APP_URL}>
         Looking for dotrix? Open the app
         <ArrowUpRightIcon size={13} />
@@ -228,13 +233,13 @@ function SecondFactor({ challenge, onAuth, onBack }: { challenge: string; onAuth
         </div>
         {verify.isError && (
           <p className="ad-auth-error" role="alert">
-            <WarningCircleIcon size={16} weight="fill" />
+            <CircleAlertIcon size={16} />
             {verify.error.message}
           </p>
         )}
         <label>
           {recovery ? "Recovery code" : "Code"}
-          <DesignInput
+          <input
             className="input"
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -247,9 +252,9 @@ function SecondFactor({ challenge, onAuth, onBack }: { challenge: string; onAuth
             pattern={recovery ? undefined : "[0-9]{6}"}
           />
         </label>
-        <ActionButton type="submit" className="btn btn-primary" disabled={verify.isPending}>
+        <button type="submit" className="btn btn-primary" disabled={verify.isPending}>
           {verify.isPending ? "Checking…" : "Sign in"}
-        </ActionButton>
+        </button>
         <p className="ad-auth-foot">
           <button
             type="button"
@@ -303,22 +308,22 @@ function Enrol({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => voi
                 <li key={c}>{c}</li>
               ))}
             </ul>
-            <ActionButton type="button" className="btn btn-primary" onClick={onDone}>
+            <button type="button" className="btn btn-primary" onClick={onDone}>
               I&apos;ve saved these
-            </ActionButton>
+            </button>
           </>
         ) : !start.data ? (
           <>
             <p className="ad-auth-sub">Admins sign in with a code from an authenticator app as well as a password. Set it up now to continue.</p>
             {start.isError && (
               <p className="ad-auth-error" role="alert">
-                <WarningCircleIcon size={16} weight="fill" />
+                <CircleAlertIcon size={16} />
                 {start.error.message}
               </p>
             )}
-            <ActionButton type="button" className="btn btn-primary" disabled={start.isPending} onClick={() => start.mutate()}>
+            <button type="button" className="btn btn-primary" disabled={start.isPending} onClick={() => start.mutate()}>
               {start.isPending ? "Starting…" : "Set up an authenticator app"}
-            </ActionButton>
+            </button>
           </>
         ) : (
           <>
@@ -331,13 +336,13 @@ function Enrol({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => voi
             </p>
             {confirm.isError && (
               <p className="ad-auth-error" role="alert">
-                <WarningCircleIcon size={16} weight="fill" />
+                <CircleAlertIcon size={16} />
                 {confirm.error.message}
               </p>
             )}
             <label>
               Code from the app
-              <DesignInput
+              <input
                 className="input"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -349,9 +354,9 @@ function Enrol({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => voi
                 pattern="[0-9]{6}"
               />
             </label>
-            <ActionButton type="submit" className="btn btn-primary" disabled={confirm.isPending}>
+            <button type="submit" className="btn btn-primary" disabled={confirm.isPending}>
               {confirm.isPending ? "Checking…" : "Turn on two-factor sign-in"}
-            </ActionButton>
+            </button>
           </>
         )}
         {!confirm.data && (
@@ -427,17 +432,17 @@ function Accept({ token, onAuth }: { token: string; onAuth: () => void }) {
             </div>
             {accept.isError && (
               <p className="ad-auth-error" role="alert">
-                <WarningCircleIcon size={16} weight="fill" />
+                <CircleAlertIcon size={16} />
                 {accept.error.message}
               </p>
             )}
             <label>
               Name
-              <DesignInput className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required autoComplete="name" autoFocus />
+              <input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required autoComplete="name" autoFocus />
             </label>
             <label>
               Password (at least 12 characters)
-              <DesignInput
+              <input
                 className="input"
                 type="password"
                 value={f.password}
@@ -449,7 +454,7 @@ function Accept({ token, onAuth }: { token: string; onAuth: () => void }) {
             </label>
             <label>
               Repeat the password
-              <DesignInput
+              <input
                 className="input"
                 type="password"
                 value={f.again}
@@ -459,9 +464,9 @@ function Accept({ token, onAuth }: { token: string; onAuth: () => void }) {
               />
             </label>
             {mismatch && <p className="ad-auth-error">The passwords don&apos;t match.</p>}
-            <ActionButton type="submit" className="btn btn-primary" disabled={accept.isPending || mismatch}>
+            <button type="submit" className="btn btn-primary" disabled={accept.isPending || mismatch}>
               {accept.isPending ? "Creating…" : "Create my account"}
-            </ActionButton>
+            </button>
           </>
         )}
       </form>
@@ -488,21 +493,21 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
         {change.isSuccess ? (
           <>
             <p className="ad-auth-sub">Done. Your other sessions were signed out.</p>
-            <ActionButton type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" onClick={onClose}>
               Close
-            </ActionButton>
+            </button>
           </>
         ) : (
           <>
             {change.isError && (
               <p className="ad-auth-error" role="alert">
-                <WarningCircleIcon size={16} weight="fill" />
+                <CircleAlertIcon size={16} />
                 {change.error.message}
               </p>
             )}
             <label>
               Current password
-              <DesignInput
+              <input
                 className="input"
                 type="password"
                 value={f.current}
@@ -514,7 +519,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
             </label>
             <label>
               New password (at least 12 characters)
-              <DesignInput
+              <input
                 className="input"
                 type="password"
                 value={f.next}
@@ -526,7 +531,7 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
             </label>
             <label>
               Repeat the new password
-              <DesignInput
+              <input
                 className="input"
                 type="password"
                 value={f.again}
@@ -537,12 +542,12 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
             </label>
             {mismatch && <p className="ad-auth-error">The passwords don&apos;t match.</p>}
             <div className="ad-actions">
-              <ActionButton type="button" className="btn" onClick={onClose}>
+              <button type="button" className="btn" onClick={onClose}>
                 Cancel
-              </ActionButton>
-              <ActionButton type="submit" className="btn btn-primary" disabled={change.isPending || mismatch}>
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={change.isPending || mismatch}>
                 {change.isPending ? "Saving…" : "Change password"}
-              </ActionButton>
+              </button>
             </div>
           </>
         )}
@@ -552,12 +557,15 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
 }
 
 export function App() {
+  if (import.meta.env.DEV && localDemo) return <Console />;
+  return <SignedInApp />;
+}
+
+function SignedInApp() {
   const qc = useQueryClient();
   const [signedIn, setSignedIn] = useState(false);
   const [booting, setBooting] = useState(true);
-  const [page, go] = usePage();
   const [invite] = useState(inviteToken);
-  const [changing, setChanging] = useState(false);
 
   const me = useQuery({ queryKey: ["me"], queryFn: () => call<Me>("/admin/me"), enabled: signedIn, retry: false });
 
@@ -598,68 +606,83 @@ export function App() {
 
   if (me.data.must_enrol) return <Enrol onDone={() => void qc.invalidateQueries({ queryKey: ["me"] })} onSignOut={signOut} />;
 
+  return <Console account={me.data} onSignOut={signOut} />;
+}
+
+function Console({ account, onSignOut }: { account?: Me; onSignOut?: () => void }) {
+  const [requestedPage, go] = usePage();
+  const [changing, setChanging] = useState(false);
+  const isOwner = account?.role === "owner";
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    pages: group.pages.filter((p) => (!p.owner || isOwner) && (!p.liveOnly || account)),
+  })).filter((group) => group.pages.length > 0);
+  const page = visibleGroups.some((group) => group.pages.some((p) => p.id === requestedPage)) ? requestedPage : "overview";
+
   return (
-    <AppShell
-      height="auto"
-      variant="elevated"
-      contentPadding={0}
-      className="dotrix-admin-shell"
-      topNav={
-        <TopNav
-          label="Admin navigation"
-          heading={
-            <span className="ad-brand">
-              <Mark />
-              dotrix admin
-            </span>
-          }
-        />
-      }
-      sideNav={
-        <SideNav
-          aria-label="Pages"
-          collapsible
-          header={
-            <span className="ad-brand">
-              <Mark />
-              dotrix <em>admin</em>
-            </span>
-          }
-          footer={
-            <div className="ad-side-foot">
-              <span className="ad-who">
-                <b>{me.data.name}</b>
-                <span>{me.data.email}</span>
-              </span>
-              <ActionButton className="icon-btn" onClick={() => setChanging(true)} aria-label="Change password">
-                <LockKeyIcon size={17} />
-              </ActionButton>
-              <ActionButton className="icon-btn" onClick={signOut} aria-label="Sign out">
-                <SignOutIcon size={17} />
-              </ActionButton>
+    <div className="ad-shell">
+      <aside className="ad-side">
+        <span className="ad-brand">
+          <Mark />
+          dotrix <em>admin</em>
+        </span>
+        <nav aria-label="Pages">
+          {visibleGroups.map(({ title, pages }) => (
+            <div className="ad-nav-group" key={title ?? "overview"}>
+              {title && <h2>{title}</h2>}
+              <ul aria-label={title}>
+                {pages.map(({ id, label, icon: I }) => (
+                  <li key={id}>
+                    <a href={`#/${id}`} className={page === id ? "on" : undefined} aria-current={page === id ? "page" : undefined}>
+                      <I size={17} aria-hidden="true" />
+                      <span>{label}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
             </div>
-          }
-        >
-          {PAGES.filter((p) => !p.owner || me.data.role === "owner").map(({ id, label, icon: I }) => (
-            <SideNavItem key={id} label={label} href={`#/${id}`} isSelected={page === id} icon={<I size={18} />} />
           ))}
-        </SideNav>
-      }
-    >
-      <div className="ad-main">
+        </nav>
+        {account && (
+          <div className="ad-side-foot">
+            <span className="ad-who">
+              <b>{account.name}</b>
+              <span>{account.email}</span>
+            </span>
+            <button type="button" className="icon-btn" onClick={() => setChanging(true)} title="Change password" aria-label="Change password">
+              <LockKeyholeIcon size={17} />
+            </button>
+            <button type="button" className="icon-btn" onClick={onSignOut} title="Sign out" aria-label="Sign out">
+              <LogOutIcon size={17} />
+            </button>
+          </div>
+        )}
+      </aside>
+      <main className="ad-main">
+        {import.meta.env.DEV && !account && (
+          <div className="ad-demo-banner">
+            <span>
+              <strong>Admin demo</strong> · Sample data
+            </span>
+            <a className="link" href="/">
+              Exit demo
+            </a>
+          </div>
+        )}
         <Suspense fallback={<p className="state">Loading…</p>}>
           {page === "overview" && <Overview go={go} />}
           {page === "runs" && <Runs />}
           {page === "failures" && <FailuresPage />}
+          {page === "resources" && <ResourcesPage />}
           {page === "coding" && <CodingPage />}
           {page === "models" && <ModelsPage />}
           {page === "workspaces" && <WorkspacesPage />}
           {page === "audit" && <AuditPage />}
-          {page === "trail" && me.data.role === "owner" && <TrailPage />}
-          {page === "admins" && me.data.role === "owner" && <AdminsPage meId={me.data.id} />}
+          {page === "trail" && isOwner && <TrailPage />}
+          {page === "admins" && isOwner && <AdminsPage meId={account.id} />}
         </Suspense>
-      </div>
-      {changing && <ChangePassword onClose={() => setChanging(false)} />}
-    </AppShell>
+      </main>
+      {account && changing && <ChangePassword onClose={() => setChanging(false)} />}
+    </div>
   );
 }

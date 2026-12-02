@@ -1,7 +1,6 @@
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // A project's uploaded files, under Knowledge: search, type, sort, grid or list, drop to upload.
 // Documents are also converted to Markdown into the project's knowledge, for the agents.
+import { SelectField } from "@dotrix/ui/components/select";
 import type { CSSProperties, ReactNode } from "react";
 
 import { openPop, openTask } from "../core/actions";
@@ -35,7 +34,7 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
         {lead}
         <div className="inwrap">
           <Ic n="search" s={13} />
-          <DesignInput
+          <input
             className="input search-sm"
             placeholder="Search files"
             value={u.fileQ}
@@ -43,39 +42,29 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
             aria-label="Search files"
           />
         </div>
-        <select
-          className="select"
-          style={{ height: 26, width: "auto", fontSize: 12 }}
-          value={ft}
-          onChange={(e) => set("fileType", e.target.value)}
+        <SelectField
+          size="sm"
           aria-label="Filter by type"
-        >
-          <option value="all">All types</option>
-          {Object.entries(FT)
-            .filter(([k]) => k !== "other")
-            .map(([k, v]) => (
-              <option key={k} value={k}>
-                {v.n}
-              </option>
-            ))}
-        </select>
-        <select
-          className="select"
-          style={{ height: 26, width: "auto", fontSize: 12 }}
-          value={sort}
-          onChange={(e) => set("fileSort", e.target.value)}
+          value={ft}
+          onValueChange={(value) => set("fileType", value)}
+          options={[
+            { value: "all", label: "All types" },
+            ...Object.entries(FT)
+              .filter(([k]) => k !== "other")
+              .map(([k, v]) => ({ value: k, label: v.n })),
+          ]}
+        />
+        <SelectField
+          size="sm"
           aria-label="Sort"
-        >
-          {[
+          value={sort}
+          onValueChange={(value) => set("fileSort", value)}
+          options={[
             ["date", "Newest"],
             ["name", "Name"],
             ["type", "Type"],
-          ].map(([k, n]) => (
-            <option key={k} value={k}>
-              Sort: {n}
-            </option>
-          ))}
-        </select>
+          ].map(([k, n]) => ({ value: k, label: `Sort: ${n}` }))}
+        />
         <span className="sp" />
         <div className="seg">
           {(
@@ -99,7 +88,7 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
         <label className="dropzone" data-dropzone={pid} style={{ marginBottom: 16 }}>
           <Ic n="upload-cloud" s={18} />
           <span>
-            Drop files here or <span className="link">browse</span> — documents are also converted for the agents to read
+            Drop files here or <span className="link">browse</span>
           </span>
           <input type="file" multiple hidden onChange={(e) => handleFiles(e.target.files, { project: pid })} />
         </label>
@@ -132,7 +121,7 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
           <Empty
             icon={filtered ? "search-x" : "folder-open"}
             title={filtered ? "No results found" : "No files yet"}
-            text={filtered ? "No files match your search." : "Upload designs, documents, and assets to share them with the project."}
+            text={filtered ? "No files match your search." : "Upload files to share with this project."}
           />
         ) : view === "grid" ? (
           <div className="fgrid">
@@ -152,13 +141,13 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
                     {f.size} · {mem(f.by)?.name.split(" ")[0]} · {ago(f.at)}
                   </span>
                 </div>
-                <ActionButton
+                <button
                   className="ibtn ibtn-xs more"
                   onClick={(e) => (e.stopPropagation(), openPop(e.currentTarget, "ctx", { ctx: "file", id: f.id }))}
                   aria-label="File options"
                 >
                   <Ic n="ellipsis" s={13} />
-                </ActionButton>
+                </button>
               </div>
             ))}
           </div>
@@ -208,13 +197,9 @@ export function Files({ pid, lead }: { pid: string; lead?: ReactNode }) {
                       {ago(f.at)}
                     </td>
                     <td>
-                      <ActionButton
-                        className="ibtn ibtn-sm"
-                        onClick={(e) => openPop(e.currentTarget, "ctx", { ctx: "file", id: f.id })}
-                        aria-label="File options"
-                      >
+                      <button className="ibtn ibtn-sm" onClick={(e) => openPop(e.currentTarget, "ctx", { ctx: "file", id: f.id })} aria-label="File options">
                         <Ic n="ellipsis" s={14} />
-                      </ActionButton>
+                      </button>
                     </td>
                   </tr>
                 ))}

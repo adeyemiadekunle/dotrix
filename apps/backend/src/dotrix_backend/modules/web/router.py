@@ -9,37 +9,44 @@ own paths, and send the browser on (to GitHub, or back into the app with `?githu
 """
 from __future__ import annotations
 
+import hmac
 import json
 import re
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import select
 
-from dotrix_backend.api.deps import SessionDep, SettingsDep, get_current_user
+from dotrix_backend.api.deps import CurrentUser, SessionDep, SettingsDep, get_current_user
 from dotrix_backend.core import security
-from dotrix_backend.core.errors import DomainError, Unauthorized
+from dotrix_backend.core.email import ConsoleEmailSender
+from dotrix_backend.core.errors import DomainError, NotFound, Unauthorized
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.auth.github import GitHubDep
 from dotrix_backend.modules.auth.limits import LOGIN, SIGNUP, ThrottleDep
-from dotrix_backend.modules.auth.models import User
+from dotrix_backend.modules.auth.models import RemotePairingToken, User
 from dotrix_backend.modules.auth.profile import ProfileService
 from dotrix_backend.modules.auth.router import Auth
 from dotrix_backend.modules.auth.schemas import (
     EmailSignupFinish,
+    GitHubSignupStart,
     LoginRequest,
     SignupRequest,
+    TermsVersion,
     TokenPair,
     TokenRequest,
 )
-from dotrix_backend.modules.auth.service import AuthService
+from dotrix_backend.modules.auth.service import AuthService, TermsRequired
 from dotrix_backend.modules.connectors.github_app import get_github_app
 from dotrix_backend.modules.connectors.schemas import InstallationAdd
 from dotrix_backend.modules.connectors.service import ConnectorService
 from dotrix_backend.modules.workspaces.availability import available
+from dotrix_backend.modules.workspaces.models import Membership, Workspace
 from dotrix_backend.modules.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspaces.repository import MembershipRepository
 
@@ -58,6 +65,7 @@ router = APIRouter(prefix="/api", include_in_schema=False, dependencies=[Depends
 
 GITHUB_STATE_COOKIE = "pm_github_state"
 GITHUB_STATE_PATH = "/api/auth/github"
+GITHUB_STATE_TTL = 10 * 60
 GITHUB_INSTALL_COOKIE = "pm_github_install"
 GITHUB_INSTALL_PATH = "/api/github"
 INSTALL_URL = re.compile(r"^https://github\.com/apps/[\w-]+/installations/new$")
@@ -91,12 +99,48 @@ async def web_magic_link(data: TokenRequest, auth: Auth, settings: SettingsDep) 
     return response
 
 
+@router.post("/auth/remote-pair")
+async def web_remote_pair(
+    data: TokenRequest, auth: Auth, session: SessionDep, settings: SettingsDep,
+) -> Response:
+    """Exchange a short-lived, single-use QR pairing code for an httpOnly browser session."""
+    now = datetime.now(UTC)
+    row = await session.scalar(
+        select(RemotePairingToken)
+        .where(RemotePairingToken.code_hash == security.hash_token(data.token))
+        .with_for_update()
+    )
+    if row is None or row.used_at is not None or row.expires_at <= now:
+        raise Unauthorized("This QR code has expired or was already used.")
+    user = await session.get(User, row.user_id)
+    if user is None or not user.is_active or not user.remote_control_enabled:
+        raise Unauthorized("Remote control is disabled for this account.")
+    member = await session.scalar(
+        select(Membership).where(
+            Membership.workspace_id == row.workspace_id,
+            Membership.user_id == user.id,
+        )
+    )
+    workspace = await session.get(Workspace, row.workspace_id) if member is not None else None
+    if workspace is None:
+        raise Unauthorized("This workspace is no longer available.")
+    row.used_at = now
+    tokens = auth._issue_tokens(user)
+    await session.commit()
+    target = f"/w/{workspace.slug}/codes"
+    if row.project_key:
+        target = _with_query(target, {"project": row.project_key})
+    response = JSONResponse({"next": target})
+    set_session(response, tokens, settings)
+    return response
+
+
 @router.post("/auth/signup-link", status_code=status.HTTP_201_CREATED)
 async def web_signup_link(
     data: EmailSignupFinish, auth: Auth, settings: SettingsDep, throttle: ThrottleDep
 ) -> Response:
     await throttle(SIGNUP, await auth.email_signup_address(data.token))
-    created = await auth.finish_email_signup(data.token, data.display_name)
+    created = await auth.finish_email_signup(data)
     response = JSONResponse(created.user.model_dump(mode="json"), status_code=status.HTTP_201_CREATED)
     set_session(response, created.tokens, settings)
     return response
@@ -143,6 +187,19 @@ async def web_logout(request: Request, auth: Auth) -> Response:
     return response
 
 
+@router.get("/e2e/verification-token")
+async def e2e_verification_token(request: Request, user: CurrentUser) -> dict[str, str]:
+    """E2E test helper: returns the latest verification token logged for the current user."""
+    email = getattr(request.app.state, "e2e_email_sender", None)
+    if not isinstance(email, ConsoleEmailSender):
+        raise NotFound("Not found")
+    msg = email.last_by_recipient.get(user.email.lower())
+    match = re.search(r"/verify-email\?token=([^\s&\"']+)", msg.body if msg else "")
+    if not match:
+        raise NotFound("No verification email recorded")
+    return {"token": match.group(1)}
+
+
 # -- GitHub: sign in, link to your account, install the app ---------------------------------
 
 
@@ -177,6 +234,41 @@ def _read_cookie(request: Request, name: str) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _github_terms_proof(state: str, version: TermsVersion, accepted_at: int, settings: Settings) -> str:
+    return hmac.digest(
+        settings.jwt_secret.get_secret_value().encode(),
+        f"github-signup:{state}:{version}:{accepted_at}".encode(),
+        "sha256",
+    ).hex()
+
+
+def _set_github_state(response: Response, settings: Settings, saved: dict[str, Any]) -> None:
+    response.set_cookie(
+        GITHUB_STATE_COOKIE,
+        json.dumps(saved),
+        max_age=GITHUB_STATE_TTL,
+        path=GITHUB_STATE_PATH,
+        httponly=True,
+        secure=settings.is_deployed,
+        # Lax: sent on GitHub's top-level redirect back here, never on cross-site subrequests.
+        samesite="lax",
+    )
+
+
+@router.post("/auth/github/signup")
+async def web_github_signup(data: GitHubSignupStart, settings: SettingsDep, github: GitHubDep) -> Response:
+    """Start signup after the app's terms checkbox was accepted."""
+    state = security.generate_token()
+    accepted_at = int(datetime.now(UTC).timestamp())
+    response = JSONResponse({"authorize_url": github.authorize_url(state)})
+    _set_github_state(response, settings, {
+        "state": state, "next": data.next or "/onboarding",
+        "terms_accepted_at": accepted_at,
+        "terms_proof": _github_terms_proof(state, data.terms_version, accepted_at, settings),
+    })
+    return response
+
+
 @router.get("/auth/github")
 async def web_github_start(request: Request, settings: SettingsDep, github: GitHubDep) -> RedirectResponse:
     """Step 1: send the browser to GitHub, keeping `state` and where to go after in a cookie.
@@ -194,16 +286,7 @@ async def web_github_start(request: Request, settings: SettingsDep, github: GitH
         return _login_with_error(message, next_path)
     state = security.generate_token()
     response = _redirect(github.authorize_url(state))
-    response.set_cookie(
-        GITHUB_STATE_COOKIE,
-        json.dumps({"state": state, "next": next_path, "link": link, "install": install}),
-        max_age=10 * 60,
-        path=GITHUB_STATE_PATH,
-        httponly=True,
-        secure=settings.is_deployed,
-        # Lax: sent on GitHub's top-level redirect back here, never on cross-site subrequests.
-        samesite="lax",
-    )
+    _set_github_state(response, settings, {"state": state, "next": next_path, "link": link, "install": install})
     return response
 
 
@@ -255,7 +338,22 @@ async def web_github_callback(
         return response
 
     try:
-        tokens = await auth.sign_in_with_github(await github.profile(code))
+        proof = saved.get("terms_proof")
+        accepted_at = saved.get("terms_accepted_at")
+        now = int(datetime.now(UTC).timestamp())
+        accepted = (
+            type(accepted_at) is int and now - GITHUB_STATE_TTL <= accepted_at <= now
+            and isinstance(proof, str) and proof.isascii()
+            and hmac.compare_digest(proof, _github_terms_proof(saved["state"], TermsVersion.CURRENT, accepted_at, settings))
+        )
+        tokens = await auth.sign_in_with_github(
+            await github.profile(code), terms_version=TermsVersion.CURRENT if accepted else None,
+            terms_accepted_at=datetime.fromtimestamp(accepted_at, UTC) if accepted else None,
+        )
+    except TermsRequired as error:
+        return finish(_redirect(_with_query("/signup", {
+            "error": error.detail, **({"next": next_path} if next_path != "/" else {}),
+        })))
     except DomainError as error:
         return fail(error.detail)
     response = finish(_redirect(next_path))

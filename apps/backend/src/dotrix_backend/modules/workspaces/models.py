@@ -19,7 +19,7 @@ from dotrix_backend.db.base import (
 
 class WorkspaceKind(enum.StrEnum):
     PERSONAL = "personal"  # one per person, just its owner; never invites
-    ORGANIZATION = "organization"  # a team: invites, roles, many projects
+    TEAM = "team"  # a team: invites, roles, many projects
 
 
 class Role(enum.StrEnum):
@@ -50,11 +50,14 @@ class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     # every run uses the workspace's key. A personal workspace always uses its owner's.
     personal_keys: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     # The highest approval mode its people may work in (approval_modes.py: manual, accept_edits,
-    # auto); null: Auto in a personal workspace, Manual in an organisation.
+    # auto); null: Auto in a personal workspace, Manual in a Team workspace.
     approval_mode_cap: Mapped[str | None] = mapped_column(String(16))
-    # Hosts Kai's sandboxes may reach besides the model API (coding/network.py): {"presets": [...],
-    # "hosts": [...]}; owners and admins set it, each project adds its own.
+    # The network limit (coding/network.py): the most any project's network policy may allow besides the model
+    # API, {"presets": [...], "hosts": [...]}; owners and admins set it. None: no limit.
     sandbox_network: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Kai's workers' models and effort levels (coding/workers.py): {name: {"model": ..., "effort": ...}}; a project's
+    # override the workspace's field by field. New coding sessions pin them.
+    coding_workers: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # What this workspace may store in uploads, in MB (storage.py); null follows the deployment's
     # `workspace_storage_mb`, 0 is unlimited. Set by the operator in the admin console.
     storage_limit_mb: Mapped[int | None] = mapped_column()

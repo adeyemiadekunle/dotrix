@@ -5,8 +5,9 @@ import { Navigate, Outlet, createRootRoute, createRoute, createRouter, lazyRoute
 import { useEffect, useState, type ReactNode } from "react";
 
 import { WS, setRouter } from "./core/nav";
-import { homeSlug } from "./data/live";
+import { startDestination } from "./data/live";
 import { NotFoundPage, RootLayout } from "./root";
+import { Studio } from "./shell/Studio";
 import AuthLayout from "../pages/(auth)/layout";
 
 declare module "@tanstack/react-router" {
@@ -21,8 +22,6 @@ declare module "@tanstack/react-router" {
 
 const page = (load: () => Promise<{ default: () => ReactNode }>) => lazyRouteComponent(load);
 
-const Studio = page(() => import("./shell/Studio").then((module) => ({ default: module.Studio })));
-
 const rootRoute = createRootRoute({ component: RootLayout, notFoundComponent: NotFoundPage });
 
 const auth = createRoute({
@@ -34,7 +33,7 @@ const auth = createRoute({
     </AuthLayout>
   ),
 });
-const authPage = (path: string, title: string, load: Parameters<typeof page>[0]) =>
+const authPage = <P extends string>(path: P, title: string, load: Parameters<typeof page>[0]) =>
   createRoute({ getParentRoute: () => auth, path, staticData: { title }, component: page(load) });
 const authRoutes = [
   authPage("/login", "Sign in", () => import("../pages/(auth)/login/page")),
@@ -44,6 +43,7 @@ const authRoutes = [
   authPage("/reset-password", "Choose a new password", () => import("../pages/(auth)/reset-password/page")),
   authPage("/verify-email", "Verify your email", () => import("../pages/(auth)/verify-email/page")),
   authPage("/magic-link", "Sign in", () => import("../pages/(auth)/magic-link/page")),
+  authPage("/remote-pair", "Connect to Kai", () => import("../pages/(auth)/remote-pair/page")),
   authPage("/device", "Sign in a device", () => import("../pages/(auth)/device/page")),
   authPage("/invites/accept", "Join a workspace", () => import("../pages/(auth)/invites/accept/page")),
   createRoute({
@@ -54,19 +54,38 @@ const authRoutes = [
   }),
 ];
 
-/** "/": your last (or first) workspace when signed in, else the demo. */
+/** "/": /login when signed out, /onboarding until verified and set up, else your last (or first) workspace. */
 function Start() {
-  const [slug, setSlug] = useState<string | null>(null);
+  const [dest, setDest] = useState<string | null>(null);
   useEffect(() => {
-    void homeSlug().then((s) => setSlug(s ?? WS));
+    void startDestination().then(setDest);
   }, []);
-  return slug ? <Navigate to="/w/$ws" params={{ ws: slug }} replace /> : null;
+  if (!dest) return null;
+  if (dest === "/login") return <Navigate to="/login" replace />;
+  if (dest === "/onboarding") return <Navigate to="/onboarding" replace />;
+  return <Navigate to="/w/$ws" params={{ ws: dest.slice(3) }} replace />;
+}
+function DemoRedirect() {
+  const rest = location.pathname.replace(/^\/demo\/?/, "");
+  const suffix = rest ? `/${rest}` : "";
+  useEffect(() => {
+    void router.navigate({ href: `/w/${WS}${suffix}${location.search}`, replace: true });
+  }, [suffix]);
+  return null;
 }
 const home = createRoute({ getParentRoute: () => rootRoute, path: "/", component: Start });
+const demoRoot = createRoute({ getParentRoute: () => rootRoute, path: "/demo", component: DemoRedirect });
+const demoAny = createRoute({ getParentRoute: () => rootRoute, path: "/demo/$", component: DemoRedirect });
+const chatUiLab = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/dev/chat-ui",
+  staticData: { title: "chat/ui lab" },
+  component: page(() => import("./screens/ChatUiLab")),
+});
 const workspace = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws", component: Studio });
 const workspaceAny = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws/$", component: Studio });
 
-const routeTree = rootRoute.addChildren([auth.addChildren(authRoutes), home, workspace, workspaceAny]);
+const routeTree = rootRoute.addChildren([auth.addChildren(authRoutes), home, demoRoot, demoAny, chatUiLab, workspace, workspaceAny]);
 
 export const router = createRouter({
   routeTree,

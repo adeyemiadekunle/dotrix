@@ -1,17 +1,33 @@
 /* The admin console, on the design's tokens (design.css through @dotrix/ui/globals.css). */
+@font-face {
+  font-family: "Geist Serif Variable";
+  src: url("./fonts/GeistSerifVF.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
 :root {
-  --font-geist-sans: "Figtree Variable";
+  --font-geist-sans: "Geist Variable";
   --font-geist-mono: "Geist Mono Variable";
-  --brand: var(--color-accent);
+  --brand: #3d8b5c;
   /* Chart series, checked for colour-blind separation and contrast on each surface. */
   --chart-ok: #4b5bd6;
   --chart-bad: #b23c30;
+  /* One per backend process on Resources: blue, teal, amber, magenta (distinct in hue and lightness). */
+  --chart-p1: #4b5bd6;
+  --chart-p2: #13876f;
+  --chart-p3: #b26a00;
+  --chart-p4: #a3367f;
   --side-w: 224px;
 }
 .dark {
-  --brand: var(--color-accent);
+  --brand: #5cba86;
   --chart-ok: #7d8af0;
   --chart-bad: #e5566f;
+  --chart-p1: #7d8af0;
+  --chart-p2: #3cc2a6;
+  --chart-p3: #e5a23a;
+  --chart-p4: #d872b8;
 }
 
 body {
@@ -60,7 +76,25 @@ body {
 .ad-side nav {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px;
+}
+.ad-nav-group h2 {
+  margin: 0 0 4px;
+  padding: 0 8px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.ad-nav-group ul {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .ad-side nav a {
   display: flex;
@@ -133,6 +167,17 @@ body {
   gap: 16px;
 }
 
+.ad-demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
 /* Page header */
 .page-head {
   display: flex;
@@ -164,6 +209,17 @@ body {
 }
 .page-tools .input {
   width: 220px;
+}
+.date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.date-field .input {
+  width: auto;
 }
 
 /* Cards */
@@ -254,7 +310,8 @@ body {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 1px;
-  background: var(--border);
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--r-lg);
   overflow: hidden;
   box-shadow: var(--shadow-card);
@@ -265,6 +322,7 @@ body {
   gap: 3px;
   padding: 14px 16px;
   background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
   min-width: 0;
 }
 .hc-icon {
@@ -600,11 +658,6 @@ body {
 .dt-idle {
   opacity: 0.45;
 }
-.dt-empty {
-  padding: 28px 18px !important;
-  color: var(--text-3);
-  text-align: center;
-}
 .dt-detail td {
   background: var(--sunken);
   white-space: normal !important;
@@ -637,6 +690,10 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+.dt-size .input,
+.dt-size [data-slot="select-trigger"] {
+  min-width: 72px;
 }
 .dt-size .input {
   width: 72px;
@@ -785,7 +842,7 @@ body {
   color: var(--acc);
 }
 
-/* Narrower screens: the sidebar becomes a bar of pages across the top. */
+/* Narrower screens: keep the navigation groups in a scrollable top bar. */
 @media (max-width: 1180px) {
   .hcs {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -802,21 +859,48 @@ body {
     position: sticky;
     z-index: 5;
     height: auto;
-    flex-direction: row;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--border);
-    overflow-x: auto;
   }
   .ad-side nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-inline: 2px 18px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+  .ad-side nav::-webkit-scrollbar {
+    display: none;
+  }
+  .ad-nav-group {
+    flex: none;
+  }
+  .ad-nav-group h2 {
+    display: none;
+  }
+  .ad-nav-group + .ad-nav-group {
+    padding-inline-start: 6px;
+    border-inline-start: 1px solid var(--border);
+  }
+  .ad-nav-group ul {
     flex-direction: row;
   }
   .ad-side nav a {
     white-space: nowrap;
   }
   .ad-side-foot {
+    grid-column: 2;
+    grid-row: 1;
     margin: 0 0 0 auto;
     padding: 0;
     border: 0;
@@ -832,8 +916,7 @@ body {
   }
 }
 @media (max-width: 640px) {
-  .ad-brand em,
-  .ad-side nav a span {
+  .ad-brand em {
     display: none;
   }
   .hcs,
@@ -922,18 +1005,4 @@ body {
   gap: 4px;
   font-size: 12px;
   user-select: all;
-}
-
-/* Astryx controls own their native input and focus ring. */
-.ad-pw > :first-child {
-  flex: 1;
-  min-width: 0;
-}
-.ad-pw .astryx-text-input {
-  padding-inline-end: 36px;
-}
-.ad-pw .astryx-button {
-  position: absolute;
-  inset-inline-end: 4px;
-  top: 0;
 }

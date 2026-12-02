@@ -28,15 +28,21 @@ from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
 from dotrix_backend.modules.issues.models import AgentAssignee, Issue, IssueStatus, IssueType
 from dotrix_backend.modules.issues.schemas import IssueRead, IssueUpdate
-from dotrix_backend.modules.issues.service import IssueActor, IssueService
-from dotrix_backend.modules.model_keys.service import run_keys
+from dotrix_backend.modules.issues.service import IssueActor, IssueService, can_code_team_issue
+from dotrix_backend.modules.model_keys.service import PersonalKeys, effort_read, run_keys
 from dotrix_backend.modules.notifications.notify import Notifier
 from dotrix_backend.modules.projects.deps import ProjectAccess
 from dotrix_backend.modules.projects.models import Project
 from dotrix_backend.modules.projects.repository import ProjectRepository, visible_to
 from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode, effective, goes_through
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspaces.models import Membership, Workspace, WorkspaceKind
+from dotrix_backend.modules.workspaces.permissions import (
+    Permission,
+    can,
+    can_approve_others,
+    can_approve_run,
+)
+from dotrix_backend.modules.workspaces.repository import MembershipRepository
 
 from . import guard
 from .brief import build_brief, with_task
@@ -76,7 +82,16 @@ from .schemas import (
     CodingToolOption,
     StandaloneCodingCreate,
 )
-from .tools import choose_agent, engine_for, kai_models, model_for, models_for, run_key, tool_for
+from .tools import (
+    choose_agent,
+    engine_for,
+    kai_models,
+    model_for,
+    models_for,
+    run_key,
+    takes_effort,
+    tool_for,
+)
 
 MAX_LISTED = 50
 logger = logging.getLogger(__name__)
@@ -96,14 +111,14 @@ def visible_runs(member: Membership) -> Any:
     """The coding runs `member` sees: theirs (sessions are private, like conversations), and, when
     they may approve agent changes, those waiting on that decision (to start, or to push)."""
     clause = CodingRun.requested_by_id == member.user_id
-    if can(member, Permission.APPROVE_ACTIONS):
+    if can_approve_others(member):
         clause = or_(clause, CodingRun.status.in_(WAITING))
     return clause
 
 
 def _sees(run: CodingRun, member: Membership) -> bool:
     return run.requested_by_id == member.user_id or (
-        run.status in WAITING and can(member, Permission.APPROVE_ACTIONS))
+        run.status in WAITING and can_approve_others(member))
 
 
 def _earlier(turn: CodingRun) -> str:
@@ -149,6 +164,20 @@ class CodingService:
         repo.full_name, repo.default_branch = ready.full_name, ready.default_branch
         return ready.commit_sha
 
+    async def _effort(self, user_id: uuid.UUID, model: str | None, effort: str | None, agent: CodingAgent) -> str | None:
+        """The effort level a turn asks for: one of its model's levels for this person that its engine can send, or
+        None to send none."""
+        if effort is None or effort == "default":
+            return None
+        if not model or not takes_effort(agent, model.partition(":")[0]):
+            raise Unprocessable("This model takes no effort level here; choose Default")
+        levels = (await PersonalKeys(self.session, self.secrets).efforts(user_id, [model] if model else [])).get(model or "")
+        if levels is None:
+            raise Unprocessable("This model takes no effort level; choose Default")
+        if effort not in levels.levels:
+            raise Unprocessable(f"Choose one of this model's effort levels: {', '.join(levels.levels)}")
+        return effort
+
     async def _keys(self, project: Project, user_id: uuid.UUID | None) -> dict[str, str]:
         keys = await run_keys(self.session, self.secrets, project.workspace_id, user_id)
         return keys.keys
@@ -189,6 +218,8 @@ class CodingService:
             if model not in models_for(self.settings, selected, set(keys)):
                 raise Unprocessable("Choose an available provider:model")
         tool = tool_for(selected, chosen, self.settings)
+        if selected is CodingAgent.ANTIGRAVITY and not self.settings.coding_antigravity_cloud_enabled:
+            raise CodingUnavailable("This coding engine is available for local coding; cloud coding requires an image with it installed")
         if tool is None or not run_key(tool, self.settings, keys):
             raise CodingUnavailable(f"Connect a compatible provider key in Account → Your models to code with {CODING_AGENT_NAME}")
         return selected, chosen
@@ -227,21 +258,32 @@ class CodingService:
         if default_model is None and agent is not None:
             fallback = model_for(self.settings, agent, providers, preferred_model=user.default_model if user else None)
             default_model = fallback if fallback in models else next(iter(models), None)
+        preferred = user.default_coding_tool if user else None
+        found = {
+            model: effort for model, effort in
+            (await PersonalKeys(self.session, self.secrets).efforts(user_id, models) if user_id else {}).items()
+            if (engine := engine_for(self.settings, model, providers, preferred)) and takes_effort(engine, model.partition(":")[0])
+        }
         return CodingAvailability(available=reason is None, agent=agent, sandbox=sandbox, reason=reason,
                                   models=models, default_model=default_model,
+                                  efforts={model: effort_read(effort) for model, effort in found.items()},
                                   local_available=local_reason is None, local_runner=runner.name if runner else None,
                                   local_reason=local_reason, tools=tools, default_tool=agent,
                                   local_tools=[CodingAgent(t) for t in runner.tools] if runner else [])
 
     async def local_availability(self, project: Project, user_id: uuid.UUID | None) -> tuple[CodingRunner | None, str | None]:
-        """Whether `user_id` can code here on their own computer: the runner that would (the one seen
-        last), or why not. Its result is pushed by the platform, so the repo must be connected."""
+        """Whether `user_id` can code here on their own computer: an online runner serving this
+        project, or why not. Its result is pushed by the platform, so the repo must be connected."""
+        from .local import ONLINE
+
         runner = await self.session.scalar(select(CodingRunner).where(
             CodingRunner.workspace_id == project.workspace_id, CodingRunner.user_id == user_id,
             CodingRunner.revoked_at.is_(None), CodingRunner.project_ids.contains([str(project.id)]),
         ).order_by(CodingRunner.last_seen_at.desc()).limit(1)) if user_id else None
         if runner is None:
             return None, f"Run `dotrix runner` in a checkout of {project.key} on your computer first"
+        if runner.last_seen_at <= datetime.now(UTC) - ONLINE:
+            return runner, f"{runner.name} is offline. Bring it online to run locally, or switch to Cloud."
         return runner, await self._publishable(project)
 
     async def _publishable(self, project: Project) -> str | None:
@@ -291,12 +333,13 @@ class CodingService:
                 CodingRun.status.in_(ACTIVE)).limit(1))
             if busy:
                 raise CodingBusy("Kai already has an active turn in this conversation")
-        issue = await self._codable(access.project, access.member.user_id, key, location=data.location)
+        issue = await self._codable(access.project, access.member, key, location=data.location)
         await self._require_base(access.project)
         run = await self._create(access.project, access.member, issue, data.note, CodingOrigin.START,
                                  approval=data.approval_mode, location=data.location,
-                                 requested_agent=data.agent, requested_model=data.model)
+                                 requested_agent=data.agent, requested_model=data.model, effort=data.effort)
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         run.thread_id, run.plan_id = thread_id, plan_id
         run.origin_run_id = origin_run_id
         await self._attach_plan(access, run, plan_id)
@@ -312,20 +355,23 @@ class CodingService:
         run = await self._create(
             access.project, access.member, None, note, CodingOrigin.START,
             approval=data.approval_mode, location=data.location, requested_agent=data.agent,
-            requested_model=data.model, task_title=" ".join(note.splitlines()[0].split())[:200],
+            requested_model=data.model, effort=data.effort, task_title=" ".join(note.splitlines()[0].split())[:200],
             base_branch=data.base_branch, source_sha=source_sha,
         )
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         return await self._settle(access, run)
 
     async def start_for_assignment(self, access: ProjectAccess, key: str) -> CodingRunRead | None:
         """An issue was just assigned to a coding tool: start a session in the background (waiting for
         an approval as always), when coding is available and the person may instruct the coding agent.
         Quietly nothing otherwise: the assignment stands either way."""
+        if access.member.workspace.kind is not WorkspaceKind.PERSONAL:
+            return None
         if not can(access.member, Permission.INSTRUCT_CODING_AGENT):
             return None
         try:
-            issue = await self._codable(access.project, access.member.user_id, key)
+            issue = await self._codable(access.project, access.member, key)
             await self._require_base(access.project)
         except (CodingUnavailable, CodingBusy, Conflict, Unprocessable):
             return None
@@ -368,9 +414,11 @@ class CodingService:
             approval=data.approval_mode, location=location, selection=selection,
             session_environment=self._session_environment(turns),
             task_title=turns[0].task_title, base_branch=turns[0].base_branch if issue is None else None,
-            source_sha=source_sha,
+            source_sha=source_sha, effort=data.effort if data.effort is not None else previous.effort,
+            keep_effort=data.effort is None,
         )
         run.work_mode = data.work_mode
+        self._ask_helper(run, data.helper)
         later: list[int] = []  # step by step: the plan's other tasks, queued as turns of their own
         if data.source_plan_id:
             selected = next((t for t in turns if t.id == data.source_plan_id and t.plan_result), None)
@@ -430,6 +478,59 @@ class CodingService:
         run.revert_of = target.id
         return await self._settle(access, run)
 
+    async def _session_network(self, project: Project, session_id: uuid.UUID | None) -> list[str]:
+        """The network policy a turn's session pinned (network.py), cloud or local: what its first pinned turn got.
+        A new session, or one from before sessions pinned theirs, pins its project's choice within the limit now."""
+        from .network import allowed_hosts
+
+        if session_id is not None:
+            pinned = await self.session.scalar(select(CodingRun.network_snapshot).where(
+                CodingRun.session_id == session_id, CodingRun.workspace_id == project.workspace_id,
+                CodingRun.network_snapshot.is_not(None)).order_by(CodingRun.turn).limit(1))
+            if pinned is not None:
+                return list(pinned)
+        await self.session.refresh(project, ["sandbox_network"])
+        return allowed_hosts(await self.session.get(Workspace, project.workspace_id), project)
+
+    def _ask_helper(self, run: CodingRun, helper: str | None) -> None:
+        """A turn the person started with one of Kai's workers: the brief asks Kai to hand it over."""
+        if helper is None:
+            return
+        from .workers import READ, WORKERS, helper_note
+
+        worker = next(w for w in WORKERS if w["name"] == helper)
+        if run.work_mode == "plan" and not set(worker["tools"]) <= set(READ):
+            raise Unprocessable(f"A Plan turn runs no commands, so it has no {helper} worker")
+        run.brief = with_task(run.brief, helper_note(helper, run.agent))
+
+    async def _session_workers(
+        self, project: Project, session_id: uuid.UUID | None, user_id: uuid.UUID, agent: CodingAgent, model: str | None,
+    ) -> dict | None:
+        """Kai's workers' models and levels as the session pinned them at its first turn (workers.py), kept by
+        every follow-up; a new session pins what its project and workspace choose now, as its engine takes it."""
+        from .workers import pin
+
+        if session_id is not None:
+            return await self.session.scalar(select(CodingRun.workers_snapshot).where(
+                CodingRun.session_id == session_id, CodingRun.workspace_id == project.workspace_id,
+            ).order_by(CodingRun.turn).limit(1))
+        await self.session.refresh(project, ["coding_workers"])
+        return await pin(self.session, self.secrets, await self.session.get(Workspace, project.workspace_id), project,
+                         user_id, agent, model)
+
+    async def _session_secrets(self, project: Project, session_id: uuid.UUID | None) -> list[dict]:
+        """The host secrets a turn's session pinned (secrets.py; names, hosts, headers, no values): its first pinned
+        turn's. A new session, or one from before sessions pinned them, pins its project's secrets now."""
+        from .secrets import project_snapshot
+
+        if session_id is not None:
+            pinned = await self.session.scalar(select(CodingRun.secret_snapshot).where(
+                CodingRun.session_id == session_id, CodingRun.workspace_id == project.workspace_id,
+                CodingRun.secret_snapshot.is_not(None)).order_by(CodingRun.turn).limit(1))
+            if pinned is not None:
+                return list(pinned)
+        return await project_snapshot(self.session, project)
+
     @staticmethod
     def _session_environment(turns: list[CodingRun]) -> tuple[dict | None, str | None] | None:
         """The first cloud admission owns the environment, independently of PR/branch history.
@@ -460,7 +561,7 @@ class CodingService:
             raise CodingBusy("This session has a turn waiting or working; follow up once it's done")
         issue = None
         if turns[0].issue_id is not None:
-            issue = await self._codable(access.project, access.member.user_id, turns[-1].issue_key, location=location,
+            issue = await self._codable(access.project, access.member, turns[-1].issue_key, location=location,
                                         publish_only=publish_only)
         else:
             await self._require_location(access.project, access.member.user_id, location, publish_only=publish_only)
@@ -510,14 +611,17 @@ class CodingService:
             if not available.available or available.agent is None:
                 raise CodingUnavailable(available.reason or "Coding runs aren't available")
     async def _codable(
-        self, project: Project, user_id: uuid.UUID, key: str, *, busy_ok: bool = False,
+        self, project: Project, member: Membership, key: str, *, busy_ok: bool = False,
         location: CodingLocation = CodingLocation.CLOUD, publish_only: bool = False,
     ) -> IssueRead:
-        await self._require_location(project, user_id, location, publish_only=publish_only)
+        await self._require_location(project, member.user_id, location, publish_only=publish_only)
         # One start at a time per project: the busy check below and the insert that follows it
         # can't interleave with another request's.
         await ProjectRepository(self.session).get(project.workspace_id, project.id, for_update=True)
         issue = await IssueService(self.session).get(project, key)
+        if (member.workspace.kind is WorkspaceKind.TEAM
+                and not can_code_team_issue(member, issue.assignee_user_id)):
+            raise Forbidden("Start Codes for a Team issue assigned to you")
         if issue.type is IssueType.EPIC:
             raise Unprocessable("An epic is too big for one coding run: start one on each of its stories")
         if issue.status is IssueStatus.DONE:
@@ -538,6 +642,7 @@ class CodingService:
         selection: tuple[CodingAgent, str | None] | None = None,
         session_environment: tuple[dict | None, str | None] | None = None,
         task_title: str | None = None, base_branch: str | None = None, source_sha: str | None = None,
+        effort: str | None = None, keep_effort: bool = False,
     ) -> CodingRun:
         model: str | None = None
         if agent is not None:  # a revert: the session's engine, on record only (nothing runs it)
@@ -570,6 +675,12 @@ class CodingService:
             # The mode this turn was asked in, as far as the workspace and the person allow.
             approval_mode=effective(approval, member).value,
         )
+        try:
+            run.effort = await self._effort(member.user_id, model, effort, agent)
+        except Unprocessable:
+            if not keep_effort:
+                raise
+            run.effort = None  # the session's level is no longer offered (another key, say): the provider's own
         if location is CodingLocation.CLOUD:
             from .environments import profile, require_approved_image
 
@@ -586,7 +697,10 @@ class CodingService:
                     f"Image: {configured.image or self.settings.coding_image}\n"
                     "Administrator setup runs before Kai; verification must pass before changes can be published.\n"
                     + fence("Setup script (administrator configuration)", configured.setup_script)
-                    + fence("Verification script (administrator configuration)", configured.verify_script)))
+                    + fence("Verification script (administrator configuration)", configured.verify_script)
+                    + (fence("Variables (administrator configuration, set for setup, your commands and verification)",
+                             "\n".join(f"{k}={v}" for k, v in configured.variables.items()))
+                       if configured.variables else "")))
         if location is CodingLocation.LOCAL:
             catalog = ("## Pinned skill catalog\nUse these exact versions for this turn. Skills do not grant tools or permissions.\n"
                        + "\n\n".join(fence(f"skill {name} sha256:{item['sha256']}", item["content"])
@@ -602,6 +716,13 @@ class CodingService:
         if carry is not None:  # the session's branch and PR: this turn builds on them
             run.branch, run.pr_number, run.pr_url, run.pr_state = carry.branch, carry.pr_number, carry.pr_url, carry.pr_state
             run.base_branch = carry.base_branch
+        run.network_snapshot = await self._session_network(project, session_id)
+        run.workers_snapshot = await self._session_workers(project, session_id, member.user_id, agent, model)
+        run.secret_snapshot = await self._session_secrets(project, session_id)
+        if location is CodingLocation.CLOUD and run.secret_snapshot:
+            from .secrets import brief_note
+
+            run.brief = with_task(run.brief, brief_note(run.secret_snapshot))
         self.session.add(run)
         await self.session.flush()
         AuditLog(self.session).record(
@@ -673,7 +794,7 @@ class CodingService:
         return self._read(run, access)
 
     async def _queue(self, access: ProjectAccess, run: CodingRun) -> RunDispatch | None:
-        """An approved run, queued (not committed): the issue is Kai's, audited, its dispatch recorded."""
+        """Queue an approved run and stage its audit and dispatch in the current transaction."""
         # The run codes on its requester's keys (or computer), not the approver's; a revert codes nowhere.
         if run.revert_of is not None:
             if why := await self._publishable(access.project):
@@ -691,8 +812,20 @@ class CodingService:
             await self._selection(access.project, run.requested_by_id, run.location,
                                   agent=run.agent, model=run.model, fixed=True)
         run.status = CodingRunStatus.QUEUED
-        if run.issue_id is not None:
-            # The issue is the coding tool's now (its own rules: it may move it to review, never done).
+        if run.issue_id is not None and access.member.workspace.kind is WorkspaceKind.TEAM:
+            requester = await MembershipRepository(self.session).get(run.workspace_id, run.requested_by_id) \
+                if run.requested_by_id else None
+            if requester is None or not await ProjectRepository(self.session).can_see(access.project, requester.user_id):
+                raise Forbidden("The person who requested Codes needs access to this Team project")
+            await IssueService(self.session).update(
+                access.project, run.issue_key,
+                IssueActor(requester, agent=run.agent.assignee, approved_by_id=access.member.user_id,
+                           team_coding_assistance=True),
+                IssueUpdate(status=IssueStatus.IN_PROGRESS, note=f"{CODING_AGENT_NAME} is assisting in Codes"),
+                commit=False,
+            )
+        elif run.issue_id is not None:
+            # In a Personal workspace, Kai takes ownership of the issue when the run is approved.
             issue = await IssueService(self.session).get(access.project, run.issue_key)
             change = IssueUpdate(assignee_agent=run.agent.assignee, assignee_user_id=None,
                                  note=f"Coding run approved: {CODING_AGENT_NAME} is working on it")
@@ -993,7 +1126,7 @@ class CodingService:
         usage = can(access.member, Permission.VIEW_USAGE)
         return CodingRunRead(
             environment_image_id=run.environment_image_id,
-            id=run.id, project_id=run.project_id, issue_key=run.issue_key, agent=run.agent, model=run.model,
+            id=run.id, project_id=run.project_id, issue_key=run.issue_key, agent=run.agent, model=run.model, effort=run.effort,
             session_id=run.session_id, turn=run.turn, origin=run.origin, pr_state=run.pr_state,
             status=run.status, brief=run.brief, note=run.note, repo_full_name=run.repo_full_name,
             base_branch=run.base_branch, base_sha=run.base_sha, branch=run.branch, commit_sha=run.commit_sha,
@@ -1013,7 +1146,7 @@ class CodingService:
             ci_review_run_id=run.ci_review_run_id, ci_review_posted_url=_posted(run.ci_review_posted_url),
             created_at=run.created_at, decided_at=run.decided_at, started_at=run.started_at,
             finished_at=run.finished_at,
-            can_decide=run.status in WAITING and can(access.member, Permission.APPROVE_ACTIONS),
+            can_decide=run.status in WAITING and can_approve_run(access.member, run.requested_by_id),
             can_revert=run.status is CodingRunStatus.PR_OPENED and run.commit_sha is not None
             and run.pr_state not in (PrState.MERGED, PrState.CLOSED) and run.requested_by_id == access.member.user_id
             and can(access.member, Permission.INSTRUCT_CODING_AGENT),

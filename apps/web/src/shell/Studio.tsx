@@ -1,7 +1,6 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // The workspace app (the render loop): your preferences on
 // <html>, the page title, the shell with the screen for the URL, and the overlay layers.
-import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
+import { Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 import { hasSession } from "@/lib/api";
 
@@ -10,7 +9,7 @@ import { applyPrefs } from "../core/theme";
 import { DotsLoader, Ic } from "../core/icons";
 import { WS, back, currentSlug, go, useRoute, type Route } from "../core/nav";
 import { limitToasts } from "../core/agents";
-import { live, loadWorkspace, onLoaded, showDemo } from "../data/live";
+import { live, loadWorkspace, onLoaded } from "../data/live";
 import { loadInvites } from "../data/account";
 import { D, S, projByKey, useStudio } from "../data/store";
 import { Drawer } from "../overlays/Drawer";
@@ -18,27 +17,34 @@ import { ModalLayer } from "../overlays/Modals";
 import { installDragDrop } from "../core/dragdrop";
 import { installKeyboard } from "../core/keyboard";
 import { Palette } from "../overlays/Palette";
-import { MemberPage, Members } from "../screens/Members";
 import { ModelGate } from "../screens/ModelSetup";
 import { Home } from "../screens/Home";
-import { Projects } from "../screens/Projects";
-import { ActivityPage } from "../screens/Activity";
 import { Search } from "../screens/Search";
-import { MyTasks, WorkspaceTasks } from "../screens/TaskPages";
 import { Empty } from "../ui/helpers";
 import { ROUTE_NAMES, Shell, routeName } from "./Shell";
+
+// Code-split secondary workspace screens so the initial bundle stays lean and only loads
+// heavy views (Chat, Coding, Settings, Project, Docs/Graph) when navigated to.
+const lazyScreen = <T extends Record<string, unknown>, K extends keyof T>(loader: () => Promise<T>, key: K) =>
+  lazy(() => loader().then((m) => ({ default: m[key] as ComponentType })));
+
+const Chat = lazyScreen(() => import("../screens/Chat"), "Chat");
+const Coding = lazyScreen(() => import("../screens/Coding"), "Coding");
+const Members = lazyScreen(() => import("../screens/Members"), "Members");
+const MemberPage = lazyScreen(() => import("../screens/Members"), "MemberPage");
+const Settings = lazyScreen(() => import("../screens/Settings"), "Settings");
+const Inbox = lazyScreen(() => import("../screens/Inbox"), "Inbox");
+const Project = lazyScreen(() => import("../screens/Project"), "Project");
+const Projects = lazyScreen(() => import("../screens/Projects"), "Projects");
+const ActivityPage = lazyScreen(() => import("../screens/Activity"), "ActivityPage");
+const Skills = lazyScreen(() => import("../screens/Skills"), "Skills");
+const MyTasks = lazyScreen(() => import("../screens/TaskPages"), "MyTasks");
+const WorkspaceTasks = lazyScreen(() => import("../screens/TaskPages"), "WorkspaceTasks");
 
 // A real workspace's pending invites join its members once it loads (Members, Settings).
 onLoaded.push(() => void loadInvites());
 // A run that stopped at its model's limit since: say so, with Continue.
 onLoaded.push(limitToasts);
-
-// Load the heavier work areas when visited, keeping them out of Home and auth.
-const Chat = lazy(() => import("../screens/Chat").then((module) => ({ default: module.Chat })));
-const Coding = lazy(() => import("../screens/Coding").then((module) => ({ default: module.Coding })));
-const Settings = lazy(() => import("../screens/Settings").then((module) => ({ default: module.Settings })));
-const Inbox = lazy(() => import("../screens/Inbox").then((module) => ({ default: module.Inbox })));
-const Project = lazy(() => import("../screens/Project").then((module) => ({ default: module.Project })));
 
 const SCREENS: Partial<Record<Route, ComponentType>> = {
   home: Home,
@@ -48,6 +54,7 @@ const SCREENS: Partial<Record<Route, ComponentType>> = {
   timeline: ToHome,
   favorites: () => <ToMyTasks view="starred" />,
   activity: ActivityPage,
+  skills: Skills,
   projects: Projects,
   project: Project,
   overview: ToHome,
@@ -105,13 +112,13 @@ function NotFound() {
         <h1>Page not found</h1>
         <p>The page you&apos;re looking for was moved, deleted, or never existed. Check the link or head back home.</p>
         <div className="row">
-          <ActionButton className="btn btn-secondary" onClick={back}>
+          <button className="btn btn-secondary" onClick={back}>
             <Ic n="arrow-left" s={14} />
             Go back
-          </ActionButton>
-          <ActionButton className="btn btn-primary" onClick={() => go("home")}>
+          </button>
+          <button className="btn btn-primary" onClick={() => go("home")}>
             Go to Home
-          </ActionButton>
+          </button>
         </div>
       </div>
     </div>
@@ -122,18 +129,7 @@ function Screen() {
   const { route } = useRoute();
   if (route === "notfound") return <NotFound />;
   const C = SCREENS[route];
-  if (C)
-    return (
-      <Suspense
-        fallback={
-          <div className="page" role="status">
-            Loading…
-          </div>
-        }
-      >
-        <C />
-      </Suspense>
-    );
+  if (C) return <C />;
   return (
     <div className="page">
       <Empty icon="hammer" title={ROUTE_NAMES[route] ?? "Coming next"} text="This page isn't built yet." />
@@ -169,15 +165,19 @@ export function Studio() {
     installDragDrop();
     installKeyboard();
   }, []);
-  // The demo's address shows the seeded workspace; any other is one of yours, from the API.
+  // Only /demo or /w/dotrix loads the isolated demo chunk; every other workspace comes from the API.
   useEffect(() => {
-    if (slug === WS) return showDemo();
+    if (slug === WS) {
+      void import("../demo/runtime").then((m) => m.mountDemo());
+      return;
+    }
     if (!hasSession()) return location.assign(`/login?next=${encodeURIComponent(location.pathname + location.search)}`);
     if (live.slug === slug && live.mode !== "error") return;
     setMissing(null);
     void loadWorkspace(slug).then((found) => !found && setMissing(slug));
   }, [slug]);
   useEffect(() => {
+    if (slug === WS && live.mode !== "demo") return void (document.title = "dotrix");
     if (slug !== WS && live.mode !== "live") return void (document.title = "dotrix"); // still loading
     let t = routeName(route) || "Not found";
     if (route === "project") {
@@ -187,22 +187,34 @@ export function Studio() {
     if (route === "member") t = D().members.find((m) => m.id === params.id)?.name ?? t;
     document.title = `${t} · ${D().ws.name}`;
   });
+  if (slug === WS && live.mode !== "demo") {
+    return (
+      <div className="fullstate" style={{ minHeight: "100svh" }} aria-busy="true">
+        <div className="box" role="status">
+          <DotsLoader px={44} />
+          <span className="faint" style={{ fontSize: 13 }}>
+            Loading demo workspace…
+          </span>
+        </div>
+      </div>
+    );
+  }
   if (slug !== WS) {
     if (missing === slug)
       return (
         <Full icon="file-question" title="Workspace not found" text="It doesn't exist, or you aren't a member of it.">
-          <ActionButton className="btn btn-primary" onClick={() => location.assign("/")}>
+          <button className="btn btn-primary" onClick={() => location.assign("/")}>
             Go to your workspace
-          </ActionButton>
+          </button>
         </Full>
       );
     if (live.mode === "error")
       return (
         <Full icon="cloud-alert" title="The workspace didn't load" text={live.error || "Try again in a moment."}>
-          <ActionButton className="btn btn-primary" onClick={() => void loadWorkspace(slug)}>
+          <button className="btn btn-primary" onClick={() => void loadWorkspace(slug)}>
             <Ic n="refresh-cw" s={14} />
             Try again
-          </ActionButton>
+          </button>
         </Full>
       );
     // The bridge fills the directory as its queries land; screens assume members, agents and
@@ -223,7 +235,9 @@ export function Studio() {
     <>
       <Shell>
         <ModelGate>
-          <Screen />
+          <Suspense fallback={null}>
+            <Screen />
+          </Suspense>
         </ModelGate>
       </Shell>
       <Drawer />

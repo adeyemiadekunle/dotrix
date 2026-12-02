@@ -23,7 +23,12 @@ prevents publication. Activity shows phase status, without raw script output.
 Environment versions participate in sandbox reuse. Parallel coding currently
 refuses enabled profiles rather than bypassing setup or verification.
 
-Profiles use the existing network policy. On Docker, the operator can approve
+Profiles sit beside the project's network policy (`coding/network.py`, one format
+with the local runner in `dotrix_engine/network_policy.py`). The workspace may set
+a limit, the most any project may allow; the project chooses its hosts within it;
+and a coding session pins that choice when its first turn is admitted, for every
+follow-up, cloud or local, while the limit as it is now still applies to each
+turn. On Docker, the operator can approve
 additional images by registry digest. The worker resolves the selected image to
 an immutable local content ID, records that ID on the run, and uses it for both
 agent and egress containers. Retries and follow-ups retain that ID. A platform
@@ -31,24 +36,87 @@ default specified by a mutable tag is resolved at first execution, not at approv
 No fallback image is substituted when that content ID is unavailable. Removing
 an image from the operator list blocks new admission and execution of queued runs.
 
+Environment variables (non-secret `KEY=value` pairs, edited in `.env` format) are
+set for the setup script, Kai's commands and verification. They are shown in the
+brief, so names that look like secrets are refused, as are names the sandbox or
+the coding tools use. The same form saves the project's network policy.
+
+## Host secrets
+
+A host secret (`coding/secrets.py`, Secrets in the same form, `PUT/DELETE
+.../coding/secrets/{NAME}`, owners and admins) is a value for one exact host in
+the project's network policy: a private registry's token, a test API's key. The
+sandbox never holds it. Kai's commands see a placeholder in the variable `NAME`
+and send it as the host expects (`Authorization: Bearer $NPM_TOKEN`); the
+sandbox's proxy puts the real value into that header on requests to that host
+only:
+
+- Docker Cloud stores it as a custom secret injected into its host's requests
+  (`hosts`, `header`, `format` = prefix + value, `envVar`), as it stores the
+  model key, and deletes it with the sandbox.
+- OpenShell imports a provider profile made for the turn (the host inspected
+  with `protocol: rest`, `auth_style: bearer` or `header`), creates a provider
+  from it with the value passed by environment, attaches it beside the model
+  key's provider, and deletes both afterwards. The host is then left out of the
+  policy's relayed (`tls: skip`) endpoints.
+- The local sandbox refuses a turn with secrets; people's computers never get
+  them; parallel builds refuse them for now.
+
+Values are encrypted with `DOTRIX_ENCRYPTION_KEY`, never returned, logged or put
+in a brief, and changes are audited (`coding_secret.created`, `.updated`,
+`.deleted`) by name and host only. A secret's name can't be one of the
+environment's variables, nor a name the sandbox or tools use. A coding session
+pins its project's secrets (names, hosts, headers; `coding_runs.secret_snapshot`)
+with its first turn; each turn reads the current values, so a rotated value
+reaches running sessions, while a secret whose host or header changed, that was
+deleted, or whose host the turn's network policy no longer allows, is left out
+and the turn says why. A sandbox opened with other secret versions isn't reused.
+Neither sandbox's injection has run on a real gateway or account yet.
+
+### Shared secrets
+
+Owners and admins can keep a secret once for the workspace
+(`PUT/DELETE /v1/workspaces/{id}/coding/shared-secrets/{NAME}`, Settings →
+Environments with "Workspace (all projects)" selected, as "Workspace secrets"). Its host must be within
+the workspace's network limit when there is one. A project uses it only by
+referencing it by name (`PUT .../coding/secrets/{NAME}` with `shared: true`,
+"A workspace secret" in the form); the reference stores no host or
+value, and the shared secret's host must be in the project's network access.
+Turns read the shared secret's current value, so rotating it once reaches
+every project that references it on its sessions' next turns. Deleting it
+leaves the references, listed as missing, and turns go on without it. Changes
+are audited as `coding_shared_secret.*`.
+
+### Setup-only secrets
+
+A project's own secret or its reference to a shared one can be `phase:
+setup` ("Setup only"). It goes to the sandbox only on a fresh
+sandbox whose environment has a setup script that runs this turn (never in
+Plan, never to a warm or woken sandbox), and is removed before Kai runs: on
+Docker Cloud the Docker secret is deleted and checked gone and its placeholder
+leaves later commands' environment; on OpenShell its provider is detached
+(`openshell sandbox provider detach`) and deleted with its profile. A failed
+removal stops the turn before Kai starts. Kai's brief never names a setup-only
+secret. On OpenShell its host, which only its provider supplied, is unreachable
+after setup.
+
 This slice does not implement arbitrary unreviewed images, multiple selectable
-profiles, secret injection or dependency-only network phases. Do not put secrets
-in scripts: scripts are shared project configuration and appear in private run
+profiles, or dependency-only network phases. Do not put secrets in scripts or variables: scripts are shared project configuration and appear in private run
 briefs. The broader contract below remains the implementation plan for those
 remaining capabilities. These tests use disposable repositories and scripted
 engine/container transports, not proof of deployed sandbox behavior.
 
 ## Approving a project image
 
-Custom images currently require the Docker sandbox. Build them from the supported
+Custom images currently require the OpenShell sandbox (Docker Cloud uses the platform image). Build them from the supported
 `infra/coding/Dockerfile` contract, including every pinned engine, the browser,
 `/opt/dotrix` drivers, and the sandbox user. Review the image before allowing it;
 image approval grants executable code access to admitted runs and their model key.
 Do not bake credentials into an image.
 
 1. Push the reviewed image to your registry and obtain its immutable registry digest.
-2. Preinstall that exact digest on every worker's Docker daemon. Docker registry
-   credentials belong to the operator/daemon, never to the coding container.
+2. Make that exact digest available to the OpenShell gateway. Registry credentials
+   belong to the operator and the gateway, never to the coding sandbox.
 3. Set `DOTRIX_CODING_ENVIRONMENT_IMAGES` to a JSON list of approved references
    such as `registry.example.com/team/coding@sha256:<64 lowercase hex digits>`.
    Restart API and workers with the same list; Dokploy passes it to both.
@@ -79,7 +147,7 @@ Use a supported isolated runtime when commands are required.
 ## Remaining full environment contract
 
 - Project settings → Environments: list, create, edit, validate and archive a
-  project-scoped profile. Use Dotrix's existing Astryx controls. Show the image,
+  project-scoped profile. Use Dotrix's existing controls. Show the image,
   repository, setup script, test command and network policy before saving.
 - Only authorized project administrators may change executable configuration or
   secret references. Audit edits without secret values. Workspace network policy

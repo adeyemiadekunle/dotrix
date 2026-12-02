@@ -1,14 +1,12 @@
-import { SelectionInput } from "@dotrix/ui/components/selection-input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // A coding turn's work as the side panel shows it (components/SidePanel.tsx): its diff, the repository's
 // files as the turn leaves it, and the commands it ran. Desktop turns show the live worktree on this computer.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
-import { TreeList } from "@dotrix/ui/astryx";
-import type { TreeListItemData } from "@dotrix/ui/astryx";
+import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
 import { languageOf, useHighlight, type HighlightToken } from "@dotrix/ui/hooks/use-highlight";
 
-import { useCodingEvents, useCodingFile, useCodingTree, type CodingRun } from "@/lib/coding";
+import { useCodingEvents, useCodingFile, useCodingTerminal, useCodingTree, type CodingRun } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 
 import { desktop, desktopLocalActions, type LocalCodeProfile, useDesktopRunners, worktreeHere } from "../core/desktop";
@@ -47,9 +45,9 @@ export function ChangesView({
   return error ? (
     <p className="muted">
       The changes couldn't be loaded.{" "}
-      <ActionButton className="btn btn-sm btn-ghost" onClick={onRetry}>
+      <button className="btn btn-sm btn-ghost" onClick={onRetry}>
         Try again
-      </ActionButton>
+      </button>
     </p>
   ) : (
     <ChangeList files={files} loading={loading} turn={run} notes={notes} onNote={onNote} />
@@ -97,9 +95,9 @@ export function TerminalView({ scope, run, enabled = true }: { scope: Scope | un
     return (
       <p className="muted">
         The commands couldn't be loaded.{" "}
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => void events.refetch()}>
+        <button className="btn btn-sm btn-ghost" onClick={() => void events.refetch()}>
           Try again
-        </ActionButton>
+        </button>
       </p>
     );
   return (
@@ -107,8 +105,140 @@ export function TerminalView({ scope, run, enabled = true }: { scope: Scope | un
       {tree && run.runner_id && /(?:^|[/\\])\.sessions[/\\][^/\\]+[/\\][^/\\]+$/.test(tree) && (
         <LocalWorktreeActions key={tree} tree={tree} runnerId={run.runner_id} disabled={!enabled || run.status === "running" || run.status === "queued"} />
       )}
+      <InteractiveTerminal
+        key={`${run.id}:${tree ?? "cloud"}`}
+        scope={scope}
+        run={run}
+        tree={tree}
+        disabled={!enabled || (Boolean(tree) && (run.status === "running" || run.status === "queued"))}
+      />
       <CommandList entries={commands} working={run.status === "running"} />
     </>
+  );
+}
+
+interface ShellEntry {
+  id: number;
+  command: string;
+  cwd: string;
+  output: string;
+  exitCode: number | null;
+  failed: boolean;
+}
+
+function InteractiveTerminal({ scope, run, tree, disabled }: { scope: Scope | undefined; run: CodingRun; tree: string | null; disabled: boolean }) {
+  const bridge = tree && run.runner_id ? desktopLocalActions() : null;
+  const isLocal = Boolean(bridge && tree && run.runner_id);
+  const cloudExec = useCodingTerminal(scope, run.id);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [entries, setEntries] = useState<ShellEntry[]>([]);
+  const [history, setHistory] = useState<string[]>([]);
+  const [histIdx, setHistIdx] = useState<number>(-1);
+  const nextId = useRef(1);
+
+  if (!isLocal && (!scope || !run.base_sha)) return null;
+
+  const targetLabel = isLocal
+    ? `Local worktree: ${tree!.split(/[/\\]/).filter(Boolean).slice(-2).join("/")}`
+    : `Cloud workspace${run.branch ? ` (${run.branch})` : ""}`;
+
+  const runCommand = async (raw: string) => {
+    const command = raw.trim();
+    if (!command || busy || disabled) return;
+    setBusy(true);
+    setInput("");
+    setHistory((prev) => (prev[prev.length - 1] === command ? prev : [...prev.slice(-49), command]));
+    setHistIdx(-1);
+    try {
+      if (isLocal && bridge && tree && run.runner_id) {
+        const res = await bridge.exec(run.runner_id, tree, command);
+        const failed = res.timedOut || res.exitCode !== 0;
+        const output = res.output.trim() || (res.timedOut ? "Timed out after 60s." : res.exitCode === 0 ? "(no output)" : `Exited with code ${res.exitCode}`);
+        setEntries((prev) => [...prev, { id: nextId.current++, command, cwd: targetLabel, output, exitCode: res.exitCode, failed }]);
+      } else {
+        const res = await cloudExec.mutateAsync(command);
+        setEntries((prev) => [
+          ...prev,
+          { id: nextId.current++, command, cwd: res.cwd, output: res.output || "(no output)", exitCode: res.exit_code, failed: res.exit_code !== 0 },
+        ]);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Command failed";
+      setEntries((prev) => [...prev, { id: nextId.current++, command, cwd: targetLabel, output: message, exitCode: 1, failed: true }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="interactive-term" aria-label="Interactive shell">
+      <div className="interactive-term-bar">
+        <span className="interactive-term-target mono" title={tree ?? targetLabel}>
+          <Ic n="terminal" s={12} /> {targetLabel}
+        </span>
+        <div className="interactive-term-chips">
+          {(["git status", "git diff --stat", "ls"] as const).map((preset) => (
+            <button key={preset} type="button" className="btn btn-xs btn-ghost mono" disabled={busy || disabled} onClick={() => void runCommand(preset)}>
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+      {entries.length > 0 && (
+        <div className="interactive-term-log">
+          {entries.map((entry) => (
+            <div key={entry.id} className={`interactive-term-entry${entry.failed ? " is-failed" : ""}`}>
+              <div className="interactive-term-cmd mono">
+                <span className="faint">$</span> {entry.command}
+                {entry.exitCode !== null && entry.exitCode !== 0 && <span className="faint"> (exit {entry.exitCode})</span>}
+              </div>
+              <pre className="mono interactive-term-out">{entry.output}</pre>
+            </div>
+          ))}
+        </div>
+      )}
+      <form
+        className="interactive-term-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void runCommand(input);
+        }}
+      >
+        <span className="mono faint" aria-hidden="true">
+          $
+        </span>
+        <input
+          className="interactive-term-input mono"
+          value={input}
+          disabled={busy || disabled}
+          placeholder={isLocal ? "Run command in worktree (e.g. git status, pytest)…" : "Inspect cloud workspace (git status, git diff, ls, cat <path>)…"}
+          aria-label="Shell command"
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp" && history.length) {
+              e.preventDefault();
+              const next = histIdx === -1 ? history.length - 1 : Math.max(0, histIdx - 1);
+              setHistIdx(next);
+              setInput(history[next] ?? "");
+            } else if (e.key === "ArrowDown" && histIdx !== -1) {
+              e.preventDefault();
+              const next = histIdx + 1;
+              if (next >= history.length) {
+                setHistIdx(-1);
+                setInput("");
+              } else {
+                setHistIdx(next);
+                setInput(history[next] ?? "");
+              }
+            }
+          }}
+        />
+        <ActionButton type="submit" className="btn btn-xs btn-ghost" disabled={busy || disabled || !input.trim()}>
+          {busy ? "Running…" : "Run"}
+        </ActionButton>
+      </form>
+    </section>
   );
 }
 
@@ -223,6 +353,7 @@ export function ChangeList({
 }) {
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [viewed, setViewed] = useState<Set<string>>(new Set());
+  const [wrap, setWrap] = useState(false);
   const toggle = (set: Set<string>, path: string) => (set.has(path) ? new Set([...set].filter((p) => p !== path)) : new Set(set).add(path));
   if (loading) return <p className="muted">Loading the changes…</p>;
   if (!files.length)
@@ -236,16 +367,20 @@ export function ChangeList({
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
   return (
-    <div className="kp-changes">
+    <div className={`kp-changes ${wrap ? "wrap" : ""}`}>
       <div className="row faint" style={{ gap: 8, fontSize: 12, marginBottom: 6 }}>
         {files.length} file{files.length === 1 ? "" : "s"} changed
         <span style={{ color: "var(--green)" }}>+{added}</span>
         <span style={{ color: "var(--red)" }}>-{removed}</span>
         {viewed.size > 0 && (
-          <span className="sp" style={{ textAlign: "right" }}>
-            {viewed.size} of {files.length} viewed
+          <span>
+            · {viewed.size} of {files.length} viewed
           </span>
         )}
+        <span className="sp" />
+        <button type="button" className={`btn btn-xs ${wrap ? "btn-secondary" : "btn-ghost"}`} aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+          Wrap lines
+        </button>
       </div>
       {files.map((f) => {
         const seen = viewed.has(f.path);
@@ -290,7 +425,7 @@ export function ChangeList({
 }
 
 /** A line's text, coloured when its tokens are known. */
-function HighlightedLine({ text, tokens }: { text: string; tokens?: HighlightToken[] }) {
+function Code({ text, tokens }: { text: string; tokens?: HighlightToken[] }) {
   if (!tokens?.length || tokens.map((t) => t.content).join("") !== text) return <>{text || " "}</>;
   return (
     <>
@@ -333,17 +468,11 @@ function Hunks({ hunks, path, notes = [], onNote }: { hunks: DiffHunk[]; path?: 
             return (
               <Fragment key={j}>
                 <div className={`kp-line ${l.kind}`} role="row">
-                  <span role="cell" className="kp-no">
-                    {l.old ?? ""}
-                  </span>
-                  <span role="cell" className="kp-no">
-                    {l.new ?? ""}
-                  </span>
-                  <span role="cell" className="kp-sign">
-                    {l.kind === "add" ? "+" : l.kind === "del" ? "-" : " "}
-                  </span>
-                  <span role="cell" className="kp-text">
-                    <HighlightedLine text={l.text} tokens={tokens} />
+                  <span className="kp-no">{l.old ?? ""}</span>
+                  <span className="kp-no">{l.new ?? ""}</span>
+                  <span className="kp-sign">{l.kind === "add" ? "+" : l.kind === "del" ? "-" : " "}</span>
+                  <span className="kp-text">
+                    <Code text={l.text} tokens={tokens} />
                   </span>
                 </div>
                 {l.kind !== "del" &&
@@ -419,9 +548,7 @@ function WorktreeBranch({ worktree }: { worktree: string }) {
           .finally(() => setPending(false));
       }}
     >
-      <p className="faint">
-        Git switches this worktree to the new branch and keeps your edits ready to commit. Start a new Code session if you want Kai to continue coding.
-      </p>
+      <p className="faint">Switches this worktree to a new branch, keeping your edits.</p>
       <label>
         Branch name <input className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required disabled={pending} />
       </label>
@@ -432,6 +559,15 @@ function WorktreeBranch({ worktree }: { worktree: string }) {
         Cancel
       </ActionButton>
     </form>
+  );
+}
+
+export function FilesEmpty() {
+  return (
+    <div className="kp-files-empty">
+      <Ic n="file-code" s={22} />
+      <b>Select a file to view</b>
+    </div>
   );
 }
 
@@ -454,68 +590,133 @@ function Files({
   const [open, setOpen] = useState<string | null>(initialPath ?? null);
   const [changedOnly, setChangedOnly] = useState(false);
   const root = useMemo(() => buildTree((tree.data?.entries ?? []).filter((e) => !changedOnly || e.status !== "unchanged")), [tree.data, changedOnly]);
-  if (open)
-    return (
-      <FileView
-        scope={scope}
-        run={run}
-        path={open}
-        worktree={worktree}
-        initialLine={open === initialPath ? initialLine : undefined}
-        onBack={() => setOpen(null)}
-      />
-    );
-  if (!run.base_sha) return <p className="muted">The files show once the turn starts on a commit.</p>;
-  if (tree.isLoading) return <p className="muted">Loading the files…</p>;
-  if (tree.error)
-    return (
-      <p className="muted">
-        {tree.error instanceof Error ? tree.error.message : "The files can't be read here."}{" "}
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => void tree.refetch()}>
-          Try again
-        </ActionButton>
-      </p>
-    );
   return (
-    <div>
-      {worktree && (
-        <div className="row work-file-actions">
-          <span className="faint">Live on this computer</span>
-          <span className="sp" />
-          <WorktreeButtons worktree={worktree} />
-        </div>
-      )}
-      {worktree && run.status !== "running" && run.status !== "queued" && <WorktreeBranch key={worktree} worktree={worktree} />}
-      <label className="row faint" style={{ gap: 6, fontSize: 12, marginBottom: 6 }}>
-        <SelectionInput aria-label="Changed only ( )" type="checkbox" checked={changedOnly} onChange={(e) => setChangedOnly(e.target.checked)} />
-        Changed only ({root.changed})
-        <span className="sp" />
-        <span className="mono">{run.base_sha.slice(0, 7)}</span>
-      </label>
-      <FileTree nodes={root.children} onOpen={setOpen} expanded={changedOnly} />
-      {tree.data?.truncated && <p className="faint kp-note">Only the first 20,000 files are listed.</p>}
+    <div className="kp-files" data-open={Boolean(open)}>
+      <div className="kp-files-tree">
+        {!run.base_sha ? (
+          <p className="muted">The files show once the turn starts on a commit.</p>
+        ) : tree.isLoading ? (
+          <p className="muted">Loading the files…</p>
+        ) : tree.error ? (
+          <p className="muted">
+            {tree.error instanceof Error ? tree.error.message : "The files can't be read here."}{" "}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => void tree.refetch()}>
+              Try again
+            </button>
+          </p>
+        ) : (
+          <>
+            {worktree && (
+              <div className="row work-file-actions">
+                <span className="faint">Live on this computer</span>
+                <span className="sp" />
+                <WorktreeButtons worktree={worktree} />
+              </div>
+            )}
+            {worktree && run.status !== "running" && run.status !== "queued" && <WorktreeBranch key={worktree} worktree={worktree} />}
+            <label className="row faint" style={{ gap: 6, fontSize: 12, marginBottom: 6 }}>
+              <input type="checkbox" checked={changedOnly} onChange={(e) => setChangedOnly(e.target.checked)} />
+              Changed only ({root.changed})
+              <span className="sp" />
+              <span className="mono">{run.base_sha.slice(0, 7)}</span>
+            </label>
+            <FileTree nodes={root.children} onOpen={setOpen} expanded={changedOnly} activePath={open} />
+            {tree.data?.truncated && <p className="faint kp-note">Only the first 20,000 files are listed.</p>}
+          </>
+        )}
+      </div>
+      <div className="kp-files-viewer">
+        {open ? (
+          <FileView
+            scope={scope}
+            run={run}
+            path={open}
+            worktree={worktree}
+            initialLine={open === initialPath ? initialLine : undefined}
+            onBack={() => setOpen(null)}
+          />
+        ) : (
+          <FilesEmpty />
+        )}
+      </div>
     </div>
   );
 }
 
-export function FileTree({ nodes, onOpen, expanded = false }: { nodes: TreeNode[]; onOpen: (path: string) => void; expanded?: boolean }) {
-  const item = (node: TreeNode): TreeListItemData => ({
-    id: node.path,
-    label: node.name,
-    startContent: <Ic n={node.file ? fileIcon(node.path) : "folder"} s={15} />,
-    endContent:
-      node.file && node.file.status !== "unchanged" ? (
-        <span className={`kp-st ${node.file.status}`} aria-label={node.file.status}>
-          {node.file.status === "added" ? "A" : node.file.status === "deleted" ? "D" : "M"}
-        </span>
-      ) : node.changed > 0 ? (
-        <span className="faint">{node.changed}</span>
-      ) : undefined,
-    isExpanded: expanded || node.changed > 0,
-    children: node.file ? undefined : node.children.map(item),
-    onClick: node.file ? () => onOpen(node.path) : undefined,
-  });
-  return <TreeList items={nodes.map(item)} density="compact" className="mono" aria-label="Files" />;
+export function FileTree({
+  nodes,
+  onOpen,
+  expanded = false,
+  activePath = null,
+}: {
+  nodes: TreeNode[];
+  onOpen: (path: string) => void;
+  expanded?: boolean;
+  activePath?: string | null;
+}) {
+  return (
+    <div className="kp-tree mono" role="tree" aria-label="Files">
+      {nodes.map((node) => (
+        <Node key={node.path} node={node} depth={0} onOpen={onOpen} expanded={expanded} activePath={activePath} />
+      ))}
+    </div>
+  );
+}
+
+/** A folder opens and closes as a Collapsible (shadcn's AI Elements File Tree); changed folders start open. */
+function Node({
+  node,
+  depth,
+  onOpen,
+  expanded,
+  activePath,
+}: {
+  node: TreeNode;
+  depth: number;
+  onOpen: (path: string) => void;
+  expanded: boolean;
+  activePath?: string | null;
+}) {
+  const [open, setOpen] = useState(expanded || node.changed > 0);
+  const pad = { paddingLeft: 6 + depth * 14 };
+  if (node.file) {
+    const st = node.file.status;
+    const active = activePath === node.path;
+    return (
+      <button
+        type="button"
+        role="treeitem"
+        aria-current={active ? "true" : undefined}
+        className={`kp-node file ${st} ${active ? "on" : ""}`}
+        style={pad}
+        onClick={() => onOpen(node.path)}
+        title={node.path}
+      >
+        <Ic n={fileIcon(node.path)} s={13} cls="kp-file-icon" />
+        <span className="trunc grow">{node.name}</span>
+        {st !== "unchanged" && (
+          <span className={`kp-st ${st}`} aria-label={st}>
+            {st === "added" ? "A" : st === "deleted" ? "D" : "M"}
+          </span>
+        )}
+      </button>
+    );
+  }
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} role="group">
+      <CollapsibleTrigger role="treeitem" className="kp-node kp-folder" style={pad} title={node.path}>
+        <Ic n="chevron-right" s={12} cls="kp-chev" />
+        <Ic n={open ? "folder-open" : "folder"} s={12} />
+        <span className="trunc grow">{node.name}</span>
+        {node.changed > 0 && <span className="faint">{node.changed}</span>}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        {node.children.map((c) => (
+          <Node key={c.path} node={c} depth={depth + 1} onOpen={onOpen} expanded={expanded} activePath={activePath} />
+        ))}
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }
 
 const STATUS_SAID: Record<string, string> = { added: "Added", deleted: "Deleted", modified: "Modified" };
@@ -555,9 +756,9 @@ function FileView({
   return (
     <div className="kp-fileview">
       <div className="kp-file-bar">
-        <ActionButton className="ibtn ibtn-sm" onClick={onBack} aria-label="Back to the files">
+        <button type="button" className="ibtn ibtn-sm kp-files-back" onClick={onBack} aria-label="Back to the files">
           <Ic n="arrow-left" s={13} />
-        </ActionButton>
+        </button>
         <Ic n={fileIcon(path)} s={14} cls="kp-file-icon" />
         <span className="kp-crumbs mono" title={path}>
           {parts.map((part, i) => (
@@ -574,18 +775,18 @@ function FileView({
         )}
         <span className="sp" />
         {worktree && <WorktreeButtons worktree={worktree} />}
-        <ActionButton className="ibtn ibtn-sm" onClick={copyPath} aria-label="Copy the path" data-tip="Copy path">
+        <button className="ibtn ibtn-sm" onClick={copyPath} aria-label="Copy the path" data-tip="Copy path">
           <Ic n="copy" s={13} />
-        </ActionButton>
+        </button>
       </div>
       {file.isLoading ? (
         <p className="muted">Loading…</p>
       ) : file.error ? (
         <p className="muted">
           {file.error instanceof Error ? file.error.message : "This file can't be read."}{" "}
-          <ActionButton className="btn btn-sm btn-ghost" onClick={() => void file.refetch()}>
+          <button className="btn btn-sm btn-ghost" onClick={() => void file.refetch()}>
             Try again
-          </ActionButton>
+          </button>
         </p>
       ) : file.data?.binary ? (
         <p className="muted">A binary file: not shown.</p>
@@ -602,11 +803,11 @@ function FileView({
               className={`kp-src-line ${i + 1 === initialLine ? "kp-line-reference" : ""}`}
               role="row"
             >
-              <span role="rowheader" className="kp-no">
+              <span className="kp-no" role="rowheader">
                 {i + 1}
               </span>
-              <span role="cell" className="kp-text">
-                <HighlightedLine text={l} tokens={tokens?.[i]} />
+              <span className="kp-text" role="cell">
+                <Code text={l} tokens={tokens?.[i]} />
               </span>
             </div>
           ))}

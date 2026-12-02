@@ -44,6 +44,7 @@ class CodingAgent(enum.StrEnum):
     CODEX = "codex"
     OPENCODE = "opencode"  # any provider's model (`DOTRIX_CODING_OPENCODE_MODEL`)
     FX = "fx"  # an OpenAI-compatible provider's model, its default `DOTRIX_CODING_FX_MODEL`
+    ANTIGRAVITY = "antigravity"  # Google Antigravity CLI (`agy`)
 
     @property
     def assignee(self) -> AgentAssignee:
@@ -128,6 +129,11 @@ class CodingRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     )
     agent: Mapped[CodingAgent] = mapped_column(str_enum(CodingAgent, 16))
     model: Mapped[str | None] = mapped_column(String(100))  # the tool's own default when null
+    # The effort level this turn asked for (core/model_effort.py: one of its model's levels); null sends none.
+    effort: Mapped[str | None] = mapped_column(String(24))
+    # The session's workers' models and levels, pinned at its first turn (coding/workers.py `pin`) and kept by every
+    # follow-up: {name: {"model": "provider:model", "effort": level}}, only what its engine can use. None: Kai's own.
+    workers_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     status: Mapped[CodingRunStatus] = mapped_column(str_enum(CodingRunStatus, 24), index=True)
     # The approval mode this turn was asked in (workspaces/approval_modes.py): Manual waits for an
     # approver; Accept edits and Auto start at once, approved by whoever asked.
@@ -141,8 +147,15 @@ class CodingRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     recovery_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # What the agent is told: the issue, its acceptance criteria, linked documents (as data).
     # Fixed when asked for, so the approver sees exactly what will be sent.
-    environment_image_id: Mapped[str | None] = mapped_column(String(80))
+    # The image the session's environment pinned: a digest reference on OpenShell (up to a registry path's length).
+    environment_image_id: Mapped[str | None] = mapped_column(String(512))
     environment_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # The network policy its session pinned when the session's first turn was admitted (coding/network.py): the
+    # hosts besides the model API, kept by every follow-up. None: a run from before sessions pinned one.
+    network_snapshot: Mapped[list[str] | None] = mapped_column(JSONB(none_as_null=True))
+    # The host secrets its session pinned with its first turn (secrets.py): names, hosts and headers, never values,
+    # which are read when the turn runs. None: a run from before sessions pinned them (none).
+    secret_snapshot: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     brief: Mapped[str] = mapped_column(Text)
     note: Mapped[str | None] = mapped_column(Text)  # what the person asking added
 
@@ -299,6 +312,51 @@ class CodingInput(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     # A queued message's turn: its work mode and approval mode as the person chose them (else the last turn's).
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     note: Mapped[str | None] = mapped_column(String(200))  # why it was queued instead, cancelled or refused
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CodingSecret(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
+    """A project's host secret (secrets.py): a credential for one host in the project's network policy, kept out of
+    the sandbox. The sandbox's command sees a placeholder in the environment variable `name`; the sandbox's proxy
+    (Docker Cloud's or OpenShell's) writes the real value into `header` on requests to `host`, after `prefix`.
+    Write-only: the value is stored encrypted and never returned.
+
+    A `shared` row is a reference to the workspace's shared secret of the same name (CodingSharedSecret): its host,
+    header, prefix and value are that secret's, read when a turn runs; its own columns stay empty. `phase` says who
+    gets it: `all` (the setup script and Kai's commands) or `setup` (the setup script only, removed before Kai runs)."""
+
+    __tablename__ = "coding_secrets"
+    __table_args__ = (UniqueConstraint("project_id", "name"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(64))  # the environment variable that holds the placeholder
+    shared: Mapped[bool] = mapped_column(Boolean, default=False)  # a reference to the workspace's secret `name`
+    phase: Mapped[str] = mapped_column(String(16), default="all")  # "all" or "setup"
+    host: Mapped[str | None] = mapped_column(String(260))  # one network policy entry: `host` or `host:port`
+    header: Mapped[str | None] = mapped_column(String(64))
+    prefix: Mapped[str | None] = mapped_column(String(32))  # what comes before the value in the header
+    encrypted: Mapped[str | None] = mapped_column(Text)  # Fernet token (core/crypto.py); never returned
+    version: Mapped[int] = mapped_column(Integer, default=1)  # raised on every change, so sandboxes aren't reused
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CodingSharedSecret(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
+    """A workspace's shared host secret (secrets.py): kept once by owners and admins, used by a project only when the
+    project references it by name (a `shared` CodingSecret). Write-only, like a project's."""
+
+    __tablename__ = "coding_shared_secrets"
+    __table_args__ = (UniqueConstraint("workspace_id", "name"),)
+
+    name: Mapped[str] = mapped_column(String(64))
+    host: Mapped[str] = mapped_column(String(260))
+    header: Mapped[str] = mapped_column(String(64), default="Authorization")
+    prefix: Mapped[str] = mapped_column(String(32), default="Bearer ")
+    encrypted: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

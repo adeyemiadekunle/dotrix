@@ -20,7 +20,8 @@ import { useIssue } from "../../lib/issues";
 import { CellAssignee, CellDue, CellPrio, CellStatus } from "../components/TaskList";
 import { CommentBox, CommentItem } from "../overlays/Drawer";
 import { Av, CommentText, Empty } from "../ui/helpers";
-import { TabList, Tab } from "@dotrix/ui/astryx";
+
+import { tabKeys } from "../ui/tabs";
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
 
@@ -28,6 +29,7 @@ const projOf = (n: Notif) => (n.project ? proj(n.project) : n.task ? proj(task(n
 
 function NotifText({ n }: { n: Notif }) {
   const t = n.task ? task(n.task) : null;
+  const th = !t && n.thread ? D().threads.find((x) => x.id === n.thread) : null;
   const p = projOf(n);
   if (!n.by && p && !t) return <b style={{ fontWeight: 600 }}>{n.text}</b>;
   if (!n.by && t)
@@ -36,9 +38,10 @@ function NotifText({ n }: { n: Notif }) {
         <b style={{ fontWeight: 600 }}>{t.title}</b> <span className="muted">{n.text}</span>
       </>
     );
+  const subject = t?.title ?? th?.title;
   return (
     <>
-      <b style={{ fontWeight: 600 }}>{who(n.by)?.name}</b> <span className="muted">{n.text}</span> {t && <b style={{ fontWeight: 500 }}>{t.title}</b>}
+      <b style={{ fontWeight: 600 }}>{who(n.by)?.name}</b> <span className="muted">{n.text}</span> {subject && <b style={{ fontWeight: 500 }}>{subject}</b>}
     </>
   );
 }
@@ -97,15 +100,19 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
         background: on ? "var(--surface-2)" : undefined,
       }}
       onClick={() => select(n.id)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && select(n.id)}
     >
       {!n.read && (
         <span style={{ position: "absolute", left: 6, top: 22, width: 6, height: 6, borderRadius: "50%", background: "var(--acc)" }} aria-label="Unread" />
       )}
       <NotifIcon n={n} />
-      <div className="grow" style={{ fontSize: 13, lineHeight: 1.45, minWidth: 0 }}>
+      <ActionButton
+        className="grow rounded-xs border-0 bg-transparent p-0 text-left focus-visible:outline-2 focus-visible:outline-primary"
+        style={{ fontSize: 13, lineHeight: 1.45, minWidth: 0, cursor: "pointer" }}
+        onClick={(e) => {
+          e.stopPropagation();
+          select(n.id);
+        }}
+      >
         <div>
           <NotifText n={n} />
         </div>
@@ -123,7 +130,7 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <span>·</span>
           <span>{ago(n.at)}</span>
         </div>
-      </div>
+      </ActionButton>
       <ActionButton
         className="ibtn ibtn-xs"
         onClick={(e) => {
@@ -131,7 +138,7 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           toggleRead(n.id);
         }}
         data-tip={n.read ? "Mark as unread" : "Mark as read"}
-        aria-label={n.read ? "Mark as unread" : "Mark as read"}
+        aria-label={`${n.read ? "Mark as unread" : "Mark as read"}: ${who(n.by)?.name ? `${who(n.by)!.name} ` : ""}${n.text}`}
       >
         <Ic n={n.read ? "mail" : "mail-open"} s={13} />
       </ActionButton>
@@ -323,9 +330,6 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
             </div>
             {cs.status === "awaiting_approval" ? (
               <div className="change-f">
-                <span className="faint" style={{ fontSize: 12 }}>
-                  It works on a branch and opens a pull request; a person merges.
-                </span>
                 <span className="sp" />
                 <ActionButton className="btn btn-sm btn-secondary" onClick={() => decideCoding(cs, false)}>
                   Reject
@@ -400,15 +404,7 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
       )}
       {r.status === "changes_ready" && (r.ci_sensitive ?? []).length > 0 && <CiSensitiveNote files={r.ci_sensitive ?? []} />}
       <div className="change-f">
-        {waiting ? (
-          <span className="faint" style={{ fontSize: 12 }}>
-            {r.status === "awaiting_approval"
-              ? "It works on its own branch and opens a pull request; a person merges."
-              : "Nothing is pushed until someone accepts them."}
-          </span>
-        ) : (
-          <span className="badge">{r.status.replace(/_/g, " ")}</span>
-        )}
+        {!waiting && <span className="badge">{r.status.replace(/_/g, " ")}</span>}
         <span className="sp" />
         {waiting && r.can_decide && (
           <>
@@ -522,24 +518,29 @@ export function Inbox() {
               <Ic n="settings-2" s={15} />
             </ActionButton>
           </div>
-          <TabList role="tablist" className="inbox-tabs" aria-label="Inbox categories" value={tab} onChange={(value) => openTab(value as typeof tab)} size="sm">
+          <div className="tabs inbox-tabs" role="tablist" aria-label="Inbox categories" onKeyDown={tabKeys}>
             {TABS.map(([key, label]) => (
-              <Tab
+              <button
                 key={key}
                 id={`inbox-tab-${key}`}
-                value={key}
-                onFocus={() => openTab(key)}
-                label={label}
-                endContent={count(key) > 0 ? <span className="cnt">{count(key)}</span> : undefined}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
                 aria-controls="inbox-list"
-              />
+                className={`tab ${tab === key ? "on" : ""}`}
+                tabIndex={tab === key ? 0 : -1}
+                onClick={() => openTab(key)}
+              >
+                {label}
+                {count(key) > 0 && <span className="cnt">{count(key)}</span>}
+              </button>
             ))}
-          </TabList>
+          </div>
           <div className="inbox-list" id="inbox-list" role="tabpanel" aria-labelledby={`inbox-tab-${tab}`}>
             {ns.length ? (
               Object.entries(buckets).map(([b, list]) => (
                 <div key={b}>
-                  <div className="day-h" style={{ padding: "0 var(--gutter)" }}>
+                  <div className="day-h" style={{ padding: "10px var(--gutter) 4px" }}>
                     {b}
                   </div>
                   {list.map((n) => (
@@ -548,12 +549,7 @@ export function Inbox() {
                 </div>
               ))
             ) : (
-              <Empty
-                icon="inbox"
-                title="You're all caught up."
-                text="Mentions, assignments, and comments show up here, and so does anything an agent wants you to approve."
-                cls="sm"
-              >
+              <Empty icon="inbox" title="You're all caught up." text="Mentions, assignments, and agent approvals appear here." cls="sm">
                 {S.ui.inboxUnread && (
                   <ActionButton className="btn btn-secondary btn-sm" onClick={() => ((S.ui.inboxUnread = false), render())}>
                     Show all
@@ -571,11 +567,7 @@ export function Inbox() {
               <AgentDetail n={shown} onBack={onBack} />
             )
           ) : (
-            <SelectPrompt
-              icon="mail-open"
-              title="Select a notification"
-              text="Reply to a comment, approve or reject an agent's changes, steer its plan, or follow up on a finding."
-            />
+            <SelectPrompt icon="mail-open" title="Select a notification" text="Choose an item to view details." />
           )}
         </div>
       </div>

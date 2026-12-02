@@ -1,11 +1,8 @@
-import { SelectionInput } from "@dotrix/ui/components/selection-input";
-import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
-import { Drawer as AstryxDrawer } from "@dotrix/ui/astryx";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Task drawer: a side panel or
 // full page with the task's fields, description, subtasks (each with its own view), attachments,
 // comments (@mentions, reactions), and activity. dotrix adds the issue type, and coding: "Start
 // coding" asks Kai, the coding agent, to work on it, approved like any agent change.
+import { allowed, canManageIssues } from "../core/can";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { applyPatch, changeSubtasks, closeDrawer, copy, createTask, openPop, toggleDone, toggleFavTask, updateTask } from "../core/actions";
@@ -27,7 +24,7 @@ import { openModal, restore, snapshot } from "../core/more";
 import { currentSlug, go } from "../core/nav";
 import { MOD, TODAY, ago, diffD, fmtDate, parse, relDate, uid } from "../core/utils";
 import { D, S, isOver, logAct, me, mutate, pColor, proj, render, save, task, toolName, who, people } from "../data/store";
-import { CODING_AGENT } from "../data/seed-dotrix";
+import { CODING_AGENT } from "../core/team";
 import type { CodingSession, Comment, Subtask, Task } from "../data/types";
 import { CellAssignee, CellDue, CellPrio, CellProject, CellStatus } from "../components/TaskList";
 import { Av, CommentText, FT, FilePrev, Lbl, ProgBar, fileType, fsize } from "../ui/helpers";
@@ -157,7 +154,7 @@ export function CommentItem({ c }: { c: Comment }) {
             <>
               <span className="sp" />
               {mine && !editing && (
-                <ActionButton
+                <button
                   className="ibtn ibtn-xs"
                   aria-label="Edit comment"
                   data-tip="Edit"
@@ -167,9 +164,9 @@ export function CommentItem({ c }: { c: Comment }) {
                   }}
                 >
                   <Ic n="pencil" s={12} />
-                </ActionButton>
+                </button>
               )}
-              <ActionButton
+              <button
                 className="ibtn ibtn-xs"
                 aria-label="Delete comment"
                 data-tip="Delete"
@@ -185,13 +182,13 @@ export function CommentItem({ c }: { c: Comment }) {
                 }}
               >
                 <Ic n="trash-2" s={12} />
-              </ActionButton>
+              </button>
             </>
           )}
         </div>
         {editing ? (
           <div className="txt">
-            <DesignTextarea
+            <textarea
               className="input"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -208,12 +205,12 @@ export function CommentItem({ c }: { c: Comment }) {
               style={{ width: "100%", resize: "vertical" }}
             />
             <div className="row" style={{ gap: 6, marginTop: 6 }}>
-              <ActionButton className="btn btn-primary btn-sm" onClick={saveEdit}>
+              <button className="btn btn-primary btn-sm" onClick={saveEdit}>
                 Save
-              </ActionButton>
-              <ActionButton className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
                 Cancel
-              </ActionButton>
+              </button>
             </div>
           </div>
         ) : (
@@ -303,7 +300,7 @@ export function CommentBox({
           rows={2}
         />
         <div className="row">
-          <ActionButton
+          <button
             className="ibtn ibtn-xs"
             data-tip="Mention someone"
             aria-label="Mention"
@@ -315,7 +312,7 @@ export function CommentBox({
             }}
           >
             <Ic n="at-sign" s={14} />
-          </ActionButton>
+          </button>
           <label className="ibtn ibtn-xs" data-tip="Attach file" style={{ cursor: "pointer" }}>
             <Ic n="paperclip" s={14} />
             <input type="file" multiple hidden onChange={(e) => handleFiles(e.target.files, { project: t.project, task: t.id })} />
@@ -324,9 +321,9 @@ export function CommentBox({
           <span className="faint hide-m" style={{ fontSize: 11 }}>
             {MOD}+Enter
           </span>
-          <ActionButton className="btn btn-primary btn-sm" onClick={() => postComment(t.id)}>
+          <button className="btn btn-primary btn-sm" onClick={() => postComment(t.id)}>
             Comment
-          </ActionButton>
+          </button>
         </div>
       </div>
       {ment.length > 0 && (
@@ -376,9 +373,9 @@ function Rte({ t, desc, md }: { t: Task; desc: string; md?: string }) {
                 ["createLink", "link", "Link"],
               ] as const
             ).map(([c, i, n]) => (
-              <ActionButton key={c} className="ibtn ibtn-xs" data-tip={n} aria-label={n} onMouseDown={(e) => (e.preventDefault(), cmd(c))}>
+              <button key={c} className="ibtn ibtn-xs" data-tip={n} aria-label={n} onMouseDown={(e) => (e.preventDefault(), cmd(c))}>
                 <Ic n={i} s={13} />
-              </ActionButton>
+              </button>
             ))}
           </div>
         )}
@@ -425,6 +422,7 @@ function SubtaskView({ t, s }: { t: Task; s: Subtask & { note?: string } }) {
     }
   };
   const promote = () => {
+    if (!canManageIssues()) return;
     let n: Task | undefined;
     mutate(() => {
       n = createTask({
@@ -457,7 +455,7 @@ function SubtaskView({ t, s }: { t: Task; s: Subtask & { note?: string } }) {
         </span>
       </button>
       <div className="row" style={{ gap: 10, alignItems: "flex-start" }}>
-        <SelectionInput
+        <input
           type="checkbox"
           className="check round"
           style={{ marginTop: 9 }}
@@ -490,7 +488,11 @@ function SubtaskView({ t, s }: { t: Task; s: Subtask & { note?: string } }) {
           Assignee
         </dt>
         <dd>
-          <button className={`pillbtn ${s.assignee ? "" : "empty"}`} onClick={(e) => openPop(e.currentTarget, "subassignee", { id: t.id, i })}>
+          <button
+            className={`pillbtn ${s.assignee ? "" : "empty"}`}
+            disabled={!canManageIssues()}
+            onClick={(e) => openPop(e.currentTarget, "subassignee", { id: t.id, i })}
+          >
             <Av id={s.assignee} cls="sm" tip={false} />
             <span>{s.assignee ? who(s.assignee)?.name : "Unassigned"}</span>
           </button>
@@ -522,7 +524,7 @@ function SubtaskView({ t, s }: { t: Task; s: Subtask & { note?: string } }) {
         <div className="dsec-h">
           <h3 id="s-note-l">Notes</h3>
         </div>
-        <DesignTextarea
+        <textarea
           className="textarea"
           rows={4}
           defaultValue={s.note || ""}
@@ -535,20 +537,20 @@ function SubtaskView({ t, s }: { t: Task; s: Subtask & { note?: string } }) {
         />
       </div>
       <div className="dsec row" style={{ gap: 6, flexWrap: "wrap" }}>
-        <ActionButton className="btn btn-secondary btn-sm" onClick={promote}>
+        <button className="btn btn-secondary btn-sm" onClick={promote} disabled={!canManageIssues()}>
           <Ic n="arrow-up-right" s={13} />
           Convert to task
-        </ActionButton>
+        </button>
         <span className="sp" />
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => nav(-1)} disabled={i === 0} aria-label="Previous subtask">
+        <button className="btn btn-sm btn-ghost" onClick={() => nav(-1)} disabled={i === 0} aria-label="Previous subtask">
           <Ic n="chevron-left" s={14} />
           Previous
-        </ActionButton>
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => nav(1)} disabled={i === t.subtasks.length - 1} aria-label="Next subtask">
+        </button>
+        <button className="btn btn-sm btn-ghost" onClick={() => nav(1)} disabled={i === t.subtasks.length - 1} aria-label="Next subtask">
           Next
           <Ic n="chevron-right" s={14} />
-        </ActionButton>
-        <ActionButton
+        </button>
+        <button
           className="btn btn-sm btn-danger-ghost"
           onClick={() => {
             S.ui.subOpen = null;
@@ -560,7 +562,7 @@ function SubtaskView({ t, s }: { t: Task; s: Subtask & { note?: string } }) {
         >
           <Ic n="trash-2" s={13} />
           Delete
-        </ActionButton>
+        </button>
       </div>
     </div>
   );
@@ -589,8 +591,13 @@ function CodingSection({ t }: { t: Task }) {
       }))
     : D().coding.filter((c) => c.task === t.id);
   const latest = sessions[0];
+  const canStart = !isLive() || (allowed("agents:code") && (canManageIssues() || t.assignee === D().me) && t.status !== "done" && t.type !== "epic");
   const start = () => {
     S.ui.pop = null;
+    if (isLive()) {
+      go("codes", {}, { search: new URLSearchParams({ new: "1", issue: t.key }).toString() });
+      return;
+    }
     if (!startCoding(t, "opencode")) return;
     toast(`${CODING_AGENT.name} will start once someone approves`, { action: "Open Code", onAction: () => openInCoding("") });
   };
@@ -612,10 +619,12 @@ function CodingSection({ t }: { t: Task }) {
         <h3>Coding</h3>
         {sessions.length > 0 && <span className="cnt">{sessions.length}</span>}
         <div className="acts">
-          <ActionButton className="btn btn-sm btn-ghost" onClick={start}>
-            <Ic n="bot" s={13} />
-            Start coding
-          </ActionButton>
+          {canStart && (
+            <button className="btn btn-sm btn-ghost" onClick={start}>
+              <Ic n="bot" s={13} />
+              Start coding
+            </button>
+          )}
         </div>
       </div>
       {latest ? (
@@ -641,17 +650,13 @@ function CodingSection({ t }: { t: Task }) {
                 PR #{latest.pr.number} · {latest.pr.state}
               </a>
             )}
-            <ActionButton className="btn btn-sm btn-ghost" onClick={() => openInCoding(`session=${latest.id}&from=issue`)}>
+            <button className="btn btn-sm btn-ghost" onClick={() => openInCoding(`session=${latest.id}&from=issue`)}>
               <Ic n="arrow-up-right" s={13} />
               Open the session
-            </ActionButton>
+            </button>
           </div>
         </div>
-      ) : (
-        <p className="faint" style={{ fontSize: 12.5, margin: "4px 0" }}>
-          {CODING_AGENT.name}, the coding agent, can work on this in a sandbox and open a pull request. Someone who may approve agent changes starts it.
-        </p>
-      )}
+      ) : null}
       <SharedCodingOutcomes scope={scope} issueKey={t.key} />
     </div>
   );
@@ -662,7 +667,18 @@ export function Drawer() {
   const id = S.ui.drawer;
   const { task: t, find } = useTask(id);
   const detail = useTaskDetail(t);
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (t && ref.current && !ref.current.contains(document.activeElement)) ref.current.focus({ preventScroll: true });
+  }, [id]);
+  useEffect(() => {
+    if (!t) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !S.ui.pop && !S.ui.modals.length) closeDrawer();
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [id]);
   if (!t) return null;
   const p = proj(t.project)!;
   const u = S.ui;
@@ -682,19 +698,8 @@ export function Drawer() {
   );
   return (
     <>
-      <AstryxDrawer
-        ref={ref}
-        className="dotrix-task-drawer"
-        isOpen
-        onOpenChange={(open) => {
-          if (!open) closeDrawer();
-        }}
-        label={sub ? `Subtask: ${sub.title}` : `Task: ${t.title}`}
-        width={u.drawerFull ? "min(960px, 100vw)" : "min(520px, 100vw)"}
-        experimental={{ isFullWidthOnMobile: true }}
-        hasScrim={u.drawerFull}
-        padding={0}
-      >
+      {u.drawerFull && <div className="drawer-scrim full enter" onClick={closeDrawer} />}
+      <aside ref={ref} className={`drawer enter ${u.drawerFull ? "full" : ""}`} role="dialog" aria-modal={u.drawerFull} aria-labelledby="d-h" tabIndex={-1}>
         <h2 className="sr" id="d-h">
           {sub ? "Subtask: " + sub.title : "Task: " + t.title}
         </h2>
@@ -704,19 +709,20 @@ export function Drawer() {
             {p.name}
           </button>
           <span className="faint">/</span>
-          <span className="mono faint drawer-key" style={{ fontSize: 12, padding: "0 6px" }}>
+          <span className="mono faint" style={{ fontSize: 11.5, padding: "0 6px" }}>
             {t.key}
           </span>
           <span className="sp" />
-          <ActionButton
+          <button
             className={`btn btn-sm ${t.status === "done" ? "btn-secondary" : "btn-ghost"}`}
             onClick={() => toggleDone(t.id)}
+            disabled={t.status !== "done" && !canManageIssues()}
             style={t.status === "done" ? { color: "var(--green)" } : undefined}
           >
             <Ic n={t.status === "done" ? "circle-check" : "circle"} s={14} />
             <span className="hide-m">{t.status === "done" ? "Completed" : "Mark complete"}</span>
-          </ActionButton>
-          <ActionButton
+          </button>
+          <button
             className="ibtn ibtn-sm"
             onClick={() => toggleFavTask(t.id)}
             data-tip={t.fav ? "Unfavorite" : "Favorite"}
@@ -725,29 +731,29 @@ export function Drawer() {
             style={t.fav ? { color: "var(--amber)" } : undefined}
           >
             <Ic n="star" s={15} />
-          </ActionButton>
-          <ActionButton
+          </button>
+          <button
             className="ibtn ibtn-sm"
             onClick={() => void copy(`${location.origin}/w/${currentSlug()}/p/${p.key}/board?task=${t.key}`)}
             data-tip="Copy link"
             aria-label="Copy link"
           >
             <Ic n="link" s={15} />
-          </ActionButton>
-          <ActionButton
+          </button>
+          <button
             className="ibtn ibtn-sm hide-m"
             onClick={() => ((u.drawerFull = !u.drawerFull), render())}
             data-tip={u.drawerFull ? "Side panel" : "Full page"}
             aria-label="Toggle full page"
           >
             <Ic n={u.drawerFull ? "minimize-2" : "maximize-2"} s={15} />
-          </ActionButton>
-          <ActionButton className="ibtn ibtn-sm" onClick={(e) => openPop(e.currentTarget, "ctx", { ctx: "task", id: t.id })} aria-label="More">
+          </button>
+          <button className="ibtn ibtn-sm" onClick={(e) => openPop(e.currentTarget, "ctx", { ctx: "task", id: t.id })} aria-label="More">
             <Ic n="ellipsis" s={15} />
-          </ActionButton>
-          <ActionButton className="ibtn ibtn-sm" onClick={closeDrawer} data-tip="Close  Esc" aria-label="Close">
+          </button>
+          <button className="ibtn ibtn-sm" onClick={closeDrawer} data-tip="Close  Esc" aria-label="Close">
             <Ic n="x" s={16} />
-          </ActionButton>
+          </button>
         </div>
         <div className="drawer-b">
           {sub ? (
@@ -824,7 +830,11 @@ export function Drawer() {
                 {prop(
                   "repeat",
                   "Repeat",
-                  <button className={`pillbtn ${t.recur ? "" : "empty"}`} onClick={(e) => openPop(e.currentTarget, "recur", { id: t.id })}>
+                  <button
+                    className={`pillbtn ${t.recur ? "" : "empty"}`}
+                    disabled={!canManageIssues()}
+                    onClick={(e) => openPop(e.currentTarget, "recur", { id: t.id })}
+                  >
                     <Ic n="repeat" s={13} />
                     {t.recur || "Does not repeat"}
                   </button>,
@@ -875,9 +885,9 @@ export function Drawer() {
                   {detail.state === "error" ? (
                     <div className="muted">
                       The description didn't load.{" "}
-                      <ActionButton className="btn btn-link" onClick={detail.retry}>
+                      <button className="btn btn-link" onClick={detail.retry}>
                         Try again
-                      </ActionButton>
+                      </button>
                     </div>
                   ) : (
                     <div className="muted">Loading…</div>
@@ -931,7 +941,7 @@ export function Drawer() {
                             {FT[f.type]?.n || "File"} · {f.size}
                           </div>
                         </div>
-                        <ActionButton
+                        <button
                           className="ibtn ibtn-xs x"
                           aria-label="Remove attachment"
                           onClick={(e) => {
@@ -945,7 +955,7 @@ export function Drawer() {
                           }}
                         >
                           <Ic n="x" s={12} />
-                        </ActionButton>
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -1027,7 +1037,7 @@ export function Drawer() {
             </>
           )}
         </div>
-      </AstryxDrawer>
+      </aside>
     </>
   );
 }
@@ -1070,7 +1080,7 @@ function Subtasks({ t, sd }: { t: Task; sd: number }) {
       </div>
       {t.subtasks.map((s) => (
         <div key={s.id} className={`subt ${s.done ? "done" : ""}`}>
-          <SelectionInput
+          <input
             type="checkbox"
             className="check"
             checked={s.done}
@@ -1087,14 +1097,14 @@ function Subtasks({ t, sd }: { t: Task; sd: number }) {
             </span>
           )}
           {s.assignee && <Av id={s.assignee} cls="sm" />}
-          <ActionButton
+          <button
             className="ibtn ibtn-xs x"
             onClick={() => ((S.ui.subOpen = { tid: t.id, sid: s.id }), render())}
             aria-label="Open subtask details"
             tabIndex={-1}
           >
             <Ic n="chevron-right" s={14} />
-          </ActionButton>
+          </button>
         </div>
       ))}
       <div className="subt" style={{ color: "var(--text-3)" }}>

@@ -49,8 +49,8 @@ test("the command palette finds an agent and opens Chat with it", async ({ page 
   await page.getByRole("dialog", { name: "Command menu" }).getByRole("combobox").fill("research");
   await page.getByRole("option", { name: /Vega/ }).click();
   await expect(page).toHaveURL(/\/chat\?new=1&agent=research/);
-  await expect(page.getByRole("button", { name: "Project and mode" })).toBeVisible();
-  await page.getByRole("button", { name: "Project and mode", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Chat options", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Chat options", exact: true }).click();
   await expect(page.getByRole("button", { name: "Remove request to involve Vega" })).toBeVisible();
   await page.keyboard.press("Escape");
 });
@@ -91,11 +91,9 @@ test("a conversation stopped at its model's limit offers to continue from the In
 
 test("a project's files live under Knowledge, and old Files links open them there", async ({ page }) => {
   await page.goto("/w/dotrix/p/WEB/files");
-  await expect(page.getByRole("navigation", { name: "Knowledge", exact: true }).getByRole("button", { name: /^Files/ })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  const knowledgeTabs = page.getByRole("tablist", { name: "Knowledge", exact: true });
+  await expect(knowledgeTabs.getByRole("tab", { name: /^Files/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByPlaceholder("Search files")).toBeVisible();
-  await page.getByRole("navigation", { name: "Knowledge", exact: true }).getByRole("button", { name: "Documents", exact: true }).click();
+  await knowledgeTabs.getByRole("tab", { name: "Documents", exact: true }).click();
   await expect(page.getByPlaceholder("Find a document")).toBeVisible();
 });

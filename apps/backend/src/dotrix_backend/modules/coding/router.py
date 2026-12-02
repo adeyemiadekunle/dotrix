@@ -1,6 +1,7 @@
 """Coding runs on a project's issues: Claude Code or Codex in a sandbox, a PR at the end."""
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Annotated
 
@@ -23,8 +24,9 @@ from dotrix_backend.modules.workspaces.models import Membership
 from dotrix_backend.modules.workspaces.permissions import Permission
 
 from . import inputs
-from .environments import EnvironmentRead, EnvironmentUpdate, profile, require_approved_image
+from .environments import EnvironmentRead, EnvironmentSave, profile, require_approved_image
 from .files import TurnFiles
+from .live import live_replies
 from .local import LocalRunners
 from .network import SandboxNetwork
 from .outcomes import shared_outcomes
@@ -46,17 +48,33 @@ from .schemas import (
     CodingRunRead,
     CodingSessionRead,
     CodingSessionUpdate,
+    CodingTerminalRequest,
+    CodingTerminalResult,
     CodingTree,
     RunnerHeartbeat,
     RunnerHeartbeatRead,
     RunnerResult,
+    SandboxNetworkLimitUpdate,
     SandboxNetworkRead,
     SandboxNetworkUpdate,
     SharedCodingOutcomeRead,
     StandaloneCodingCreate,
 )
+from .secrets import (
+    CodingSecretRead,
+    CodingSecretSave,
+    SharedSecretRead,
+    SharedSecretSave,
+    delete_secret,
+    delete_shared,
+    list_secrets,
+    list_shared,
+    save_secret,
+    save_shared,
+)
 from .service import CodingService
 from .stream import follow_session
+from .workers import CodingWorkers, CodingWorkersRead, CodingWorkersUpdate
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/projects/{project_id}/coding",
@@ -180,6 +198,17 @@ async def get_coding_run_file(
     return await TurnFiles(session, checkouts).file(access, run, path)
 
 
+@router.post("/runs/{coding_run_id}/terminal", responses=errors(409, 422))
+async def run_coding_terminal(
+    coding_run_id: uuid.UUID, data: CodingTerminalRequest, access: ProjectViewer, coding: Coding,
+    session: SessionDep, checkouts: Checkouts,
+) -> CodingTerminalResult:
+    """Run a safe, read-only workspace inspection command (`git status`, `git diff`, `git log`, `ls`, `cat`, `pwd`)
+    against the turn's prepared cloud repository snapshot."""
+    run = await coding.run_for(access, coding_run_id)
+    return await TurnFiles(session, checkouts).terminal(access, run, data.command)
+
+
 @router.post("/sessions/{session_id}/close", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403, 409))
 async def close_coding_session(session_id: uuid.UUID, access: ProjectViewer, coding: Coding) -> None:
     """Close a coding session: its sandbox kept between turns goes; its transcript, branch, and PR
@@ -272,7 +301,8 @@ async def stream_coding_session(
 ) -> StreamingResponse:
     """A coding session as it changes, as server-sent events: `turns` (the session's turns, as
     `GET .../sessions/{session_id}` returns them) first and each time one moved, within about half
-    a second, then `end` once no turn waits or works. The connection closes after ten minutes:
+    a second; `live` (`{"run_id", "text"}`) as the working turn's message is written, its text so far
+    (empty once it's recorded with the turns); then `end` once no turn waits or works. The connection closes after ten minutes:
     open it again. As private as the session; comment lines keep the connection open."""
     await coding.session_turns(access, session_id)
     secrets = request.app.state.secrets
@@ -281,15 +311,17 @@ async def stream_coding_session(
         follow = follow_session(
             request.app.state.runner.session_factory,
             lambda session: CodingService(session, settings, jobs, secrets=secrets, github=github),
-            access, session_id,
+            access, session_id, live=live_replies(request.app.state.redis),
         )
-        async for event, turns in follow:
+        async for event, data in follow:
             if event == "ping":
                 yield ": ping\n\n"
-            elif turns is None:
+            elif data is None:
                 yield f"event: {event}\ndata: {{}}\n\n"
+            elif event == "live":
+                yield f"event: live\ndata: {json.dumps(data)}\n\n"
             else:
-                yield f"event: {event}\ndata: {_TURNS.dump_json(turns).decode()}\n\n"
+                yield f"event: {event}\ndata: {_TURNS.dump_json(data).decode()}\n\n"
 
     return StreamingResponse(
         events(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
@@ -347,9 +379,9 @@ async def list_coding_sessions(
 
 
 def get_local_runners(
-    session: SessionDep, settings: SettingsDep, jobs: Annotated[Jobs, Depends(get_jobs)]
+    session: SessionDep, settings: SettingsDep, jobs: Annotated[Jobs, Depends(get_jobs)], request: Request,
 ) -> LocalRunners:
-    return LocalRunners(session, settings, jobs)
+    return LocalRunners(session, settings, jobs, live=live_replies(request.app.state.redis))
 
 
 Runners = Annotated[LocalRunners, Depends(get_local_runners)]
@@ -411,7 +443,7 @@ async def report_coding_result(
     await runners.result(member, runner_id, coding_run_id, data)
 
 
-# -- Network: the hosts Kai's sandboxes may reach besides the model API (network.py) --------
+# -- Network policy: the hosts Kai's sandboxes may reach besides the model API (network.py) --
 
 WorkspaceSettingsEditor = Annotated[Membership, Depends(require_permission(Permission.MANAGE_WORKSPACE))]
 ProjectNetworkEditor = Annotated[ProjectAccess, Depends(require_project_permission(Permission.MANAGE_WORKSPACE))]
@@ -421,23 +453,48 @@ ProjectNetworkEditor = Annotated[ProjectAccess, Depends(require_project_permissi
 async def get_workspace_sandbox_network(
     member: Annotated[Membership, Depends(require_permission(Permission.VIEW))], session: SessionDep,
 ) -> SandboxNetworkRead:
-    """The hosts every project's coding sandboxes may reach besides the model API, and the presets to
-    choose from. Anyone in the workspace can read it (a blocked turn says where to ask)."""
+    """The workspace's network limit (the most any project's network policy may allow besides the model API, or
+    none), and the presets to choose from. Anyone in the workspace can read it (a blocked turn says where to ask)."""
     return await SandboxNetwork(session).workspace(member)
 
 
 @workspace_router.put("/network", responses=errors(403, 409, 422))
 async def set_workspace_sandbox_network(
-    data: SandboxNetworkUpdate, member: WorkspaceSettingsEditor, session: SessionDep,
+    data: SandboxNetworkLimitUpdate, member: WorkspaceSettingsEditor, session: SessionDep,
 ) -> SandboxNetworkRead:
-    """Set the hosts every project's coding sandboxes may reach (presets and custom hosts: exact, or
-    *.domain). Each one is somewhere an agent could send data. Owners and admins; audited."""
+    """Set or remove the workspace's network limit: the presets and hosts (exact, *.domain, either with :port) that
+    projects may choose from. Lowering it applies to running sessions' next turns too. Owners and admins; audited."""
     return await SandboxNetwork(session).set_workspace(member, data)
+
+
+@workspace_router.get("/shared-secrets")
+async def list_shared_coding_secrets(member: WorkspaceSettingsEditor, session: SessionDep) -> list[SharedSecretRead]:
+    """The workspace's shared host secrets (names, hosts, headers and how many projects reference each; never
+    values). A project uses one only by referencing it by name. Owners and admins."""
+    return await list_shared(session, member)
+
+
+@workspace_router.put("/shared-secrets/{name}", responses=errors(403, 409, 422, 503))
+async def set_shared_coding_secret(
+    name: str, data: SharedSecretSave, member: WorkspaceSettingsEditor, session: SessionDep, request: Request,
+) -> SharedSecretRead:
+    """Add or change a shared host secret. Its host must be within the workspace's network limit when there is one
+    (409); a new one needs a value. Projects that reference it get a new value on their sessions' next turns.
+    Stored encrypted, never returned; audited without the value. Owners and admins."""
+    return await save_shared(session, request.app.state.secrets, member, name, data)
+
+
+@workspace_router.delete("/shared-secrets/{name}", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403, 404))
+async def delete_shared_coding_secret(name: str, member: WorkspaceSettingsEditor, session: SessionDep) -> Response:
+    """Delete a shared host secret. Projects' references to it stay, listed as missing, and their turns go on without
+    it. Owners and admins; audited."""
+    await delete_shared(session, member, name)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/network")
 async def get_project_sandbox_network(access: ProjectViewer, session: SessionDep) -> SandboxNetworkRead:
-    """The hosts this project's coding sandboxes may reach on top of the workspace's, and all of them together."""
+    """This project's network policy: the hosts its new coding sessions pin, within the workspace's limit."""
     return await SandboxNetwork(session).project(access.member, access.project)
 
 
@@ -445,9 +502,44 @@ async def get_project_sandbox_network(access: ProjectViewer, session: SessionDep
 async def set_project_sandbox_network(
     data: SandboxNetworkUpdate, access: ProjectNetworkEditor, session: SessionDep,
 ) -> SandboxNetworkRead:
-    """Set the hosts this project's coding sandboxes may also reach, on top of the workspace's. Owners and
-    admins; audited."""
+    """Set this project's network policy (presets and hosts: exact, *.domain, either with :port). 409 when an entry
+    is outside the workspace's limit. New sessions pin it; running sessions keep theirs. Owners and admins; audited."""
     return await SandboxNetwork(session).set_project(access.member, access.project, data)
+
+
+@workspace_router.get("/workers")
+async def get_workspace_coding_workers(
+    member: Annotated[Membership, Depends(require_permission(Permission.VIEW))], session: SessionDep, request: Request,
+) -> CodingWorkersRead:
+    """Kai's workers (explorer, tester, triage, reviewer) and the model and effort level the workspace gives each."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).workspace(member)
+
+
+@workspace_router.put("/workers", responses=errors(403, 422))
+async def set_workspace_coding_workers(
+    data: CodingWorkersUpdate, member: WorkspaceSettingsEditor, session: SessionDep, request: Request,
+) -> CodingWorkersRead:
+    """Give each of Kai's workers a model and an effort level (null: Kai's own). A session uses a worker's model only on
+    its own provider, and what its engine takes; new sessions pin it, running ones keep theirs. Owners and admins;
+    audited."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).set_workspace(member, data)
+
+
+@router.get("/workers")
+async def get_project_coding_workers(access: ProjectViewer, session: SessionDep, request: Request) -> CodingWorkersRead:
+    """This project's choice for Kai's workers, over the workspace's (each field it leaves empty is the workspace's)."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).project(
+        access.member, access.project)
+
+
+@router.put("/workers", responses=errors(403, 422))
+async def set_project_coding_workers(
+    data: CodingWorkersUpdate, access: ProjectNetworkEditor, session: SessionDep, request: Request,
+) -> CodingWorkersRead:
+    """Set this project's models and effort levels for Kai's workers, over the workspace's. New sessions pin them.
+    Owners and admins; audited."""
+    return await CodingWorkers(session, request.app.state.settings, request.app.state.secrets).set_project(
+        access.member, access.project, data)
 
 
 @router.get("/issues/{key}/outcomes")
@@ -469,10 +561,11 @@ async def get_cloud_environment(access: ProjectViewer, settings: SettingsDep) ->
 
 
 @router.put("/environment", responses=errors(403, 409, 422))
-async def set_cloud_environment(data: EnvironmentUpdate, access: ProjectNetworkEditor, session: SessionDep, settings: SettingsDep) -> EnvironmentRead:
-    """Save an administrator's cloud environment profile using its current revision.
-    Stale revisions or unapproved images return 409. New cloud sessions pin the saved profile;
-    existing sessions retain their admitted snapshot. This action never starts coding or runs scripts."""
+async def set_cloud_environment(data: EnvironmentSave, access: ProjectNetworkEditor, session: SessionDep, settings: SettingsDep) -> EnvironmentRead:
+    """Save an administrator's cloud environment (name, image, scripts, variables) using its current revision, and,
+    when `network` is given, the project's network policy with it, in one transaction. Stale revisions, unapproved
+    images and hosts outside the workspace's limit return 409; refused variable names 422. New cloud sessions pin the
+    saved environment; existing sessions keep theirs. This action never starts coding or runs scripts."""
     from sqlalchemy import select
 
     from dotrix_backend.core.errors import Conflict
@@ -487,10 +580,50 @@ async def set_cloud_environment(data: EnvironmentUpdate, access: ProjectNetworkE
     before = profile(project.coding_environment)
     if before.revision != data.revision:
         raise Conflict("The environment changed; reload it before saving")
-    updated = profile({**data.model_dump(), "revision": before.revision + 1})
-    project.coding_environment = updated.model_dump()
+    from .secrets import secret_names
+
+    clash = sorted(set(data.variables) & await secret_names(session, project))
+    if clash:
+        raise Conflict(f"{', '.join(clash)} is a host secret's name; a variable can't share it")
+    if data.network is not None:  # first: a refusal (outside the workspace's limit) changes nothing
+        from dotrix_backend.modules.workspaces.models import Workspace
+
+        SandboxNetwork(session).change_project(access.member, project, data.network,
+                                               await session.get(Workspace, access.member.workspace_id))
+    updated = profile({**data.model_dump(exclude={"network"}), "revision": before.revision + 1})
+    project.coding_environment = updated.model_dump(exclude={"image_policy", "available_images"})
     AuditLog(session).record(workspace_id=project.workspace_id, project_id=project.id,
         action="coding_environment.updated", target=str(project.id), actor_type=AuthorType.USER,
-        actor_user_id=access.member.user_id, details={"revision": updated.revision, "enabled": updated.enabled})
+        actor_user_id=access.member.user_id, details={"revision": updated.revision, "enabled": updated.enabled,
+                                                       "variables": sorted(updated.variables)})
     await session.commit()
     return updated.model_copy(update={"available_images": settings.coding_environment_images})
+
+
+# Host secrets (secrets.py): write-only values for hosts in the project's network policy, kept out of the sandbox.
+
+
+@router.get("/secrets")
+async def list_coding_secrets(access: ProjectNetworkEditor, session: SessionDep) -> list[CodingSecretRead]:
+    """The project's host secrets: names, hosts and headers, never values. Owners and admins."""
+    return await list_secrets(session, access.project)
+
+
+@router.put("/secrets/{name}", responses=errors(403, 409, 422, 503))
+async def set_coding_secret(
+    name: str, data: CodingSecretSave, access: ProjectNetworkEditor, session: SessionDep, request: Request,
+) -> CodingSecretRead:
+    """Add or change a host secret named after the environment variable Kai's commands read its placeholder from:
+    the project's own (host, header, prefix, value), or `shared`, a reference to the workspace's shared secret of the
+    same name. `phase: setup` gives it to the setup script only, removed before Kai runs. Its host must be in the
+    project's network policy (409 otherwise); a new one of its own needs a value, and leaving `value` out keeps the
+    stored one. Stored encrypted (503 when the server has no encryption key), never returned; audited
+    without the value. New sessions pin it; running sessions get a changed value on their next turn."""
+    return await save_secret(session, request.app.state.secrets, access.member, access.project, name, data)
+
+
+@router.delete("/secrets/{name}", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403, 404))
+async def delete_coding_secret(name: str, access: ProjectNetworkEditor, session: SessionDep) -> Response:
+    """Delete a host secret. Sessions that pinned it go on without it. Owners and admins; audited."""
+    await delete_secret(session, access.member, access.project, name)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

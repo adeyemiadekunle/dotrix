@@ -1,5 +1,5 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Task pages: the same views over every project you can see.
+import { canManageIssues } from "../core/can";
 import { Ic } from "../core/icons";
 import { confirmDlg, deleteTasks, escapeHtml, newTask, restore, snapshot } from "../core/more";
 import { go } from "../core/nav";
@@ -7,7 +7,7 @@ import { TODAY, ago, dOff, diffD, parse } from "../core/utils";
 import { isLive, taskPatched } from "../data/live";
 import { useAllTasks, useArchivedTasks, useMyTasks, useStarredTasks } from "../data/tasks";
 import { D, S, isOver, mutate, proj, render } from "../data/store";
-import { tasksLabel } from "../core/features";
+import { personal, tasksLabel } from "../core/features";
 import { ListView, MiniRow } from "../components/TaskList";
 import { applyView, groupTasks, viewOf, ViewToolbar, type Group } from "../shell/viewEngine";
 import { Empty, StIcon } from "../ui/helpers";
@@ -21,7 +21,6 @@ export function WorkspaceTasks() {
       <div className="ph">
         <div>
           <h1>Tasks</h1>
-          <p>Across your projects</p>
         </div>
       </div>
       <ViewToolbar k={k} />
@@ -38,7 +37,8 @@ export function MyTasks() {
   const setView = (v: typeof view) => ((S.ui.myTab = v), render());
   const v = viewOf(k);
   // In a personal workspace every task is yours, assigned or not (core/features.ts).
-  const mine = applyView(useMyTasks().tasks, v.sort.f === "manual" ? { ...v, sort: { f: "due", dir: 1 } } : v);
+  const rawTasks = useMyTasks().tasks;
+  const mine = applyView(rawTasks, v.sort.f === "manual" ? { ...v, sort: { f: "due", dir: 1 } } : v);
   const groups: Group[] = [
     {
       key: "overdue",
@@ -89,16 +89,18 @@ export function MyTasks() {
           </p>
         </div>
         <div className="acts">
-          <ActionButton className="btn btn-primary" onClick={() => newTask({ assignee: D().me })}>
-            <Ic n="plus" s={14} />
-            New task
-          </ActionButton>
+          {canManageIssues() && (
+            <button className="btn btn-primary" onClick={() => newTask({ assignee: D().me })}>
+              <Ic n="plus" s={14} />
+              New task
+            </button>
+          )}
         </div>
       </div>
       <div className="tabs" style={{ margin: "0 24px 10px" }}>
         {(
           [
-            ["mine", "Assigned to me"],
+            ["mine", personal() ? "All tasks" : "Assigned to me"],
             ["starred", "Starred"],
             ["archived", "Archived"],
           ] as const
@@ -111,9 +113,22 @@ export function MyTasks() {
       {view === "mine" ? (
         <>
           <ViewToolbar k={k} group={false} />
-          <div className="list-wrap">
-            <ListView groups={groups} k={k} cols={["project", "status", "priority", "due"]} complete drag={false} />
-          </div>
+          {!rawTasks.length ? (
+            <div style={{ padding: "16px 24px 24px" }}>
+              <div className="panel">
+                <Empty icon="list-checks" title="No tasks here" text="Add a task to get things moving.">
+                  <button className="btn btn-primary btn-sm" onClick={() => newTask({ assignee: D().me })}>
+                    <Ic n="plus" s={14} />
+                    New task
+                  </button>
+                </Empty>
+              </div>
+            </div>
+          ) : (
+            <div className="list-wrap">
+              <ListView groups={groups} k={k} cols={["project", "status", "priority", "due"]} complete drag={false} />
+            </div>
+          )}
         </>
       ) : view === "starred" ? (
         <Starred />
@@ -190,11 +205,11 @@ function Archived() {
                 <span className="faint hide-m" style={{ fontSize: 12, whiteSpace: "nowrap" }}>
                   {at ? "Archived " + ago(at) : "Archived"}
                 </span>
-                <ActionButton className="btn btn-secondary btn-sm" onClick={() => restoreTask(t.id)}>
+                <button className="btn btn-secondary btn-sm" onClick={() => restoreTask(t.id)}>
                   <Ic n="rotate-ccw" s={13} />
                   Restore
-                </ActionButton>
-                <ActionButton
+                </button>
+                <button
                   className="ibtn ibtn-sm"
                   onClick={() => purgeTask(t.id)}
                   data-tip="Delete permanently"
@@ -202,18 +217,14 @@ function Archived() {
                   style={{ color: "var(--red)" }}
                 >
                   <Ic n="trash-2" s={15} />
-                </ActionButton>
+                </button>
               </div>
             );
           })}
         </div>
       ) : (
         <div className="panel">
-          <Empty
-            icon="archive"
-            title="No archived tasks"
-            text="Archive finished or abandoned tasks to keep boards focused. They wait here until you restore them."
-          />
+          <Empty icon="archive" title="No archived tasks" text="Archived tasks appear here." />
         </div>
       )}
       <p className="faint" style={{ fontSize: 12, marginTop: 10 }}>

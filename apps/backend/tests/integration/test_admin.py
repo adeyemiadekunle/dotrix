@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.model_prices import cost_of
+from dotrix_backend.modules.admin.schemas import GrowthSnapshot, ReleaseDownloads, WebsiteTraffic
 from dotrix_backend.modules.agents.models import RunStatus
 from dotrix_backend.modules.audit.models import AuditEvent, AuthorType
 from dotrix_backend.modules.audit.service import AuditLog
@@ -38,6 +39,26 @@ async def test_bootstrap_only_while_no_account_exists(db_client: AsyncClient) ->
     await _admin(db_client)
     assert (await db_client.get("/v1/admin/bootstrap")).json()["enabled"] is False
     assert (await db_client.post("/v1/admin/signup", json=ADMIN)).status_code == 403
+
+
+async def test_growth_requires_an_admin_session(db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def growth() -> GrowthSnapshot:
+        return GrowthSnapshot(
+            traffic=WebsiteTraffic(status="unconfigured"),
+            downloads=ReleaseDownloads(status="ready", desktop=5, cli=8),
+        )
+
+    path = "/v1/admin/observe/growth"
+    metrics = db_client._transport.app.state.growth_metrics  # type: ignore[attr-defined]
+    monkeypatch.setattr(metrics, "snapshot", growth)
+    assert (await db_client.get(path)).status_code == 401
+    await _admin(db_client)
+    response = await db_client.get(path)
+    assert response.status_code == 200
+    assert response.json() == {
+        "traffic": {"status": "unconfigured", "page_views": None, "visits": None},
+        "downloads": {"status": "ready", "desktop": 5, "cli": 8},
+    }
 
 
 async def test_signup_needs_the_bootstrap_token_when_one_is_set(
@@ -349,3 +370,20 @@ async def test_a_specialists_tokens_count_under_the_model_it_ran_on(
     expected = cost_of(specialist, input_tokens=2000, output_tokens=400, cached_input_tokens=0)
     assert expected is not None
     assert by[specialist]["cost_usd"] == pytest.approx(expected, abs=1e-4)
+
+
+async def test_processes_show_what_the_backend_costs_to_run(db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dotrix_backend.core.process_stats import ProcessStats
+
+    assert (await db_client.get("/v1/admin/observe/processes")).status_code == 401
+    await _admin(db_client)
+    app = db_client._transport.app  # type: ignore[attr-defined]
+    stats = ProcessStats("api", "abc1234")
+    stats.ready()
+    monkeypatch.setattr(app.state, "process_stats", stats)
+    monkeypatch.setattr(app.state, "redis", None)
+    body = (await db_client.get("/v1/admin/observe/processes")).json()
+    assert body["shared"] is False and body["sample_seconds"] == 30
+    [process] = body["processes"]
+    assert process["role"] == "api" and process["revision"] == "abc1234" and process["rss_mb"] > 0
+    assert process["ready_seconds"] is not None and process["history"] == []

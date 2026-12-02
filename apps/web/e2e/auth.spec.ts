@@ -2,11 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import { newUser, signUp } from "./helpers";
 
-// The workspace runs on seeded data until the API is wired (CLAUDE.md), so there
-// is no sign-in guard in front of it yet; the sign-in pages themselves still go through the API.
-test.fixme("signed-out visitors are sent to sign in, and come back afterwards", async ({ page }) => {
-  await page.goto("/settings");
-  await expect(page).toHaveURL(/\/login\?next=%2Fsettings/);
+test("signed-out root routes to sign in, while /demo opens the isolated demo workspace", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/demo");
+  await expect(page).toHaveURL(/\/w\/dotrix$/);
+  await expect(page.getByRole("navigation", { name: "Main" })).toContainText("Demo");
 });
 
 test("sign up, then sign in: a wrong password is refused, the right one opens the workspace", async ({ page }) => {
@@ -14,13 +15,18 @@ test("sign up, then sign in: a wrong password is refused, the right one opens th
   await page.context().clearCookies();
 
   await page.goto("/login");
-  await page.getByLabel("Email", { exact: true }).fill(user.email);
-  await page.getByLabel("Password", { exact: true }).fill("not-the-password");
+  await page.getByLabel("Email").fill(user.email);
+  await page.getByLabel("Password").fill("not-the-password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByText("Invalid email or password")).toBeVisible();
 
-  await page.getByLabel("Password", { exact: true }).fill(user.password);
+  await page.getByLabel("Password").fill(user.password);
   await page.getByRole("button", { name: "Sign in" }).click();
+  // A new account that has not saved or skipped onboarding yet resumes onboarding on sign-in.
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.goto("/");
   await expect(page).toHaveURL(/\/w\/[^/]+$/);
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
 });
@@ -38,8 +44,8 @@ test("the theme follows the choice in settings and survives a reload", async ({ 
 test("ask for a sign-in link, and a used or made-up link is refused", async ({ page }) => {
   await page.goto("/login");
   await page.getByRole("button", { name: "Email me a sign-in link instead" }).click();
-  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
-  await page.getByLabel("Email", { exact: true }).fill("someone@example.com");
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  await page.getByLabel("Email").fill("someone@example.com");
   await page.getByRole("button", { name: "Email me a sign-in link", exact: true }).click();
   await expect(page.getByText("Check your email")).toBeVisible();
   await expect(page.getByText("We sent a link to someone@example.com. It signs you in, or creates your account")).toBeVisible();
@@ -48,7 +54,7 @@ test("ask for a sign-in link, and a used or made-up link is refused", async ({ p
   await page.goto("/signup");
   await page.getByRole("link", { name: "Sign up with an email link instead" }).click();
   await expect(page.getByText("Sign in or sign up by email")).toBeVisible();
-  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Password")).toHaveCount(0);
 
   // A sign-up link that isn't real (or was used, or expired) is explained.
   await page.goto("/signup/finish?token=not-a-real-token");
@@ -67,7 +73,7 @@ for (const mode of ["signup", "signin"] as const) {
       route.fulfill({
         json: {
           workspace_name: "Return team",
-          workspace_kind: "organization",
+          workspace_kind: "team",
           role: "member",
           invited_by: "Owner",
           email: null,
@@ -78,9 +84,28 @@ for (const mode of ["signup", "signin"] as const) {
     await page.route("**/v1/auth/magic-link/signup/lookup", (route) => route.fulfill({ json: { email: "return@example.com" } }));
     await page.route(`**/api/auth/${mode === "signup" ? "signup-link" : "magic-link"}`, (route) => route.fulfill({ status: 200, json: {} }));
     await page.goto(`/${mode === "signup" ? "signup/finish" : "magic-link"}?${new URLSearchParams({ token: "test-token", next: destination })}`);
-    if (mode === "signup") await page.getByLabel("Name", { exact: true }).fill("Returning invitee");
+    if (mode === "signup") {
+      await page.getByLabel("Name", { exact: true }).fill("Returning invitee");
+      const terms = page.getByRole("checkbox", { name: /I accept the Terms of Service/ });
+      await expect(terms).not.toBeChecked();
+      await page.getByRole("button", { name: "Create account", exact: true }).click();
+      await expect(terms).toBeFocused();
+      await terms.check();
+    }
     await page.getByRole("button", { name: mode === "signup" ? "Create account" : "Sign in", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/invites/accept\\?token=return-check$`));
     await expect(page.getByRole("heading", { name: "Join Return team", exact: true })).toBeVisible();
   });
 }
+test("GitHub signup waits for acceptance and sends the current terms version", async ({ page }) => {
+  await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { github: true } }));
+  await page.route("**/api/auth/github/signup", (route) => route.fulfill({ json: { authorize_url: "/login" } }));
+  await page.goto("/signup?next=%2Finvites%2Faccept%3Ftoken%3Dexample");
+  const github = page.getByRole("button", { name: "Continue with GitHub" });
+  const terms = page.getByRole("checkbox", { name: /I accept the Terms of Service/ });
+  await expect(terms).not.toBeChecked();
+  await expect(github).toBeDisabled();
+  await terms.check();
+  const [request] = await Promise.all([page.waitForRequest("**/api/auth/github/signup"), github.click()]);
+  expect(request.postDataJSON()).toEqual({ terms_version: "2026-11-26", next: "/invites/accept?token=example" });
+});

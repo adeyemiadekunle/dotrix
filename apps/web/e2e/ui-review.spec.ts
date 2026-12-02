@@ -4,15 +4,22 @@ test("new chat is visible and preserves the full approval mode", async ({ page }
   await page.goto("/w/dotrix/chat");
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(page).toHaveURL(/\/chat\?new=1$/);
-  await page.getByRole("radio", { name: "Website Redesign", exact: true }).check();
-  await page.getByRole("button", { name: "Project and mode", exact: true }).click();
+  await page.getByRole("combobox", { name: "Chat context", exact: true }).click();
+  await page.getByRole("listbox", { name: "Chat context" }).getByRole("option", { name: "Website Redesign", exact: true }).click();
   const approval = page.getByRole("combobox", { name: "Approvals" });
   await expect(approval).toBeVisible();
   expect(await approval.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
+  await page.getByRole("button", { name: "Chat options", exact: true }).click();
+  const options = page.getByRole("dialog", { name: "Chat options", exact: true });
+  await expect(options).toBeVisible();
+  await expect(options.getByRole("button", { name: "Website Redesign", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await page.locator(".chat-side").getByRole("button", { name: "Hide the list" }).click();
-  await expect(page.getByRole("button", { name: "Show the list", exact: true })).toBeVisible();
-  await expect(page.locator(".chat-side")).toBeHidden();
+  const browse = page.getByRole("button", { name: "Browse conversations" });
+  await browse.click();
+  await expect(page.getByRole("textbox", { name: "Find a conversation" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("textbox", { name: "Find a conversation" })).toBeHidden();
+  await expect(browse).toBeFocused();
 });
 
 test("mobile Home keeps decisions and notices visible, and keyboard navigation works", async ({ page }) => {
@@ -43,8 +50,14 @@ test("mobile Home keeps decisions and notices visible, and keyboard navigation w
   await page.goto("/w/dotrix/chat");
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(page.getByLabel("Message", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Back to conversations" }).click();
-  await expect(page.getByRole("button", { name: "New chat", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Browse conversations" }).click();
+  await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Find a conversation" }).fill("Offline sync");
+  await page
+    .getByRole("navigation", { name: "Conversations" })
+    .getByRole("button", { name: /Offline sync/ })
+    .click();
+  await expect(page.getByRole("navigation", { name: "Chat tabs" }).locator("[aria-current=page]")).toContainText("Offline sync");
 });
 
 test("demo decisions open Inbox details and their sample conversations are readable", async ({ page }) => {
@@ -64,7 +77,8 @@ test("demo decisions open Inbox details and their sample conversations are reada
   await expect(page.getByRole("tab", { name: /Mentions/ })).toHaveAttribute("aria-selected", "true");
 });
 
-test("a live conversation shows the Dotrix loader, then an actionable failure", async ({ page, context, baseURL }) => {
+test("a live conversation shows the transcript skeleton, then an actionable failure", async ({ page, context, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await context.addCookies([{ name: "dx_session", value: "1", url: baseURL! }]);
   let release!: () => void;
   const pending = new Promise<void>((resolve) => (release = resolve));
@@ -102,11 +116,15 @@ test("a live conversation shows the Dotrix loader, then an actionable failure", 
   await page.goto("/w/test-workspace/chat?thread=thread1&project=TEST");
   const loading = page.getByRole("status").filter({ hasText: "Loading the conversation" });
   await expect(loading).toBeVisible();
-  await expect(loading.getByRole("img", { name: "Loading" })).toBeVisible();
-  const dot = loading.locator(".dots-loader-dot").first();
-  await expect(dot).toHaveCSS("animation-name", "dots-pulse");
+  const incoming = loading.locator('[data-slot="chat-message"][data-align="start"]').first();
+  const outgoing = loading.locator('[data-slot="chat-message"][data-align="end"]').first();
+  await expect(incoming).toHaveAttribute("aria-hidden", "true");
+  await expect(outgoing).toBeVisible();
+  const skeleton = incoming.locator('[data-slot="chat-message-content"] [data-slot="skeleton"]').first();
+  await expect(skeleton).toBeVisible();
+  await expect(skeleton).toHaveCSS("animation-name", "shimmer");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(dot).toHaveCSS("animation-name", "none");
+  await expect(skeleton).toHaveCSS("animation-name", "none");
   release();
   await expect(page.getByText("The conversation couldn't be loaded.")).toBeVisible();
   await page.getByRole("button", { name: "Try again" }).click();

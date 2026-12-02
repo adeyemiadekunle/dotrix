@@ -2,6 +2,8 @@
 // app's session: both tokens live in httpOnly, SameSite=Strict cookies, the refresh cookie scoped to
 // /v1/admin/refresh, and browser tabs take turns rotating it (a Web Lock).
 
+import { localDemo } from "./demo-route";
+
 type Problem = { detail?: string };
 type ApiError = Error & { status?: number };
 
@@ -18,6 +20,12 @@ export async function refreshSession(): Promise<boolean> {
 }
 
 export async function rawCall<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  if (import.meta.env.DEV && localDemo) {
+    if ((options.method ?? "GET") !== "GET") throw new Error("The admin demo is read-only.");
+    const { readDemo } = await import("./demo-data");
+    return readDemo(path) as T;
+  }
+
   const res = await fetch(`/v1${path}`, {
     method: options.method ?? "GET",
     headers: {
@@ -113,6 +121,16 @@ export type AdminAlerts = { open: AdminAlert[]; resolved: AdminAlert[] };
 export type Health = {
   generated_at: string;
   version: string;
+  api_revision?: string | null;
+  operations?: {
+    worker_revision: string | null;
+    worker_heartbeat_at: string | null;
+    email_last_accepted_at: string | null;
+    email_retries_today: number;
+    email_permanent_failures_today: number;
+    first_nova_event_samples_today: number;
+    first_nova_event_mean_ms_today: number | null;
+  } | null;
   environment: string;
   jobs: string;
   sandbox: string;
@@ -121,6 +139,7 @@ export type Health = {
   queue_oldest_seconds: number | null;
   queue_discarded_24h: number;
   worker_last_took_at: string | null;
+  last_queue_wait_ms?: number | null;
   runs_running: number;
   runs_queued: number;
   stuck: StuckRun[];
@@ -152,6 +171,11 @@ export type Counts = {
   projects: number;
   documents: number;
   document_bytes: number;
+};
+
+export type GrowthSnapshot = {
+  traffic: { status: "ready" | "unconfigured" | "unavailable"; page_views: number | null; visits: number | null };
+  downloads: { status: "ready" | "unavailable"; desktop: number | null; cli: number | null };
 };
 
 export type Day = {
@@ -258,3 +282,27 @@ export type ModelRow = {
   cost_usd: number | null;
   cost_is_estimate: boolean;
 };
+
+// What each backend process costs to run (GET /admin/observe/processes; core/process_stats.py).
+type ProcessPoint = { at: string; rss_mb: number; cpu_percent: number };
+export type ProcessRow = {
+  role: "api" | "worker";
+  host: string;
+  pid: number;
+  instance: string;
+  revision: string | null;
+  python: string;
+  started_at: string;
+  ready_seconds: number | null;
+  uptime_seconds: number;
+  rss_mb: number;
+  peak_rss_mb: number;
+  cpu_percent: number;
+  cpu_seconds: number;
+  threads: number;
+  children: number;
+  open_files: number | null;
+  at: string;
+  history: ProcessPoint[];
+};
+export type Processes = { generated_at: string; shared: boolean; sample_seconds: number; processes: ProcessRow[] };

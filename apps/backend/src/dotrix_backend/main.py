@@ -7,7 +7,6 @@ from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from arq import create_pool
-from arq.connections import RedisSettings
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -25,6 +24,7 @@ from .core.logging import configure_logging
 from .core.middleware import RequestContextMiddleware
 from .core.openapi import install_openapi, operation_id
 from .core.ratelimit import build_rate_limiter
+from .core.redis import redis_connection_settings
 from .core.settings import Settings, get_settings
 from .core.storage import build_storage
 from .db.session import create_engine, create_sessionmaker
@@ -36,6 +36,7 @@ from .jobs import (
     INDEX_INTERVAL_SECONDS,
     JOBS,
 )
+from .modules.admin.growth import GrowthMetrics
 from .modules.agents.checkpoints import open_checkpointer
 from .modules.agents.llm import settings_model_factory
 from .modules.agents.queue import RunQueue
@@ -74,6 +75,7 @@ def _log_sign_in_options(settings: Settings) -> None:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_json)
+    email_sender = build_email_sender(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -84,12 +86,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with AsyncExitStack() as stack:
             redis = None
             if settings.jobs == "worker" or settings.rate_limits == "redis":
-                redis = await create_pool(RedisSettings.from_dsn(settings.redis_url))
+                redis = await create_pool(redis_connection_settings(settings))
                 stack.push_async_callback(redis.aclose)
             app.state.redis = redis
             app.state.rate_limiter = build_rate_limiter(settings, redis)
             job_context = JobContext(
-                sessionmaker, settings, build_email_sender(settings), app.state.storage, app.state.embedder,
+                sessionmaker, settings, email_sender, app.state.storage, app.state.embedder,
                 app.state.checkouts,
             )
             queue, streams, local_jobs = None, None, None
@@ -128,13 +130,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # Jobs that start agent runs (automations, the Reviewer after a coding run) need the
                 # runner, made just above.
                 app.state.jobs.ctx = dataclasses.replace(
-                    job_context, runner=runner, jobs=app.state.jobs, coding=build_coding_worker(settings, sessionmaker, runner, app.state.storage)
+                    job_context, runner=runner, jobs=app.state.jobs, coding=build_coding_worker(settings, sessionmaker, runner, app.state.storage, app.state.redis)
                 )
             loops: list[asyncio.Task[None]] = []
+            # What this process costs to run, for the admin console's Resources page (core/process_stats.py).
+            from .core.process_stats import ProcessStats
+
+            app.state.process_stats = stats = ProcessStats("api", settings.deployment_revision)
+            stats.ready()
+            if redis is not None:
+                loops.append(asyncio.create_task(stats.run(redis)))
             if local_jobs is not None:
                 # No worker (and so no cron) in local mode: clean up hourly and keep the search
                 # index current from here.
-                loops = [
+                loops += [
                     asyncio.create_task(_every(local_jobs, "cleanup_expired", CLEANUP_INTERVAL_SECONDS)),
                     asyncio.create_task(_every(local_jobs, "index_knowledge", INDEX_INTERVAL_SECONDS)),
                     asyncio.create_task(_every(local_jobs, "run_automations", AUTOMATIONS_INTERVAL_SECONDS)),
@@ -146,6 +155,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
             for loop in loops:
                 loop.cancel()
+            if redis is not None:
+                await stats.withdraw(redis)
             await runner.shutdown()
             if local_jobs is not None:
                 await local_jobs.drain()
@@ -164,13 +175,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     install_openapi(app, API_VERSION)
     app.state.settings = settings
-    # Reads and writes organisations' own model provider keys (encrypted at rest).
+    app.state.growth_metrics = GrowthMetrics(settings)
+    # Reads and writes Team workspaces' own model provider keys (encrypted at rest).
     app.state.secrets = Secrets.from_settings(settings)
     # Replaced in lifespan by a sender that queues each email as a job; until then (and in
     # tests that don't run the lifespan) emails go straight to the provider.
-    app.state.email_sender = build_email_sender(settings)
+    app.state.email_sender = email_sender
+    if settings.e2e_models:
+        app.state.e2e_email_sender = email_sender
     app.state.rate_limiter = build_rate_limiter(settings, None)
     app.state.redis = None  # the lifespan sets the pool when worker mode or Redis rate limits need one
+    app.state.process_stats = None  # the lifespan's sampler of this process (core/process_stats.py)
     app.state.storage = build_storage(settings)
     app.state.embedder = build_embedder(settings)
     # Checkouts of connected repos: kept where agents run (here in local mode, else the worker).

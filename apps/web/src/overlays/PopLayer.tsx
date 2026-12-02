@@ -1,11 +1,8 @@
-import { SelectionInput } from "@dotrix/ui/components/selection-input";
-import { createPortal } from "react-dom";
-import { useLayer, useLayerDismissal, LayerDepthProvider, Calendar, type ISODateString } from "@dotrix/ui/astryx";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Popovers: one floating menu at a
 // time (S.ui.pop), placed under what opened it and kept on screen; Escape or a click outside
 // closes it. Picks apply to a task, or to the open New task form ("__form").
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { SelectField } from "@dotrix/ui/components/select";
 
 import {
   applyPatch,
@@ -27,8 +24,8 @@ import { useCloseSession, useDeleteSandbox, useDeleteSession, useUpdateSession, 
 import { confirmDlg, promptDlg } from "../core/more";
 import { isLive, live, liveCommentById } from "../data/live";
 import { useProjectTasks } from "../data/tasks";
-import { allowed, canInvite } from "../core/can";
-import { organisations } from "../core/features";
+import { allowed, canInvite, canManageIssues } from "../core/can";
+import { teams, personal } from "../core/features";
 import { Ic, WsLogo } from "../core/icons";
 import {
   archiveProject,
@@ -65,10 +62,10 @@ import {
   toggleOffline,
 } from "../core/more";
 import { currentSlug, go } from "../core/nav";
-import { MOD, TODAY, dOff, fmtDate, iso } from "../core/utils";
+import { MOD, MONL, TODAY, WD, addD, dOff, diffD, fmtDate, iso, parse } from "../core/utils";
 import { D, S, canSee, logAct as logActSub, me, mem, mutate, pColor, proj, render, task, people } from "../data/store";
 import { useMembers, useProjects } from "../data/lists";
-import { CODING_AGENT, CODING_TOOLS } from "../data/seed-dotrix";
+import { CODING_AGENT, CODING_TOOLS } from "../core/team";
 import type { Task } from "../data/types";
 import { Av, PrIcon, StIcon } from "../ui/helpers";
 import { toast } from "../ui/toast";
@@ -92,6 +89,13 @@ function setField(p: P, patch: Partial<Task>) {
     return;
   }
   updateTask(p.id as string, patch);
+}
+
+function startOfWeek(d: Date) {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  const diff = (x.getDay() - S.prefs.weekStart + 7) % 7;
+  return addD(x, -diff);
 }
 
 interface Item {
@@ -138,18 +142,63 @@ function PopList({ p, items, search, onPick }: { p: P; items: Item[]; search?: s
 }
 
 function MiniCal({ p, val, onPick }: { p: P; val: string | null | undefined; onPick: (v: string) => void }) {
+  const m = parse(p.m as string)!;
+  const start = startOfWeek(new Date(m.getFullYear(), m.getMonth(), 1));
+  const cells = Array.from({ length: 42 }, (_, i) => addD(start, i));
+  const wdn = Array.from({ length: 7 }, (_, i) => WD[(i + S.prefs.weekStart) % 7]!.slice(0, 2));
+  const month = (d: number) => {
+    p.m = iso(new Date(m.getFullYear(), m.getMonth() + d, 1));
+    render();
+  };
   return (
-    <Calendar
-      mode="single"
-      value={(val ?? null) as ISODateString | null}
-      onChange={onPick}
-      focusDate={String(p.m || val || iso(new Date())) as ISODateString}
-      onFocusDateChange={(date) => {
-        p.m = date;
-        render();
-      }}
-      weekStartsOn={S.prefs.weekStart === 1 ? "mon" : "sun"}
-    />
+    <div style={{ padding: "6px 6px 2px", width: 252 }}>
+      <div className="row" style={{ marginBottom: 6 }}>
+        <b style={{ fontWeight: 600, fontSize: 13, paddingLeft: 4 }}>
+          {MONL[m.getMonth()]} {m.getFullYear()}
+        </b>
+        <span className="sp" />
+        <button className="ibtn ibtn-xs" onClick={() => month(-1)} aria-label="Previous month">
+          <Ic n="chevron-left" s={14} />
+        </button>
+        <button className="ibtn ibtn-xs" onClick={() => month(1)} aria-label="Next month">
+          <Ic n="chevron-right" s={14} />
+        </button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 2, textAlign: "center", fontSize: 11 }}>
+        {wdn.map((d, i) => (
+          <span key={i} className="faint" style={{ padding: "3px 0" }}>
+            {d}
+          </span>
+        ))}
+        {cells.map((d) => {
+          const ds = iso(d);
+          const on = ds === val;
+          const today = diffD(d, TODAY) === 0;
+          return (
+            <button
+              key={ds}
+              className="num cal-day"
+              onClick={() => onPick(ds)}
+              aria-label={fmtDate(ds, true)}
+              style={{
+                height: 30,
+                borderRadius: 6,
+                fontSize: 12,
+                ...(on
+                  ? { background: "var(--acc)", color: "var(--on-accent)", fontWeight: 600 }
+                  : today
+                    ? { color: "var(--acc)", fontWeight: 600, boxShadow: "inset 0 0 0 1px var(--accent-line)" }
+                    : d.getMonth() !== m.getMonth()
+                      ? { color: "var(--text-3)" }
+                      : {}),
+              }}
+            >
+              {d.getDate()}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -197,7 +246,7 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
         inner: (
           <>
             <div className="mh">Create</div>
-            <Mi icon="circle-check" label="Task" onClick={() => newTask()} r={<kbd>N</kbd>} />
+            {canManageIssues() && <Mi icon="circle-check" label="Task" onClick={() => newTask()} r={<kbd>N</kbd>} />}
             {allowed("projects:manage") && <Mi icon="folder-plus" label="Project" onClick={newProject} r={<kbd>P</kbd>} />}
             <Mi icon="message-square-plus" label="Chat with the agents" onClick={() => (closePop(), go("chat"))} />
             {canInvite() && (
@@ -210,6 +259,7 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
         ),
       };
     case "subassignee": {
+      if (!canManageIssues()) return null;
       const tk = task(p.id as string);
       const sb = tk?.subtasks[p.i as number];
       if (!sb) return null;
@@ -220,12 +270,14 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
             search="Assign subtask to…"
             items={[
               { id: "", name: "Unassigned", html: <Av id={null} cls="sm" tip={false} />, on: !sb.assignee },
-              ...people().map((m) => ({
-                id: m.id,
-                name: m.name + (m.id === D().me ? " (you)" : ""),
-                html: <Av id={m.id} cls="sm" tip={false} />,
-                on: sb.assignee === m.id,
-              })),
+              ...people()
+                .filter((m) => m.role !== "Guest")
+                .map((m) => ({
+                  id: m.id,
+                  name: m.name + (m.id === D().me ? " (you)" : ""),
+                  html: <Av id={m.id} cls="sm" tip={false} />,
+                  on: sb.assignee === m.id,
+                })),
             ]}
             onPick={(v) => {
               S.ui.pop = null;
@@ -243,7 +295,13 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
         inner: (
           <PopList
             p={p}
-            items={STATUSES.map((s, i) => ({ id: s.id, name: s.name, html: <StIcon st={s.id} />, on: t?.status === s.id, kbd: i + 1 }))}
+            items={STATUSES.filter((s) => s.id !== "done" || canManageIssues()).map((s, i) => ({
+              id: s.id,
+              name: s.name,
+              html: <StIcon st={s.id} />,
+              on: t?.status === s.id,
+              kbd: i + 1,
+            }))}
             onPick={pick("status")}
           />
         ),
@@ -265,6 +323,7 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
         ),
       };
     case "assignee":
+      if (!canManageIssues()) return null;
       return {
         inner: (
           <PopList
@@ -272,19 +331,24 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
             search="Assign to…"
             items={[
               { id: "", name: "Unassigned", html: <Av id={null} cls="sm" tip={false} />, on: !t?.assignee },
-              ...people().map((m) => ({
-                id: m.id,
-                name: m.name + (m.id === D().me ? " (you)" : ""),
-                html: <Av id={m.id} cls="sm" tip={false} />,
-                on: t?.assignee === m.id,
-              })),
-              // dotrix: Kai, the coding agent, is assignable; assigning Kai starts a coding session (with approval)
-              {
-                id: CODING_AGENT.id,
-                name: CODING_AGENT.name,
-                html: <Av id={CODING_AGENT.id} cls="sm" tip={false} />,
-                on: !!t?.assignee && CODING_TOOLS.some((c) => c.id === t.assignee),
-              },
+              ...people()
+                .filter((m) => m.role !== "Guest")
+                .map((m) => ({
+                  id: m.id,
+                  name: m.name + (m.id === D().me ? " (you)" : ""),
+                  html: <Av id={m.id} cls="sm" tip={false} />,
+                  on: t?.assignee === m.id,
+                })),
+              ...(personal() || !isLive()
+                ? [
+                    {
+                      id: CODING_AGENT.id,
+                      name: CODING_AGENT.name,
+                      html: <Av id={CODING_AGENT.id} cls="sm" tip={false} />,
+                      on: !!t?.assignee && CODING_TOOLS.some((c) => c.id === t.assignee),
+                    },
+                  ]
+                : []),
             ]}
             onPick={pick("assignee")}
           />
@@ -314,6 +378,7 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
         inner: <MoveToProject p={p} current={t?.project as string | undefined} onPick={pick("project")} />,
       };
     case "recur":
+      if (!canManageIssues()) return null;
       return {
         inner: (
           <PopList
@@ -436,22 +501,20 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
         ),
       };
     }
-    case "ws": {
-      // Older saved sample workspaces predate IDs; real workspaces always match by ID.
-      const selected = D().ws.id ?? (!isLive() ? D().workspaces.find((workspace) => workspace.name === D().ws.name)?.id : undefined);
+    case "ws":
       return {
         style: { width: 260 },
         inner: (
           <>
             <div className="mh">Workspaces</div>
             {D().workspaces.map((w) => (
-              <button key={w.id} className="mi" role="menuitemradio" aria-checked={w.id === selected} onClick={() => switchWs(w.id)}>
+              <button key={w.id} className="mi" onClick={() => switchWs(w.id)}>
                 <WsLogo w={w} px={20} />
-                <span className="grow trunc">{w.name}</span>
+                <span className="grow">{w.name}</span>
                 <span className="faint" style={{ fontSize: 11 }}>
                   {w.plan}
                 </span>
-                {w.id === selected && (
+                {w.name === D().ws.name && (
                   <span className="ck">
                     <Ic n="check" s={14} />
                   </span>
@@ -459,7 +522,7 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
               </button>
             ))}
             <Sep />
-            {organisations() && <Mi icon="plus" label="Create workspace" onClick={() => (closePop(), window.location.assign("/onboarding?team=1"))} />}
+            {teams() && <Mi icon="plus" label="Create Team workspace" onClick={() => (closePop(), window.location.assign("/onboarding?team=1"))} />}
             {allowed("workspace:manage") && (
               <Mi icon="settings" label="Workspace settings" onClick={() => (closePop(), go("settings", { sec: "workspace" }))} />
             )}
@@ -469,7 +532,6 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
           </>
         ),
       };
-    }
     case "session": {
       // A coding session's ⋮ (Chat's Code tab).
       const cs = p.session as CodingSession | undefined;
@@ -636,7 +698,7 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
             <div className="mh">Visible columns</div>
             {(list ?? TCOLS.filter((c) => c[0] !== "title")).map((c) => (
               <label key={c[0]} className="mi" style={{ cursor: "pointer" }}>
-                <SelectionInput
+                <input
                   type="checkbox"
                   className="check"
                   checked={!v.hidden.includes(c[0])}
@@ -669,7 +731,7 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
             </div>
             {FIELDS[f.f]!.opts().map((o) => (
               <label key={o.id} className="mi" style={{ cursor: "pointer" }}>
-                <SelectionInput
+                <input
                   type="checkbox"
                   className="check"
                   checked={f.v.includes(o.id)}
@@ -689,9 +751,9 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
         inner: (
           <div className="row" style={{ gap: 2, padding: 2 }}>
             {["👍", "🎉", "❤️", "👀", "🚀", "✅"].map((e) => (
-              <ActionButton key={e} className="ibtn" style={{ fontSize: 16 }} aria-label={`React ${e}`} onClick={() => react(p.id as string, e)}>
+              <button key={e} className="ibtn" style={{ fontSize: 16 }} aria-label={`React ${e}`} onClick={() => react(p.id as string, e)}>
                 {e}
-              </ActionButton>
+              </button>
             ))}
           </div>
         ),
@@ -700,7 +762,9 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
       return { inner: <CtxMenu p={p} /> };
     case "bulk-status":
     case "bulk-priority":
+      return { inner: <BulkMenu p={p} /> };
     case "bulk-assignee":
+      if (!canManageIssues()) return null;
       return { inner: <BulkMenu p={p} /> };
   }
   return null;
@@ -737,7 +801,7 @@ function BulkMenu({ p }: { p: P }) {
   if (p.type === "bulk-status")
     return (
       <>
-        {STATUSES.map((s) => (
+        {STATUSES.filter((s) => s.id !== "done" || canManageIssues()).map((s) => (
           <button key={s.id} className="mi" onClick={() => set("status", s.id)}>
             <StIcon st={s.id} />
             {s.name}
@@ -758,7 +822,7 @@ function BulkMenu({ p }: { p: P }) {
     );
   return (
     <>
-      {[{ id: "", name: "Unassigned" }, ...people()].map((m) => (
+      {[{ id: "", name: "Unassigned" }, ...people().filter((m) => m.role !== "Guest")].map((m) => (
         <button key={m.id} className="mi" onClick={() => set("assignee", m.id || null)}>
           <Av id={m.id || null} cls="sm" tip={false} />
           {m.name}
@@ -799,7 +863,7 @@ function CtxMenu({ p }: { p: P }) {
         />
         <Sep />
         <Mi icon="circle-dot" label="Status…" onClick={to("status")} />
-        <Mi icon="user" label="Assign to…" onClick={to("assignee")} />
+        {canManageIssues() && <Mi icon="user" label="Assign to…" onClick={to("assignee")} />}
         <Mi icon="signal-high" label="Priority…" onClick={to("priority")} />
         <Mi icon="folder-input" label="Move to project…" onClick={to("project")} />
         <Sep />
@@ -809,7 +873,7 @@ function CtxMenu({ p }: { p: P }) {
           label="Copy link"
           onClick={() => (closePop(), void copy(`${location.origin}/w/${currentSlug()}/p/${proj(t.project)!.key}/board?task=${t.key}`))}
         />
-        <Mi icon="copy" label="Duplicate" onClick={() => dupTask(id)} />
+        {canManageIssues() && <Mi icon="copy" label="Duplicate" onClick={() => dupTask(id)} />}
         <Mi icon="archive" label="Archive" onClick={() => archiveTask(id)} />
         <Sep />
         <Mi icon="trash-2" label="Delete" onClick={() => delTask(id)} r="Del" danger />
@@ -842,7 +906,7 @@ function CtxMenu({ p }: { p: P }) {
     return (
       <>
         <div className="mh">{STATUSES.find((s) => s.id === id)?.name}</div>
-        <Mi icon="plus" label="Add task" onClick={() => colAdd(k, id)} />
+        {canManageIssues() && <Mi icon="plus" label="Add task" onClick={() => colAdd(k, id)} />}
         <Mi icon="fold-horizontal" label="Collapse column" onClick={() => colCollapse(k, id)} />
         {id !== "done" ? (
           <Mi icon="check-check" label="Mark all as done" onClick={() => colDoneAll(k, id)} />
@@ -862,7 +926,7 @@ function CtxMenu({ p }: { p: P }) {
     return (
       <>
         {!invited && <Mi icon="user" label="View profile" onClick={() => (closePop(), go("member", { id }))} />}
-        {!invited && <Mi icon="plus" label="Assign a task" onClick={() => newTask({ assignee: id })} />}
+        {!invited && mem(id)?.role !== "Guest" && canManageIssues() && <Mi icon="plus" label="Assign a task" onClick={() => newTask({ assignee: id })} />}
         <Mi icon="mail" label="Copy email" onClick={() => copyEmail(id)} />
         {canRm && (
           <>
@@ -905,9 +969,9 @@ function FilterBuilder({ p }: { p: P }) {
       <div className="mh fb-h">
         Filter by
         {v.filters.length > 0 && (
-          <ActionButton className="btn btn-sm btn-ghost" onClick={() => viewChange(k, (vv) => (vv.filters = []))}>
+          <button className="btn btn-sm btn-ghost" onClick={() => viewChange(k, (vv) => (vv.filters = []))}>
             Clear all
-          </ActionButton>
+          </button>
         )}
       </div>
       {v.filters.length ? (
@@ -921,30 +985,38 @@ function FilterBuilder({ p }: { p: P }) {
               <div key={i}>
                 <div className="frow">
                   <span className="conj">{i ? "and" : "Where"}</span>
-                  <select className="select" aria-label="Field" value={f.f} onChange={(e) => viewChange(k, () => ((f.f = e.target.value), (f.v = [])))}>
-                    {Object.entries(FIELDS).map(([kk, x]) => (
-                      <option key={kk} value={kk}>
-                        {x.name}
-                      </option>
-                    ))}
-                  </select>
-                  <select className="select" aria-label="Operator" value={f.op} onChange={(e) => viewChange(k, () => (f.op = e.target.value as "is" | "not"))}>
-                    <option value="is">is</option>
-                    <option value="not">is not</option>
-                  </select>
+                  <SelectField
+                    size="sm"
+                    className="w-full"
+                    aria-label="Field"
+                    value={f.f}
+                    onValueChange={(value) => viewChange(k, () => ((f.f = value), (f.v = [])))}
+                    options={Object.entries(FIELDS).map(([kk, x]) => ({ value: kk, label: x.name }))}
+                  />
+                  <SelectField
+                    size="sm"
+                    className="w-full"
+                    aria-label="Operator"
+                    value={f.op}
+                    onValueChange={(value) => viewChange(k, () => (f.op = value as "is" | "not"))}
+                    options={[
+                      { value: "is", label: "is" },
+                      { value: "not", label: "is not" },
+                    ]}
+                  />
                   <button className="valbtn" aria-expanded={open} onClick={() => ((p.edit = open ? undefined : i), render())}>
                     <span className="trunc grow">{names.length ? names.join(", ") : <span className="faint">Select…</span>}</span>
                     <Ic n="chevron-down" s={12} />
                   </button>
-                  <ActionButton className="ibtn ibtn-xs" aria-label="Remove filter" onClick={() => viewChange(k, (vv) => vv.filters.splice(i, 1))}>
+                  <button className="ibtn ibtn-xs" aria-label="Remove filter" onClick={() => viewChange(k, (vv) => vv.filters.splice(i, 1))}>
                     <Ic n="trash-2" s={13} />
-                  </ActionButton>
+                  </button>
                 </div>
                 {open && (
                   <div style={{ marginLeft: 50, border: "1px solid var(--border)", borderRadius: "var(--r)", padding: 4, maxHeight: 200, overflow: "auto" }}>
                     {opts.map((o) => (
                       <label key={o.id} className="mi" style={{ cursor: "pointer", minHeight: 28 }}>
-                        <SelectionInput
+                        <input
                           type="checkbox"
                           className="check"
                           checked={f.v.includes(o.id)}
@@ -961,7 +1033,7 @@ function FilterBuilder({ p }: { p: P }) {
           })}
         </div>
       ) : (
-        <p className="fb-empty">No filters applied. Combine filters to narrow the task list, e.g. Status is In Progress and Assignee is Sarah.</p>
+        <p className="fb-empty">No filters applied.</p>
       )}
       <Sep />
       <div className="fb-add">
@@ -1043,9 +1115,7 @@ function LiveSessionMenu({ cs, workspaceId }: { cs: CodingSession; workspaceId: 
           onClick={act(() =>
             confirmDlg({
               title: "Delete this session's sandbox?",
-              body:
-                (cs.sandbox === "asleep" ? "It's asleep and would be deleted after 7 days anyway. " : "") +
-                "Installed dependencies and anything not committed go. The session, its branch, pull request, and conversation stay; the next turn starts a fresh sandbox.",
+              body: "Uncommitted files and installed packages will be removed. The session, branch, and PR stay.",
               ok: "Delete sandbox",
               danger: true,
               run: () =>
@@ -1065,7 +1135,7 @@ function LiveSessionMenu({ cs, workspaceId }: { cs: CodingSession; workspaceId: 
         onClick={act(() =>
           confirmDlg({
             title: "Delete this session?",
-            body: "Its turns, screenshots, and saved conversation are deleted. The branch and pull request stay on GitHub.",
+            body: "Deletes turns and history. The branch and PR stay on GitHub.",
             ok: "Delete",
             danger: true,
             run: () =>
@@ -1087,15 +1157,6 @@ export function PopLayer() {
   const p = S.ui.pop as P | null;
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (p?.type !== "ws") return;
-    const trigger = document.activeElement as HTMLElement | null;
-    const frame = requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]')?.focus());
-    return () => {
-      cancelAnimationFrame(frame);
-      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
-    };
-  }, [p?.type]);
-  useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !p) return;
     const w = el.offsetWidth;
@@ -1107,33 +1168,34 @@ export function PopLayer() {
     el.style.left = x + "px";
     el.style.top = y + "px";
   });
-  const layer = useLayer({ mode: "fixed", lightDismiss: true, onHide: closePop });
-  useLayerDismissal({ isActive: Boolean(p), onDismiss: closePop, getContainer: () => ref.current });
-  const { show, hide } = layer;
-  useLayoutEffect(() => {
-    if (p) show();
-    else hide();
-  }, [p, show, hide]);
+  useEffect(() => {
+    if (!p) return;
+    const down = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest('[data-radix-popper-content-wrapper], [data-slot="select-content"][data-open], [data-dotrix-select-listbox]')) return;
+      if (document.querySelector('[data-slot="select-content"][data-open], [data-dotrix-select-listbox]')) return;
+      if (ref.current && !ref.current.contains(e.target as Node)) closePop();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector('[data-slot="select-content"][data-open], [data-dotrix-select-listbox]')) closePop();
+    };
+    // after the click that opened it
+    const t = setTimeout(() => document.addEventListener("mousedown", down), 0);
+    document.addEventListener("keydown", key);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("mousedown", down);
+      document.removeEventListener("keydown", key);
+    };
+  }, [p]);
   if (!p) return null;
   const out = PopInner({ p });
   if (!out) return null;
-  const content = layer.render(
-    <LayerDepthProvider>
-      <div
-        ref={ref}
-        id={p.type === "ws" ? "workspace-menu" : undefined}
-        aria-label={p.type === "ws" ? "Workspaces" : undefined}
-        className={`pop floating enter ${out.cls ?? ""}`}
-        role="menu"
-        style={{ left: p.x as number, top: p.y as number, ...out.style }}
-      >
-        {out.inner}
-      </div>
-    </LayerDepthProvider>,
-    { x: p.x as number, y: p.y as number },
+  return (
+    <div ref={ref} className={`pop floating enter ${out.cls ?? ""}`} role="menu" style={{ left: p.x as number, top: p.y as number, ...out.style }}>
+      {out.inner}
+    </div>
   );
-  const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
-  return dialog ? createPortal(content, dialog) : content;
 }
 
 /** The table's columns (views/table): id, name, width. */

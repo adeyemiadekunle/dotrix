@@ -34,7 +34,7 @@ def claude_environment(tmp_path, monkeypatch):
         pytest.skip("Set DOTRIX_TEST_CLAUDE to the pinned CLI")
     monkeypatch.setenv("PATH", str(Path(CLAUDE).parent) + os.pathsep + os.environ["PATH"])
     if not available():
-        pytest.skip("Native Claude needs Linux Bubblewrap namespaces and socat")
+        pytest.skip("Native Claude needs Linux Bubblewrap namespaces and a system python3")
     source = tmp_path / "source"
     source.mkdir()
     subprocess.run(["git", "init", str(source)], check=True, capture_output=True)
@@ -478,6 +478,28 @@ def test_real_fx_stop_kills_background_commands_in_the_namespace(tmp_path):
             if process.poll() is None:
                 process.kill()
                 process.wait()
+
+
+@pytest.mark.skipif(not FX or not native_fx_available(), reason="Needs tested fx and Linux namespaces")
+def test_real_fx_local_offers_the_model_its_shell_and_file_tools(tmp_path):
+    """What fx lists to the model, not only what it runs: a scripted call to an unlisted tool still runs, so a real
+    model would never have found the shell."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    with model_server("chat", lambda *_: None) as (url, requests, _):
+        source = tmp_path / "original/.fx"
+        source.mkdir(parents=True)
+        (source / "settings.json").write_text(json.dumps({"provider": "test", "models": {"test": "test"}, "providers": {
+            "test": {"protocol": "openai-chat-completions", "base_url": url, "auth": {"type": "bearer", "env": "MODEL_KEY"}}}}))
+        env = {**os.environ, "HOME": str(source.parent), "FX_HOME": str(source), "MODEL_KEY": "synthetic-model-key",
+               "PATH": str(Path(FX).parent) + os.pathsep + os.environ["PATH"]}
+        profile = tmp_path / "isolated"
+        prepare_profile(profile, env)
+        subprocess.run([sys.executable, "-m", "dotrix_cli.fx_local", "--profile", str(profile)],
+            input="Hello.", capture_output=True, text=True, cwd=repo, env=env, timeout=30)
+    listed = {tool.get("function", {}).get("name") for tool in requests[0].get("tools", [])}
+    assert {"shell", "read_file", "edit_file", "write_file"} <= listed
+    assert not listed & {"subagent", "web_search"}
 
 
 @pytest.mark.skipif(not FX or not native_fx_available(), reason="Needs tested fx and Linux namespaces")

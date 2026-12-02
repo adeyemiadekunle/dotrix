@@ -1,5 +1,3 @@
-import { Code as InlineCode } from "@dotrix/ui/astryx";
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // What the connected repository's knowledge covers: path coverage and domain coverage, separately.
 // Every required domain shows its evidence or a named gap, and what isn't read says why.
 import { useState, type ReactNode } from "react";
@@ -64,22 +62,22 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
         {lead}
         <span className="sp" />
         {canTake && (
-          <ActionButton className="btn btn-sm btn-secondary" disabled={take.isPending} onClick={() => take.mutate()}>
+          <button className="btn btn-sm btn-secondary" disabled={take.isPending} onClick={() => take.mutate()}>
             <Ic n="refresh-cw" s={12} />
             Take inventory now
-          </ActionButton>
+          </button>
         )}
         {canExplain && c?.snapshot && stale.length > 0 && (
-          <ActionButton className="btn btn-sm btn-secondary" disabled={explain.isPending} onClick={() => explain.mutate({ refresh: true })}>
+          <button className="btn btn-sm btn-secondary" disabled={explain.isPending} onClick={() => explain.mutate({ refresh: true })}>
             <Ic n="refresh-cw" s={12} />
             Refresh {stale.length} stale {stale.length === 1 ? "page" : "pages"}
-          </ActionButton>
+          </button>
         )}
         {canExplain && c?.snapshot && (!c.discovery_complete || pages.length === 0) && (
-          <ActionButton className="btn btn-sm btn-primary" disabled={explain.isPending} onClick={() => explain.mutate({})}>
+          <button className="btn btn-sm btn-primary" disabled={explain.isPending} onClick={() => explain.mutate({})}>
             <Ic n="book-open" s={12} />
             Explain the repository
-          </ActionButton>
+          </button>
         )}
       </div>
       <div className="page wide" style={{ paddingTop: 16 }}>
@@ -90,16 +88,12 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
           </p>
         )}
         {!c?.snapshot ? (
-          <Empty
-            icon="git-branch"
-            title="No inventory yet"
-            text="Connect the project's GitHub repository (project settings → Repository). Every tracked file is then listed and classified after each push, without running anything."
-          />
+          <Empty icon="git-branch" title="No inventory yet" text="Connect the project's GitHub repository (project settings → Repository)." />
         ) : (
           <>
             <div className="row muted" style={{ gap: 10, flexWrap: "wrap", fontSize: 12.5, marginBottom: 12 }}>
               <span>
-                <Ic n="git-commit" s={12} /> {c.snapshot.repo_full_name} @ <InlineCode>{c.snapshot.commit_sha.slice(0, 7)}</InlineCode>
+                <Ic n="git-commit" s={12} /> {c.snapshot.repo_full_name} @ <code>{c.snapshot.commit_sha.slice(0, 7)}</code>
               </span>
               <span>{c.snapshot.path_count} paths</span>
               <span>taken {ago(new Date(c.snapshot.created_at).getTime())}</span>
@@ -110,11 +104,6 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
                 </button>
               ))}
             </div>
-            <p className="faint" style={{ fontSize: 12, margin: "0 0 12px" }}>
-              {c.discovery_complete
-                ? "Every path in scope has been read or is listed with why not. Gaps below can remain: the code alone can't say every requirement."
-                : "Listing is complete; reading isn't. A read file isn't proof its meaning was understood."}
-            </p>
             <div className="panel" role="table" aria-label="Domain coverage">
               {(c.domains ?? []).map((d) => (
                 <div key={d.domain} className="row" role="row" style={{ padding: "8px 14px", gap: 10, borderTop: "1px solid var(--border)" }}>
@@ -130,9 +119,9 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
                   <span className={`badge ${STATES[d.status][1]}`} role="cell">
                     {STATES[d.status][0]}
                   </span>
-                  <ActionButton className="btn btn-sm btn-ghost" disabled={!d.paths && !d.excluded} onClick={() => setPicked({ domain: d.domain })}>
+                  <button className="btn btn-sm btn-ghost" disabled={!d.paths && !d.excluded} onClick={() => setPicked({ domain: d.domain })}>
                     Paths
-                  </ActionButton>
+                  </button>
                 </div>
               ))}
             </div>
@@ -142,28 +131,28 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
                   <div key={p.path} className="row" style={{ padding: "8px 14px", gap: 10, borderTop: "1px solid var(--border)" }}>
                     <div className="grow">
                       {openPage ? (
-                        <ActionButton className="btn btn-sm btn-ghost" onClick={() => openPage(p.path)}>
+                        <button className="btn btn-sm btn-ghost" onClick={() => openPage(p.path)}>
                           {p.path}
-                        </ActionButton>
+                        </button>
                       ) : (
-                        <InlineCode>{p.path}</InlineCode>
+                        <code>{p.path}</code>
                       )}
                       <div className="muted" style={{ fontSize: 12 }}>
                         {p.stale.length
                           ? p.stale.map((s) => `${s.path} (${STALE_WORDS[s.why]})`).join(", ")
                           : p.citations
-                            ? `${p.citations} citations, all read at this commit`
-                            : "No source citations; review assumptions and missing evidence"}
+                            ? `${p.citations} citations`
+                            : "No source citations"}
                       </div>
                     </div>
                     {canExplain && p.stale.length > 0 && (
-                      <ActionButton
+                      <button
                         className="btn btn-sm btn-secondary"
                         disabled={explain.isPending}
                         onClick={() => explain.mutate({ refresh: true, pages: [p.path] })}
                       >
                         Refresh this page
-                      </ActionButton>
+                      </button>
                     )}
                     <span className={`badge ${p.stale.length || !p.citations ? "amber" : "green"}`}>
                       {p.stale.length ? "Stale" : p.citations ? "Fresh" : "Uncited"}
@@ -181,14 +170,14 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
                     : "From manifests and lockfiles"}
                 </span>
                 <span className="sp" />
-                <ActionButton className="btn btn-sm btn-ghost" onClick={() => setShowDeps(!showDeps)}>
+                <button className="btn btn-sm btn-ghost" onClick={() => setShowDeps(!showDeps)}>
                   {showDeps ? "Hide" : "Show"}
-                </ActionButton>
+                </button>
               </div>
               {showDeps &&
                 deps?.dependencies.slice(0, 200).map((d) => (
                   <div key={`${d.manifest}:${d.name}:${d.scope}`} className="row" style={{ gap: 8, fontSize: 12.5, padding: "3px 0" }}>
-                    <InlineCode className="grow trunc">{d.name}</InlineCode>
+                    <code className="grow trunc">{d.name}</code>
                     <span className="faint">{d.declared}</span>
                     <span>{d.locked ?? "not locked"}</span>
                     <span className="badge">{d.scope}</span>
@@ -211,13 +200,13 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
                     {picked.domain ? (c.domains ?? []).find((d) => d.domain === picked.domain)?.title.split(":")[0] : STATUS_WORDS[picked.status!]}
                   </b>
                   <span className="sp" />
-                  <ActionButton className="ibtn ibtn-sm" onClick={() => setPicked(null)} aria-label="Close">
+                  <button className="ibtn ibtn-sm" onClick={() => setPicked(null)} aria-label="Close">
                     <Ic n="x" s={13} />
-                  </ActionButton>
+                  </button>
                 </div>
                 {(paths.data?.paths ?? []).map((p) => (
                   <div key={p.path} className="row" style={{ gap: 8, fontSize: 12.5, padding: "3px 0" }}>
-                    <InlineCode className="grow trunc">{p.path}</InlineCode>
+                    <code className="grow trunc">{p.path}</code>
                     <span className="faint">{p.reason ?? STATUS_WORDS[p.status]}</span>
                   </div>
                 ))}

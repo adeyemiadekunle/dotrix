@@ -1,4 +1,3 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
 // Corner notices (after Orbit's): only what needs a person, with the action in the notice. An
 // agent's changes waiting for approval, a plan to steer, a coding turn waiting to start or with
 // checked changes to push, or one that couldn't finish. On Home only (elsewhere they'd cover the
@@ -10,14 +9,14 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 // app forward to it, and on macOS its buttons make the same decision without opening the app.
 import { useEffect, useRef, useState } from "react";
 
+import { canApplyAgentApproval } from "../core/can";
 import { continueLimited, decideChange, decideCoding } from "../core/agents";
 import { desktopNotify } from "../core/desktop";
-import { openDemoRequest } from "../core/demoRequest";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
 import { waitingChanges } from "../core/presence";
-import { CODING_AGENT, CODING_TOOLS } from "../data/seed-dotrix";
-import { D, S, render, task } from "../data/store";
+import { CODING_AGENT, CODING_TOOLS } from "../core/team";
+import { D, S, demoRuntime, render, task } from "../data/store";
 import { codingRunDecided, codingSessionDecided, isLive, live, runChangesDecided } from "../data/live";
 import type { Notif } from "../data/types";
 import { Face } from "../ui/face";
@@ -66,7 +65,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
       text: ws.length > 1 ? `${ws.length} changes · ${ws.map((x) => x.ch.title).join(", ")}` : w.ch.title,
       mood: "needs",
       decide: one ? { approve: () => decideChange(w.ch.id, true), reject: () => decideChange(w.ch.id, false) } : undefined,
-      open: () => (isLive() ? go("chat", {}, { search: `thread=${w.th.id}` }) : openDemoRequest({ thread: w.th.id })),
+      open: () => (isLive() ? go("chat", {}, { search: `thread=${w.th.id}` }) : demoRuntime()?.openRequest({ thread: w.th.id })),
     });
   }
   // A real workspace's approvals arrive as notifications.
@@ -129,7 +128,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
     const waits = cs.status === "awaiting_approval" || (isLive() && cs.status === "changes_ready");
     if (!tool || (!waits && cs.status !== "failed")) continue;
     if (waits && isLive() && notified.has(`${cs.project}:${cs.task}`)) continue;
-    const open = () => (isLive() ? go("codes", {}, { search: `session=${cs.id}` }) : openDemoRequest({ task: cs.task }));
+    const open = () => (isLive() ? go("codes", {}, { search: `session=${cs.id}` }) : demoRuntime()?.openRequest({ task: cs.task }));
     out.push(
       cs.status === "failed"
         ? {
@@ -169,7 +168,8 @@ export function Notices({ inPanel = false }: { inPanel?: boolean }) {
   const liveNotifs = useLiveNotifications(live.ws?.id, isLive());
   const all = notices(liveNotifs);
   useSystemNotices(all, !isLive() || liveNotifs !== undefined);
-  const list = inPanel ? all : route === "home" ? all.slice(0, 1) : [];
+  // Show the highest-priority notice at a time on Home (dismissing reveals the next) so corner cards don't bury Upcoming deadlines.
+  const list = route === "home" ? all.slice(0, 1) : [];
   // Toasts sit above floating notices (both live bottom right).
   useEffect(() => {
     if (inPanel) {
@@ -214,17 +214,17 @@ export function Notices({ inPanel = false }: { inPanel?: boolean }) {
               done={() => shut(n.key)}
             />
           ) : n.act ? (
-            <ActionButton className="btn btn-sm btn-primary" onClick={n.act.run}>
+            <button className="btn btn-sm btn-primary" onClick={n.act.run}>
               {n.act.label}
-            </ActionButton>
+            </button>
           ) : (
-            <ActionButton className="btn btn-sm btn-secondary" onClick={n.open}>
+            <button className="btn btn-sm btn-secondary" onClick={n.open}>
               Open
-            </ActionButton>
+            </button>
           )}
-          <ActionButton className="ibtn ibtn-xs" onClick={() => shut(n.key)} aria-label={`Close the notice from ${n.name}`}>
+          <button className="ibtn ibtn-xs" onClick={() => shut(n.key)} aria-label={`Close the notice from ${n.name}`}>
             <Ic n="x" s={13} />
-          </ActionButton>
+          </button>
         </div>
       ))}
     </div>
@@ -232,7 +232,7 @@ export function Notices({ inPanel = false }: { inPanel?: boolean }) {
 }
 
 /** Reject and Approve buttons for a decision that resolves when it has gone through (or been refused). */
-function Decide({ approve, reject, done }: { approve: () => Promise<boolean>; reject: () => Promise<boolean>; done: () => void }) {
+function Decide({ approve, reject, done }: { approve?: () => Promise<boolean>; reject: () => Promise<boolean>; done: () => void }) {
   const [busy, setBusy] = useState(false);
   const run = (f: () => Promise<boolean>) => {
     setBusy(true);
@@ -242,12 +242,14 @@ function Decide({ approve, reject, done }: { approve: () => Promise<boolean>; re
   };
   return (
     <>
-      <ActionButton className="btn btn-sm btn-secondary" disabled={busy} onClick={() => run(reject)}>
+      <button className="btn btn-sm btn-secondary" disabled={busy} onClick={() => run(reject)}>
         Reject
-      </ActionButton>
-      <ActionButton className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(approve)}>
-        Approve
-      </ActionButton>
+      </button>
+      {approve && (
+        <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(approve)}>
+          Approve
+        </button>
+      )}
     </>
   );
 }
@@ -269,9 +271,9 @@ function CodingNoticeActions({
   const r = useCodingRun({ workspaceId, projectId }, runId).data;
   if (!r || !(r.status === "awaiting_approval" || r.status === "changes_ready") || !r.can_decide)
     return (
-      <ActionButton className="btn btn-sm btn-secondary" onClick={open}>
+      <button className="btn btn-sm btn-secondary" onClick={open}>
         Open
-      </ActionButton>
+      </button>
     );
   return <Decide approve={() => codingRunDecided(projectId, runId, true)} reject={() => codingRunDecided(projectId, runId, false)} done={done} />;
 }
@@ -294,11 +296,17 @@ function ChangeNoticeActions({
   const pending = (approvals.data ?? []).filter((a) => a.run_id === runId && a.status === "pending");
   if (!pending.length)
     return (
-      <ActionButton className="btn btn-sm btn-secondary" onClick={open}>
+      <button className="btn btn-sm btn-secondary" onClick={open}>
         Open
-      </ActionButton>
+      </button>
     );
-  return <Decide approve={() => runChangesDecided(projectId, runId, true)} reject={() => runChangesDecided(projectId, runId, false)} done={done} />;
+  return (
+    <Decide
+      approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true) : undefined}
+      reject={() => runChangesDecided(projectId, runId, false)}
+      done={done}
+    />
+  );
 }
 
 /** In the desktop app, each notice that appears while it runs becomes a system notification (what

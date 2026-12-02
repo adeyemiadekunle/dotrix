@@ -61,18 +61,22 @@ class Settings(DatabaseSettings):
 
     # "staging" and "production" are deployed: secure cookies, and the checks in _safe_for_production.
     env: Literal["development", "test", "staging", "production"] = "development"
+    deployment_revision: str | None = Field(default=None, pattern=r"^[0-9a-f]{7,64}$")
     log_level: str = "INFO"
     log_json: bool = True
     # 127.0.0.1, not localhost: on Windows "localhost" tries IPv6 first and stalls.
     redis_url: str = "redis://127.0.0.1:6379/0"
+    redis_ca_pem: str | None = None
     cors_origins: list[str] = ["http://localhost:3000"]
     # Swagger UI (/docs), ReDoc (/redoc), and /openapi.json. Turn off to hide the API surface.
     docs_enabled: bool = True
-    # Organisation workspaces (teams: invites, roles, members). Personal workspaces launch first, so
-    # a deployed server (staging, production) hides organisations unless this is set to true;
+    # Team workspaces (invites, roles, members). Personal workspaces launch first, so
+    # a deployed server (staging, production) hides Team workspaces unless this is set to true;
     # development and tests keep them. Off: none can be created or opened, invites are refused, and
     # the web app shows only personal workspaces. Their data is kept, so turning it on brings them back.
-    organisations: bool | None = None
+    teams: bool | None = Field(
+        default=None, validation_alias=AliasChoices("DOTRIX_TEAMS", "DOTRIX_ORGANISATIONS", "teams")
+    )
     # `run_script` for Nova (agents/scripts.py): several read tool calls in one sandboxed script, so a long read
     # takes fewer model steps. Experimental: on in development and tests, off on a deployed server unless this is
     # set to true, until real runs show what it saves.
@@ -87,6 +91,9 @@ class Settings(DatabaseSettings):
     # The admin console's own address, used for links in admin emails (invites). Unset: invites
     # can't be emailed, and the API returns the link's path for the owner to pass on.
     admin_url: str | None = None
+    cloudflare_analytics_account_id: str | None = None
+    cloudflare_analytics_site_tag: str | None = None
+    cloudflare_analytics_api_token: SecretStr | None = None
     # Who is emailed when the deployment needs attention (comma-separated or a JSON list). Empty: the
     # admin console's active owners.
     alert_emails: Annotated[list[str], NoDecode] = []
@@ -101,9 +108,9 @@ class Settings(DatabaseSettings):
 
     # Base URL of the web app, used to build links in emails.
     app_url: str = "http://localhost:3000"
-    # Outgoing email: "console" logs it (development only; links carry tokens), "sendly" sends
-    # it through Sendly (https://developer.sendlyai.com). Unset: Sendly when its key is set.
-    email_backend: Literal["console", "sendly"] | None = None
+    # Console logs email in development. Select Cloudflare explicitly for its Email Sending API.
+    # Unset retains the existing default: Sendly when its key is set, otherwise console.
+    email_backend: Literal["console", "sendly", "cloudflare"] | None = None
     # The From address, e.g. "dotrix <no-reply@yourdomain.com>", on a domain verified with the
     # provider. Unset: the provider account's default (Sendly's shared address with a test key).
     email_from: str | None = None
@@ -113,6 +120,8 @@ class Settings(DatabaseSettings):
         validation_alias=AliasChoices("DOTRIX_SENDLY_API_KEY", "SENDLY_API_KEY", "SENDLY_EMAIL"),
     )
     sendly_api_url: str = "https://api.sendlyai.com"
+    cloudflare_email_account_id: str | None = None
+    cloudflare_email_api_token: SecretStr | None = None
 
     # Sign in with GitHub (a GitHub App or OAuth App). Both unset: the option isn't offered.
     github_client_id: str | None = Field(
@@ -155,17 +164,14 @@ class Settings(DatabaseSettings):
     code_dir: str = "~/.cache/dotrix/code"
     code_max_mb: int = Field(default=500, ge=1)
     # Coding runs (step 5c): Claude Code or Codex editing a checkout in a sandbox.
-    # - "openshell": an OpenShell sandbox per run (its gateway set up and selected with the
-    #   OpenShell CLI; see infra/coding/README.md), with a policy and the model key injected
-    # - "docker": a container per run from the coding image, on a network whose only way out is
-    #   a proxy to the model API (Docker and the image built; see infra/coding/README.md)
-    # - "docker-cloud": a Docker Cloud sandbox (microVM) per run, from the coding image in a
-    #   registry, its network limited to the model API (modules/coding/docker_cloud.py)
+    # - "openshell" (development): an OpenShell sandbox per run (its gateway set up and selected with
+    #   the OpenShell CLI; see infra/coding/README.md), with a policy and the model key injected
+    # - "docker-cloud" (staging and production): a Docker Cloud sandbox (microVM) per run, from the
+    #   coding image in a registry, its network limited to the model API (modules/coding/docker_cloud.py)
     # - "local": a temporary folder on this machine, no isolation (development only)
     # - "off": "Start coding" is refused
-    coding_sandbox: Literal["off", "openshell", "docker", "docker-cloud", "local"] = "off"
+    coding_sandbox: Literal["off", "openshell", "docker-cloud", "local"] = "off"
     openshell_bin: str = "openshell"
-    docker_bin: str = "docker"
     coding_image: str = "dotrix-coding:latest"  # the sandbox image (infra/coding/Dockerfile)
     coding_environment_images: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._:/-]*@sha256:[0-9a-f]{64}$")]] = Field(default_factory=list)
     # Docker Cloud sandboxes: the Docker ID and a personal access token with Cloud Sandboxes access
@@ -180,11 +186,15 @@ class Settings(DatabaseSettings):
     # then is deleted (0: never sleeps); at most this many sleep per workspace (the oldest goes first).
     coding_sleep_days: int = Field(default=7, ge=0, le=30)
     coding_sleep_max: int = Field(default=5, ge=0, le=50)
-    # Which tool codes: "auto" follows the person's keys (OpenAI: Codex, Anthropic: Claude Code,
-    # other supported providers: OpenCode); naming one needs their key for its provider.
-    coding_agent: Literal["auto", "claude-code", "codex", "opencode", "fx"] = "auto"  # Default, overridable per person/run.
+    # Default runtime for new interactive project Chat runs ("fx": Kai runtime; "deepagents": rollback).
+    chat_default_runtime: Literal["fx", "deepagents"] = "fx"
+    # Which tool codes: "auto" picks fx where supported; "legacy" rolls back defaults to Claude Code/Codex/OpenCode.
+    coding_agent: Literal["auto", "legacy", "claude-code", "codex", "opencode", "fx", "antigravity"] = "auto"  # Default, overridable per person/run.
     coding_claude_model: str | None = None  # Claude Code's default when unset
     coding_codex_model: str | None = None  # Codex's default when unset
+    coding_antigravity_model: str | None = None  # Antigravity's default when unset
+    # Antigravity (`agy`) is not installed in the default cloud coding image; enable only with a custom image containing `agy`.
+    coding_antigravity_cloud_enabled: bool = False
     # OpenCode's model, as everywhere in dotrix ("anthropic:claude-sonnet-5-5"): its provider decides
     # the key it runs on and the one host the sandbox lets it reach. Required for OpenCode.
     coding_opencode_model: str | None = None
@@ -193,6 +203,7 @@ class Settings(DatabaseSettings):
     # Anthropic, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA).
     coding_fx_model: str | None = None
     coding_fx_driver: str = "/opt/dotrix/fx-acp.mjs"  # where the coding image puts the driver
+    coding_browser_engine: Literal["playwright", "agent-browser"] = "playwright"
     coding_timeout_minutes: int = Field(default=30, ge=1, le=240)
     # A working coding run's lease: its worker renews it every third of this. A run whose lease
     # lapses (the worker or its host died) needs recovery, found within about this long.
@@ -202,6 +213,7 @@ class Settings(DatabaseSettings):
     agent_lease_seconds: int = Field(default=90, ge=15, le=3600)
     # Preserve a bounded private history for read-only built-in specialist tasks.
     specialist_continuity: bool = False
+    specialist_concurrency: int = Field(default=4, ge=1, le=6)
     # A session's sandbox stays up between turns (Phase B) until it's unused this long, at most this
     # many per workspace (0: never kept; each turn starts fresh and resumes from the saved transcript).
     coding_idle_minutes: int = Field(default=30, ge=1, le=24 * 60)
@@ -213,14 +225,8 @@ class Settings(DatabaseSettings):
     # free sandbox"). 0: no limit. Size it to the machine: each run may use the memory and CPUs below.
     coding_parallel: bool = False
     coding_max_runs: int = Field(default=2, ge=0, le=100)
-    # Each Docker sandbox's limits. Deployed Docker coding requires gVisor ("runsc", installed
-    # and registered on the host); development may use Docker's default runtime.
-    coding_memory: str = Field(default="4g", pattern=r"^[1-9][0-9]*[mg]$")
+    # Each Docker Cloud sandbox's CPUs (docker_cloud.size_for picks the size from them).
     coding_cpus: float = Field(default=2.0, gt=0, le=64)
-    coding_docker_runtime: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,64}$")
-    # The resolvers the egress proxy looks the model API's host up with when a runtime is set: under gVisor a
-    # container on the sandbox's internal network can't reach Docker's own resolver. Comma-separated addresses.
-    coding_egress_dns: str = Field(default="1.1.1.1,8.8.8.8", pattern=r"^[0-9A-Fa-f.:]+(,[0-9A-Fa-f.:]+)*$")
     # The GitHub organisation coding branches are pushed to: the app forks each repo there (it needs
     # Administration and Contents write on it), so the PR's CI never gets the repo's secrets. Unset:
     # branches go to the repo itself (development only).
@@ -298,6 +304,13 @@ class Settings(DatabaseSettings):
     # (agents/llm.py `thinking_options`): Anthropic's effort (low … max; Haiku 5.5 rarely thinks at its
     # default, medium), OpenAI's reasoning effort. A provider left out keeps its own defaults and shows none.
     chat_thinking_effort: dict[str, str] = {"anthropic": "high", "openai": "medium"}
+    # Read each provider's models list with a person's own key for the effort levels its models take
+    # (core/model_effort.py), when the key is saved and daily. None: on, except in tests (no network there).
+    model_effort_fetch: bool | None = None
+
+    @property
+    def model_effort_fetch_enabled(self) -> bool:
+        return self.model_effort_fetch if self.model_effort_fetch is not None else self.env != "test"
     # USD per million tokens, (input, cached input, cache write, output), for coding engines that report
     # tokens but no cost (Codex, fx); added to and replacing core/model_prices.py's PRICES.
     model_prices: dict[str, list[float]] = {}
@@ -324,6 +337,7 @@ class Settings(DatabaseSettings):
     # Auto selects SearXNG when its service URL is configured. Fake is for E2E only.
     search_provider: Literal["auto", "searxng", "native", "fake"] = "auto"
     searxng_url: str | None = None
+    coding_web_tools: bool = False
     research_max_searches: int = Field(default=10, ge=0, le=100)
     research_max_fetches: int = Field(default=20, ge=0, le=200)
     # Where background work executes (agent runs, emails, password-reset requests):
@@ -347,8 +361,8 @@ class Settings(DatabaseSettings):
         return self.env in ("staging", "production")
 
     @property
-    def organisations_enabled(self) -> bool:
-        return self.organisations if self.organisations is not None else not self.is_deployed
+    def teams_enabled(self) -> bool:
+        return self.teams if self.teams is not None else not self.is_deployed
 
     @property
     def agent_scripts_enabled(self) -> bool:
@@ -366,6 +380,14 @@ class Settings(DatabaseSettings):
             self.email_backend = "sendly" if self.sendly_api_key else "console"
         if self.email_backend == "sendly" and not self.sendly_api_key:
             raise ValueError("email_backend=sendly needs DOTRIX_SENDLY_API_KEY")
+        if self.email_backend == "cloudflare":
+            account_id = self.cloudflare_email_account_id or ""
+            if len(account_id) != 32 or any(char not in "0123456789abcdefABCDEF" for char in account_id):
+                raise ValueError("email_backend=cloudflare needs a valid DOTRIX_CLOUDFLARE_EMAIL_ACCOUNT_ID")
+            if not self.cloudflare_email_api_token:
+                raise ValueError("email_backend=cloudflare needs DOTRIX_CLOUDFLARE_EMAIL_API_TOKEN")
+            if not self.email_from:
+                raise ValueError("email_backend=cloudflare needs DOTRIX_EMAIL_FROM")
         if self.is_deployed and self.email_backend == "console":
             raise ValueError("email_backend=console logs tokens; not allowed in staging or production")
         if self.is_deployed and self.rate_limits != "redis":
@@ -385,9 +407,6 @@ class Settings(DatabaseSettings):
         if self.is_deployed and self.coding_sandbox != "off" and not self.coding_fork_owner:
             raise ValueError("coding runs need DOTRIX_CODING_FORK_OWNER in staging and production (branches pushed "
                              "to the repo itself get its secrets in CI)")
-        if self.is_deployed and self.coding_sandbox == "docker" and self.coding_docker_runtime != "runsc":
-            raise ValueError("Docker coding needs DOTRIX_CODING_DOCKER_RUNTIME=runsc in staging and production; "
-                             "install and register gVisor on the Docker host, or keep coding off")
         if self.is_deployed and self.coding_sandbox != "off" and self.coding_max_runs == 0:
             raise ValueError("DOTRIX_CODING_MAX_RUNS must be positive in staging and production")
         if self.is_deployed and self.e2e_models:

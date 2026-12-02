@@ -53,7 +53,7 @@ export interface paths {
         };
         /**
          * Get Features
-         * @description What this server offers (`DOTRIX_ORGANISATIONS`: off on a deployed server unless turned on).
+         * @description What this server offers (`DOTRIX_TEAMS`: off on a deployed server unless turned on).
          */
         get: operations["get_features"];
         put?: never;
@@ -350,7 +350,8 @@ export interface paths {
          * Finish Github Sign In
          * @description Exchange the `code` GitHub sent back for an access and refresh token, like login. The
          *     first time, links the GitHub account to the account with the same email (only one GitHub
-         *     has verified) or creates one, with a personal workspace. Check `state` before calling.
+         *     has verified) or creates one, with a personal workspace, if the current terms were accepted.
+         *     Check `state` before calling.
          */
         post: operations["finish_github_sign_in"];
         delete?: never;
@@ -803,6 +804,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/observe/processes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observe Processes
+         * @description What each backend process costs to run: every API replica and worker reporting through Redis (or, without
+         *     Redis, the API process that answered), with memory, CPU, threads, uptime, how long it took to start, and the
+         *     last hour of memory and CPU samples. Any admin.
+         */
+        get: operations["observe_processes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/observe/alerts": {
         parameters: {
             query?: never;
@@ -856,6 +879,26 @@ export interface paths {
          * @description Each UTC day: chat runs and coding turns started and failed, tokens, coding cost, and sign-ups.
          */
         get: operations["observe_trends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/observe/growth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observe Growth
+         * @description Opted-in website traffic over seven days and cumulative GitHub release downloads.
+         */
+        get: operations["observe_growth"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1171,7 +1214,7 @@ export interface paths {
         /**
          * Choose Onboarding Workspace
          * @description Save the first optional workspace choice. Personal is the default; no conversion or projects.
-         *     403 `organisations_unavailable` for an organisation while this server has them turned off.
+         *     403 `teams_unavailable` for a Team workspace while this server has them turned off.
          */
         post: operations["choose_onboarding_workspace"];
         delete?: never;
@@ -1409,16 +1452,16 @@ export interface paths {
         };
         /**
          * List Workspaces
-         * @description Workspaces you belong to, with your role in each. Organisations are left out while this
+         * @description Workspaces you belong to, with your role in each. Team workspaces are left out while this
          *     server has them turned off (`GET /v1/features`).
          */
         get: operations["list_workspaces"];
         put?: never;
         /**
          * Create Workspace
-         * @description Create an organisation (a workspace for a team: invites, roles, many projects); you
+         * @description Create a Team workspace (a workspace for a team: invites, roles, many projects); you
          *     become its owner. Your personal workspace was created at sign-up. 403
-         *     `organisations_unavailable` while this server has organisations turned off.
+         *     `teams_unavailable` while this server has teams turned off.
          */
         post: operations["create_workspace"];
         delete?: never;
@@ -1576,8 +1619,8 @@ export interface paths {
         /**
          * Invite By Email
          * @description Email an invite (valid 7 days, single use, only for that address). Inviting the same
-         *     address again replaces the earlier invite. Owners and admins, and only in an organisation
-         *     (409 `invites_need_organization` in a personal workspace).
+         *     address again replaces the earlier invite. Owners and admins, and only in a Team workspace
+         *     (409 `invites_need_team` in a personal workspace).
          */
         post: operations["invite_by_email"];
         delete?: never;
@@ -1598,7 +1641,7 @@ export interface paths {
         /**
          * Create Invite Link
          * @description Create a shareable invite link (member or guest only). The `url` is returned only
-         *     here. Owners and admins, and only in an organisation (409 `invites_need_organization` in
+         *     here. Owners and admins, and only in a Team workspace (409 `invites_need_team` in
          *     a personal workspace).
          */
         post: operations["create_invite_link"];
@@ -1807,7 +1850,7 @@ export interface paths {
         /**
          * Move Project
          * @description Move a project, with its knowledge, issues, documents, and conversations, to another
-         *     workspace: from your personal workspace into an organisation, or back. You need to set up
+         *     workspace: from your personal workspace into a Team workspace, or back. You need to set up
          *     projects in both (owners and admins). 409 if the other workspace already has a project with
          *     its key or repo, or while one of its agent runs is working or waiting for approval. People
          *     who can't see it there are unassigned from its issues (logged) and stop watching them; linked
@@ -2397,8 +2440,8 @@ export interface paths {
          * Save My Agent Preference
          * @description How you like an agent to work (up to 2,000 characters, added to its instructions) and its
          *     model, for the runs you start. Within limits: it can't change the agent's tools, folder
-         *     access, or what it may do without asking. A model needs the workspace's permission to
-         *     choose models, unless your own key runs it (403). Empty instructions and no model: removed.
+         *     access, or what it may do without asking. Pick a model from your connected providers.
+         *     Empty instructions and no model remove the preference.
          */
         put: operations["save_my_agent_preference"];
         post?: never;
@@ -2453,9 +2496,9 @@ export interface paths {
          *     It runs in the background: poll the run until `status` is `completed`, `failed`, or
          *     `awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write
          *     pauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its
-         *     `model` (fixed from then on: 409 `model_locked` for another on an existing conversation;
-         *     403 without agents:choose_model; 422 `model_not_available`). 503 `model_unavailable` if the
-         *     model has no API key.
+         *     `model` from its requester's connected providers. A conversation keeps that model
+         *     (409 `model_locked` for a different model on follow-up). A model outside the requester's
+         *     available choices returns 422 `model_not_available`.
          */
         post: operations["create_run"];
         delete?: never;
@@ -2678,6 +2721,26 @@ export interface paths {
         patch: operations["rename_thread"];
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/compact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compact Thread
+         * @description Compact a conversation's history into a fresh continuation thread, optionally switching to a new model.
+         */
+        post: operations["compact_thread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/approvals": {
         parameters: {
             query?: never;
@@ -2712,8 +2775,9 @@ export interface paths {
          * Decide Approvals
          * @description Decide every pending action of a paused run (one decision each), then the run resumes.
          *     Changes are approved or rejected, with the reason sent back to the agent; they need the
-         *     approve permission, and changes to `architecture/` an owner or admin (403 otherwise, and
-         *     the run keeps waiting). A checkpoint (`checkpoint`, the agent's plan before a large job)
+         *     approve permission. Team Members may decide their own runs and can be delegated approvals
+         *     for other people's runs. Applying Knowledge changes or closing a Team issue needs an Owner
+         *     or Admin. A checkpoint (`checkpoint`, the agent's plan before a large job)
          *     is answered by whoever asked, or anyone who may approve: approve to continue, `steer` with
          *     the changes as `reason`, or reject to stop. Your decision is recorded next to who
          *     instructed the run.
@@ -3420,6 +3484,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/skills/registry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Skill Registry
+         * @description Category-based Skills Registry metadata across built-in skills, reviewed bundles, and workspace skills.
+         */
+        get: operations["get_workspace_skill_registry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/skills/fetch-github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch Workspace Skill From Github
+         * @description Fetch and preview a public SKILL.md from GitHub (owners and admins) before installing it.
+         */
+        post: operations["fetch_workspace_skill_from_github"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/skills/{name}": {
         parameters: {
             query?: never;
@@ -3482,9 +3586,10 @@ export interface paths {
          * Create Issue
          * @description Create an issue. It gets the next key (`KUN-43`), never reused. Stories need acceptance
          *     criteria and bugs need repro steps in the description. Sub-tasks need a parent story, task,
-         *     or bug; other types may sit under an epic. Assigning the built-in coding agent needs the
-         *     instruct-coding-agent permission. Assigning Kai, the coding agent (`coding-agent`; its
-         *     older names `claude-code` and `codex` still work), also starts a coding session, waiting for approval, where coding is set up.
+         *     or bug; other types may sit under an epic. In Team workspaces, only Owners and Admins
+         *     can create issues and assign them to people who can access the project. In Personal,
+         *     assigning Kai (`coding-agent`, `claude-code`, or `codex`) also starts a coding session
+         *     awaiting approval where coding is set up.
          */
         post: operations["create_issue"];
         delete?: never;
@@ -3563,7 +3668,8 @@ export interface paths {
         /**
          * Next Issue
          * @description What to work on: your (or the agent's) in-progress issue first, so a crashed session
-         *     resumes; otherwise the best ready issue. 404 `nothing_ready` when there's none.
+         *     resumes; otherwise the best ready issue. Team Members only see their own assignments
+         *     here. Agent mode is for Personal workspaces. 404 `nothing_ready` when there's none.
          */
         get: operations["next_issue"];
         put?: never;
@@ -3586,7 +3692,8 @@ export interface paths {
         /**
          * Claim Issue
          * @description Atomically take a ready issue (a given key, or the next one) and start it: it's assigned
-         *     to you or the agent and moves to `in_progress`. Two claimers never get the same issue.
+         *     to you or the agent and moves to `in_progress`. Team Members can start issues assigned
+         *     to them. Two claimers never get the same issue.
          */
         post: operations["claim_issue"];
         delete?: never;
@@ -3621,8 +3728,9 @@ export interface paths {
          * Update Issue
          * @description Change fields; only what you send changes, and every change is logged (old → new).
          *     `depends_on` replaces the list and can't create a cycle. Only a person moves an issue to
-         *     `done`; coding tools (`as_agent`) stop at `review`. Assigning it to a coding tool starts a
-         *     coding session, waiting for approval, where coding is set up.
+         *     `done`; coding tools (`as_agent`) stop at `review`. Only Team Owners and Admins can close
+         *     issues or change assignments, using people who can access the project. In Personal, assigning a coding
+         *     agent starts a session awaiting approval where coding is set up.
          */
         patch: operations["update_issue"];
         trace?: never;
@@ -4044,6 +4152,26 @@ export interface paths {
          *     installed on GitHub until uninstalled there. Owners and admins.
          */
         delete: operations["remove_github_installation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/github/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Repo Templates
+         * @description Starter codebase boilerplates available when creating a new repository.
+         */
+        get: operations["list_repo_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4567,6 +4695,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Coding Terminal
+         * @description Run a safe, read-only workspace inspection command (`git status`, `git diff`, `git log`, `ls`, `cat`, `pwd`)
+         *     against the turn's prepared cloud repository snapshot.
+         */
+        post: operations["run_coding_terminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions/{session_id}/close": {
         parameters: {
             query?: never;
@@ -4741,7 +4890,8 @@ export interface paths {
          * Stream Coding Session
          * @description A coding session as it changes, as server-sent events: `turns` (the session's turns, as
          *     `GET .../sessions/{session_id}` returns them) first and each time one moved, within about half
-         *     a second, then `end` once no turn waits or works. The connection closes after ten minutes:
+         *     a second; `live` (`{"run_id", "text"}`) as the working turn's message is written, its text so far
+         *     (empty once it's recorded with the turns); then `end` once no turn waits or works. The connection closes after ten minutes:
          *     open it again. As private as the session; comment lines keep the connection open.
          */
         get: operations["stream_coding_session"];
@@ -4833,15 +4983,40 @@ export interface paths {
         };
         /**
          * Get Project Sandbox Network
-         * @description The hosts this project's coding sandboxes may reach on top of the workspace's, and all of them together.
+         * @description This project's network policy: the hosts its new coding sessions pin, within the workspace's limit.
          */
         get: operations["get_project_sandbox_network"];
         /**
          * Set Project Sandbox Network
-         * @description Set the hosts this project's coding sandboxes may also reach, on top of the workspace's. Owners and
-         *     admins; audited.
+         * @description Set this project's network policy (presets and hosts: exact, *.domain, either with :port). 409 when an entry
+         *     is outside the workspace's limit. New sessions pin it; running sessions keep theirs. Owners and admins; audited.
          */
         put: operations["set_project_sandbox_network"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Coding Workers
+         * @description This project's choice for Kai's workers, over the workspace's (each field it leaves empty is the workspace's).
+         */
+        get: operations["get_project_coding_workers"];
+        /**
+         * Set Project Coding Workers
+         * @description Set this project's models and effort levels for Kai's workers, over the workspace's. New sessions pin them.
+         *     Owners and admins; audited.
+         */
+        put: operations["set_project_coding_workers"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4884,13 +5059,63 @@ export interface paths {
         get: operations["get_cloud_environment"];
         /**
          * Set Cloud Environment
-         * @description Save an administrator's cloud environment profile using its current revision.
-         *     Stale revisions or unapproved images return 409. New cloud sessions pin the saved profile;
-         *     existing sessions retain their admitted snapshot. This action never starts coding or runs scripts.
+         * @description Save an administrator's cloud environment (name, image, scripts, variables) using its current revision, and,
+         *     when `network` is given, the project's network policy with it, in one transaction. Stale revisions, unapproved
+         *     images and hosts outside the workspace's limit return 409; refused variable names 422. New cloud sessions pin the
+         *     saved environment; existing sessions keep theirs. This action never starts coding or runs scripts.
          */
         put: operations["set_cloud_environment"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Coding Secrets
+         * @description The project's host secrets: names, hosts and headers, never values. Owners and admins.
+         */
+        get: operations["list_coding_secrets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/secrets/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Coding Secret
+         * @description Add or change a host secret named after the environment variable Kai's commands read its placeholder from:
+         *     the project's own (host, header, prefix, value), or `shared`, a reference to the workspace's shared secret of the
+         *     same name. `phase: setup` gives it to the setup script only, removed before Kai runs. Its host must be in the
+         *     project's network policy (409 otherwise); a new one of its own needs a value, and leaving `value` out keeps the
+         *     stored one. Stored encrypted (503 when the server has no encryption key), never returned; audited
+         *     without the value. New sessions pin it; running sessions get a changed value on their next turn.
+         */
+        put: operations["set_coding_secret"];
+        post?: never;
+        /**
+         * Delete Coding Secret
+         * @description Delete a host secret. Sessions that pinned it go on without it. Owners and admins; audited.
+         */
+        delete: operations["delete_coding_secret"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5036,16 +5261,90 @@ export interface paths {
         };
         /**
          * Get Workspace Sandbox Network
-         * @description The hosts every project's coding sandboxes may reach besides the model API, and the presets to
-         *     choose from. Anyone in the workspace can read it (a blocked turn says where to ask).
+         * @description The workspace's network limit (the most any project's network policy may allow besides the model API, or
+         *     none), and the presets to choose from. Anyone in the workspace can read it (a blocked turn says where to ask).
          */
         get: operations["get_workspace_sandbox_network"];
         /**
          * Set Workspace Sandbox Network
-         * @description Set the hosts every project's coding sandboxes may reach (presets and custom hosts: exact, or
-         *     *.domain). Each one is somewhere an agent could send data. Owners and admins; audited.
+         * @description Set or remove the workspace's network limit: the presets and hosts (exact, *.domain, either with :port) that
+         *     projects may choose from. Lowering it applies to running sessions' next turns too. Owners and admins; audited.
          */
         put: operations["set_workspace_sandbox_network"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/shared-secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Shared Coding Secrets
+         * @description The workspace's shared host secrets (names, hosts, headers and how many projects reference each; never
+         *     values). A project uses one only by referencing it by name. Owners and admins.
+         */
+        get: operations["list_shared_coding_secrets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/shared-secrets/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Shared Coding Secret
+         * @description Add or change a shared host secret. Its host must be within the workspace's network limit when there is one
+         *     (409); a new one needs a value. Projects that reference it get a new value on their sessions' next turns.
+         *     Stored encrypted, never returned; audited without the value. Owners and admins.
+         */
+        put: operations["set_shared_coding_secret"];
+        post?: never;
+        /**
+         * Delete Shared Coding Secret
+         * @description Delete a shared host secret. Projects' references to it stay, listed as missing, and their turns go on without
+         *     it. Owners and admins; audited.
+         */
+        delete: operations["delete_shared_coding_secret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Coding Workers
+         * @description Kai's workers (explorer, tester, triage, reviewer) and the model and effort level the workspace gives each.
+         */
+        get: operations["get_workspace_coding_workers"];
+        /**
+         * Set Workspace Coding Workers
+         * @description Give each of Kai's workers a model and an effort level (null: Kai's own). A session uses a worker's model only on
+         *     its own provider, and what its engine takes; new sessions pin it, running ones keep theirs. Owners and admins;
+         *     audited.
+         */
+        put: operations["set_workspace_coding_workers"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5119,6 +5418,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/remote-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Remote Control
+         * @description Whether remote control of local coding runners from Dotrix Web is enabled for your account.
+         */
+        get: operations["get_my_remote_control"];
+        /**
+         * Set My Remote Control
+         * @description Enable or disable remote control of local coding sessions from Dotrix Web.
+         */
+        put: operations["set_my_remote_control"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/remote-control/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Remote Pair Code
+         * @description Issue a short-lived, single-use QR pairing code (revoking any earlier unused code).
+         */
+        post: operations["create_remote_pair_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/models": {
         parameters: {
             query?: never;
@@ -5128,8 +5471,8 @@ export interface paths {
         };
         /**
          * Get My Models
-         * @description Your own model keys (last four characters only) and your default model for new
-         *     conversations. Your own key pays for your runs in every workspace.
+         * @description Your own model keys (last four characters only), your default model for new conversations, and the
+         *     effort levels each model takes. Your own key pays for your runs in every workspace.
          */
         get: operations["get_my_models"];
         /**
@@ -5175,7 +5518,8 @@ export interface paths {
         /**
          * Save My Model Key
          * @description Connect or replace your own key for a supported model provider; stored
-         *     encrypted, never shown again. 503 `encryption_not_configured` when the server can't store keys.
+         *     encrypted, never shown again. Its models' effort levels are then read from the provider with it.
+         *     503 `encryption_not_configured` when the server can't store keys.
          */
         put: operations["save_my_model_key"];
         post?: never;
@@ -6916,7 +7260,7 @@ export interface components {
          * @description The coding tools we wrap; which one runs follows the model key the server has.
          * @enum {string}
          */
-        CodingAgent: "claude-code" | "codex" | "opencode" | "fx";
+        CodingAgent: "claude-code" | "codex" | "opencode" | "fx" | "antigravity";
         /** CodingAvailability */
         CodingAvailability: {
             /** Available */
@@ -6964,6 +7308,13 @@ export interface components {
              * @description The model a new session starts on: your default model when you can code on it
              */
             default_model?: string | null;
+            /**
+             * Efforts
+             * @description The effort levels each of `models` takes (a model left out takes none): what its provider reports for your key, else its documentation
+             */
+            efforts?: {
+                [key: string]: components["schemas"]["ModelEffortRead"];
+            };
         };
         /**
          * CodingBreakdown
@@ -7067,6 +7418,17 @@ export interface components {
              */
             managed_worktree: boolean;
             /**
+             * Network
+             * @description Hosts the turn's sandboxed commands may reach (the session's pinned network policy, within the workspace's limit now). The runner's own DOTRIX_CODING_NETWORK_ALLOW may only narrow it
+             */
+            network?: string[];
+            /**
+             * Helper Events
+             * @description The platform takes `background-<state>` events for Kai's helpers (an older one doesn't say so, and a runner then reports them as steps)
+             * @default true
+             */
+            helper_events: boolean;
+            /**
              * Branch
              * @description The session's branch to build on (a follow-up), else the base branch
              */
@@ -7116,7 +7478,7 @@ export interface components {
             at: string;
             /**
              * Kind
-             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
+             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live task checklist JSON), or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
              */
             kind: string;
             /** Text */
@@ -7151,7 +7513,7 @@ export interface components {
             at: string;
             /**
              * Kind
-             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
+             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live task checklist JSON), or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
              */
             kind: string;
             /** Text */
@@ -7219,6 +7581,16 @@ export interface components {
             approval_mode?: components["schemas"]["ApprovalMode"] | null;
             /** @description Where it codes: `cloud` (a sandbox on the platform) or `local` (your own computer, through `dotrix runner` in a checkout of the project). A follow-up stays where its session is unless told. */
             location?: components["schemas"]["CodingLocation"] | null;
+            /**
+             * Effort
+             * @description How hard the model thinks this turn: one of its levels, or `default` to send none; otherwise the session's last turn's
+             */
+            effort?: string | null;
+            /**
+             * Helper
+             * @description Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read
+             */
+            helper?: ("explorer" | "tester" | "triage" | "reviewer") | null;
         };
         /**
          * CodingInputCreate
@@ -7351,6 +7723,16 @@ export interface components {
              * @description The provider:model to code on; otherwise your default model
              */
             model?: string | null;
+            /**
+             * Effort
+             * @description How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, …), or `default` to send none and leave it to the provider
+             */
+            effort?: string | null;
+            /**
+             * Helper
+             * @description Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read
+             */
+            helper?: ("explorer" | "tester" | "triage" | "reviewer") | null;
         };
         /** CodingRunRead */
         CodingRunRead: {
@@ -7387,6 +7769,11 @@ export interface components {
             agent: components["schemas"]["CodingAgent"];
             /** Model */
             model: string | null;
+            /**
+             * Effort
+             * @description The effort level this turn asked for; null: none sent
+             */
+            effort?: string | null;
             /**
              * Session Id
              * Format: uuid
@@ -7669,6 +8056,92 @@ export interface components {
             content_type: string;
         };
         /**
+         * CodingSecretRead
+         * @description A project's secret without its value. For a reference to a shared secret, the shared secret's host and header;
+         *     `missing` when the workspace no longer has it.
+         */
+        CodingSecretRead: {
+            /** Name */
+            name: string;
+            /**
+             * Shared
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * Phase
+             * @default all
+             * @enum {string}
+             */
+            phase: "all" | "setup";
+            /** Host */
+            host: string | null;
+            /** Header */
+            header: string | null;
+            /** Prefix */
+            prefix: string | null;
+            /** Version */
+            version: number;
+            /**
+             * Allowed
+             * @description Whether the project's network policy allows its host now; a secret whose host isn't allowed isn't sent
+             */
+            allowed: boolean;
+            /**
+             * Missing
+             * @description A reference to a shared secret the workspace no longer has
+             * @default false
+             */
+            missing: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By Id */
+            updated_by_id: string | null;
+        };
+        /**
+         * CodingSecretSave
+         * @description A project's secret: its own (host, header, prefix, value), or `shared`, a reference by name to the workspace's
+         *     shared secret of the same name, which brings its own host, header and value.
+         */
+        CodingSecretSave: {
+            /**
+             * Shared
+             * @description Reference the workspace's shared secret of this name instead of keeping a value here; host, header, prefix and value are then left out
+             * @default false
+             */
+            shared: boolean;
+            /**
+             * Phase
+             * @description `all`: the setup script and Kai's commands. `setup`: the setup script only; removed before Kai runs
+             * @default all
+             * @enum {string}
+             */
+            phase: "all" | "setup";
+            /**
+             * Host
+             * @description The one host (`api.example.com` or `host:port`) the value is sent to; it must be in the project's network policy
+             */
+            host?: string | null;
+            /**
+             * Header
+             * @description The request header the value goes in (Authorization)
+             */
+            header?: string | null;
+            /**
+             * Prefix
+             * @description What comes before the value in the header (`Bearer `)
+             */
+            prefix?: string | null;
+            /**
+             * Value
+             * @description The secret. Required for a new secret of the project's own; leave it out to keep the stored one. Never returned
+             */
+            value?: string | null;
+        };
+        /**
          * CodingSessionRead
          * @description A coding session: a run and its follow-ups, on one branch and one PR. Its status is its latest turn's.
          */
@@ -7803,6 +8276,26 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** CodingTerminalRequest */
+        CodingTerminalRequest: {
+            /**
+             * Command
+             * @description Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).
+             * @default
+             */
+            command: string;
+        };
+        /** CodingTerminalResult */
+        CodingTerminalResult: {
+            /** Command */
+            command: string;
+            /** Cwd */
+            cwd: string;
+            /** Exit Code */
+            exit_code: number;
+            /** Output */
+            output: string;
+        };
         /** CodingToolOption */
         CodingToolOption: {
             agent: components["schemas"]["CodingAgent"];
@@ -7844,6 +8337,38 @@ export interface components {
              * @description In bytes, as the turn leaves it (none for a deleted file)
              */
             size: number | null;
+        };
+        /** CodingWorkersRead */
+        CodingWorkersRead: {
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "workspace" | "project";
+            /** Workers */
+            workers: components["schemas"]["WorkerRead"][];
+            /**
+             * Models
+             * @description The models a worker can be given (a session uses one only on its own provider)
+             */
+            models: string[];
+            /**
+             * Efforts
+             * @description Each model's levels, as you see them
+             */
+            efforts?: {
+                [key: string]: components["schemas"]["ModelEffortRead"];
+            };
+        };
+        /** CodingWorkersUpdate */
+        CodingWorkersUpdate: {
+            /**
+             * Workers
+             * @description Each worker's model and level; one left out is cleared
+             */
+            workers: {
+                [key: string]: components["schemas"]["WorkerTune"];
+            };
         };
         /** CommentCreate */
         CommentCreate: {
@@ -8009,7 +8534,7 @@ export interface components {
         /** DefaultCodingToolSave */
         DefaultCodingToolSave: {
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx") | null;
+            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
         };
         /** DefaultModelSave */
         DefaultModelSave: {
@@ -8216,6 +8741,19 @@ export interface components {
          * @enum {string}
          */
         EdgeOrigin: "derived" | "person" | "agent";
+        /** EffortLevelRead */
+        EffortLevelRead: {
+            /**
+             * Name
+             * @description The level as the provider names it, sent as is: low, medium, high, xhigh, max, …
+             */
+            name: string;
+            /**
+             * Label
+             * @description What people see, e.g. Extra high for xhigh
+             */
+            label: string;
+        };
         /** EmailInviteCreate */
         EmailInviteCreate: {
             /**
@@ -8240,6 +8778,8 @@ export interface components {
         };
         /** EmailSignupFinish */
         EmailSignupFinish: {
+            /** @description The version of the Terms of Service explicitly accepted */
+            terms_version: components["schemas"]["TermsVersion"];
             /** Token */
             token: string;
             /** Display Name */
@@ -8277,6 +8817,13 @@ export interface components {
              */
             timeout_seconds: number;
             /**
+             * Variables
+             * @description Non-secret variables for the setup script, Kai's commands and verification on cloud turns. Visible to Kai and in the brief; names the sandbox or tools use, and names that look like secrets, are refused
+             */
+            variables?: {
+                [key: string]: string;
+            };
+            /**
              * Image Policy
              * @default platform
              * @enum {string}
@@ -8285,8 +8832,11 @@ export interface components {
             /** Available Images */
             available_images?: string[];
         };
-        /** EnvironmentUpdate */
-        EnvironmentUpdate: {
+        /**
+         * EnvironmentSave
+         * @description The environment and, when given, the project's network policy, saved together from one form.
+         */
+        EnvironmentSave: {
             /** Revision */
             revision: number;
             /**
@@ -8316,6 +8866,15 @@ export interface components {
              * @default 300
              */
             timeout_seconds: number;
+            /**
+             * Variables
+             * @description Non-secret variables for the setup script, Kai's commands and verification on cloud turns. Visible to Kai and in the brief; names the sandbox or tools use, and names that look like secrets, are refused
+             */
+            variables?: {
+                [key: string]: string;
+            };
+            /** @description The project's network policy, saved with the environment; None leaves it as it is */
+            network?: components["schemas"]["SandboxNetworkUpdate"] | null;
         };
         /** EpicProgress */
         EpicProgress: {
@@ -8401,10 +8960,10 @@ export interface components {
         /** Features */
         Features: {
             /**
-             * Organisations
-             * @description Organisation workspaces (teams: invites, roles, members) can be created and opened. When false, only personal workspaces are listed and the API refuses organisations.
+             * Teams
+             * @description Team workspaces (invites, roles, members) can be created and opened. When false, only personal workspaces are listed and the API refuses teams.
              */
-            organisations: boolean;
+            teams: boolean;
         };
         /**
          * FileEntry
@@ -8482,7 +9041,7 @@ export interface components {
              * @default personal
              * @enum {string}
              */
-            kind: "personal" | "organization";
+            kind: "personal" | "team";
             /** Name */
             name?: string | null;
         };
@@ -8604,6 +9163,39 @@ export interface components {
              */
             outcome: "created" | "already_imported" | "already_linked" | "deleted_task";
         };
+        /** GitHubSignInFinish */
+        GitHubSignInFinish: {
+            /**
+             * Code
+             * @description The `code` GitHub sent back
+             */
+            code: string;
+            /** @description Required to create a new account */
+            terms_version?: components["schemas"]["TermsVersion"] | null;
+        };
+        /** GitHubSkillFetchRequest */
+        GitHubSkillFetchRequest: {
+            /**
+             * Source
+             * @description GitHub repo (owner/repo) or SKILL.md URL
+             */
+            source: string;
+        };
+        /** GitHubSkillPreviewRead */
+        GitHubSkillPreviewRead: {
+            /** Suggested Id */
+            suggested_id: string;
+            /** Description */
+            description: string;
+            /** Content */
+            content: string;
+            /** Sha256 */
+            sha256: string;
+            /** Source Url */
+            source_url: string;
+            /** Raw Url */
+            raw_url: string;
+        };
         /** GitHubStart */
         GitHubStart: {
             /**
@@ -8631,6 +9223,11 @@ export interface components {
             install_url: string | null;
             /** Installations */
             installations: components["schemas"]["InstallationRead"][];
+        };
+        /** GrowthSnapshot */
+        GrowthSnapshot: {
+            traffic: components["schemas"]["WebsiteTraffic"];
+            downloads: components["schemas"]["ReleaseDownloads"];
         };
         /** Health */
         Health: {
@@ -9302,6 +9899,19 @@ export interface components {
             /** Can Store Keys */
             can_store_keys: boolean;
         };
+        /** ModelEffortRead */
+        ModelEffortRead: {
+            /**
+             * Levels
+             * @description The levels this model accepts, lowest first
+             */
+            levels: components["schemas"]["EffortLevelRead"][];
+            /**
+             * Default
+             * @description The provider's level when none is sent, where it says
+             */
+            default?: string | null;
+        };
         /** ModelKeyRead */
         ModelKeyRead: {
             /**
@@ -9735,6 +10345,32 @@ export interface components {
             /** Finished At */
             finished_at: string | null;
         };
+        /** OperationsSnapshot */
+        OperationsSnapshot: {
+            /** Worker Revision */
+            worker_revision?: string | null;
+            /** Worker Heartbeat At */
+            worker_heartbeat_at?: string | null;
+            /** Email Last Accepted At */
+            email_last_accepted_at?: string | null;
+            /**
+             * Email Retries Today
+             * @default 0
+             */
+            email_retries_today: number;
+            /**
+             * Email Permanent Failures Today
+             * @default 0
+             */
+            email_permanent_failures_today: number;
+            /**
+             * First Nova Event Samples Today
+             * @default 0
+             */
+            first_nova_event_samples_today: number;
+            /** First Nova Event Mean Ms Today */
+            first_nova_event_mean_ms_today?: number | null;
+        };
         /** OutputItemUpdate */
         OutputItemUpdate: {
             /**
@@ -9813,7 +10449,7 @@ export interface components {
          * Permission
          * @enum {string}
          */
-        Permission: "workspace:view" | "agents:chat" | "issues:write" | "knowledge:write" | "agents:approve" | "agents:code" | "projects:manage" | "workspace:manage" | "members:manage" | "workspace:billing" | "usage:view" | "agents:choose_model";
+        Permission: "workspace:view" | "agents:chat" | "issues:write" | "knowledge:write" | "agents:approve" | "agents:code" | "projects:manage" | "workspace:manage" | "members:manage" | "workspace:billing" | "usage:view";
         /**
          * PersonalModelsRead
          * @description Your own keys and default model (Account → Models).
@@ -9834,8 +10470,15 @@ export interface components {
              * @description The models you can pick from
              */
             models: string[];
+            /**
+             * Efforts
+             * @description The effort levels of each model that has any, from its provider's models API for your key where it publishes them, else from its documentation. A model left out takes no effort level
+             */
+            efforts?: {
+                [key: string]: components["schemas"]["ModelEffortRead"];
+            };
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx") | null;
+            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
         };
         /**
          * PlanRead
@@ -9970,6 +10613,9 @@ export interface components {
             generated_at: string;
             /** Version */
             version: string;
+            /** Api Revision */
+            api_revision?: string | null;
+            operations?: components["schemas"]["OperationsSnapshot"] | null;
             /** Environment */
             environment: string;
             /**
@@ -9998,6 +10644,8 @@ export interface components {
              * @description When a worker last took a run off the queue
              */
             worker_last_took_at: string | null;
+            /** Last Queue Wait Ms */
+            last_queue_wait_ms?: number | null;
             /** Runs Running */
             runs_running: number;
             /** Runs Queued */
@@ -10111,6 +10759,119 @@ export interface components {
             errors?: {
                 [key: string]: unknown;
             }[] | null;
+        };
+        /** ProcessPoint */
+        ProcessPoint: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Rss Mb */
+            rss_mb: number;
+            /** Cpu Percent */
+            cpu_percent: number;
+        };
+        /** ProcessRead */
+        ProcessRead: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "api" | "worker";
+            /**
+             * Host
+             * @description The machine or container the process runs on
+             */
+            host: string;
+            /** Pid */
+            pid: number;
+            /**
+             * Instance
+             * @description A random id per process start: two containers can share a host name and PID 1
+             * @default
+             */
+            instance: string;
+            /**
+             * Revision
+             * @description The deployed commit, when set (DOTRIX_DEPLOYMENT_REVISION)
+             */
+            revision?: string | null;
+            /** Python */
+            python: string;
+            /**
+             * Started At
+             * Format: date-time
+             * @description When the process started
+             */
+            started_at: string;
+            /**
+             * Ready Seconds
+             * @description From the process starting to ready to serve
+             */
+            ready_seconds?: number | null;
+            /** Uptime Seconds */
+            uptime_seconds: number;
+            /**
+             * Rss Mb
+             * @description Resident memory now, with child processes (Linux)
+             */
+            rss_mb: number;
+            /**
+             * Peak Rss Mb
+             * @description The most resident memory seen since the process started
+             */
+            peak_rss_mb: number;
+            /**
+             * Cpu Percent
+             * @description CPU since the last sample; 100 is one core busy
+             */
+            cpu_percent: number;
+            /**
+             * Cpu Seconds
+             * @description CPU time used since the process started, with child processes
+             */
+            cpu_seconds: number;
+            /** Threads */
+            threads: number;
+            /**
+             * Children
+             * @description Child processes (the fx chat host, git)
+             */
+            children: number;
+            /** Open Files */
+            open_files?: number | null;
+            /**
+             * At
+             * Format: date-time
+             * @description When this sample was taken
+             */
+            at: string;
+            /**
+             * History
+             * @description The last hour's samples, oldest first
+             */
+            history?: components["schemas"]["ProcessPoint"][];
+        };
+        /** ProcessesRead */
+        ProcessesRead: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Shared
+             * @description Whether processes report through Redis (every replica and worker), or only the API process that answered is shown
+             */
+            shared: boolean;
+            /**
+             * Sample Seconds
+             * @default 30
+             */
+            sample_seconds: number;
+            /** Processes */
+            processes: components["schemas"]["ProcessRead"][];
         };
         /**
          * ProfileUpdate
@@ -10459,6 +11220,50 @@ export interface components {
             /** Refresh Token */
             refresh_token: string;
         };
+        /** ReleaseDownloads */
+        ReleaseDownloads: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "unavailable";
+            /** Desktop */
+            desktop?: number | null;
+            /** Cli */
+            cli?: number | null;
+        };
+        /** RemoteControlRead */
+        RemoteControlRead: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** RemoteControlSave */
+        RemoteControlSave: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** RemotePairCreate */
+        RemotePairCreate: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+            /** Project Key */
+            project_key?: string | null;
+        };
+        /** RemotePairRead */
+        RemotePairRead: {
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Ttl Seconds */
+            ttl_seconds: number;
+        };
         /** RepoBaselineRead */
         RepoBaselineRead: {
             /** Digest */
@@ -10539,6 +11344,13 @@ export interface components {
              * @default
              */
             description: string;
+            /**
+             * Template
+             * @description Starter boilerplate to commit on the default branch
+             * @default blank
+             * @enum {string}
+             */
+            template: "blank" | "web-ts" | "python-api" | "fullstack" | "python-cli";
         };
         /**
          * RepoDependenciesRead
@@ -10686,6 +11498,25 @@ export interface components {
             created_at: string;
         };
         /**
+         * RepoTemplateRead
+         * @description A starter codebase boilerplate available when creating a new repository.
+         */
+        RepoTemplateRead: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "blank" | "web-ts" | "python-api" | "fullstack" | "python-cli";
+            /** Label */
+            label: string;
+            /** Summary */
+            summary: string;
+            /** Stack */
+            stack: string[];
+            /** Verify Commands */
+            verify_commands: string[];
+        };
+        /**
          * RepositoryReadiness
          * @description A fresh read of the connected repository's default branch, not a cached checkout.
          */
@@ -10801,10 +11632,10 @@ export interface components {
             agent: string;
             /**
              * Model
-             * @description For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; needs agents:choose_model unless it's the project's). Fixed for the whole conversation; omit to use the project's model.
+             * @description For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default.
              */
             model?: string | null;
-            /** @description For a new project conversation: `deepagents` (default) or the opt-in read-only `fx` preview. A conversation keeps its runtime; omit on follow-up. */
+            /** @description For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. A conversation keeps its runtime; omit on follow-up. */
             chat_runtime?: components["schemas"]["ChatRuntime"] | null;
             /** @description How you're working: `discuss` (advice), `plan` (a versioned plan for the conversation, `.../threads/{id}/plans`), `build` (what you asked for: code goes to Kai), `review` (what changed, with its evidence). Plan permits reads and private plan saves only; only `build` engages Kai. Omit for no mode (as before work modes: no plans or evidence tools) */
             work_mode?: components["schemas"]["WorkMode"] | null;
@@ -11014,7 +11845,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "step" | "text" | "tool" | "output" | "output-error" | "error";
+            kind: "step" | "text" | "tool" | "output" | "output-error" | "error" | "plan" | "background-running" | "background-done" | "background-failed" | "background-stopped" | "background-ended";
             /** Text */
             text: string;
             /** Ref */
@@ -11041,6 +11872,11 @@ export interface components {
             steering_open: boolean;
             /** Steering */
             steering?: components["schemas"]["RunnerSteerReport"][];
+            /**
+             * Live
+             * @description The message the agent is writing, so far (empty: it's whole now); left out when unchanged
+             */
+            live?: string | null;
         };
         /** RunnerHeartbeatRead */
         RunnerHeartbeatRead: {
@@ -11120,23 +11956,61 @@ export interface components {
             /** Message */
             message?: string | null;
         };
+        /**
+         * SandboxNetworkLimitUpdate
+         * @description The workspace's limit: the most any project's network policy may allow.
+         */
+        SandboxNetworkLimitUpdate: {
+            /**
+             * Presets
+             * @description Named presets (package registries), e.g. npm, pypi
+             */
+            presets?: string[];
+            /**
+             * Hosts
+             * @description Exact host names, *.domain for one domain's hosts, either with :port (443 if none)
+             */
+            hosts?: string[];
+            /**
+             * Limited
+             * @description Whether projects are limited to these presets and hosts. False: no limit (send no presets or hosts)
+             * @default false
+             */
+            limited: boolean;
+        };
         /** SandboxNetworkRead */
         SandboxNetworkRead: {
             /**
              * Presets
-             * @description The presets chosen here
+             * @description The presets chosen here (a workspace: its limit's)
              */
             presets: string[];
             /**
              * Hosts
-             * @description The custom hosts chosen here
+             * @description The hosts chosen here (a workspace: its limit's)
              */
             hosts: string[];
             /**
              * Effective
-             * @description Everything a sandbox here may reach besides the model API (a project: the workspace's too)
+             * @description A project: what its new sessions get, within the workspace's limit. A workspace: its limit's hosts
              */
             effective: string[];
+            /**
+             * Limited
+             * @description Whether the workspace limits what projects may allow
+             * @default false
+             */
+            limited: boolean;
+            /**
+             * Limit
+             * @description The workspace's limit, expanded; None: no limit
+             */
+            limit?: string[] | null;
+            /**
+             * Outside Limit
+             * @description A project's chosen hosts that the workspace's limit leaves out (they aren't reached)
+             */
+            outside_limit?: string[];
             /**
              * Available Presets
              * @description Each preset's name and its hosts
@@ -11149,7 +12023,8 @@ export interface components {
         };
         /**
          * SandboxNetworkUpdate
-         * @description The hosts Kai's sandboxes may reach besides the model API, here (workspace or project).
+         * @description A project's network policy: the hosts its coding sessions may reach besides the model API, within the
+         *     workspace's limit. A new session pins it; follow-ups keep what their session pinned.
          */
         SandboxNetworkUpdate: {
             /**
@@ -11159,7 +12034,7 @@ export interface components {
             presets?: string[];
             /**
              * Hosts
-             * @description Exact host names, or *.domain for one domain's hosts
+             * @description Exact host names, *.domain for one domain's hosts, either with :port (443 if none)
              */
             hosts?: string[];
         };
@@ -11270,6 +12145,62 @@ export interface components {
              */
             session_id: string | null;
         };
+        /**
+         * SharedSecretRead
+         * @description A workspace's shared secret without its value.
+         */
+        SharedSecretRead: {
+            /** Name */
+            name: string;
+            /** Host */
+            host: string;
+            /** Header */
+            header: string;
+            /** Prefix */
+            prefix: string;
+            /** Version */
+            version: number;
+            /**
+             * Projects
+             * @description How many of the workspace's projects reference it
+             */
+            projects: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By Id */
+            updated_by_id: string | null;
+        };
+        /**
+         * SharedSecretSave
+         * @description A workspace's shared secret: the same fields as a project's own.
+         */
+        SharedSecretSave: {
+            /**
+             * Host
+             * @description The one host (`api.example.com` or `host:port`) the value is sent to; within the workspace's network limit when it has one
+             */
+            host: string;
+            /**
+             * Header
+             * @description The request header the value goes in
+             * @default Authorization
+             */
+            header: string;
+            /**
+             * Prefix
+             * @description What comes before the value in the header
+             * @default Bearer
+             */
+            prefix: string;
+            /**
+             * Value
+             * @description The secret. Required for a new secret; leave it out to keep the stored one. Never returned
+             */
+            value?: string | null;
+        };
         /** SignInMethods */
         SignInMethods: {
             /**
@@ -11295,6 +12226,8 @@ export interface components {
         };
         /** SignupRequest */
         SignupRequest: {
+            /** @description The version of the Terms of Service explicitly accepted */
+            terms_version: components["schemas"]["TermsVersion"];
             /**
              * Email
              * Format: email
@@ -11309,6 +12242,59 @@ export interface components {
         SignupResponse: {
             user: components["schemas"]["UserRead"];
             tokens: components["schemas"]["TokenPair"];
+        };
+        /** SkillCategoryRead */
+        SkillCategoryRead: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+        };
+        /** SkillRegistryItemRead */
+        SkillRegistryItemRead: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Category */
+            category: string;
+            /** Tags */
+            tags: string[];
+            /** Agents */
+            agents: string[];
+            /** Required Tools */
+            required_tools: string[];
+            /** Trust */
+            trust: string;
+            /** Origin */
+            origin: string;
+            /** Enabled */
+            enabled: boolean;
+            /** Version */
+            version: number;
+            /** Registry Version */
+            registry_version: string;
+            /** Sha256 */
+            sha256: string;
+            /** Source Repo */
+            source_repo?: string | null;
+            /** Source Revision */
+            source_revision?: string | null;
+            /** License */
+            license?: string | null;
+            /** Content */
+            content: string;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** SkillRegistryRead */
+        SkillRegistryRead: {
+            /** Categories */
+            categories: components["schemas"]["SkillCategoryRead"][];
+            /** Items */
+            items: components["schemas"]["SkillRegistryItemRead"][];
         };
         /**
          * SourceRead
@@ -11467,6 +12453,16 @@ export interface components {
              */
             model?: string | null;
             /**
+             * Effort
+             * @description How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, …), or `default` to send none and leave it to the provider
+             */
+            effort?: string | null;
+            /**
+             * Helper
+             * @description Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read
+             */
+            helper?: ("explorer" | "tester" | "triage" | "reviewer") | null;
+            /**
              * Base Branch
              * @description Existing GitHub branch; defaults to the repository's default
              */
@@ -11589,6 +12585,24 @@ export interface components {
              * @default false
              */
             customised: boolean;
+        };
+        /**
+         * TermsVersion
+         * @enum {string}
+         */
+        TermsVersion: "2026-11-26";
+        /** ThreadCompactRequest */
+        ThreadCompactRequest: {
+            /**
+             * Model
+             * @description Optional new model to switch to in the compacted continuation conversation.
+             */
+            model?: string | null;
+            /**
+             * Instructions
+             * @description Optional focus instructions to carry into the compacted conversation.
+             */
+            instructions?: string | null;
         };
         /** ThreadRead */
         ThreadRead: {
@@ -11834,6 +12848,18 @@ export interface components {
              */
             flagged: string[];
         };
+        /** WebsiteTraffic */
+        WebsiteTraffic: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "unconfigured" | "unavailable";
+            /** Page Views */
+            page_views?: number | null;
+            /** Visits */
+            visits?: number | null;
+        };
         /**
          * WorkMode
          * @description How the person is working in the conversation (dotrix_engine.work_modes). Changes wait for
@@ -11841,6 +12867,45 @@ export interface components {
          * @enum {string}
          */
         WorkMode: "discuss" | "plan" | "build" | "review";
+        /** WorkerRead */
+        WorkerRead: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Runs Commands
+             * @description It has the shell (a Plan turn leaves it out)
+             */
+            runs_commands: boolean;
+            /**
+             * Model
+             * @description What applies here: this scope's, else the workspace's; null: Kai's own
+             */
+            model: string | null;
+            /** Effort */
+            effort: string | null;
+            /**
+             * Workspace Model
+             * @description The workspace's, which a project's overrides
+             */
+            workspace_model?: string | null;
+            /** Workspace Effort */
+            workspace_effort?: string | null;
+        };
+        /** WorkerTune */
+        WorkerTune: {
+            /**
+             * Model
+             * @description provider:model; null: Kai's own
+             */
+            model?: string | null;
+            /**
+             * Effort
+             * @description One of the model's levels; null: its own
+             */
+            effort?: string | null;
+        };
         /**
          * WorkspaceAgentUsage
          * @description What the agents did across the workspace's projects in a period (owners and admins).
@@ -11988,10 +13053,10 @@ export interface components {
             name: string;
             /**
              * Kind
-             * @default organization
+             * @default team
              * @constant
              */
-            kind: "organization";
+            kind: "team";
         };
         /**
          * WorkspaceIssue
@@ -12075,7 +13140,7 @@ export interface components {
          * WorkspaceKind
          * @enum {string}
          */
-        WorkspaceKind: "personal" | "organization";
+        WorkspaceKind: "personal" | "team";
         /** WorkspaceRuleRead */
         WorkspaceRuleRead: {
             /**
@@ -12130,7 +13195,7 @@ export interface components {
             agent: string;
             /**
              * Model
-             * @description For a new conversation only
+             * @description For a new conversation only. Choose a model from your connected providers.
              */
             model?: string | null;
         };
@@ -12245,7 +13310,7 @@ export interface components {
             name?: string | null;
             /**
              * Member Permissions
-             * @description What members may do beyond chatting, brainstorming, and working the board: any of `knowledge:write` (edit documents), `agents:approve` (approve agent changes), `agents:code` (instruct the coding agent). Empty: owners and admins only.
+             * @description Additional Member grants. `agents:approve` delegates approval of eligible work requested by other people. `agents:code` is also accepted for existing configurations.
              */
             member_permissions?: components["schemas"]["Permission"][] | null;
             /**
@@ -12322,7 +13387,7 @@ export interface components {
             name: string;
             /** Slug */
             slug: string;
-            /** @description personal (just you) or organization (a team that invites people) */
+            /** @description personal (just you) or team (a shared workspace) */
             kind: components["schemas"]["WorkspaceKind"];
             /**
              * Created At
@@ -12346,7 +13411,7 @@ export interface components {
              */
             approval_mode_cap: components["schemas"]["ApprovalMode"];
             /**
-             * @description What a new conversation or coding session starts on in the app: Accept edits in a personal workspace, Manual in an organisation (never above the cap)
+             * @description What a new conversation or coding session starts on in the app: Accept edits in a personal workspace, Manual in a Team workspace (never above the cap)
              * @default manual
              */
             default_approval_mode: components["schemas"]["ApprovalMode"];
@@ -12965,7 +14030,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GitHubFinish"];
+                "application/json": components["schemas"]["GitHubSignInFinish"];
             };
         };
         responses: {
@@ -14231,6 +15296,46 @@ export interface operations {
             };
         };
     };
+    observe_processes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                dtx_admin_access?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcessesRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     observe_alerts: {
         parameters: {
             query?: never;
@@ -14347,6 +15452,46 @@ export interface operations {
                 };
             };
             /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    observe_growth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                dtx_admin_access?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GrowthSnapshot"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -20307,6 +21452,88 @@ export interface operations {
             };
         };
     };
+    compact_thread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadCompactRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRunRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency (such as file storage) is unavailable or not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_pending_approvals: {
         parameters: {
             query?: never;
@@ -22713,6 +23940,126 @@ export interface operations {
             };
         };
     };
+    get_workspace_skill_registry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillRegistryRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    fetch_workspace_skill_from_github: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubSkillFetchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubSkillPreviewRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency (such as file storage) is unavailable or not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     save_workspace_skill: {
         parameters: {
             query?: never;
@@ -23165,6 +24512,15 @@ export interface operations {
             };
             /** @description Missing, invalid, or expired credentials */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24932,6 +26288,64 @@ export interface operations {
             };
         };
     };
+    list_repo_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplateRead"][];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_github_repos: {
         parameters: {
             query?: never;
@@ -26625,6 +28039,70 @@ export interface operations {
             };
         };
     };
+    run_coding_terminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                coding_run_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodingTerminalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingTerminalResult"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     close_coding_session: {
         parameters: {
             query?: never;
@@ -27667,6 +29145,119 @@ export interface operations {
             };
         };
     };
+    get_project_coding_workers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingWorkersRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_project_coding_workers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodingWorkersUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingWorkersRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     shared_issue_coding_outcomes: {
         parameters: {
             query?: never;
@@ -27780,7 +29371,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["EnvironmentUpdate"];
+                "application/json": components["schemas"]["EnvironmentSave"];
             };
         };
         responses: {
@@ -27830,6 +29421,196 @@ export interface operations {
                 };
             };
             /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_coding_secrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingSecretRead"][];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_coding_secret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodingSecretSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingSecretRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency (such as file storage) is unavailable or not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_coding_secret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -28316,7 +30097,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SandboxNetworkUpdate"];
+                "application/json": components["schemas"]["SandboxNetworkLimitUpdate"];
             };
         };
         responses: {
@@ -28358,6 +30139,304 @@ export interface operations {
             };
             /** @description Conflicts with the current state */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_shared_coding_secrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSecretRead"][];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_shared_coding_secret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedSecretSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedSecretRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description A dependency (such as file storage) is unavailable or not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    delete_shared_coding_secret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_workspace_coding_workers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingWorkersRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_workspace_coding_workers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodingWorkersUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingWorkersRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -28540,6 +30619,137 @@ export interface operations {
             };
             /** @description Missing, invalid, or expired credentials */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_my_remote_control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteControlRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    set_my_remote_control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemoteControlSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteControlRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    create_remote_pair_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemotePairCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemotePairRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

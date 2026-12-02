@@ -1,9 +1,12 @@
 import io
+import subprocess
+import sys
 import zipfile
+from pathlib import Path
 
 import pytest
 
-from dotrix_engine.ingest import UnsupportedDocument, to_markdown
+from dotrix_engine.ingest import SUPPORTED_EXTENSIONS, UnsupportedDocument, to_markdown
 
 
 def _docx(text: str) -> bytes:
@@ -67,3 +70,48 @@ def test_unsupported_format() -> None:
     with pytest.raises(UnsupportedDocument):
         to_markdown("run.exe", b"MZ")
 
+
+
+# -- every format against its expected Markdown -------------------------------------------------------------------
+# tests/fixtures/documents holds one small file per format and what it should become. All but .xlsx and .xml are what
+# markitdown 0.1.8 itself produced, so the vendored converters must match them exactly; .xlsx is read with openpyxl
+# (12 not 12.0, an empty cell not NaN), and .xml now passes through as text (markitdown kept only its text nodes).
+
+FIXTURES = Path(__file__).parent / "fixtures" / "documents"
+
+
+@pytest.mark.parametrize("name", sorted(p.name for p in FIXTURES.iterdir() if not p.name.endswith(".expected.md")))
+def test_each_format_becomes_its_expected_markdown(name: str) -> None:
+    expected = (FIXTURES / f"{name}.expected.md").read_text()
+    assert to_markdown(name, (FIXTURES / name).read_bytes()) == expected
+
+
+def test_old_excel_is_refused_with_a_way_forward() -> None:
+    with pytest.raises(UnsupportedDocument, match=r"save it as \.xlsx"):
+        to_markdown("hubs.xls", b"\xd0\xcf\x11\xe0")
+    assert ".xls" not in SUPPORTED_EXTENSIONS
+
+
+def test_a_corrupt_document_is_reported_not_raised_raw() -> None:
+    with pytest.raises(UnsupportedDocument, match="Couldn't read broken.docx"):
+        to_markdown("broken.docx", b"not a zip")
+
+
+def test_a_workbook_with_the_misspelled_show_zeroes_still_converts() -> None:
+    data = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(_xlsx())) as source, zipfile.ZipFile(data, "w") as target:
+        for item in source.infolist():
+            content = source.read(item.filename)
+            if item.filename.startswith("xl/worksheets/"):
+                content = content.replace(b"<sheetView ", b'<sheetView showZeroes="0" ')
+            target.writestr(item, content)
+    assert "Ikeja" in to_markdown("hubs.xlsx", data.getvalue())
+
+
+def test_importing_ingest_loads_no_converter() -> None:
+    """The API imports this module but never converts: no PDF, Office or HTML library may load with it."""
+    code = ("import sys, dotrix_engine.ingest; "
+            "print(sorted(m for m in ('pdfminer', 'pdfplumber', 'mammoth', 'pptx', 'openpyxl', 'bs4', 'markdownify', "
+            "'lxml', 'magika', 'pandas', 'onnxruntime') if m in sys.modules))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert out == "[]"

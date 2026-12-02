@@ -1,13 +1,14 @@
 // More actions: undo snapshots, confirmations, modals,
 // and what the context menus do (duplicate, archive, delete, rename, share, columns, members,
 // files, saved views), with their wording and undo.
-import { allowed, canInvite } from "./can";
+import { allowed, canInvite, canManageIssues } from "./can";
 import { PR } from "./constants";
 import { applyPatch, changeTask, closePop, copy, createTask, guarded, openTask } from "./actions";
 import { go, routeOf } from "./nav";
 import { dOff, uid } from "./utils";
-import { D, DEFAULT_PREFS, S, allTasks, canSee, logAct, me, mem, mutate, proj, render, save, task, tasksOf, visibleProjects, type Modal } from "../data/store";
+import { D, S, allTasks, canSee, demoRuntime, logAct, me, mem, mutate, proj, render, save, task, tasksOf, visibleProjects, type Modal } from "../data/store";
 import {
+  clearLive,
   fileDeleted,
   fileDuplicated,
   fileRenamed,
@@ -16,12 +17,10 @@ import {
   projectChanged,
   projectCreated,
   projectDeleted,
-  showDemo,
   signOutLive,
   tasksDeleted,
 } from "../data/live";
 import { inviteResent, isInvite, memberRemoved, ownershipTransferred } from "../data/account";
-import { seed } from "../data/seed";
 import { commentCount } from "../data/tasks";
 import type { Project, Task } from "../data/types";
 import { fileType } from "../ui/helpers";
@@ -85,6 +84,7 @@ function curProjectId(): string | null {
   return null;
 }
 export function newTask(d: { project?: string; assignee?: string; due?: string; status?: Task["status"] } = {}) {
+  if (!canManageIssues()) return;
   const pid =
     d.project || curProjectId() || (S.ui.drawer && task(S.ui.drawer)?.project) || visibleProjects().find((p) => canSee(p) && p.status !== "complete")?.id;
   openModal({
@@ -253,12 +253,14 @@ export function deleteTasks(ids: string[], { send = true } = {}) {
   D().comments = D().comments.filter((c) => !set.has(c.task));
 }
 export function dupTask(id: string) {
+  if (!canManageIssues()) return;
   const t = task(id)!;
+  const assignee = D().ws.kind === "team" && t.assignee?.startsWith("agent:") ? null : t.assignee;
   S.ui.pop = null;
   let n: Task | undefined;
   mutate(() => {
     // createTask gives it the project's next key (a real workspace's, the API's).
-    n = createTask({ ...JSON.parse(JSON.stringify(t)), id: uid("t"), key: undefined, title: t.title + " (copy)", created: Date.now(), fav: false });
+    n = createTask({ ...JSON.parse(JSON.stringify(t)), id: uid("t"), key: undefined, title: t.title + " (copy)", assignee, created: Date.now(), fav: false });
   });
   toast("Task duplicated", { action: "Open", onAction: () => openTask(n!.id) });
 }
@@ -309,7 +311,7 @@ export function archiveProject(id: string) {
   S.ui.pop = null;
   confirmDlg({
     title: `Archive ${p.name}?`,
-    body: "The project will be hidden from the sidebar and project lists. Tasks, files, and comments are kept, and you can restore it from Archive.",
+    body: "Hidden from navigation. All data is kept and can be restored from Settings → Projects.",
     ok: "Archive project",
     icon: "archive",
     run: () => {
@@ -378,6 +380,7 @@ function colTasks(key: string, st: string) {
   return (pid ? tasksOf(pid) : allTasks()).filter((t) => t.status === st);
 }
 export function startComposer(key: string, group: string, gb: Partial<Task>) {
+  if (!canManageIssues()) return;
   S.ui.composer = { key, group, gb } as typeof S.ui.composer & { gb: Partial<Task> };
   S.ui.pop = null;
   render();
@@ -388,7 +391,7 @@ export function cancelComposer() {
 }
 export function commitComposer(title: string) {
   const c = S.ui.composer as (typeof S.ui.composer & { gb?: Partial<Task> }) | null;
-  if (!c) return;
+  if (!c || !canManageIssues()) return;
   const v = title.trim();
   if (!v) return cancelComposer();
   const f: Partial<Task> = { title: v, ...(c.gb ?? {}) };
@@ -619,16 +622,23 @@ export function delView(id: string) {
 
 /* ---------- workspace, account, help ---------- */
 export function switchWs(id: string) {
-  const w = D().workspaces.find((x) => x.id === id)!;
+  const workspace = D().workspaces.find((item) => item.id === id);
   S.ui.pop = null;
-  if (w.slug) {
-    location.assign(`/w/${w.slug}`); // a real workspace: load it from the API
+  S.ui.palette = null;
+  if (!workspace || workspace.id === D().ws.id) {
+    render();
     return;
   }
-  D().ws = { ...w, url: w.name.toLowerCase().replace(/[^a-z0-9]+/g, ""), brand: Boolean(w.brand) };
-  save();
+  if (workspace.slug) {
+    render();
+    location.assign(`/w/${workspace.slug}`);
+    return;
+  }
+  mutate(() => {
+    D().ws = { ...workspace, url: workspace.name.toLowerCase().replace(/[^a-z0-9]+/g, ""), brand: Boolean(workspace.brand) };
+  });
   go("home");
-  toast(`Switched to ${w.name}`);
+  toast(`Switched to ${workspace.name}`);
 }
 export function signOut() {
   S.ui.pop = null;
@@ -636,7 +646,7 @@ export function signOut() {
   S.ui.drawer = null;
   S.ui.modals = [];
   render();
-  showDemo();
+  clearLive();
   void signOutLive(); // ends the session (if any), then the sign-in page
 }
 export function shortcuts() {
@@ -645,23 +655,7 @@ export function shortcuts() {
   openModal({ type: "shortcuts" });
 }
 export function resetDemo() {
-  S.ui.pop = null;
-  confirmDlg({
-    title: "Reset demo data?",
-    body: "All projects, tasks, and settings in this browser go back to the original sample workspace.",
-    ok: "Reset data",
-    danger: true,
-    icon: "rotate-ccw",
-    run: () => {
-      S.data = seed();
-      S.views = {};
-      S.prefs = { ...DEFAULT_PREFS, theme: S.prefs.theme };
-      S.ui.drawer = null;
-      save();
-      go("home");
-      toast("Demo data restored");
-    },
-  });
+  demoRuntime()?.reset();
 }
 export function toggleOffline() {
   S.ui.offline = !S.ui.offline;

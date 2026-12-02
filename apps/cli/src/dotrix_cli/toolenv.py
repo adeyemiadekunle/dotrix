@@ -29,13 +29,21 @@ TOOL_ENV = {
         "GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "GOOGLE_GEMINI_BASE_URL",
         "OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT", "OPENCODE_DISABLE_AUTOUPDATE",
     },
+    "antigravity": {
+        "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION",
+        "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+    },
 }
 
 
 def tool_environment(tool: str, environ: Mapping[str, str]) -> dict[str, str]:
     """An allowlist, rather than host inheritance or broad credential-name prefixes."""
     allowed = EXECUTION_ENV | TOOL_ENV[tool]
+    if tool == "claude-code":
+        allowed = allowed | {"DOTRIX_CODING_NETWORK_ALLOW"}  # read by its native sandbox's relay, never the tool
     if tool == "fx":
+        allowed = allowed | {"DOTRIX_CODING_WEB_TOOLS", "DOTRIX_SEARCH_PROVIDER", "DOTRIX_SEARXNG_URL",
+                             "DOTRIX_CODING_NETWORK_ALLOW", "DOTRIX_WSL_DISTRO", "DOTRIX_WSL_FX"}
         from .fx_local import profile_source, read_settings
 
         try:

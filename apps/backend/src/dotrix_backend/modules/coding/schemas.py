@@ -6,6 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from dotrix_backend.modules.model_keys.schemas import ModelEffortRead
 from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
 
 from .models import (
@@ -44,6 +45,9 @@ class CodingAvailability(BaseModel):
     default_tool: CodingAgent | None = None
     models: list[str] = Field(default_factory=list, description="Every model you can code on here (a new session picks one)")
     default_model: str | None = Field(default=None, description="The model a new session starts on: your default model when you can code on it")
+    efforts: dict[str, ModelEffortRead] = Field(default_factory=dict, description=(
+        "The effort levels each of `models` takes (a model left out takes none): what its provider reports for "
+        "your key, else its documentation"))
 
 
 _APPROVAL = ("`manual` (waits for an approver; the default) or `accept_edits` / `auto` (starts at once, approved "
@@ -62,6 +66,12 @@ class CodingRunCreate(BaseModel):
     agent: CodingAgent | None = Field(default=None, description="The engine for this session; otherwise the one for its model "
                                       "(your preferred engine when it can run it, else the model's provider's own)")
     model: str | None = Field(default=None, max_length=100, description="The provider:model to code on; otherwise your default model")
+    effort: str | None = Field(default=None, max_length=24, pattern=r"^[a-z][a-z0-9_-]*$", description=(
+        "How hard the model thinks: one of its levels in `efforts` (low, medium, high, xhigh, max, …), or `default` "
+        "to send none and leave it to the provider"))
+    helper: Literal["explorer", "tester", "triage", "reviewer"] | None = Field(default=None, description=(
+        "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the "
+        "request and reports what it found. A Plan turn takes only those that read"))
 
 
 class StandaloneCodingCreate(CodingRunCreate):
@@ -89,6 +99,12 @@ class CodingFollowUp(BaseModel):
     message: str = Field(min_length=1, max_length=5_000, description="What to do in this turn")
     approval_mode: ApprovalMode | None = Field(default=None, description=_APPROVAL)
     location: CodingLocation | None = Field(default=None, description=_LOCATION)
+    effort: str | None = Field(default=None, max_length=24, pattern=r"^[a-z][a-z0-9_-]*$", description=(
+        "How hard the model thinks this turn: one of its levels, or `default` to send none; otherwise the "
+        "session's last turn's"))
+    helper: Literal["explorer", "tester", "triage", "reviewer"] | None = Field(default=None, description=(
+        "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the "
+        "request and reports what it found. A Plan turn takes only those that read"))
 
 
 class CodingDecision(BaseModel):
@@ -109,7 +125,8 @@ class CodingRecover(BaseModel):
 class CodingEvent(BaseModel):
     at: datetime
     kind: str = Field(description="`step`, `text` (the agent's words), `tool` (what it did), `output` / "
-                      "`output-error` (a command's output, and whether it failed), `error`, or `background-<state>` "
+                      "`output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live "
+                      "task checklist JSON), or `background-<state>` "
                       "(a command Kai left running or one of its workers, `ref` naming it: running, done, failed, "
                       "stopped, or ended with the turn)")
     text: str
@@ -120,7 +137,8 @@ class CodingEventRead(BaseModel):
     seq: int = Field(description="Its place in the run, from 0")
     at: datetime
     kind: str = Field(description="`step`, `text` (the agent's words), `tool` (what it did), `output` / "
-                      "`output-error` (a command's output, and whether it failed), `error`, or `background-<state>` "
+                      "`output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live "
+                      "task checklist JSON), or `background-<state>` "
                       "(a command Kai left running or one of its workers, `ref` naming it: running, done, failed, "
                       "stopped, or ended with the turn)")
     text: str
@@ -176,6 +194,7 @@ class CodingRunRead(BaseModel):
     issue_key: str
     agent: CodingAgent
     model: str | None
+    effort: str | None = Field(default=None, description="The effort level this turn asked for; null: none sent")
     session_id: uuid.UUID = Field(description="The session this run is a turn of (its first turn's id)")
     turn: int
     origin: CodingOrigin = Field(description="`start`, `assigned` (the issue was assigned to a coding tool), or `follow_up`")
@@ -328,7 +347,11 @@ class CodingRunnerRead(BaseModel):
 
 
 class RunnerEvent(BaseModel):
-    kind: Literal["step", "text", "tool", "output", "output-error", "error"]
+    # `background-<state>`: one of Kai's helpers (subagents), `ref` `worker:<id>`, at its latest state; Codes lists it
+    # with the turn's background tasks, as a cloud turn's.
+    kind: Literal["step", "text", "tool", "output", "output-error", "error", "plan",
+                  "background-running", "background-done",
+                  "background-failed", "background-stopped", "background-ended"]
     text: str = Field(max_length=10_000)
     ref: str | None = Field(default=None, max_length=64)
 
@@ -350,6 +373,12 @@ class CodingClaim(BaseModel):
     base_branch: str
     source_sha: str | None = Field(default=None, description="Admitted starting commit for a standalone turn")
     managed_worktree: bool = Field(default=False, description="Reuse the worktree assigned to this session and runner")
+    network: list[str] = Field(default_factory=list, description=(
+        "Hosts the turn's sandboxed commands may reach (the session's pinned network policy, within the workspace's "
+        "limit now). The runner's own DOTRIX_CODING_NETWORK_ALLOW may only narrow it"))
+    helper_events: bool = Field(default=True, description=(
+        "The platform takes `background-<state>` events for Kai's helpers (an older one doesn't say so, and a runner "
+        "then reports them as steps)"))
     branch: str | None = Field(description="The session's branch to build on (a follow-up), else the base branch")
 
 
@@ -381,6 +410,9 @@ class RunnerHeartbeat(BaseModel):
     worktree: str | None = Field(default=None, max_length=1024, description="The turn's worktree on this computer")
     steering_open: bool = Field(default=False, description="The turn's inbox takes a person's messages (a runner that steers)")
     steering: list[RunnerSteerReport] = Field(default_factory=list, max_length=100)
+    live: str | None = Field(
+        default=None, max_length=20_000,
+        description="The message the agent is writing, so far (empty: it's whole now); left out when unchanged")
 
 
 class RunnerHeartbeatRead(BaseModel):
@@ -436,20 +468,43 @@ class CodingFile(BaseModel):
     too_large: bool = Field(description="Over 1 MB: not shown")
 
 
+class CodingTerminalRequest(BaseModel):
+    command: str = Field(default="", max_length=500, description="Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).")
+
+
+class CodingTerminalResult(BaseModel):
+    command: str
+    cwd: str
+    exit_code: int
+    output: str
+
+
 class SandboxNetworkUpdate(BaseModel):
-    """The hosts Kai's sandboxes may reach besides the model API, here (workspace or project)."""
+    """A project's network policy: the hosts its coding sessions may reach besides the model API, within the
+    workspace's limit. A new session pins it; follow-ups keep what their session pinned."""
 
     presets: list[str] = Field(default_factory=list, max_length=20,
                                description="Named presets (package registries), e.g. npm, pypi")
-    hosts: list[str] = Field(default_factory=list, max_length=50,
-                             description="Exact host names, or *.domain for one domain's hosts")
+    hosts: list[str] = Field(default_factory=list, max_length=50, description=(
+        "Exact host names, *.domain for one domain's hosts, either with :port (443 if none)"))
+
+
+class SandboxNetworkLimitUpdate(SandboxNetworkUpdate):
+    """The workspace's limit: the most any project's network policy may allow."""
+
+    limited: bool = Field(default=False, description=(
+        "Whether projects are limited to these presets and hosts. False: no limit (send no presets or hosts)"))
 
 
 class SandboxNetworkRead(BaseModel):
-    presets: list[str] = Field(description="The presets chosen here")
-    hosts: list[str] = Field(description="The custom hosts chosen here")
-    effective: list[str] = Field(
-        description="Everything a sandbox here may reach besides the model API (a project: the workspace's too)")
+    presets: list[str] = Field(description="The presets chosen here (a workspace: its limit's)")
+    hosts: list[str] = Field(description="The hosts chosen here (a workspace: its limit's)")
+    effective: list[str] = Field(description=(
+        "A project: what its new sessions get, within the workspace's limit. A workspace: its limit's hosts"))
+    limited: bool = Field(default=False, description="Whether the workspace limits what projects may allow")
+    limit: list[str] | None = Field(default=None, description="The workspace's limit, expanded; None: no limit")
+    outside_limit: list[str] = Field(default_factory=list, description=(
+        "A project's chosen hosts that the workspace's limit leaves out (they aren't reached)"))
     available_presets: dict[str, dict[str, Any]] = Field(description="Each preset's name and its hosts")
 
 

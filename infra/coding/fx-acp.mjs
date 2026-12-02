@@ -2,7 +2,8 @@
 // in the sandbox, and prints what happens as JSON lines for modules/coding/tools.py (`Fx`):
 //
 //   {"type":"started","model":…,"resumed":bool,"profileDigest":…}   the session is ready, with its profile's digest
-//   {"type":"text","text":…}                          a message of the agent's, whole
+//   {"type":"delta","text":…}                         a piece of the message the agent is writing, as it arrives
+//   {"type":"text","text":…}                          a message of the agent's, whole (after its pieces)
 //   {"type":"tool","id":…,"name":…,"title":…,"input":{…}}   a tool call starts
 //   {"type":"tool_result","id":…,"status":"completed"|"failed","output":…}
 //   {"type":"done","stopReason":…,"usage":{…},"final":…}    the turn ended
@@ -65,13 +66,33 @@ const arg = (name) => {
 const baseUrl = arg("--base-url");
 const keyEnv = arg("--key-env");
 const model = arg("--model");
+// How fx speaks to the provider: its OpenAI-compatible API, or Anthropic's own Messages API (which takes an effort
+// level; Anthropic's OpenAI-compatible endpoint ignores it). A session keeps the one it started with.
+const PROTOCOLS = new Set(["openai-chat-completions", "anthropic-messages"]);
+const askedProtocol = arg("--protocol") ?? "openai-chat-completions";
+// The header the provider reads the key from, when it isn't `Authorization: Bearer`: Anthropic's `x-api-key`.
+// fx sends it from the key's variable (`headers`, with `auth: none`), and the sandbox writes the key into it.
+const keyHeader = arg("--key-header");
+if (keyHeader !== undefined && keyHeader !== "x-api-key") {
+  process.stdout.write(`${JSON.stringify({ type: "error", message: "The coding engine's provider settings were refused" })}\n`);
+  process.exit(1);
+}
+if (!PROTOCOLS.has(askedProtocol)) {
+  process.stdout.write(`${JSON.stringify({ type: "error", message: "The coding engine's provider settings were refused" })}\n`);
+  process.exit(1);
+}
 const dotrixSession = arg("--session");
 const resume = args.includes("--resume");
+const planMode = args.includes("--plan");
 const mcpConfig = arg("--mcp-config");
 const profile = arg("--profile") ? Buffer.from(arg("--profile"), "base64").toString("utf8") : null;
 const pinnedDigest = arg("--profile-digest") ?? null;
 const steerName = arg("--steer-dir");
 const workerArg = arg("--workers") ? JSON.parse(Buffer.from(arg("--workers"), "base64").toString("utf8")) : null;
+// The model's effort levels, each with the request fields that ask for it (fx's `reasoning_efforts`), and this turn's
+// level (`auto`: send none). The same levels every turn, so a kept engine stays; the level is set on the session.
+const efforts = arg("--efforts") ? JSON.parse(Buffer.from(arg("--efforts"), "base64").toString("utf8")) : null;
+const effort = arg("--effort") ?? null;
 const fxBin = process.env.DOTRIX_FX_BIN || "fx";
 
 const emit = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
@@ -160,18 +181,43 @@ writeFileSync(
     // The repository is data, never configuration: none of its .fx.json, .fx/agents, skills,
     // .mcp.json or AGENTS.md reaches Kai (fx's project_config; FX_PROJECT_CONFIG below too).
     project_config: false,
-    // Kai's workers (subagents) working at once in one turn, the same bound as Dotrix's own parallel builds.
-    max_subagents: 2,
+    // Kai's helpers (subagents) working at once in one turn (dotrix_engine/coding_helpers.py `AT_ONCE`).
+    max_subagents: 3,
     auto_upgrade: false,
     cache_warming: false,
     session_titles: false,
     sound: false,
+    ...(planMode
+      ? {
+          permission_mode: "ask",
+          permission: {
+            "*": "deny",
+            read: "allow",
+            glob: "allow",
+            grep: "allow",
+            read_tool_result: "allow",
+            capability_search: "allow",
+            toolbox: "allow",
+            skill: "allow",
+            subagent: "ask",
+            edit: "deny",
+            bash: "deny",
+            shell: "deny",
+          },
+        }
+      : {
+          // Every tool goes through as in full-access, except that fx asks this driver before each `subagent` call, so
+          // one naming Kai's worker without its profile is refused (`refusedWorker`). fx's "ask" mode asks before
+          // commands too (checked on 0.0.18-kai.2), and the driver allows those: the sandbox is the boundary.
+          permission_mode: "ask",
+          permission: { "*": "allow", subagent: "ask" },
+        }),
     providers: {
       dotrix: {
         protocol: "openai-chat-completions",
         base_url: providerUrl,
         auth: { type: "bearer", env: keyEnv },
-        model_metadata: { [model]: { supports_tool_use: true } },
+        model_metadata: { [model]: { supports_tool_use: true, ...(efforts ? { reasoning_efforts: efforts } : {}) } },
       },
     },
     models: { dotrix: model },
@@ -198,9 +244,15 @@ const savedSession = () => {
 
 // Kai's workers (fx agent profiles under ~/.fx/agents): a new session's from --workers, a resumed one's as saved
 // with it, so it keeps the workers it started with. The profile digest covers the contract and the workers.
+const READ_ONLY_TOOLS = new Set(["read_file", "glob_files", "grep_files", "read_tool_result"]);
 const kept = saved();
 const continuing = Boolean(resume && kept.fxSession);
-const workerProfiles = continuing ? (kept.workers ?? null) : workerArg;
+const protocol = continuing ? (kept.protocol ?? "openai-chat-completions") : askedProtocol;
+const rawWorkers = continuing ? (kept.workers ?? null) : workerArg;
+const workerProfiles =
+  planMode && Array.isArray(rawWorkers)
+    ? rawWorkers.filter((w) => Array.isArray(w?.tools) && w.tools.every((t) => READ_ONLY_TOOLS.has(String(t))))
+    : rawWorkers;
 const digestOf = (text, set) =>
   text && text.trim()
     ? createHash("sha256")
@@ -218,6 +270,7 @@ if (continuing) {
   }
 }
 const agentsDir = join(fxHome, "agents");
+const workerModels = new Set();
 rmSync(agentsDir, { recursive: true, force: true });
 for (const worker of workerProfiles ?? []) {
   const name = String(worker?.name ?? "");
@@ -229,17 +282,38 @@ for (const worker of workerProfiles ?? []) {
   const settings = { description: String(worker.description), tools: worker.tools.map(String) };
   if (Array.isArray(worker.mcp_servers)) settings.mcp_servers = worker.mcp_servers.map(String);
   // The worker's own limits on a turn (the Kai runtime's profile keys): whole numbers, or none.
-  for (const key of ["max_steps", "max_tokens"]) {
+  for (const key of ["max_steps", "max_tokens", "max_duration_seconds"]) {
     if (worker[key] === undefined) continue;
     if (!Number.isSafeInteger(worker[key]) || worker[key] < 1) fail("Kai's workers couldn't be set up");
     settings[key] = worker[key];
   }
+  // A worker's own model (on this turn's provider: the one key fx has) and effort, when the person tuned them.
+  if (worker.model !== undefined) {
+    if (typeof worker.model !== "string" || !/^[\w./:@-]{1,100}$/.test(worker.model)) fail("Kai's workers couldn't be set up");
+    settings.model = worker.model;
+    workerModels.add(worker.model);
+  }
+  if (worker.effort !== undefined) {
+    if (typeof worker.effort !== "string" || !efforts || !Object.hasOwn(efforts, worker.effort)) fail("Kai's workers couldn't be set up");
+    settings.effort = worker.effort;
+  }
   writeFileSync(join(dir, "profile.json"), JSON.stringify(settings), { mode: 0o600 });
   writeFileSync(join(dir, "prompt.md"), `${String(worker.prompt ?? "")}\n`, { mode: 0o600 });
 }
+{
+  // fx only runs a model its provider describes: each worker's model, like the turn's. And the session's protocol.
+  const written = JSON.parse(readFileSync(join(fxHome, "settings.json"), "utf8"));
+  for (const name of workerModels) written.providers.dotrix.model_metadata[name] ??= { ...written.providers.dotrix.model_metadata[model] };
+  written.providers.dotrix.protocol = protocol;
+  if (keyHeader) {
+    written.providers.dotrix.auth = { type: "none" };
+    written.providers.dotrix.headers = { [keyHeader]: { env: keyEnv } };
+  }
+  writeFileSync(join(fxHome, "settings.json"), JSON.stringify(written), { mode: 0o600 });
+}
 
 const fxEnv = { ...process.env, FX_AUTO_UPGRADE: "0", FX_PROJECT_CONFIG: "0", FX_SOUND: "0", FX_DISABLE_KEYCHAIN: "1", FX_NO_OPEN_BROWSER: "1", NO_COLOR: "1" };
-// Upstream fx 0.0.17 reports the same version as the Kai runtime's fx but has no project_config, so it would
+// Upstream fx reports the same version as the Kai runtime's fx but has no project_config, so it would
 // take the repository's configuration: run only an fx that knows the setting and has it off.
 const setting = spawnSync(fxBin, ["config", "get", "project_config"], { env: fxEnv, encoding: "utf8", timeout: 15_000 });
 if (setting.error) fail(`The coding engine didn't start (${setting.error.code ?? "error"})`);
@@ -250,7 +324,20 @@ if (setting.status !== 0 || setting.stdout.trim() !== "false") fail("The coding 
 // MCP servers or workers stop it, with what it runs, and a new one starts. The model is the provider's default in the
 // settings above, not `--model` (that names an AI Gateway model).
 const HOST_KEY = createHash("sha256")
-  .update(JSON.stringify({ baseUrl, keyEnv, model, fxBin, mcpServers, workers: workerProfiles ?? null }))
+  .update(
+    JSON.stringify({
+      baseUrl,
+      keyEnv,
+      model,
+      fxBin,
+      mcpServers,
+      workers: workerProfiles ?? null,
+      ...(efforts ? { efforts } : {}),
+      ...(protocol !== "openai-chat-completions" ? { protocol } : {}),
+      ...(keyHeader ? { keyHeader } : {}),
+      ...(planMode ? { planMode: true } : {}),
+    }),
+  )
   .digest("hex");
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -396,7 +483,10 @@ function onUpdate(update) {
     case "agent_message_chunk": {
       if (update.messageId && update.messageId !== messageId) flush();
       messageId = update.messageId ?? messageId;
-      if (update.content?.type === "text") message += update.content.text ?? "";
+      if (update.content?.type === "text" && update.content.text) {
+        message += update.content.text;
+        emit({ type: "delta", text: update.content.text });
+      }
       break;
     }
     case "tool_call":
@@ -449,8 +539,14 @@ function onUpdate(update) {
       }
       break;
     }
+    case "plan": {
+      if (Array.isArray(update.entries)) {
+        emit({ type: "plan", entries: update.entries });
+      }
+      break;
+    }
     default:
-      break; // plans, usage of the context, titles, commands: not what the session shows
+      break; // usage of the context, titles, commands: not what the session shows
   }
 }
 
@@ -458,6 +554,43 @@ function onUpdate(update) {
 // events do (libfx/hook, asked for on each session below), so their commands and edits show in the session
 // too, named for the worker. The main session's tools come as session/update, so its hooks are skipped.
 const hooks = { fx: { hooks: { captureContent: true } } };
+// A `subagent` message naming one of Kai's workers must start it as that worker (`profile`), or fx would run a
+// general helper under the worker's name with all of Kai's tools. A message to one already started that way is its
+// next instruction (fx refuses a profile then), on this turn or a later one: the names are kept with the session.
+// Closing one forgets it, since a message to its name would start a new one. A helper of Kai's own (a name that
+// isn't a worker's) is allowed as it is.
+const workerNames = new Set((workerProfiles ?? []).map((w) => String(w?.name ?? "")));
+const startedWorkers = new Set(continuing && Array.isArray(kept.startedWorkers) ? kept.startedWorkers.map(String) : []);
+function keepStarted() {
+  if (!sessionFile) return;
+  try {
+    const record = JSON.parse(readFileSync(sessionFile, "utf8"));
+    record.startedWorkers = [...startedWorkers];
+    writeFileSync(sessionFile, JSON.stringify(record), { mode: 0o600 });
+  } catch {
+    // No record yet (the session didn't open): nothing to keep, and the turn goes on.
+  }
+}
+function refusedWorker(input) {
+  if (!input || typeof input !== "object") return null;
+  const request = input.request && typeof input.request === "object" ? input.request : input;
+  const action = request.action ?? "message";
+  const agent = String(request.agent ?? "");
+  if (action === "close" && startedWorkers.delete(agent)) keepStarted();
+  if (action !== "message") return null;
+  const profile = request.profile == null ? null : String(request.profile);
+  if (profile && workerNames.has(profile)) {
+    if (!startedWorkers.has(agent)) {
+      startedWorkers.add(agent);
+      keepStarted();
+    }
+    return null;
+  }
+  if (workerNames.has(agent) && !startedWorkers.has(agent)) {
+    return `Refused a helper named ${agent} without its profile: Kai starts that worker with profile "${agent}"`;
+  }
+  return null;
+}
 const subagentCalls = new Map(); // the main session's subagent call id → the worker it names
 const workers = new Map(); // child session id → worker name
 const parseJson = (text) => {
@@ -518,10 +651,21 @@ host.lines.on("line", (line) => {
   if (msg.method === "session/update") return onUpdate(msg.params?.update);
   if (msg.method === "libfx/hook") return onHook(msg.params);
   if (msg.method === "session/request_permission" && msg.id !== undefined) {
-    // full-access shouldn't ask; if it does, the sandbox is the boundary: allow this once.
     const options = msg.params?.options ?? [];
-    const allow = options.find((o) => o.kind === "allow_once") ?? options.find((o) => String(o.kind).startsWith("allow"));
-    return reply(msg.id, allow ? { outcome: { outcome: "selected", optionId: allow.optionId } } : { outcome: { outcome: "cancelled" } });
+    const pick = (kind) => options.find((o) => o.kind === kind) ?? options.find((o) => String(o.kind).startsWith(kind.split("_")[0]));
+    const answer = (option) => reply(msg.id, option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } });
+    const toolCall = msg.params?.toolCall ?? {};
+    if (toolCall.name === "subagent") {
+      const refused = refusedWorker(toolCall.rawInput);
+      if (refused) {
+        emit({ type: "warning", message: refused });
+        return answer(pick("reject_once"));
+      }
+      return answer(pick("allow_once"));
+    }
+    if (planMode) return reply(msg.id, { outcome: { outcome: "cancelled" } });
+    // Everything but a worker goes through, as in full-access: the sandbox is the boundary. Once at a time.
+    return answer(pick("allow_once"));
   }
   if (msg.id !== undefined && msg.method) reply(msg.id, null, { code: -32601, message: "Not supported by this client" });
 });
@@ -548,7 +692,7 @@ process.on("SIGTERM", cancel);
 
 async function open() {
   const cwd = process.cwd();
-  const previous = resume ? savedSession() : null;
+  const previous = resume && !planMode ? savedSession() : null;
   if (previous && host.hello.session === previous) {
     // Still open in the host from the last turn, with its commands: the conversation goes on as it is.
     return { id: previous, resumed: true, profileDigest: kept.profileDigest ?? null };
@@ -575,8 +719,14 @@ async function open() {
   const systemPrompt = profile && profile.trim() ? [{ type: "text", text: profile }] : undefined;
   const created = await call("session/new", { cwd, mcpServers, ...(systemPrompt ? { systemPrompt } : {}), _meta: hooks });
   if (!created?.sessionId) throw new Error("session/new returned no session");
+  startedWorkers.clear(); // a new session has none of the old one's helpers
   const profileDigest = systemPrompt ? digestOf(profile, workerProfiles) : null;
-  const record = { fxSession: created.sessionId, profileDigest, ...(systemPrompt ? { profile, workers: workerProfiles } : {}) };
+  const record = {
+    fxSession: created.sessionId,
+    profileDigest,
+    protocol,
+    ...(systemPrompt ? { profile, workers: workerProfiles } : {}),
+  };
   if (sessionFile) writeFileSync(sessionFile, JSON.stringify(record), { mode: 0o600 });
   return { id: created.sessionId, resumed: false, profileDigest };
 }
@@ -650,7 +800,10 @@ try {
   const session = await open();
   sessionId = session.id;
   send({ host: { session: sessionId } });
-  await call("session/set_mode", { sessionId, modeId: "full-access" });
+  // "ask", in both modes: full-access skips fx's permission rules, so it would never ask about a worker.
+  await call("session/set_mode", { sessionId, modeId: "ask" });
+  // This turn's effort, on a new or kept session alike (a kept one may have had another level last turn).
+  if (efforts && effort) await call("session/set_config_option", { sessionId, configId: "effort", value: effort });
   emit({
     type: "started",
     model,

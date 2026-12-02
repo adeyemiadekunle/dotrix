@@ -36,3 +36,31 @@ def test_the_magic_link_email_says_when_it_expires() -> None:
 def test_an_email_without_an_action() -> None:
     message = render("ada@example.com", EmailContent(subject="Hello", heading="Hi", paragraphs=["Just saying."]))
     assert "href" not in message.html and message.body.startswith("Hi\n\nJust saying.")
+
+
+def test_distinct_templates_have_category_badges_and_structure() -> None:
+    link = "https://app.dotrix.dev/action?t=1"
+    verify = email_templates.verify_email("ada@example.com", link)
+    reset = email_templates.reset_password("ada@example.com", link, 30)
+    signup = email_templates.finish_signup("grace@example.com", link, 15)
+    welc = email_templates.welcome("grace@example.com", name="Grace", app_url="https://app.dotrix.dev")
+    inv = email_templates.invite("bob@example.com", inviter="Ada", workspace="Kunemi", role="admin", link=link, ttl_days=7)
+    appr = email_templates.approval_waiting(
+        "ada@example.com", subject="1 change waits", lines=["DOT · 1 change waits for your decision: Update API"], link=link, count=1,
+    )
+    dig = email_templates.daily_digest(
+        "ada@example.com", subject="Your day in dotrix: 2 notifications",
+        lines=["DOT · Issue assigned", "DOT · PR ready"], link=link, total=2, waiting=1,
+    )
+    upd = email_templates.notification_update(
+        "ada@example.com", subject="New comment", lines=["DOT · Ada commented"], link=link,
+    )
+
+    assert "Email verification" in verify.html and "#1d4ed8" in verify.html
+    assert "Security" in reset.html and "#b45309" in reset.html
+    assert "Welcome" in signup.html and "#166534" in signup.html
+    assert "Hi Grace," in welc.body and "Welcome" in welc.html
+    assert "Workspace invite" in inv.html and "#6d28d9" in inv.html and "Invited by" in inv.html
+    assert "Approval needed" in appr.html and "#c2410c" in appr.html
+    assert "Daily digest" in dig.html and "#0f766e" in dig.html and "including 1 waiting for your decision" in dig.body
+    assert "Update" in upd.html and "DOT · Ada commented" in upd.html

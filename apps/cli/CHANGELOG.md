@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+- A local fx or Claude Code turn sends the message Kai is writing as it's written, on its heartbeat (`live`, at most every 0.3 s while it changes), so Code shows it word by word as it does for a cloud turn. fx's local driver passes each piece on (`delta`) and Claude Code runs with `--include-partial-messages`. A platform from before ignores it.
+- A local fx or Claude Code turn's sandboxed commands now reach the hosts in its coding session's network policy, which the platform sends with the turn. `DOTRIX_CODING_NETWORK_ALLOW` can only narrow that list (`none` allows nothing); with a platform that sends none, it applies alone as before. Claude Code's native sandbox now honours it too.
+- Added a staging Windows build that defaults to the Cloudflare pilot URL.
+- `dotrix docs-add` in local mode converts documents without markitdown's file-type model or pandas, so the standalone CLI (and the desktop app that bundles it) no longer carries them; `.xls` files are refused with a hint to save them as `.xlsx`.
+
+### Fixed
+
+- A local fx turn on Linux offers the model its shell. Its profile allowed `bash`, but fx 0.0.18 lists the shell tool only under a `shell` rule, so a real model saw file tools only (a scripted call to the unlisted tool still ran, which hid it).
+- The Linux namespace mounts `/etc/alternatives` read-only, so a `/usr/bin/python3` made by update-alternatives no longer dangles inside it and stops the relay with "native launch failed". The check that a native turn can run now starts `python3` inside the sandbox, refusing such a machine up front.
+
+### Added
+
+- `dotrix runner` codes one turn per 4 GB of this computer's memory at once by default, 1 to 4 (`--parallel` still sets it), and its turns share six helpers between them.
+- Local turns can start Kai's helpers (subagents), held to the turn's own limits: Claude Code's `--agents` and general-purpose subagent within `--tools`, Codex's helpers capped at the turn's share of the runner's six in its workspace sandbox, and on OpenCode only Kai's workers that read. Codes lists each with the turn's background tasks, as a cloud turn's, when the platform's claim says `helper_events` (an older platform gets steps); one OpenCode never says ended ends with the turn. A file-only Claude Code turn drops `--safe-mode` (it would drop Kai's workers) for `--disable-slash-commands` and `CLAUDE_CODE_DISABLE_CLAUDE_MDS`. Local fx turns don't have helpers yet.
+- Managed local fx coding sessions now persist `.fx` session state beside their managed worktree, resume the conversation across follow-up turns (`--resume`), and verify `profile_digest` before starting the isolated runtime (`fx_local.py`, `runner.py`).
+
 ## [0.4.0] - 2026-11-21
 
 - Remove a clean managed Code worktree with `dotrix worktree cleanup <session-id>`. Recover the cleanup checkpoint with `dotrix worktree restore <session-id> --cleanup`.

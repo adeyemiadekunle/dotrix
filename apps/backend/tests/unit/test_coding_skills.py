@@ -108,7 +108,7 @@ def test_cloud_browser_capabilities_match_engine_support_and_mode(agent, mode):
 
     run = SimpleNamespace(agent=CodingAgent(agent), model="openai:gpt-5.5", location=CodingLocation.CLOUD, work_mode=mode)
     settings = Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-browser-capabilities",
-                        coding_sandbox="docker")
+                        coding_sandbox="openshell")
     assert next(item for item in describe(run, settings) if item["id"] == "browser")["available"] is (mode != "plan")
 
 
@@ -152,3 +152,47 @@ def test_skill_resources_reject_unsafe_paths(path):
 
     with pytest.raises(ValueError, match="literal relative"):
         skill_resources(f"Resources: {path}")
+
+
+@pytest.mark.parametrize("agent", ["claude-code", "codex", "opencode", "fx"])
+def test_local_terminal_says_it_depends_on_the_computers_sandbox(agent):
+    """The platform can't see a computer's sandbox before its runner starts the turn: only Codex brings
+    its own everywhere, so the others aren't promised a terminal (seen on a Mac, where fx is refused)."""
+    from dotrix_backend.core.settings import Settings
+    from dotrix_backend.modules.coding.capabilities import describe
+    from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
+
+    run = SimpleNamespace(agent=CodingAgent(agent), model="openai:gpt-5.5", location=CodingLocation.LOCAL, work_mode="build")
+    settings = Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-local-terminal")
+    terminal = next(item for item in describe(run, settings) if item["id"] == "terminal")
+    assert terminal["available"] is (agent == "codex")
+    assert "sandbox" in terminal["reason"]
+
+
+async def test_workspace_skill_registry_merges_categories_and_workspace_state(monkeypatch):
+    import uuid
+    from datetime import UTC, datetime
+
+    from dotrix_backend.modules.rules.schemas import WorkspaceSkillRead
+    from dotrix_backend.modules.rules.service import WorkspaceSkills
+
+    now = datetime.now(UTC)
+    row = WorkspaceSkillRead(
+        name="custom-qa",
+        description="Run visual smoke check",
+        content="Description: Run visual smoke check\nCategory: testing\nTags: smoke, qa\nRequires: browser\n",
+        version=2,
+        updated_by_id=None,
+        updated_at=now,
+    )
+    service = WorkspaceSkills(None)  # type: ignore[arg-type]
+    monkeypatch.setattr(service, "list", AsyncMock(return_value=[row]))
+
+    registry = await service.registry(uuid.uuid4())
+    assert any(category.id == "frontend" and category.label == "Frontend" for category in registry.categories)
+    by_id = {item.id: item for item in registry.items}
+    assert by_id["custom-qa"].version == 2
+    assert by_id["custom-qa"].updated_at == now
+    assert by_id["custom-qa"].required_tools == ["browser"]
+    assert by_id["frontend-modern-web-guidance"].trust == "reviewed"
+    assert by_id["frontend-modern-web-guidance"].enabled is False

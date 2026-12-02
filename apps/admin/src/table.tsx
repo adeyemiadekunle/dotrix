@@ -1,6 +1,7 @@
 // Tables with pages: TanStack Table on shadcn's table and pagination. Server-paged when given a
 // `total` (runs, the audit log: the API returns one page and how many match), otherwise paged and
 // sorted here (workspaces, failures).
+import { SelectField } from "@dotrix/ui/components/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dotrix/ui/components/table";
 import {
   Pagination,
@@ -11,7 +12,7 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@dotrix/ui/components/pagination";
-import { CaretDownIcon, CaretUpDownIcon, CaretUpIcon } from "@phosphor-icons/react";
+import { ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "lucide-react";
 import {
   flexRender,
   getCoreRowModel,
@@ -23,6 +24,8 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { Fragment, useState, type ReactNode } from "react";
+
+import { Empty, Loading } from "./ui";
 
 export const PAGE_SIZES = [25, 50, 100];
 
@@ -103,11 +106,11 @@ export function DataTable<T>({
                       <button type="button" className={`dt-sort${right ? " r" : ""}`} onClick={header.column.getToggleSortingHandler()}>
                         {flexRender(header.column.columnDef.header, header.getContext())}
                         {sort === "asc" ? (
-                          <CaretUpIcon size={12} />
+                          <ChevronUpIcon size={12} />
                         ) : sort === "desc" ? (
-                          <CaretDownIcon size={12} />
+                          <ChevronDownIcon size={12} />
                         ) : (
-                          <CaretUpDownIcon size={12} className="dt-idle" />
+                          <ChevronsUpDownIcon size={12} className="dt-idle" />
                         )}
                       </button>
                     ) : (
@@ -151,8 +154,8 @@ export function DataTable<T>({
             })
           ) : (
             <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={columns.length} className="dt-empty">
-                {loading ? "Loading…" : empty}
+              <TableCell colSpan={columns.length} className="p-0">
+                {loading ? <Loading /> : <Empty>{empty}</Empty>}
               </TableCell>
             </TableRow>
           )}
@@ -163,16 +166,16 @@ export function DataTable<T>({
           <span className="dt-count">
             {from.toLocaleString()}–{to.toLocaleString()} of {count.toLocaleString()}
           </span>
-          <label className="dt-size">
-            Rows
-            <select className="input" value={page.pageSize} onChange={(e) => table.setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}>
-              {PAGE_SIZES.map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="dt-size">
+            <span>Rows</span>
+            <SelectField
+              size="sm"
+              aria-label="Rows per page"
+              value={String(page.pageSize)}
+              onValueChange={(value) => table.setPagination({ pageIndex: 0, pageSize: Number(value) })}
+              options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))}
+            />
+          </div>
           <Pages index={page.pageIndex} count={table.getPageCount()} go={(i) => table.setPageIndex(i)} />
         </div>
       ) : null}

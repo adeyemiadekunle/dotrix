@@ -31,19 +31,19 @@ RUN npm install -g @opencode/cli@${OPENCODE_VERSION} && opencode --version
 RUN apt-get update && apt-get install -y --no-install-recommends ripgrep && rm -rf /var/lib/apt/lists/* && rg --version
 
 # fx (DOTRIX_CODING_FX=true): Kai on an OpenAI-compatible provider, driven over ACP by fx-acp.mjs. It is the
-# Kai runtime's fx command (adeyemiadekunle/kai-runtime, fx 0.0.17 with its changes: `project_config` and
+# Kai runtime's fx command (adeyemiadekunle/kai-runtime, fx 0.0.18 with its changes since 0.0.17: `project_config` and
 # `max_subagents`, which the driver sets, and Kai's workers' profiles listed over ACP with their `max_steps` and
 # `max_tokens`, from 0.0.17-kai.2; the commands Kai leaves running named over ACP and listed by `fx/shells`, which
-# fx-host.mjs reads between turns, from 0.0.17-kai.3), published to GitHub Packages as @kunemi-group/kai-cli-linux-<cpu>,
+# fx-host.mjs reads between turns, from 0.0.17-kai.3; on fx 0.0.18 from 0.0.18-kai.1, reporting its whole release as fx --version from 0.0.18-kai.2), published to GitHub Packages as @kunemi-group/kai-cli-linux-<cpu>,
 # and pinned by version and by its binary's SHA-256 (the package's fx.sha256). The install needs a GitHub token
 # with read:packages as the build secret kai_packages_token; it never reaches the image or the sandbox:
 #
 #   docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest infra/coding
 #
 # Its profiles are dotrix-fx-*.yaml. Needs npm.pkg.github.com reachable where the image is built, never in the sandbox.
-ARG KAI_CLI_VERSION=0.0.17-kai.3
-ARG KAI_CLI_SHA256_X64=6ce9b806c38a32a571895fbec10c2a256bef1531a3b7db6996f90e994e4d0287
-ARG KAI_CLI_SHA256_ARM64=c85b79e3c7f31381b96fce2bc5d1a207068098c3cec4d79a52090be0c5616387
+ARG KAI_CLI_VERSION=0.0.18-kai.2
+ARG KAI_CLI_SHA256_X64=96be47be1ea2f07c7b2949e4d808dd8d40548ad1ddd602bd065c43098e9cbc04
+ARG KAI_CLI_SHA256_ARM64=65fff18ae81e4a6732398df8d163e8904417eb7aa10023ab0badf264d801f3ff
 RUN --mount=type=secret,id=kai_packages_token,required=true set -eu; \
   case "$(uname -m)" in x86_64) cpu=x64; sum="$KAI_CLI_SHA256_X64" ;; aarch64|arm64) cpu=arm64; sum="$KAI_CLI_SHA256_ARM64" ;; *) echo "fx: unsupported $(uname -m)"; exit 1 ;; esac; \
   work=$(mktemp -d) && cd "$work"; \
@@ -55,7 +55,7 @@ RUN --mount=type=secret,id=kai_packages_token,required=true set -eu; \
   mkdir -p /usr/local/share/doc/kai-cli && cp package/LICENSE package/THIRD_PARTY_NOTICES.md /usr/local/share/doc/kai-cli/; \
   cd / && rm -rf "$work"; \
   fx --version
-COPY fx-acp.mjs fx-host.mjs mcp-check.mjs /opt/dotrix/
+COPY fx-acp.mjs fx-host.mjs mcp-check.mjs agent-browser-mcp.mjs research-mcp.mjs /opt/dotrix/
 
 # A browser for the agent (the platform passes it as an MCP server, `playwright-mcp`): Playwright's
 # Chromium, headless, in a shared folder the unprivileged user can run. It opens the app the agent
@@ -65,10 +65,6 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 RUN npm install -g @playwright/mcp@${PLAYWRIGHT_MCP_VERSION} \
   && cd "$(npm root -g)/@playwright/mcp" && npx --no-install playwright install --with-deps chromium \
   && chmod -R a+rX /opt/ms-playwright && playwright-mcp --version
-
-# The Docker sandbox's way out (DOTRIX_CODING_SANDBOX=docker): run from this image in a container
-# of its own, it lets the agent reach the model API and nothing else.
-COPY egress-proxy.mjs /opt/dotrix/egress-proxy.mjs
 
 # OpenShell drops the agent to this user (policy: run_as_user/run_as_group "sandbox").
 RUN groupadd --gid 1500 sandbox && useradd --uid 1500 --gid sandbox --home-dir /sandbox --create-home sandbox
