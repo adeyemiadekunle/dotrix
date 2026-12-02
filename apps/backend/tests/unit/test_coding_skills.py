@@ -196,3 +196,15 @@ async def test_workspace_skill_registry_merges_categories_and_workspace_state(mo
     assert by_id["custom-qa"].required_tools == ["browser"]
     assert by_id["frontend-modern-web-guidance"].trust == "reviewed"
     assert by_id["frontend-modern-web-guidance"].enabled is False
+
+
+def test_describe_capabilities_handles_missing_tool(monkeypatch):
+    from dotrix_backend.core.settings import Settings
+    from dotrix_backend.modules.coding import capabilities
+    from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
+
+    monkeypatch.setattr(capabilities, "tool_for", lambda agent, model, settings: None)
+    run = SimpleNamespace(agent=CodingAgent.FX, model="custom:test-model", location=CodingLocation.LOCAL, work_mode="build")
+    settings = Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-missing-tool")
+    caps = {item["id"]: item for item in capabilities.describe(run, settings)}
+    assert caps["browser"]["available"] is False
