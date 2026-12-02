@@ -182,7 +182,11 @@ def _module_targets(source: str, rel: Path) -> list[tuple[int, str]]:
         elif isinstance(node, ast.ImportFrom):
             if node.level == 0 and node.module:
                 parts = node.module.split(".")
-                if len(parts) >= 3 and parts[0] == "dotrix_backend" and parts[1] == "modules":
+                if parts == ["dotrix_backend", "modules"]:
+                    for alias in node.names:
+                        if alias.name != "*":
+                            targets.append((node.lineno, alias.name.split(".")[0]))
+                elif len(parts) >= 3 and parts[0] == "dotrix_backend" and parts[1] == "modules":
                     targets.append((node.lineno, parts[2]))
             elif node.level > 0 and len(rel.parts) >= 2:
                 # Resolve relative import base against `dotrix_backend/<rel.parent>`.
@@ -192,7 +196,11 @@ def _module_targets(source: str, rel: Path) -> list[tuple[int, str]]:
                     base = pkg_parts[: len(pkg_parts) - up]
                     mod_parts = node.module.split(".") if node.module else []
                     resolved = base + mod_parts
-                    if len(resolved) >= 2 and resolved[0] == "modules":
+                    if resolved == ["modules"]:
+                        for alias in node.names:
+                            if alias.name != "*":
+                                targets.append((node.lineno, alias.name.split(".")[0]))
+                    elif len(resolved) >= 2 and resolved[0] == "modules":
                         targets.append((node.lineno, resolved[1]))
     return targets
 
