@@ -282,6 +282,40 @@ def _asked(who: Any, task: Any) -> str:
     return f"Asked {_clip(str(who or 'a helper'), 40)} to {_clip(str(task or 'help'), 120)}"
 
 
+_PLAN_STATUS_MAP = {
+    "completed": "completed",
+    "done": "completed",
+    "in_progress": "in_progress",
+    "in-progress": "in_progress",
+    "active": "in_progress",
+    "running": "in_progress",
+    "pending": "pending",
+    "todo": "pending",
+    "not_started": "pending",
+}
+
+
+def _plan_step(entries: Any) -> Step | None:
+    """Normalize a coding engine's live task checklist into a bounded `plan` step for Code UI."""
+    if not isinstance(entries, list):
+        return None
+    items: list[dict[str, str]] = []
+    for raw in entries[:30]:
+        if not isinstance(raw, dict):
+            continue
+        title = _clip(str(raw.get("content") or raw.get("title") or raw.get("text") or raw.get("subject") or "").strip(), 200)
+        if not title:
+            continue
+        if isinstance(raw.get("completed"), bool):
+            status = "completed" if raw["completed"] else "pending"
+        else:
+            status = _PLAN_STATUS_MAP.get(str(raw.get("status") or "").strip().lower(), "pending")
+        items.append({"title": title, "status": status})
+    if not items:
+        return None
+    return Step("plan", json.dumps(items, ensure_ascii=False, separators=(",", ":")), "turn-plan")
+
+
 # A helper's states as Codes lists them (`background-<state>`, as fx's driver reports its workers).
 _HELPER_ENDS = {"completed": "done", "failed": "failed", "errored": "failed", "error": "failed",
                 "killed": "stopped", "stopped": "stopped", "interrupted": "stopped", "shutdown": "stopped"}
@@ -419,16 +453,22 @@ class ClaudeCode(_NoUsageCommand):
                 if block.get("type") == "text" and block.get("text", "").strip() and helper is None:
                     out.steps.append(Step("text", _clip(block["text"])))
                 elif block.get("type") == "tool_use":
-                    said = _describe_claude_tool(str(block.get("name")), block.get("input") or {})
+                    name = str(block.get("name"))
+                    args = block.get("input") or {}
+                    if name == "TodoWrite" and helper is None and isinstance(args, dict):
+                        if plan := _plan_step(args.get("todos")):
+                            out.steps.append(plan)
+                        continue
+                    said = _describe_claude_tool(name, args)
                     ref = str(block.get("id") or "") or None
-                    if ref and isinstance(block.get("input"), dict):
-                        usage._inputs[ref] = block["input"]
-                    if block.get("name") == "Bash" and ref:
+                    if ref and isinstance(args, dict):
+                        usage._inputs[ref] = args
+                    if name == "Bash" and ref:
                         usage._commands.add(ref)
                     if said and helper:
                         said = f"{said} ({_clip(helper, 40)})"
                     if said:
-                        out.steps.append(Step("tool", said, ref if block.get("name") == "Bash" else None))
+                        out.steps.append(Step("tool", said, ref if name == "Bash" else None))
             calls = message.get("usage") or {}
             if message.get("id") and calls:
                 usage._calls[message["id"]] = (
@@ -532,6 +572,9 @@ class Codex(_NoUsageCommand):
             error = item.get("error")
             detail = error.get("message") if isinstance(error, dict) else error
             out.steps.append(Step("error", _clip(f"The browser: {detail or 'failed'}" if item.get("server") == BROWSER_SERVER else str(detail or "A tool failed"))))
+        elif kind in ("item.started", "item.updated", "item.completed") and item.get("type") == "todo_list":
+            if plan := _plan_step(item.get("items")):
+                out.steps.append(plan)
         elif kind == "item.started" and item.get("type") == "command_execution":
             out.steps.append(Step("tool", f"Ran {_clip(str(item.get('command', '')), 160)}", item.get("id")))
         elif kind == "item.completed" and item.get("type") == "collab_tool_call":
@@ -810,6 +853,10 @@ class OpenCode:
                         detail = state.get("error") or state.get("output") or "failed"
                         out.steps.append(Step("error", _clip(f"The browser script: {detail}")))
                     return out
+                if part.get("tool") in ("todowrite", "TodoWrite") and isinstance(state.get("input"), dict):
+                    if plan := _plan_step(state["input"].get("todos")):
+                        out.steps.append(plan)
+                    return out
                 said = _describe_opencode_tool(str(part.get("tool")), state.get("input") or {})
                 if part.get("tool") == "subagent" and state.get("status") == "completed":
                     # It works in the background, in a child session (its id in the call's metadata): listed with
@@ -1026,6 +1073,9 @@ class Fx:
                 out.live = event["text"]
             case "text" if str(event.get("text", "")).strip():
                 out.steps.append(Step("text", str(event["text"]).strip()[:4_000]))
+            case "plan" if isinstance(event.get("entries"), list):
+                if plan := _plan_step(event["entries"]):
+                    out.steps.append(plan)
             case "warning" if str(event.get("message", "")).strip():  # the turn goes on: the browser didn't start
                 out.steps.append(Step("error", _clip(str(event["message"]))))
             case "background" if event.get("task") in ("command", "worker") and event.get("state") in BACKGROUND_STATES:

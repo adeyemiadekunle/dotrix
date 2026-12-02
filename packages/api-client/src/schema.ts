@@ -7437,7 +7437,7 @@ export interface components {
             at: string;
             /**
              * Kind
-             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
+             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live task checklist JSON), or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
              */
             kind: string;
             /** Text */
@@ -7472,7 +7472,7 @@ export interface components {
             at: string;
             /**
              * Kind
-             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
+             * @description `step`, `text` (the agent's words), `tool` (what it did), `output` / `output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live task checklist JSON), or `background-<state>` (a command Kai left running or one of its workers, `ref` naming it: running, done, failed, stopped, or ended with the turn)
              */
             kind: string;
             /** Text */
@@ -11784,7 +11784,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "step" | "text" | "tool" | "output" | "output-error" | "error" | "background-running" | "background-done" | "background-failed" | "background-stopped" | "background-ended";
+            kind: "step" | "text" | "tool" | "output" | "output-error" | "error" | "plan" | "background-running" | "background-done" | "background-failed" | "background-stopped" | "background-ended";
             /** Text */
             text: string;
             /** Ref */

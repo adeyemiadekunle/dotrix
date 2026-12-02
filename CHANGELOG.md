@@ -14,6 +14,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Renamed Settings → **GitHub** to **Integrations** (`/settings/integrations`, preserving `/settings/github` as an alias) with GitHub as the first connector section so future external connectors share one Settings area.
 
 ### Added
+- Added live task plan streaming and UI checklist for Kai during coding turns: fx ACP (`plan`), Claude Code (`TodoWrite`), Codex (`todo_list`), and OpenCode (`todowrite`) normalize live checklists into `plan` events across both cloud and local runners, rendered as a collapsible live `Plan` card (`TurnPlan.tsx`) inside each turn in Code.
 - Added enabled skill selection to Code's `/` command menu (`/<skill-id>` alongside `/explore`, `/test`, `/triage`, `/review`, `/issue` in `CodingCommands.tsx` and `Chat.tsx`), and added `/file`, `/folder`, and `/skills` interactive slash commands to `dotrix chat` so CLI users can use `/` for all context and skill controls.
 - Added explicit session loading and initialization status indicators (`Loading session…` / `Initializing local session…` / `Initializing cloud session…`) in Chat and Code while waiting for the API or runner to start (`apps/web/src/core/sessionStatus.ts`, `apps/web/src/screens/Chat.tsx`).
 - Added agent read receipts (`Read by Nova` / `Read by Kai`, `Queued for …`, or `Waiting for approval`) alongside the relative timestamp (`ago(...)`) and `Copy prompt` button under user prompts in both Chat and Code (`apps/web/src/core/promptMeta.ts`, `apps/web/src/screens/Chat.tsx`).

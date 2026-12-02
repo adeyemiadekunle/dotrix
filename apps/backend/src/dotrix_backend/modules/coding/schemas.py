@@ -125,7 +125,8 @@ class CodingRecover(BaseModel):
 class CodingEvent(BaseModel):
     at: datetime
     kind: str = Field(description="`step`, `text` (the agent's words), `tool` (what it did), `output` / "
-                      "`output-error` (a command's output, and whether it failed), `error`, or `background-<state>` "
+                      "`output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live "
+                      "task checklist JSON), or `background-<state>` "
                       "(a command Kai left running or one of its workers, `ref` naming it: running, done, failed, "
                       "stopped, or ended with the turn)")
     text: str
@@ -136,7 +137,8 @@ class CodingEventRead(BaseModel):
     seq: int = Field(description="Its place in the run, from 0")
     at: datetime
     kind: str = Field(description="`step`, `text` (the agent's words), `tool` (what it did), `output` / "
-                      "`output-error` (a command's output, and whether it failed), `error`, or `background-<state>` "
+                      "`output-error` (a command's output, and whether it failed), `error`, `plan` (Kai's live "
+                      "task checklist JSON), or `background-<state>` "
                       "(a command Kai left running or one of its workers, `ref` naming it: running, done, failed, "
                       "stopped, or ended with the turn)")
     text: str
@@ -347,7 +349,8 @@ class CodingRunnerRead(BaseModel):
 class RunnerEvent(BaseModel):
     # `background-<state>`: one of Kai's helpers (subagents), `ref` `worker:<id>`, at its latest state; Codes lists it
     # with the turn's background tasks, as a cloud turn's.
-    kind: Literal["step", "text", "tool", "output", "output-error", "error", "background-running", "background-done",
+    kind: Literal["step", "text", "tool", "output", "output-error", "error", "plan",
+                  "background-running", "background-done",
                   "background-failed", "background-stopped", "background-ended"]
     text: str = Field(max_length=10_000)
     ref: str | None = Field(default=None, max_length=64)
