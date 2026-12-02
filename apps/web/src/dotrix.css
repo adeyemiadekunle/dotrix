@@ -4618,6 +4618,77 @@ textarea.onb2-input {
   text-decoration: line-through;
   opacity: 0.78;
 }
+.interactive-term {
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface-2, var(--bg-2));
+  overflow: hidden;
+}
+.interactive-term-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-xs);
+}
+.interactive-term-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.interactive-term-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.interactive-term-log {
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.interactive-term-cmd {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.interactive-term-entry.is-failed .interactive-term-cmd {
+  color: var(--err, #dc2626);
+}
+.interactive-term-out {
+  margin: 3px 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-2);
+}
+.interactive-term-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.interactive-term-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  outline: none;
+}
 
 /* Responsive compositions share the design tokens; utility classes remain available for page layout. */
 @layer components {

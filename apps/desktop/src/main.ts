@@ -179,6 +179,10 @@ function bridge(): void {
     if (action !== "setup" && action !== "tests") throw new Error("Choose setup or tests");
     return localActions.run(runnerFolder(id), worktree(tree), action);
   });
+  handle("dotrix:local-actions:exec", (_e, id: unknown, tree: unknown, command: unknown) => {
+    if (typeof command !== "string") throw new Error("Enter a command to run");
+    return localActions.exec(runnerFolder(id), worktree(tree), command);
+  });
   handle("dotrix:dev-servers:list", () => devServers.commands);
   handle("dotrix:dev-servers:save", (_e, folder: unknown, given: unknown) => {
     // Only a folder this computer codes in (one of its runners').

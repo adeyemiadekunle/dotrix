@@ -64,6 +64,7 @@ contextBridge.exposeInMainWorld("dotrixDesktop", {
     profile: (runnerId: string) => ipcRenderer.invoke("dotrix:local-actions:profile", runnerId),
     save: (runnerId: string, profile: { setup: string; tests: string }) => ipcRenderer.invoke("dotrix:local-actions:save", runnerId, profile),
     run: (runnerId: string, tree: string, action: "setup" | "tests") => ipcRenderer.invoke("dotrix:local-actions:run", runnerId, tree, action),
+    exec: (runnerId: string, tree: string, command: string) => ipcRenderer.invoke("dotrix:local-actions:exec", runnerId, tree, command),
   },
   devServers: {
     list: () => ipcRenderer.invoke("dotrix:dev-servers:list"),

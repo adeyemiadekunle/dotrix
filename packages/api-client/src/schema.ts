@@ -4695,6 +4695,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/terminal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Coding Terminal
+         * @description Run a safe, read-only workspace inspection command (`git status`, `git diff`, `git log`, `ls`, `cat`, `pwd`)
+         *     against the turn's prepared cloud repository snapshot.
+         */
+        post: operations["run_coding_terminal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions/{session_id}/close": {
         parameters: {
             query?: never;
@@ -8254,6 +8275,25 @@ export interface components {
             usage?: {
                 [key: string]: unknown;
             };
+        };
+        /** CodingTerminalRequest */
+        CodingTerminalRequest: {
+            /**
+             * Command
+             * @description Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).
+             */
+            command: string;
+        };
+        /** CodingTerminalResult */
+        CodingTerminalResult: {
+            /** Command */
+            command: string;
+            /** Cwd */
+            cwd: string;
+            /** Exit Code */
+            exit_code: number;
+            /** Output */
+            output: string;
         };
         /** CodingToolOption */
         CodingToolOption: {
@@ -27958,6 +27998,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodingFile"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    run_coding_terminal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                coding_run_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodingTerminalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodingTerminalResult"];
                 };
             };
             /** @description Missing, invalid, or expired credentials */

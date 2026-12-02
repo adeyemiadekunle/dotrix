@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import shlex
 import tempfile
 import uuid
 from pathlib import Path
@@ -30,7 +31,14 @@ from dotrix_backend.modules.connectors.models import ConnectedRepo, GitHubInstal
 from dotrix_backend.modules.projects.deps import ProjectAccess
 
 from .models import CodingRun, waiting_patch
-from .schemas import COMMIT_SHA, CodingDiff, CodingFile, CodingTree, CodingTreeEntry
+from .schemas import (
+    COMMIT_SHA,
+    CodingDiff,
+    CodingFile,
+    CodingTerminalResult,
+    CodingTree,
+    CodingTreeEntry,
+)
 
 MAX_ENTRIES = 20_000  # paths listed in a tree
 MAX_FILE_BYTES = 1_000_000  # of a file shown (each side)
@@ -158,6 +166,102 @@ class TurnFiles:
         parts = [p for p in out.split("\0") if p]
         names = {"A": "added", "D": "deleted", "M": "modified", "T": "modified"}
         return {parts[i + 1]: names.get(parts[i][:1], "modified") for i in range(0, len(parts) - 1, 2)}
+
+    async def terminal(self, access: ProjectAccess, run: CodingRun, command: str) -> CodingTerminalResult:
+        """Run a safe, read-only workspace inspection command against the turn's prepared git tree."""
+        cleaned = command.strip()
+        if not cleaned or "\n" in cleaned or "\r" in cleaned:
+            raise Unprocessable("Enter a single-line command")
+        try:
+            tokens = shlex.split(cleaned)
+        except ValueError as exc:
+            raise Unprocessable(f"Invalid command syntax: {exc}") from exc
+        if not tokens:
+            raise Unprocessable("Enter a command")
+
+        cwd = f"/workspace ({run.branch or (run.base_sha or '')[:8] or 'cloud'})"
+        cmd = tokens[0]
+        if cmd == "help":
+            return CodingTerminalResult(
+                command=cleaned, cwd=cwd, exit_code=0,
+                output=(
+                    "Read-only cloud workspace shell (defaults to this turn's repository snapshot):\n"
+                    "  git status               Show files changed in this turn\n"
+                    "  git diff [--stat] [path] Show the turn's diff\n"
+                    "  git log [-n N] [--oneline] Show recent commits\n"
+                    "  ls [path]                List files in the snapshot\n"
+                    "  cat <path>               Print a text file from the snapshot\n"
+                    "  pwd                      Show the current workspace context\n"
+                    "\nFor full build/test shell access, use a local Desktop session or ask Kai."
+                ),
+            )
+        if cmd == "pwd":
+            return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=0, output=cwd)
+
+        root, base, after = await self._prepared(run)
+        if cmd == "ls":
+            target = (tokens[1] if len(tokens) > 1 and not tokens[1].startswith("-") else "").strip("/")
+            if target and (_hidden(target) or ".." in target.split("/")):
+                raise Unprocessable("Not a path in the repository")
+            rev = f"{after}:{target}" if target else after
+            try:
+                listing = await run_git(root, "ls-tree", "--name-only", rev)
+            except CheckoutError:
+                return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=1, output=f"ls: {target}: No such file or directory")
+            names = [line for line in listing.splitlines() if line and not _hidden(f"{target}/{line}" if target else line)]
+            return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=0, output="\n".join(names)[:64_000])
+
+        if cmd == "cat":
+            if len(tokens) != 2 or tokens[1].startswith("-"):
+                return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=2, output="usage: cat <path>")
+            target = tokens[1].strip("/")
+            if not target or ".." in target.split("/") or _hidden(target):
+                raise Unprocessable("Not a path in the repository")
+            text, size = await _blob(root, after, target)
+            if size is None:
+                return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=1, output=f"cat: {target}: No such file")
+            if text is None:
+                return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=1, output=f"cat: {target}: File too large (>1 MB)")
+            return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=0, output=text[:64_000])
+
+        if cmd == "git" and len(tokens) >= 2:
+            sub = tokens[1]
+            if sub == "status":
+                statuses = await self._statuses(root, base, after)
+                codes = {"added": "A ", "modified": " M", "deleted": " D"}
+                lines = [f"{codes.get(st, ' M')} {p}" for p, st in sorted(statuses.items()) if not _hidden(p)]
+                header = f"On branch {run.branch}" if run.branch else f"HEAD detached at {base[:8]}"
+                body = "\n".join(lines) if lines else "nothing to commit, working tree clean"
+                return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=0, output=f"{header}\n{body}"[:64_000])
+            if sub == "diff":
+                stat = "--stat" in tokens[2:]
+                paths = [t.strip("/") for t in tokens[2:] if not t.startswith("-")]
+                for p in paths:
+                    if not p or ".." in p.split("/") or _hidden(p):
+                        raise Unprocessable("Not a path in the repository")
+                args = ["diff-tree", "-r", "--no-commit-id", "--stat" if stat else "-p", base, after]
+                if paths:
+                    args += ["--", *paths]
+                out = await run_git(root, *args)
+                return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=0, output=(out or "(no diff)")[:64_000])
+            if sub == "log":
+                limit = 10
+                for idx, tok in enumerate(tokens[2:], start=2):
+                    if tok == "-n" and idx + 1 < len(tokens) and tokens[idx + 1].isdigit():
+                        limit = max(1, min(int(tokens[idx + 1]), 50))
+                    elif tok.startswith("-") and tok[1:].isdigit():
+                        limit = max(1, min(int(tok[1:]), 50))
+                out = await run_git(root, "log", f"-n{limit}", "--oneline", base)
+                return CodingTerminalResult(command=cleaned, cwd=cwd, exit_code=0, output=out[:64_000])
+
+        return CodingTerminalResult(
+            command=cleaned, cwd=cwd, exit_code=127,
+            output=(
+                f"Command not available in read-only cloud shell: {cmd}\n"
+                "Supported: git status, git diff [--stat] [path], git log [-n N], ls [path], cat <path>, pwd, help.\n"
+                "For arbitrary shell commands, use a local Desktop session or ask Kai."
+            ),
+        )
 
 
 def _hidden(path: str) -> bool:
