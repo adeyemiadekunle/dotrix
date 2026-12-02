@@ -1403,6 +1403,7 @@ class _ChatSession:
             f"Compacted conversation{f' onto {self.model}' if model else ''}.",
             fg=typer.colors.GREEN,
         )
+        self.follow(run)
 
     def switch_model(self, raw: str) -> None:
         target = raw.strip()

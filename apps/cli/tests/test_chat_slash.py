@@ -76,10 +76,12 @@ def test_chat_session_resolves_registered_project_name(tmp_path: Path, monkeypat
 def test_chat_slash_compact_and_model_switch(tmp_path: Path, capsys) -> None:
     session = _make_session(tmp_path)
     calls: list[tuple] = []
+    followed: list[dict] = []
     session.client.compact = lambda tid, *, model=None, instructions=None: (
         calls.append((tid, model, instructions))
-        or {"thread_id": "thread-2", "conversation_model": model or "anthropic:claude-sonnet-4-6"}
+        or {"id": "run-2", "thread_id": "thread-2", "conversation_model": model or "anthropic:claude-sonnet-4-6"}
     )
+    session.follow = lambda run: followed.append(run)  # type: ignore[method-assign]
     assert session.command("/model openai:gpt-5.4") is True
     assert session.model == "openai:gpt-5.4"
     assert calls == []
@@ -88,7 +90,9 @@ def test_chat_slash_compact_and_model_switch(tmp_path: Path, capsys) -> None:
     assert session.command("/compact focus on tests") is True
     assert session.thread == "thread-2"
     assert calls[-1] == ("thread-1", None, "focus on tests")
+    assert len(followed) == 1
 
     assert session.command("/model google_genai:gemini-2.5-pro") is True
     assert session.model == "google_genai:gemini-2.5-pro"
     assert calls[-1] == ("thread-2", "google_genai:gemini-2.5-pro", None)
+    assert len(followed) == 2

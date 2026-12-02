@@ -983,20 +983,24 @@ def compact_thread_summary(
         lines.append(f"Focus: {instructions.strip()[:1_000]}")
     lines.append("")
     lines.append("## Prior conversation summary")
-    # Keep the first user ask and the most recent turns within a strict 6,000-char budget.
+    # Allocate budget newest-first so the most recent turns are never dropped, then restore chronological order.
     selected = runs if len(runs) <= 8 else [runs[0], *runs[-7:]]
     budget = 5_200
     used = 0
-    for idx, r in enumerate(selected, start=1):
+    kept: list[tuple[int, str]] = []
+    for idx in range(len(selected), 0, -1):
+        r = selected[idx - 1]
         ask = " ".join((r.message or "").split())[:400]
         reply = " ".join((r.response or "").split())[:600]
         block = f"{idx}. **User:** {ask}"
         if reply:
             block += f"\n   **Nova:** {reply}"
-        if used + len(block) > budget:
-            break
-        lines.append(block)
+        if used + len(block) > budget and kept:
+            continue
+        kept.append((idx, block))
         used += len(block)
+    kept.sort(key=lambda pair: pair[0])
+    lines.extend(block for _, block in kept)
     return "\n".join(lines)[:6_000]
 
 
