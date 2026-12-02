@@ -1,10 +1,10 @@
 import { Input as DesignInput } from "@dotrix/ui/components/input";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useEffect, useState } from "react";
-import { Ic } from "../core/icons";
-import { sharedSecretDeleted, sharedSecrets, sharedSecretSaved, type SharedSecret } from "../data/account";
-import { isLive } from "../data/live";
-import { toast } from "../ui/toast";
+import { Ic } from "../../../core/icons";
+import { sharedSecretDeleted, sharedSecrets, sharedSecretSaved, type SharedSecret } from "../../../data/account";
+import { isLive } from "../../../data/live";
+import { toast } from "../../../ui/toast";
 
 type Draft = { name: string; host: string; header: string; prefix: string; value: string };
 const NEW: Draft = { name: "", host: "", header: "Authorization", prefix: "Bearer ", value: "" };

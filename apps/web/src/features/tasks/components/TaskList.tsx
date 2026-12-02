@@ -1,22 +1,22 @@
 // Shared task list: the editable cells, a row, the
 // grouped list with inline add and bulk selection, an activity line, and the small task row.
-import { canManageIssues } from "../core/can";
+import { canManageIssues } from "../../../core/can";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Fragment, useState, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
-import { openPop, openTask, toggleDone, updateTask } from "../core/actions";
-import { PR, ST } from "../core/constants";
-import { Ic } from "../core/icons";
-import { cancelComposer, commitComposer, confirmDlg, deleteTasks, newTask, restore, snapshot, startComposer } from "../core/more";
-import { isLive } from "../data/live";
-import { go } from "../core/nav";
-import { ago, relDate } from "../core/utils";
-import { commentCount } from "../data/tasks";
-import { D, S, isOver, logAct, mutate, pColor, proj, render, task, who } from "../data/store";
-import type { Activity, Task } from "../data/types";
-import { viewChange, type Group } from "../shell/viewEngine";
-import { Av, Due, Empty, Lbl, PrIcon, PrPill, StIcon, StPill, TypeIcon } from "../ui/helpers";
-import { toast } from "../ui/toast";
+import { openPop, openTask, toggleDone, updateTask } from "../../../core/actions";
+import { PR, ST } from "../../../core/constants";
+import { Ic } from "../../../core/icons";
+import { cancelComposer, commitComposer, confirmDlg, deleteTasks, newTask, restore, snapshot, startComposer } from "../../../core/more";
+import { isLive } from "../../../data/live";
+import { go } from "../../../core/nav";
+import { ago, relDate } from "../../../core/utils";
+import { commentCount } from "../../../data/tasks";
+import { D, S, isOver, logAct, mutate, pColor, proj, render, task, who } from "../../../data/store";
+import type { Activity, Task } from "../../../data/types";
+import { viewChange, type Group } from "../../../shell/viewEngine";
+import { Av, Due, Empty, Lbl, PrIcon, PrPill, StIcon, StPill, TypeIcon } from "../../../ui/helpers";
+import { toast } from "../../../ui/toast";
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
 const pop =

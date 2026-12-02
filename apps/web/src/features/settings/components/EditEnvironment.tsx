@@ -4,8 +4,8 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
 import { SelectField } from "@dotrix/ui/components/select";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Ic } from "../core/icons";
-import { formatDotenv, parseDotenv } from "../core/dotenv";
+import { Ic } from "../../../core/icons";
+import { formatDotenv, parseDotenv } from "../../../core/dotenv";
 import {
   cloudEnvironment,
   cloudEnvironmentSaved,
@@ -17,9 +17,9 @@ import {
   type CodingSecret,
   type SharedSecret,
   type SandboxNetwork,
-} from "../data/account";
-import { isLive } from "../data/live";
-import { toast } from "../ui/toast";
+} from "../../../data/account";
+import { isLive } from "../../../data/live";
+import { toast } from "../../../ui/toast";
 
 type Preset = { label: string; hosts: string[] };
 type SecretDraft = { name: string; host: string; header: string; prefix: string; value: string; shared: boolean; setupOnly: boolean };

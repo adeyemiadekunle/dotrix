@@ -14,7 +14,7 @@ import { D, canSee, projByKey } from "../data/store";
 import { isLive, live } from "../data/live";
 import { useProjectTasks } from "../data/tasks";
 import type { Project as P } from "../data/types";
-import { LCOLS, ListView } from "../components/TaskList";
+import { LCOLS, ListView } from "../features/tasks";
 import { applyView, groupTasks, viewOf, ViewToolbar } from "../shell/viewEngine";
 import { AvStack, Empty, PIcon } from "../ui/helpers";
 import { Board } from "../views/Board";

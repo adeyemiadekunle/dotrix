@@ -26,7 +26,7 @@ import { MOD, TODAY, ago, diffD, fmtDate, parse, relDate, uid } from "../core/ut
 import { D, S, isOver, logAct, me, mutate, pColor, proj, render, save, task, toolName, who, people } from "../data/store";
 import { CODING_AGENT } from "../core/team";
 import type { CodingSession, Comment, Subtask, Task } from "../data/types";
-import { CellAssignee, CellDue, CellPrio, CellProject, CellStatus } from "../components/TaskList";
+import { CellAssignee, CellDue, CellPrio, CellProject, CellStatus } from "../features/tasks";
 import { Av, CommentText, FT, FilePrev, Lbl, ProgBar, fileType, fsize } from "../ui/helpers";
 import { toast } from "../ui/toast";
 import { SharedCodingOutcomes } from "../components/SharedCodingOutcomes";

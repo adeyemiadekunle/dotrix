@@ -8,7 +8,7 @@ import { isLive, taskPatched } from "../data/live";
 import { useAllTasks, useArchivedTasks, useMyTasks, useStarredTasks } from "../data/tasks";
 import { D, S, isOver, mutate, proj, render } from "../data/store";
 import { personal, tasksLabel } from "../core/features";
-import { ListView, MiniRow } from "../components/TaskList";
+import { ListView, MiniRow } from "../features/tasks";
 import { applyView, groupTasks, viewOf, ViewToolbar, type Group } from "../shell/viewEngine";
 import { Empty, StIcon } from "../ui/helpers";
 import { toast } from "../ui/toast";
