@@ -8281,6 +8281,7 @@ export interface components {
             /**
              * Command
              * @description Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).
+             * @default
              */
             command: string;
         };

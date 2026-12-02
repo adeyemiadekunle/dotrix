@@ -469,7 +469,7 @@ class CodingFile(BaseModel):
 
 
 class CodingTerminalRequest(BaseModel):
-    command: str = Field(min_length=1, max_length=500, description="Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).")
+    command: str = Field(default="", max_length=500, description="Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).")
 
 
 class CodingTerminalResult(BaseModel):

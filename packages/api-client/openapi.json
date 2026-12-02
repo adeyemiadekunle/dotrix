@@ -34280,15 +34280,12 @@
           "command": {
             "type": "string",
             "maxLength": 500,
-            "minLength": 1,
             "title": "Command",
-            "description": "Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`)."
+            "description": "Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).",
+            "default": ""
           }
         },
         "type": "object",
-        "required": [
-          "command"
-        ],
         "title": "CodingTerminalRequest"
       },
       "CodingTerminalResult": {
