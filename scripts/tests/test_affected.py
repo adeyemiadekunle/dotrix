@@ -21,7 +21,7 @@ boundaries = load('check_boundaries')
 class AffectedTests(unittest.TestCase):
     def test_engine_reaches_python_dependants_and_bundled_desktop(self):
         result = affected.select(['packages/engine/src/dotrix_engine/agent.py'])
-        self.assertEqual(result['components'], ['backend', 'cli', 'desktop', 'engine'])
+        self.assertEqual(result['components'], ['backend', 'cli', 'desktop', 'engine', 'execution'])
         self.assertTrue(result['e2e'])
         self.assertTrue(result['contract'])
 
