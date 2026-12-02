@@ -128,10 +128,11 @@ _ALL = (
     ),
     _p(
         "reviewer.commit", "Review a change", "finding",
-        Stage("diff", "What the change does."),
-        Stage("blast_radius", "What it can break (needs the code graph, step 5)."),
+        Stage("diff", "Read what the change does and inspect touched files and repository rules (AGENTS.md)."),
+        Stage("blast_radius", "What it can break across callers, contracts, migrations, and related modules (use the code graph)."),
+        Stage("standards", "Apply matching review skills (backend, frontend, UI copy/form hygiene, security, API/schema parity, and test evidence)."),
         Stage("related", "The requirements and issues it touches."),
-        Stage("findings", "What may break, with severity and a suggested fix."),
+        Stage("findings", "Ranked findings (P0–P3) with exact path:line, concrete failure mode, and suggested fix; state what was verified vs inspected."),
     ),
     _p(
         "docs.update", "Update documents", "doc_update",

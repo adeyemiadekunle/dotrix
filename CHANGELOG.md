@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Changed
+- Upgraded Juno (`reviewer` agent in `packages/engine/src/dotrix_engine/builtins.py`, `skills.py`, `pipelines.py`) to global engineering review standards: added read-only `web.search` for verifying external contracts/advisories, explicit P0–P3 ranked `path:line` findings, API/migration contract parity checks, and UI copy/form hygiene checks (flagging unnecessary helper descriptions, repeated labels, and leaked internal engine names).
 - Renamed Settings → **GitHub** to **Integrations** (`/settings/integrations`, preserving `/settings/github` as an alias) with GitHub as the first connector section so future external connectors share one Settings area.
 
 ### Added
