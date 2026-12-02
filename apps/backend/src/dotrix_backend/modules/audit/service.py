@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.knowledge.models import AuthorType
+from dotrix_backend.core.types import AuthorType
 
 from .models import AuditEvent
 from .schemas import AuditEventRead

@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from dotrix_backend.modules.knowledge.models import AuthorType
+from dotrix_backend.core.types import AuthorType
 
 
 class AuditEventRead(BaseModel):

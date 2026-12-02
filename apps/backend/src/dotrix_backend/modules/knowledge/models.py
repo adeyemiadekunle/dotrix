@@ -7,7 +7,6 @@ are versions too, so nothing is lost and any version can be restored.
 """
 from __future__ import annotations
 
-import enum
 import uuid
 from datetime import datetime
 
@@ -15,13 +14,8 @@ from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstrai
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from dotrix_backend.core.types import AuthorType as AuthorType
 from dotrix_backend.db.base import Base, UUIDPrimaryKeyMixin, WorkspaceScopedMixin, str_enum
-
-
-class AuthorType(enum.StrEnum):
-    USER = "user"
-    AGENT = "agent"
-    SYSTEM = "system"  # scaffolding, imports
 
 
 class KnowledgeFile(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):

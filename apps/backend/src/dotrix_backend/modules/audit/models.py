@@ -13,8 +13,8 @@ from sqlalchemy import DateTime, ForeignKey, Index, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from dotrix_backend.core.types import AuthorType as AuthorType
 from dotrix_backend.db.base import Base, UUIDPrimaryKeyMixin, WorkspaceScopedMixin, str_enum
-from dotrix_backend.modules.knowledge.models import AuthorType
 
 
 class AuditEvent(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
