@@ -1,0 +1,113 @@
+name: Dev release
+
+# Publishes development prereleases from `stage` (or any feature branch) so you can test
+# Desktop, standalone CLI, and Kai's coding image end-to-end before promoting `stage` to `main`.
+# Never publishes to production `latest` and never replaces production Desktop `latest.yml`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: What to build for dev testing
+        type: choice
+        options: [all, desktop, cli, coding-image]
+        default: all
+      publish_prerelease:
+        description: Create a GitHub Prerelease tag (dev-YYYYMMDD-<sha7>) and attach Desktop/CLI assets
+        type: boolean
+        default: true
+      publish_coding_image:
+        description: Push CODING_IMAGE:dev-sha-<12> and :dev to the configured container registry
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Create dev prerelease tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHOULD_PUBLISH: ${{ inputs.publish_prerelease && inputs.component != 'coding-image' }}
+        run: |
+          set -euo pipefail
+          if [ "$SHOULD_PUBLISH" != "true" ]; then
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TAG="dev-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --latest=false \
+              --title "Dotrix dev (${TAG})" \
+              --notes "Development prerelease built from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA::12}\` for pre-production testing. Does not affect production \`latest\`."
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+  desktop-dev:
+    needs: prepare
+    if: inputs.component == 'all' || inputs.component == 'desktop'
+    uses: ./.github/workflows/desktop.yml
+    with:
+      artifact: desktop
+      release_tag: ${{ needs.prepare.outputs.tag }}
+      staging: true
+
+  cli-dev:
+    needs: prepare
+    if: inputs.component == 'all' || inputs.component == 'cli'
+    uses: ./.github/workflows/desktop.yml
+    with:
+      artifact: cli
+      release_tag: ${{ needs.prepare.outputs.tag }}
+      staging: true
+
+  coding-image-dev:
+    if: inputs.component == 'all' || inputs.component == 'coding-image'
+    runs-on: ubuntu-latest
+    environment: coding-image
+    env:
+      IMAGE: ${{ vars.CODING_IMAGE || 'dotrix-coding' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate registry credentials when publishing
+        if: inputs.publish_coding_image
+        env:
+          USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          REGISTRY_IMAGE: ${{ vars.CODING_IMAGE }}
+        run: |
+          if [ -z "$REGISTRY_IMAGE" ] || [ -z "$USERNAME" ]; then
+            echo '::error::Configure CODING_IMAGE and coding-image environment registry credentials before publishing'
+            exit 1
+          fi
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: inputs.publish_coding_image
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: infra/coding
+          secrets: |
+            kai_packages_token=${{ secrets.KAI_PACKAGES_TOKEN }}
+          platforms: linux/amd64
+          push: ${{ inputs.publish_coding_image }}
+          tags: |
+            ${{ env.IMAGE }}:dev-sha-${{ github.sha }}
+            ${{ env.IMAGE }}:dev
