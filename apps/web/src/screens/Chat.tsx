@@ -629,7 +629,9 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
           m={{ id: run.id, role: "user", by: run.requested_by_id ?? D().me, at: ms(run.created_at), text: run.message || runTitle(run) }}
           projectId={projectId}
           tag={WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
-          receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)))}
+          receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
+            started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
+          })}
         />
       )}
       {shows && (reply.text || run.approvals?.length || limited || broke) ? (
@@ -2270,7 +2272,9 @@ function KaiTurn({
   const mine = turn.requested_by_id === D().me;
   const added = turn.files_changed.reduce((n, f) => n + Number(f.added ?? 0), 0);
   const removed = turn.files_changed.reduce((n, f) => n + Number(f.removed ?? 0), 0);
-  const receipt = codePromptReceipt(turn.status, CODING_AGENT.name);
+  const receipt = codePromptReceipt(turn.status, CODING_AGENT.name, {
+    started: Boolean(turn.events.length || turn.summary || turn.files_changed.length || turn.commit_sha),
+  });
   return (
     <div className="kt">
       <ChatMessage
