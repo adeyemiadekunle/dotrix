@@ -1,4 +1,4 @@
-import { canManageIssues } from "../core/can";
+import { canManageIssues } from "../../../core/can";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { SelectField } from "@dotrix/ui/components/select";
 // The right side panel beside one of Kai's sessions in Code.
@@ -24,16 +24,16 @@ import { useCodingDiff, useCodingSession, type CodingRun, type CodingSession } f
 import { useCreateIssue, type Scope } from "@/lib/issues";
 import { useReviewRunQueries } from "@/lib/team";
 import { Markdown } from "@/components/markdown";
-import { createTask, openTask } from "../core/actions";
-import { allowed } from "../core/can";
-import { Ic } from "../core/icons";
-import { parseDiff } from "../core/kaiWork";
-import { go, useRoute } from "../core/nav";
-import { isLive } from "../data/live";
-import { Splitter, useStoredSize } from "../ui/splitter";
-import { tabKeys } from "../ui/tabs";
-import { toast } from "../ui/toast";
-import { desktopBrowser } from "../core/desktop";
+import { createTask, openTask } from "../../../core/actions";
+import { allowed } from "../../../core/can";
+import { Ic } from "../../../core/icons";
+import { parseDiff } from "../../../core/kaiWork";
+import { go, useRoute } from "../../../core/nav";
+import { isLive } from "../../../data/live";
+import { Splitter, useStoredSize } from "../../../ui/splitter";
+import { tabKeys } from "../../../ui/tabs";
+import { toast } from "../../../ui/toast";
+import { desktopBrowser } from "../../../core/desktop";
 import { BrowserPane } from "./BrowserPane";
 import { ChangesView, FilesView, TerminalView, type DiffNote } from "./TurnViews";
 

@@ -9,11 +9,11 @@ import { languageOf, useHighlight, type HighlightToken } from "@dotrix/ui/hooks/
 import { useCodingEvents, useCodingFile, useCodingTerminal, useCodingTree, type CodingRun } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 
-import { desktop, desktopLocalActions, type LocalCodeProfile, useDesktopRunners, worktreeHere } from "../core/desktop";
-import { Ic } from "../core/icons";
-import { OutputReading } from "./AgentTrace";
-import { buildTree, fileIcon, terminal, type DiffFile, type DiffHunk, type TreeNode } from "../core/kaiWork";
-import { toast } from "../ui/toast";
+import { desktop, desktopLocalActions, type LocalCodeProfile, useDesktopRunners, worktreeHere } from "../../../core/desktop";
+import { Ic } from "../../../core/icons";
+import { OutputReading } from "../../../components/AgentTrace";
+import { buildTree, fileIcon, terminal, type DiffFile, type DiffHunk, type TreeNode } from "../../../core/kaiWork";
+import { toast } from "../../../ui/toast";
 
 const LONG_OUTPUT = 24; // lines of a command's output shown before "Show all"
 

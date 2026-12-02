@@ -1,7 +1,7 @@
 import type { Schemas } from "@dotrix/api-client";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
-import { Ic } from "../core/icons";
+import { Ic } from "../../../core/icons";
 
 export type ModelEffort = Schemas["ModelEffortRead"];
 export type WorkerName = "explorer" | "tester" | "triage" | "reviewer";

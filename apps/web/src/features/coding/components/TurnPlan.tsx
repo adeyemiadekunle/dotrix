@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
-import { Ic } from "../core/icons";
-import { extractTurnPlan, turnPlanProgress, type TurnPlanEvent } from "../core/turnPlan";
+import { Ic } from "../../../core/icons";
+import { extractTurnPlan, turnPlanProgress, type TurnPlanEvent } from "../../../core/turnPlan";
 
 /** Live task checklist emitted by Kai during a coding turn (collapsible; open by default while running). */
 export function TurnPlan({ events, running }: { events: readonly TurnPlanEvent[]; running: boolean }) {

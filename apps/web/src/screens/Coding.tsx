@@ -34,10 +34,13 @@ import {
 import { ChatComposer, ChatComposerInput, ChatLayout, ChatMessageList, ChatSendButton, CodingOptions } from "../components/chat-ui";
 
 import { buildTree, parseDiff } from "../core/kaiWork";
-import { ChangeList, CommandList, FilesEmpty, FileTree } from "../components/TurnViews";
 import {
   CODE_PANE_ITEMS,
+  ChangeList,
   CodePaneAside,
+  CommandList,
+  FileTree,
+  FilesEmpty,
   PaneTabs,
   PanelFrame,
   codingPaneType,
@@ -45,7 +48,7 @@ import {
   useActivePane,
   type CodingPaneId,
   type CodingView,
-} from "../components/SidePanel";
+} from "../features/coding";
 import { SessionTabs } from "../components/SessionTabs";
 
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());

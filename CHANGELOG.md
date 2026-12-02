@@ -13,6 +13,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Dev release: called build jobs get `contents: write`, and `.github/workflows/desktop.yml` builds again for production `release.yml` calls (`inputs.release_tag != ''`), fixing the `Dev release` startup failure.
 
 ### Changed
+- Extracted Code-only workspace UI components (`SidePanel`, `BrowserPane`, `TurnViews`, `TurnPlan`, `BackgroundTasks`, `CodingCommands` and their unit tests) into `apps/web/src/features/coding/` behind the feature barrel (Architecture V2 Plan 03 PR 3C).
 - Extracted the remaining Workspace, Agents/Rules/Models/Automations, and Integrations/Audit settings panels from `apps/web/src/screens/Settings.tsx` into `apps/web/src/features/settings/sections/` (Architecture V2 Plan 03 PR 3B part 2).
 - Extracted sandbox providers (`openshell`, `docker_cloud`, `local`, `warm`, and `cloudflare` skeleton) and `build_sandbox` into `dotrix_execution.providers` with full compatibility shims in `apps/backend/src/dotrix_backend/modules/coding/{sandbox,warm,docker_cloud}.py` (Architecture V2 Plan 01 PR 1C).
 - Extracted settings layout primitives and section panels (`RemoteControlSettings`, `BrowserSettings`, `AccountSettings`) from `apps/web/src/screens/Settings.tsx` into `apps/web/src/features/settings/` behind the feature barrel (Architecture V2 Plan 03 PR 3B).

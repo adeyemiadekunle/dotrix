@@ -107,25 +107,32 @@ import { moodOf } from "../core/presence";
 import { Face } from "../ui/face";
 import { toast } from "../ui/toast";
 import { CODING_AGENT, CODING_TOOLS } from "../core/team";
-import { CODING_VIEWS, CodingPanes, codingPaneType, newCodingPane, useActivePane, type CodingPaneId, type CodingView } from "../components/SidePanel";
-import { BackgroundTasks, KaiBackground } from "../components/BackgroundTasks";
-import { TurnPlan } from "../components/TurnPlan";
+import {
+  BackgroundTasks,
+  CODING_VIEWS,
+  CodingPanes,
+  CommandMenu,
+  EffortPick,
+  KaiBackground,
+  SLASH_COMMANDS,
+  TurnPlan,
+  WorkerChip,
+  codingPaneType,
+  codingSlashSkills,
+  matchingCommands,
+  newCodingPane,
+  typedTrigger,
+  useActivePane,
+  withoutTrigger,
+  type CodingPaneId,
+  type CodingView,
+  type ModelEffort,
+  type WorkerName,
+} from "../features/coding";
 import { extractTurnPlan } from "../core/turnPlan";
 import { SessionDetails, modeName } from "../components/SessionDetails";
 import { useConversationTasks, useReviewRunQueries, useReviewRuns, type SpecialistTask } from "@/lib/team";
 import { SessionTabs } from "../components/SessionTabs";
-import {
-  codingSlashSkills,
-  CommandMenu,
-  EffortPick,
-  matchingCommands,
-  SLASH_COMMANDS,
-  typedTrigger,
-  withoutTrigger,
-  WorkerChip,
-  type ModelEffort,
-  type WorkerName,
-} from "../components/CodingCommands";
 import { ChoiceCard, type Choice } from "../components/ChoiceCard";
 import {
   ChainOfThought,
