@@ -1,5 +1,5 @@
-# dotrix on one VPS with Dokploy (a "Docker Compose" service from this repo; deploy/README.md).
-# Fill the variables in Dokploy's Environment tab (deploy/dokploy.env.example lists them); give the
+# dotrix on one VPS with Dokploy (a "Docker Compose" service from this repo; infra/deployment/dokploy/README.md).
+# Fill the variables in Dokploy's Environment tab (infra/deployment/dokploy/dokploy.env.example lists them); give the
 # `web` service the app's domain (app.dotrix.cc), `site` the public site's (dotrix.cc) and `admin`
 # the admin console's (admin.dotrix.cc), each on port 80. Nothing here is published on the host:
 # Traefik routes in.
@@ -13,7 +13,7 @@ x-dotrix: &dotrix
     DOTRIX_ENV: production
     DOTRIX_APP_URL: ${DOTRIX_APP_URL:?your https:// address, e.g. https://dotrix.example.com}
     DOTRIX_CORS_ORIGINS: '["${DOTRIX_APP_URL}"]'
-    DOTRIX_DATABASE_URL: ${DOTRIX_DATABASE_URL:?the database URL (deploy/dokploy.env.example)}
+    DOTRIX_DATABASE_URL: ${DOTRIX_DATABASE_URL:?the database URL (infra/deployment/dokploy/dokploy.env.example)}
     DOTRIX_REDIS_URL: redis://redis:6379/0
     DOTRIX_JOBS: worker
     DOTRIX_SPECIALIST_CONTINUITY: ${DOTRIX_SPECIALIST_CONTINUITY:-false}
@@ -58,7 +58,7 @@ x-dotrix: &dotrix
     DOTRIX_DOCKER_CLOUD_PAT: ${DOTRIX_DOCKER_CLOUD_PAT:-}
     DOTRIX_DOCKER_CLOUD_KEY_INJECTION: ${DOTRIX_DOCKER_CLOUD_KEY_INJECTION:-true}
     DOTRIX_CODING_WEB_TOOLS: ${DOTRIX_CODING_WEB_TOOLS:-false}
-    DOTRIX_CODING_FORK_OWNER: ${DOTRIX_CODING_FORK_OWNER:?the GitHub organisation coding branches go to (deploy/README.md)}
+    DOTRIX_CODING_FORK_OWNER: ${DOTRIX_CODING_FORK_OWNER:?the GitHub organisation coding branches go to (infra/deployment/dokploy/README.md)}
     DOTRIX_CODING_MAX_RUNS: ${DOTRIX_CODING_MAX_RUNS:-2}
     DOTRIX_CODING_CPUS: ${DOTRIX_CODING_CPUS:-2}
     DOTRIX_CODING_WARM_MAX: ${DOTRIX_CODING_WARM_MAX:-1}
@@ -68,29 +68,29 @@ services:
   # The images built on this host. The coding image comes from a registry (Docker Cloud pulls it).
   backend-image:
     image: dotrix-backend:${DOTRIX_VERSION:-latest}
-    build: { context: .., dockerfile: deploy/backend.Dockerfile, secrets: [kai_packages_token] }
+    build: { context: ../../.., dockerfile: infra/docker/app/backend.Dockerfile, secrets: [kai_packages_token] }
     command: ["true"]
     restart: "no"
 
   web:
-    build: { context: .., dockerfile: deploy/web.Dockerfile }
+    build: { context: ../../.., dockerfile: infra/docker/app/web.Dockerfile }
     restart: unless-stopped
     depends_on: [api]
 
   # The public site (dotrix.cc): static, prerendered, linking to the web app at DOTRIX_APP_URL.
   site:
     build:
-      context: ..
-      dockerfile: deploy/site.Dockerfile
+      context: ../../..
+      dockerfile: infra/docker/app/site.Dockerfile
       args:
         VITE_APP_URL: ${DOTRIX_APP_URL}
         VITE_CLOUDFLARE_WEB_ANALYTICS_TOKEN: ${VITE_CLOUDFLARE_WEB_ANALYTICS_TOKEN:-}
     restart: unless-stopped
 
   # The admin console for whoever operates dotrix: its own origin and sign-in; only /v1/admin reaches
-  # the API (deploy/admin.nginx.conf).
+  # the API (infra/docker/app/admin.nginx.conf).
   admin:
-    build: { context: .., dockerfile: deploy/admin.Dockerfile }
+    build: { context: ../../.., dockerfile: infra/docker/app/admin.Dockerfile }
     restart: unless-stopped
     depends_on: [api]
 
@@ -168,7 +168,7 @@ services:
       RUSTFS_ADDRESS: ":9000"
     volumes: [storagedata:/data]
 
-# Chat's fx host installs the Kai runtime from GitHub Packages while the backend image builds (deploy/README.md).
+# Chat's fx host installs the Kai runtime from GitHub Packages while the backend image builds (infra/deployment/dokploy/README.md).
 secrets:
   kai_packages_token:
     environment: KAI_PACKAGES_TOKEN

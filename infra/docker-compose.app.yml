@@ -8,10 +8,10 @@
 #   api      the API, restarted on changes to apps/backend/src and packages/engine/src (mounted)
 #   worker   agent runs and jobs (DOTRIX_JOBS=worker), the same code
 #   web      the built web app behind nginx, which forwards /v1, /api and /health to the API, as
-#            in production (deploy/web.Dockerfile); rebuild it after web changes: `pnpm docker:web`
-#   admin    the admin console behind nginx, which forwards only /v1/admin (deploy/admin.Dockerfile;
+#            in production (infra/docker/app/web.Dockerfile); rebuild it after web changes: `pnpm docker:web`
+#   admin    the admin console behind nginx, which forwards only /v1/admin (infra/docker/app/admin.Dockerfile;
 #            DOTRIX_DOCKER_ADMIN_PORT, 3300); rebuild it with `pnpm docker:admin`
-#   site     the public site, prerendered, linking to the web app above (deploy/site.Dockerfile;
+#   site     the public site, prerendered, linking to the web app above (infra/docker/app/site.Dockerfile;
 #            DOTRIX_DOCKER_SITE_PORT, 3200); rebuild it with `pnpm docker:site`
 #
 # Settings come from the repo-root .env; only addresses that differ inside Docker are set here.
@@ -21,7 +21,7 @@
 # need http://localhost:3080 among the GitHub App's callback and setup URLs.
 
 x-backend: &backend
-  build: { context: ., dockerfile: deploy/backend.Dockerfile, secrets: [kai_packages_token] }
+  build: { context: ., dockerfile: infra/docker/app/backend.Dockerfile, secrets: [kai_packages_token] }
   image: dotrix-backend:dev
   restart: unless-stopped
   env_file: ${DOTRIX_BACKEND_ENV_FILE:-.env}
@@ -100,7 +100,7 @@ services:
     restart: "no"
 
   web:
-    build: { context: ., dockerfile: deploy/web.Dockerfile }
+    build: { context: ., dockerfile: infra/docker/app/web.Dockerfile }
     image: dotrix-web:dev
     restart: unless-stopped
     ports: ["127.0.0.1:${DOTRIX_DOCKER_WEB_PORT:-3080}:80"]
@@ -114,7 +114,7 @@ services:
       api: { condition: service_healthy }
 
   admin:
-    build: { context: ., dockerfile: deploy/admin.Dockerfile }
+    build: { context: ., dockerfile: infra/docker/app/admin.Dockerfile }
     image: dotrix-admin:dev
     restart: unless-stopped
     ports: ["127.0.0.1:${DOTRIX_DOCKER_ADMIN_PORT:-3300}:80"]
@@ -130,7 +130,7 @@ services:
   site:
     build:
       context: .
-      dockerfile: deploy/site.Dockerfile
+      dockerfile: infra/docker/app/site.Dockerfile
       args:
         VITE_APP_URL: http://localhost:${DOTRIX_DOCKER_WEB_PORT:-3080}
     image: dotrix-site:dev

@@ -180,7 +180,7 @@ allowing only the engine's model API host. Instead of `docker exec`:
   if the worker doesn't.
 
 It needs `DOTRIX_DOCKER_CLOUD_ID` and `DOTRIX_DOCKER_CLOUD_PAT` (a personal access token with Cloud
-Sandboxes access); see deploy/README.md. Docker's API is experimental; its reference is at
+Sandboxes access); see infra/deployment/dokploy/README.md. Docker's API is experimental; its reference is at
 https://docs.docker.com/reference/api/sandboxes/latest/.
 
 ## Set up OpenShell (development; once per machine that runs agents)

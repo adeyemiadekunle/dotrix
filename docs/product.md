@@ -136,9 +136,9 @@ Demo and live share Shell, session/message rows, coding panels and Settings pres
 | Where coding runs | Cloud: Docker Cloud sandboxes in staging and production, OpenShell in development. Local: the desktop app or CLI runner in the person's own folder | Local turns run commands only when `sbx` (Docker Sandboxes) is installed; without it the tool only edits files. |
 | Approvals | Manual, Accept edits, Auto; Nova's first handoff to Kai starts at once only in Auto | Changes to files CI runs wait for a person in every mode. |
 | Storage | 1 GB of uploads per workspace by default (`DOTRIX_WORKSPACE_STORAGE_MB`), document originals and task attachments; Settings → Workspace shows the use | An upload that doesn't fit is refused; nothing is deleted. The operator sets a workspace's own limit in the admin console. |
-| Operating it | The admin console: health of the worker, Redis, storage, email and the GitHub App; runs, failures by kind, cost by model, workspaces, audit; operator alert emails; owner and viewer admins with two-factor sign-in and an activity record | `deploy/migrate.sh` checks, backs up and applies database migrations on the server. See [deploy/README.md](../deploy/README.md). |
+| Operating it | The admin console: health of the worker, Redis, storage, email and the GitHub App; runs, failures by kind, cost by model, workspaces, audit; operator alert emails; owner and viewer admins with two-factor sign-in and an activity record | `infra/deployment/dokploy/migrate.sh` checks, backs up and applies database migrations on the server. See [infra/deployment/dokploy/README.md](../infra/deployment/dokploy/README.md). |
 | Desktop app | Windows installer and self-updates | Unsigned (SmartScreen warns). macOS later. |
-| Deployment | One VPS with Dokploy, `deploy/README.md` | Coding runs on Docker Cloud (`DOTRIX_CODING_SANDBOX=docker-cloud`, the account, token and published image) with a positive `DOTRIX_CODING_MAX_RUNS`; no sandboxes run on the VPS. |
+| Deployment | One VPS with Dokploy, `infra/deployment/dokploy/README.md` | Coding runs on Docker Cloud (`DOTRIX_CODING_SANDBOX=docker-cloud`, the account, token and published image) with a positive `DOTRIX_CODING_MAX_RUNS`; no sandboxes run on the VPS. |
 
 ## Readiness checks
 
@@ -163,7 +163,7 @@ What a beta participant should be told. Each is tracked in the [Roadmap](#roadma
 - **Repository knowledge** reads package.json, pyproject/requirements, Cargo and go.mod manifests; Gemfile, composer, Gradle and Maven are not read.
 - **Settings "not available yet":** two-factor authentication for people's accounts, push notifications, deleting a workspace, changing its address, billing.
 - **Storage:** 1 GB of uploads per workspace unless the operator raises it; two uploads at the same moment can pass the check together and go over by one file.
-- **Not verified in production:** the Docker Cloud sandbox, Juno's review posting against a real PR from the deployed host, the first fx turn through the platform's own sandbox, the admin console's two-factor sign-in and alert emails, `deploy/migrate.sh` on the real server, and every row above still unticked.
+- **Not verified in production:** the Docker Cloud sandbox, Juno's review posting against a real PR from the deployed host, the first fx turn through the platform's own sandbox, the admin console's two-factor sign-in and alert emails, `infra/deployment/dokploy/migrate.sh` on the real server, and every row above still unticked.
 
 ## Roadmap
 

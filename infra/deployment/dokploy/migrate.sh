@@ -6,11 +6,11 @@
 # database stands, to back it up before a deploy, to apply migrations again after a failed
 # deploy, or to check that a deploy left it current.
 #
-#   deploy/migrate.sh status    where the database is, and what is waiting to be applied
-#   deploy/migrate.sh backup    a pg_dump of the database into $BACKUP_DIR (default ./backups)
-#   deploy/migrate.sh upgrade   apply what is waiting (refuses when the code has two heads)
-#   deploy/migrate.sh check     exit 0 only when the database is at the code's single head
-#   deploy/migrate.sh           all of it: status, backup, upgrade (after you confirm), check
+#   infra/deployment/dokploy/migrate.sh status    where the database is, and what is waiting to be applied
+#   infra/deployment/dokploy/migrate.sh backup    a pg_dump of the database into $BACKUP_DIR (default ./backups)
+#   infra/deployment/dokploy/migrate.sh upgrade   apply what is waiting (refuses when the code has two heads)
+#   infra/deployment/dokploy/migrate.sh check     exit 0 only when the database is at the code's single head
+#   infra/deployment/dokploy/migrate.sh           all of it: status, backup, upgrade (after you confirm), check
 #
 # Options (environment variables):
 #   IMAGE             run the migrations from this backend image (the release being deployed, e.g.

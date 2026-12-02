@@ -149,7 +149,7 @@ Shared coding outcomes (J05): a task's Coding section can show the latest publis
 | `packages/engine` | UI-agnostic agent engine (`dotrix_engine`) | deepagents / LangGraph |
 | `packages/ui`, `api-client` | shadcn/ui components and theme; the typed API client (generated from OpenAPI) | TypeScript |
 | `infra` | Local Postgres (with pgvector), Redis, SearXNG web search, RustFS for S3-compatible storage (`docker-compose.yml`) | Docker |
-| `deploy` | Production on one VPS with Dokploy: backend and web images, nginx, the compose file, the guide (`deploy/README.md`) | Docker |
+| `deploy` | Production on one VPS with Dokploy: backend and web images, nginx, the compose file, the guide (`infra/deployment/dokploy/README.md`) | Docker |
 
 Code can opt in to public research through DOTRIX-owned tools. Native worktree turns use the OS-isolated runner and its host relay. Hosted Build turns require Docker Cloud key injection, with the worker performing the requests. See [Code research](docs/kai-browser-support.md#web-research-in-code).
 
@@ -172,7 +172,7 @@ pnpm dev:backend                          # API on :8000, OpenAPI at /docs (pyth
 pnpm dev:worker                           # background worker (arq on Redis): agent runs, emails; needed when DOTRIX_JOBS=worker
 pnpm db:up && pnpm db:migrate             # Postgres, Redis, RustFS storage (console :9001) from infra/docker-compose.yml, then apply migrations
 pnpm db:revision "add issues"             # autogenerate a migration after model changes
-deploy/migrate.sh [status|backup|upgrade|check]   # on the server: a deployment's migrations (deploy/README.md)
+infra/deployment/dokploy/migrate.sh [status|backup|upgrade|check]   # on the server: a deployment's migrations (infra/deployment/dokploy/README.md)
 pnpm docker:up                            # dotrix in Docker: migrate, API on :8000, worker, web on :3080 (DOTRIX_DOCKER_WEB_PORT=3000 keeps the native web address); docker:web rebuilds the web, docker:logs, docker:down
 pnpm openapi                              # after any API change: export openapi.json + regenerate the TS client
 pnpm --filter @dotrix/web e2e            # browser tests: fresh dotrix_e2e DB + backend on :8100 + web on :3100, rule-based model
