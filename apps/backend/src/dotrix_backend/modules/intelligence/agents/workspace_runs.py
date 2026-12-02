@@ -280,6 +280,7 @@ class WorkspaceRunService:
                      "projects": [p.key for p in projects]},
         )
         message = data.message if data.agent == "auto" else f"The person asks you to involve {data.agent} where useful.\n\n{data.message}"
+        await self.session.flush()
         dispatch = self.runner.prepare_dispatch(self.session, run, {"kind": "start", "message": message})
         await self.session.commit()
         await self.runner.start(run.id, message, dispatch=dispatch)

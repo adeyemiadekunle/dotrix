@@ -351,6 +351,7 @@ class AgentService:
         message = data.message
         if interactive and requested_agent not in ("auto", PM_ROLE):
             message = f"The person asks you to involve {requested_agent} where useful.\n\n{message}"
+        await self.session.flush()
         dispatch = self.runner.prepare_dispatch(self.session, run, {"kind": "start", "message": message})
         if queued_input is not None:
             from .chat_inputs import audit
