@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { safeNext } from "../../lib/api";
-import { matchingCommands, typedTrigger, withoutTrigger } from "../components/CodingCommands";
+import { matchingCommands, typedTrigger, withoutTrigger } from "../features/coding";
 import { formatDotenv, parseDotenv } from "./dotenv";
 import { routeOf } from "./nav";
 

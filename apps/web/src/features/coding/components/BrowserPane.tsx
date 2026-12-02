@@ -9,11 +9,11 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { createElement, memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { hostOf, toAddress } from "../core/browserUrl";
-import { desktopBrowser, setBrowserSettings as setSettings, useBrowserSettings, type KaiTabRequest } from "../core/desktop";
-import { Ic } from "../core/icons";
-import { CODING_AGENT } from "../core/team";
-import { toast } from "../ui/toast";
+import { hostOf, toAddress } from "../../../core/browserUrl";
+import { desktopBrowser, setBrowserSettings as setSettings, useBrowserSettings, type KaiTabRequest } from "../../../core/desktop";
+import { Ic } from "../../../core/icons";
+import { CODING_AGENT } from "../../../core/team";
+import { toast } from "../../../ui/toast";
 import { PanelFrame } from "./SidePanel";
 
 /** What Electron's <webview> offers the page that holds it (only what the pane uses). */
