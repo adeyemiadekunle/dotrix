@@ -240,7 +240,9 @@ When: api, endpoint, route, server, backend, service, worker, job, queue, databa
    background jobs safe to run twice.
 4. External calls: a timeout on every one; retries only on retryable errors, with backoff and a limit;
    failures surfaced, not swallowed.
-5. Errors: domain errors mapped to the right status once; no bare `except` that hides a failure.
+5. Errors & contracts: domain errors mapped to the right status once; no bare `except` that hides a
+   failure; OpenAPI/client schemas regenerated and migrations match ORM models without redundant
+   constraints; remote fetches stream with hard size caps.
 6. Logging: structured, with request IDs; no secrets or personal data; enough to debug a failure.
 7. Tests: the behaviour and its error paths, isolation between tenants, a migration up and down.
 8. Then the definition of done.
@@ -256,7 +258,10 @@ When: ui, page, screen, component, button, form, modal, dialog, layout, css, sty
    dialogs trap and return focus; changes announced to screen readers where they matter.
 2. States: loading, empty, error, and success are each designed; a failed request says what happened
    and how to retry; nothing shows stale or another person's data after switching.
-3. Forms: validation shown next to the field; submit disabled or guarded against double submits.
+3. Forms & copy hygiene: validation shown next to the field; submit disabled or guarded against
+   double submits. Flag unnecessary helper descriptions, repeated labels, or marketing filler on
+   forms (keep only concise labels, placeholders, errors, confirmations, and essential safety or
+   accessibility text). Flag leaked internal engine or plumbing names in user-facing UI.
 4. Performance: no request in a render loop; lists virtualised or paged when long; large
    dependencies justified; images sized.
 5. Security: no secrets or tokens in the bundle, local storage, or URLs; HTML from users never
