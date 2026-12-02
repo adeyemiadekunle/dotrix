@@ -14,7 +14,7 @@
 **/.env.*
 !**/.env.example
 **/*.pem
-deploy/cloudflare/staging-secrets.json
+infra/cloudflare/gateway/staging-secrets.json
 .claude
 .codex
 .dotrix

@@ -41,10 +41,10 @@ In Railway, set the start command to `python -m dotrix_backend.worker` and confi
 Set `DOTRIX_ADMIN_URL=https://cf-admin-pilot.dotrix.cc` for operator links and `DOTRIX_DEPLOYMENT_REVISION` to the full SHA of the deployed worker image. Keep the Access settings and bootstrap token on the Cloudflare side.
 
 ```bash
-node deploy/cloudflare/build-assets.mjs
-node deploy/cloudflare/configure.mjs "$CLOUDFLARE_ACCOUNT_ID" "$DOTRIX_CLOUDFLARE_IMAGE_DIGEST" "$(git rev-parse HEAD)"
-npx wrangler@4.136.0 deploy --config deploy/cloudflare/wrangler.generated.json \
-  --secrets-file deploy/cloudflare/staging-secrets.json
+node infra/cloudflare/gateway/build-assets.mjs
+node infra/cloudflare/gateway/configure.mjs "$CLOUDFLARE_ACCOUNT_ID" "$DOTRIX_CLOUDFLARE_IMAGE_DIGEST" "$(git rev-parse HEAD)"
+npx wrangler@4.136.0 deploy --config infra/cloudflare/gateway/wrangler.generated.json \
+  --secrets-file infra/cloudflare/gateway/staging-secrets.json
 ```
 
 The generated config attaches only the three pilot hostnames. Changing API runtime secrets requires a fresh container process. For a controlled rotation, redeploy, let the instance sleep, and verify the next start.
@@ -53,7 +53,7 @@ The generated config attaches only the three pilot hostnames. Changing API runti
 
 Publish the marketing site and API/web assets from the same revision when the Terms of Service change. Deploy the updated terms page before enabling signup with that version. The API records the accepted terms version and timestamp for new accounts.
 
-Create a separate Cloudflare Web Analytics site for each environment. Use manual beacon setup and disable automatic beacon injection and any other automatic RUM for that marketing hostname so the consent choice controls collection. Set `VITE_CLOUDFLARE_WEB_ANALYTICS_TOKEN` to the public token from the manual snippet when running `node deploy/cloudflare/build-assets.mjs`. For Dokploy, set it in the site's build environment.
+Create a separate Cloudflare Web Analytics site for each environment. Use manual beacon setup and disable automatic beacon injection and any other automatic RUM for that marketing hostname so the consent choice controls collection. Set `VITE_CLOUDFLARE_WEB_ANALYTICS_TOKEN` to the public token from the manual snippet when running `node infra/cloudflare/gateway/build-assets.mjs`. For Dokploy, set it in the site's build environment.
 
 Set `DOTRIX_CLOUDFLARE_ANALYTICS_ACCOUNT_ID`, `DOTRIX_CLOUDFLARE_ANALYTICS_SITE_TAG` (the site's identifier, distinct from the public beacon token), and `DOTRIX_CLOUDFLARE_ANALYTICS_API_TOKEN` (account Analytics Read) on the API. In the Cloudflare pilot these are optional Worker bindings. If omitted, Admin reports the traffic source as unconfigured and still fetches the public GitHub download counts. Keep the API token in the server environment.
 

@@ -9,7 +9,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { default: router } = await import("../../deploy/cloudflare/worker.mjs");
+const { default: router } = await import("../../infra/cloudflare/gateway/worker.mjs");
 const env = {
   DOTRIX_ADMIN_URL: "https://cf-admin-pilot.dotrix.cc",
   DOTRIX_APP_URL: "https://cf-pilot.dotrix.cc",
