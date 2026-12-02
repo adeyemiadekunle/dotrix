@@ -113,7 +113,7 @@ Contributor rules and the detailed engineering queue: [CLAUDE.md](CLAUDE.md).
 The full list, most urgent first, is in [CLAUDE.md](CLAUDE.md) under "Remaining work". In short:
 
 - **Production:**
-  - A domain with HTTPS on Dokploy ([deploy/README.md](deploy/README.md)).
+  - A domain with HTTPS on Dokploy ([infra/deployment/dokploy/README.md](infra/deployment/dokploy/README.md)).
   - Docker Cloud sandboxes on a real account.
   - The engines on their other providers' paid models.
   - Verifying required gVisor isolation on the deployed host, and distributed per-workspace limits.
@@ -227,13 +227,13 @@ the demo and the Dotrix Chat and Code screens that use them. `ChatUiLab.tsx` sup
 
 ## Deploying
 
-Production runs on one VPS with Dokploy: [deploy/README.md](deploy/README.md) has the setup, the sizing,
+Production runs on one VPS with Dokploy: [infra/deployment/dokploy/README.md](infra/deployment/dokploy/README.md) has the setup, the sizing,
 and **your checklist** (what to do before the first deploy, after it, and for every release).
 
 - Every deploy applies database migrations before the API and worker start.
-- `deploy/migrate.sh` on the server shows where the database stands, backs it up, applies migrations
+- `infra/deployment/dokploy/migrate.sh` on the server shows where the database stands, backs it up, applies migrations
   again after a failed deploy, and checks the result:
-  `deploy/migrate.sh status | backup | upgrade | check`, or no argument for all of them.
+  `infra/deployment/dokploy/migrate.sh status | backup | upgrade | check`, or no argument for all of them.
 - Locally, `pnpm db:migrate` applies them and `pnpm db:revision "what changed"` writes a new one.
 
 ## Install the CLI

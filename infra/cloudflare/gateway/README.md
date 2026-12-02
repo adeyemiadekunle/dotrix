@@ -18,7 +18,7 @@ From a clean checkout of the reviewed revision, use Node, pnpm, Docker Buildx an
 ```bash
 tag="sha-$(git rev-parse --short=12 HEAD)"
 docker buildx build --platform linux/amd64 --load \
-  --file deploy/backend.Dockerfile \
+  --file infra/docker/app/backend.Dockerfile \
   --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN \
   --tag "dotrix-backend:$tag" .
 docker tag "dotrix-backend:$tag" "$DOTRIX_WORKER_IMAGE_REPOSITORY:$tag"

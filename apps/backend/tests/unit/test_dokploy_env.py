@@ -1,11 +1,11 @@
-"""deploy/dokploy.env.example lists every variable deploy/docker-compose.dokploy.yml reads, marks every one the
+"""infra/deployment/dokploy/dokploy.env.example lists every variable infra/deployment/dokploy/docker-compose.dokploy.yml reads, marks every one the
 compose file requires as REQUIRED, and names nothing the compose file ignores (a setting there that never
 reaches a container would silently do nothing)."""
 
 import re
 from pathlib import Path
 
-DEPLOY = Path(__file__).resolve().parents[4] / "deploy"
+DEPLOY = Path(__file__).resolve().parents[4] / "infra" / "deployment" / "dokploy"
 COMPOSE = (DEPLOY / "docker-compose.dokploy.yml").read_text()
 EXAMPLE = (DEPLOY / "dokploy.env.example").read_text()
 USE = re.compile(r"\$\{([A-Z_][A-Z0-9_]*)(:?[-?])?[^}]*\}")
