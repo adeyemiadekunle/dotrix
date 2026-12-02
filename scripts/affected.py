@@ -14,7 +14,12 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON = {"engine": "packages/engine", "cli": "apps/cli", "backend": "apps/backend"}
+PYTHON = {
+    "engine": "packages/engine",
+    "execution": "packages/execution",
+    "cli": "apps/cli",
+    "backend": "apps/backend",
+}
 
 
 def workspace(root: Path = ROOT) -> tuple[dict[str, str], dict[str, set[str]], dict[str, str]]:

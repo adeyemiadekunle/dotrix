@@ -1,13 +1,13 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
     "python_full_version >= '3.14' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version == '3.12.*' and sys_platform == 'emscripten'",
     "python_full_version == '3.12.*' and sys_platform == 'win32'",
     "python_full_version == '3.12.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version < '3.12' and sys_platform == 'win32'",
@@ -19,6 +19,7 @@ members = [
     "dotrix",
     "dotrix-backend",
     "dotrix-engine",
+    "dotrix-execution",
     "dotrix-workspace",
 ]
 
@@ -910,6 +911,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "deepagents" },
     { name = "dotrix-engine" },
+    { name = "dotrix-execution" },
     { name = "email-validator" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -938,6 +940,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=44" },
     { name = "deepagents", specifier = ">=0.7.19,<0.8" },
     { name = "dotrix-engine", editable = "packages/engine" },
+    { name = "dotrix-execution", editable = "packages/execution" },
     { name = "email-validator", specifier = ">=2" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.27" },
@@ -1008,6 +1011,11 @@ requires-dist = [
 ]
 
 [[package]]
+name = "dotrix-execution"
+version = "0.4.0"
+source = { editable = "packages/execution" }
+
+[[package]]
 name = "dotrix-workspace"
 version = "0.0.0"
 source = { virtual = "." }
@@ -1015,6 +1023,7 @@ dependencies = [
     { name = "dotrix" },
     { name = "dotrix-backend" },
     { name = "dotrix-engine" },
+    { name = "dotrix-execution" },
 ]
 
 [package.dev-dependencies]
@@ -1030,6 +1039,7 @@ requires-dist = [
     { name = "dotrix", editable = "apps/cli" },
     { name = "dotrix-backend", editable = "apps/backend" },
     { name = "dotrix-engine", editable = "packages/engine" },
+    { name = "dotrix-execution", editable = "packages/execution" },
 ]
 
 [package.metadata.requires-dev]

@@ -5,6 +5,7 @@ description = "dotrix platform API: accounts, workspaces, projects, issues, appr
 requires-python = ">=3.11"
 dependencies = [
     "dotrix-engine",
+    "dotrix-execution",
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "pydantic-settings>=2.4",
@@ -33,6 +34,7 @@ dependencies = [
 
 [tool.uv.sources]
 dotrix-engine = { workspace = true }
+dotrix-execution = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

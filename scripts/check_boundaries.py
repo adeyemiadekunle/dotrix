@@ -10,6 +10,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BANNED = {
     "packages/engine": {"apps", "dotrix_backend", "dotrix_cli", "fastapi", "typer"},
+    "packages/execution": {
+        "apps",
+        "dotrix_backend",
+        "dotrix_cli",
+        "fastapi",
+        "typer",
+        "sqlalchemy",
+        "alembic",
+    },
     "apps/cli": {"apps", "dotrix_backend"},
     "apps/backend": {"apps", "dotrix_cli"},
 }
