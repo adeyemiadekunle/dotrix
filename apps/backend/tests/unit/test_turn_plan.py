@@ -128,3 +128,30 @@ def test_local_runner_emits_plan_events(tmp_path: Path) -> None:
     )
     assert out.events[-1]["kind"] == "plan"
     assert json.loads(out.events[-1]["text"]) == [{"title": "Verify locally", "status": "pending"}]
+
+
+def test_add_events_preserves_latest_plan_beyond_rolling_window() -> None:
+    import uuid
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from dotrix_backend.modules.coding.runner import MAX_EVENTS, add_events
+
+    now = datetime.now(UTC).isoformat()
+    run = SimpleNamespace(
+        workspace_id=uuid.uuid4(),
+        id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        event_count=0,
+        events=[],
+    )
+    recorded = []
+    session = SimpleNamespace(add=recorded.append)
+    plan_event = {"at": now, "kind": "plan", "text": json.dumps([{"title": "Persist me", "status": "in_progress"}]), "ref": "turn-plan"}
+    add_events(run, session, events=[plan_event])  # type: ignore[arg-type]
+    filler = [{"at": now, "kind": "tool", "text": f"Read file_{i}.py"} for i in range(MAX_EVENTS + 25)]
+    add_events(run, session, events=filler)  # type: ignore[arg-type]
+
+    assert len(run.events) == MAX_EVENTS
+    assert run.events[0]["kind"] == "plan"
+    assert json.loads(run.events[0]["text"]) == [{"title": "Persist me", "status": "in_progress"}]
