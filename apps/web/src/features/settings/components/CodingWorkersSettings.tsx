@@ -2,9 +2,9 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { SelectField } from "@dotrix/ui/components/select";
 import { useEffect, useState } from "react";
 import { modelName } from "@/lib/agent";
-import { codingWorkers, codingWorkersSaved, type CodingWorkers } from "../data/account";
-import { isLive } from "../data/live";
-import { toast } from "../ui/toast";
+import { codingWorkers, codingWorkersSaved, type CodingWorkers } from "../../../data/account";
+import { isLive } from "../../../data/live";
+import { toast } from "../../../ui/toast";
 
 type Draft = Record<string, { model: string; effort: string }>;
 

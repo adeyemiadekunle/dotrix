@@ -16,7 +16,7 @@ import { isLive } from "../data/live";
 import { useAllTasks } from "../data/tasks";
 import type { Notif } from "../data/types";
 import { STATUSES } from "../core/constants";
-import { MiniRow } from "../components/TaskList";
+import { MiniRow } from "../features/tasks";
 import { sortTasks, viewOf } from "../shell/viewEngine";
 import { Av, AvStack, Empty, PIcon, PStatus, PrIcon, ProgBar, StIcon } from "../ui/helpers";
 import { tabKeys } from "../ui/tabs";

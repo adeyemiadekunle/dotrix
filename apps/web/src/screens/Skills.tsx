@@ -10,7 +10,7 @@ import { skillRegistry, skillSaved, useApi, type SkillRegistry, type SkillRegist
 import { isLive } from "../data/live";
 import { Empty } from "../ui/helpers";
 import { toast } from "../ui/toast";
-import { SkillGitHubInstall } from "../components/SkillGitHubInstall";
+import { SkillGitHubInstall } from "../features/skills";
 
 export const AGENT_LABELS: Record<string, string> = {
   coding: "Kai",

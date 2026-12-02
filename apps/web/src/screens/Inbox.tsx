@@ -17,7 +17,7 @@ import { CiSensitiveNote } from "../components/CiSensitiveNote";
 import { isLive, live, liveCommentsOf, notifsRead } from "../data/live";
 import { useCodingRun, useDecideCoding } from "../../lib/coding";
 import { useIssue } from "../../lib/issues";
-import { CellAssignee, CellDue, CellPrio, CellStatus } from "../components/TaskList";
+import { CellAssignee, CellDue, CellPrio, CellStatus } from "../features/tasks";
 import { CommentBox, CommentItem } from "../overlays/Drawer";
 import { Av, CommentText, Empty } from "../ui/helpers";
 

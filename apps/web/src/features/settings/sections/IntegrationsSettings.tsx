@@ -22,9 +22,9 @@ import {
 import { useAudit, useProjects } from "../../../data/lists";
 import { isLive, live } from "../../../data/live";
 import { proj, visibleProjects, who } from "../../../data/store";
-import { CodingWorkersSettings } from "../../../components/CodingWorkersSettings";
-import { EditEnvironment, networkSummary } from "../../../components/EditEnvironment";
-import { SharedSecrets } from "../../../components/SharedSecrets";
+import { CodingWorkersSettings } from "../components/CodingWorkersSettings";
+import { EditEnvironment, networkSummary } from "../components/EditEnvironment";
+import { SharedSecrets } from "../components/SharedSecrets";
 import { Av, PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { SRow, Tog, errText } from "../primitives";

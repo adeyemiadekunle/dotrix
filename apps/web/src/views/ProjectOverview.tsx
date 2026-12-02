@@ -14,7 +14,7 @@ import { useProjectActivity } from "../data/lists";
 import { useProjectTasks } from "../data/tasks";
 import { isLive, live, liveCommentsOf } from "../data/live";
 import type { Activity, Project } from "../data/types";
-import { ActItem, MiniRow } from "../components/TaskList";
+import { ActItem, MiniRow } from "../features/tasks";
 import { sortTasks, viewOf } from "../shell/viewEngine";
 import { Av, AvStack, Empty, PStatus, StIcon } from "../ui/helpers";
 import { ProjectReadiness } from "./ProjectReadiness";

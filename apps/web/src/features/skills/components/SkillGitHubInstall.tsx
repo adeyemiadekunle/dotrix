@@ -2,9 +2,9 @@ import { useState } from "react";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
 
-import { Ic } from "../core/icons";
-import { skillFetchedFromGitHub, type GitHubSkillPreview } from "../data/account";
-import { isLive } from "../data/live";
+import { Ic } from "../../../core/icons";
+import { skillFetchedFromGitHub, type GitHubSkillPreview } from "../../../data/account";
+import { isLive } from "../../../data/live";
 
 const MAX_SKILL_ID_LEN = 40;
 
