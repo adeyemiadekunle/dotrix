@@ -63,6 +63,7 @@ jobs:
     needs: prepare
     if: inputs.component == 'all' || inputs.component == 'desktop'
     uses: ./.github/workflows/desktop.yml
+    secrets: inherit
     with:
       artifact: desktop
       release_tag: ${{ needs.prepare.outputs.tag }}
@@ -72,6 +73,7 @@ jobs:
     needs: prepare
     if: inputs.component == 'all' || inputs.component == 'cli'
     uses: ./.github/workflows/desktop.yml
+    secrets: inherit
     with:
       artifact: cli
       release_tag: ${{ needs.prepare.outputs.tag }}

@@ -12,7 +12,12 @@ on:
         default: desktop
       release_tag:
         type: string
-        required: true
+        required: false
+        default: ""
+      staging:
+        type: boolean
+        required: false
+        default: false
   workflow_dispatch:
     inputs:
       artifact:
@@ -51,7 +56,7 @@ jobs:
     needs: changes
     if: >-
       (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
-      github.event_name == 'workflow_dispatch' || inputs.release_tag != '' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' ||
       (github.event_name == 'release' && (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'cli-v')))
     runs-on: windows-latest
     outputs:
@@ -60,8 +65,8 @@ jobs:
       run:
         shell: bash
     env:
-      DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && 'https://cf-pilot.dotrix.cc' || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
-      DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
+      DOTRIX_WEB_URL: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging == true }}
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
       CLI_ONLY: ${{ startsWith(github.event.release.tag_name, 'cli-v') || startsWith(inputs.release_tag, 'cli-v') || inputs.artifact == 'cli' }}
     steps:
@@ -72,8 +77,13 @@ jobs:
         id: meta
         run: |
           if [ "$DOTRIX_STAGING_BUILD" = true ] && [ -n "$RELEASE_TAG" ]; then
-            echo '::error::Staging artifacts cannot be attached to a public release'
-            exit 1
+            case "$RELEASE_TAG" in
+              staging-*) ;;
+              *)
+                echo '::error::Staging artifacts can only be attached to a staging-* prerelease tag'
+                exit 1
+                ;;
+            esac
           fi
           test -n "$DOTRIX_WEB_URL" || { echo '::error::Set DOTRIX_APP_URL to the public API/web origin'; exit 1; }
           desktop_version="$(python scripts/release.py version --component desktop)"
@@ -84,7 +94,7 @@ jobs:
           if [ "$CLI_ONLY" = true ]; then artifact=cli; fi
           if [ "$DOTRIX_STAGING_BUILD" = true ]; then artifact="$artifact-staging"; fi
           echo "artifact_name=dotrix-$artifact-windows-x64" >> "$GITHUB_OUTPUT"
-          if [ -n "$RELEASE_TAG" ]; then
+          if [ -n "$RELEASE_TAG" ] && [ "$DOTRIX_STAGING_BUILD" != true ]; then
             expected="v$desktop_version"
             if [ "$CLI_ONLY" = true ]; then expected="cli-v$cli_version"; fi
             test "$RELEASE_TAG" = "$expected" || { echo '::error::Release tag does not match the component version'; exit 1; }
@@ -143,7 +153,8 @@ jobs:
     needs: changes
     if: >-
       (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
-      github.event_name == 'workflow_dispatch' || inputs.release_tag != '' ||
+      (github.event_name == 'workflow_dispatch' && inputs.artifact == 'cli') ||
+      (github.event_name == 'workflow_call' && inputs.artifact == 'cli') ||
       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
     strategy:
       fail-fast: false
@@ -157,8 +168,8 @@ jobs:
             platform: darwin-arm64
     runs-on: ${{ matrix.runner }}
     env:
-      DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && 'https://cf-pilot.dotrix.cc' || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
-      DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
+      DOTRIX_WEB_URL: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging == true }}
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -167,8 +178,13 @@ jobs:
       - name: Version and release target
         run: |
           if [ "$DOTRIX_STAGING_BUILD" = true ] && [ -n "$RELEASE_TAG" ]; then
-            echo '::error::Staging artifacts cannot be attached to a public release'
-            exit 1
+            case "$RELEASE_TAG" in
+              staging-*) ;;
+              *)
+                echo '::error::Staging artifacts can only be attached to a staging-* prerelease tag'
+                exit 1
+                ;;
+            esac
           fi
           test -n "$DOTRIX_WEB_URL" || { echo '::error::Set DOTRIX_APP_URL to the public API/web origin'; exit 1; }
           cli_version="$(python3 scripts/release.py version --component cli)"
@@ -220,7 +236,8 @@ jobs:
     needs: [windows, unix-cli]
     if: >-
       always() && needs.windows.result == 'success' && needs.unix-cli.result != 'failure' &&
-      (github.event_name == 'release' || (inputs.release_tag != '' && !(github.event_name == 'workflow_dispatch' && inputs.staging)))
+      (github.event_name == 'release' ||
+        (inputs.release_tag != '' && (!inputs.staging || startsWith(inputs.release_tag, 'staging-'))))
     runs-on: ubuntu-latest
     permissions:
       contents: write
