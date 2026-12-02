@@ -3,7 +3,12 @@ name = "dotrix-execution"
 version = "0.4.0"
 description = "Sandbox provider, coding engine, checkpoint, and telemetry contracts for Dotrix."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "dotrix-engine",
+]
+
+[tool.uv.sources]
+dotrix-engine = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

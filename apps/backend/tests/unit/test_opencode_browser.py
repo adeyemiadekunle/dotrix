@@ -104,6 +104,9 @@ return snapshot;'''.replace("URL", json.dumps(app_url))
                              + " --executable-path " + shlex.quote(CHROMIUM))
         monkeypatch.setattr(tools, "BROWSER_MCP", servers)
         monkeypatch.setattr(tools, "MCP_CHECK", str(ROOT / "infra/coding/mcp-check.mjs"))
+        from dotrix_execution.engines import mcp as engines_mcp
+        monkeypatch.setattr(engines_mcp, "BROWSER_MCP", servers)
+        monkeypatch.setattr(engines_mcp, "MCP_CHECK", str(ROOT / "infra/coding/mcp-check.mjs"))
         env = {"PATH": os.pathsep.join([str(Path(OPENCODE).parent), str(Path(MCP).parent), os.environ["PATH"]]),
                "NVIDIA_API_KEY": "test-not-real",
                **{f"XDG_{key}_HOME": str(tmp_path / key.lower()) for key in ("DATA", "CONFIG", "CACHE", "STATE")}}
@@ -139,6 +142,9 @@ def test_failed_browser_startup_keeps_the_brief_and_continues_the_turn(tmp_path,
         pytest.skip("Needs Node and a POSIX shell")
     monkeypatch.setattr(tools, "MCP_CHECK", str(ROOT / "infra/coding/mcp-check.mjs"))
     monkeypatch.setattr(tools, "BROWSER_MCP", {"mcpServers": {"browser": {"command": "/missing-browser-binary", "args": []}}})
+    from dotrix_execution.engines import mcp as engines_mcp
+    monkeypatch.setattr(engines_mcp, "MCP_CHECK", str(ROOT / "infra/coding/mcp-check.mjs"))
+    monkeypatch.setattr(engines_mcp, "BROWSER_MCP", {"mcpServers": {"browser": {"command": "/missing-browser-binary", "args": []}}})
     binary = tmp_path / "opencode"
     binary.write_text("#!/bin/sh\nprintf '%s\\n' '{\"type\":\"text\",\"part\":{\"text\":\"Continued without a browser\"}}'\ncat\n")
     binary.chmod(0o700)
