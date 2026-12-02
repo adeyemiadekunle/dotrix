@@ -6,7 +6,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
 import { languageOf, useHighlight, type HighlightToken } from "@dotrix/ui/hooks/use-highlight";
 
-import { useCodingEvents, useCodingFile, useCodingTree, type CodingRun } from "@/lib/coding";
+import { useCodingEvents, useCodingFile, useCodingTerminal, useCodingTree, type CodingRun } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 
 import { desktop, desktopLocalActions, type LocalCodeProfile, useDesktopRunners, worktreeHere } from "../core/desktop";
@@ -105,8 +105,140 @@ export function TerminalView({ scope, run, enabled = true }: { scope: Scope | un
       {tree && run.runner_id && /(?:^|[/\\])\.sessions[/\\][^/\\]+[/\\][^/\\]+$/.test(tree) && (
         <LocalWorktreeActions key={tree} tree={tree} runnerId={run.runner_id} disabled={!enabled || run.status === "running" || run.status === "queued"} />
       )}
+      <InteractiveTerminal
+        key={`${run.id}:${tree ?? "cloud"}`}
+        scope={scope}
+        run={run}
+        tree={tree}
+        disabled={!enabled || (Boolean(tree) && (run.status === "running" || run.status === "queued"))}
+      />
       <CommandList entries={commands} working={run.status === "running"} />
     </>
+  );
+}
+
+interface ShellEntry {
+  id: number;
+  command: string;
+  cwd: string;
+  output: string;
+  exitCode: number | null;
+  failed: boolean;
+}
+
+function InteractiveTerminal({ scope, run, tree, disabled }: { scope: Scope | undefined; run: CodingRun; tree: string | null; disabled: boolean }) {
+  const bridge = tree && run.runner_id ? desktopLocalActions() : null;
+  const isLocal = Boolean(bridge && tree && run.runner_id);
+  const cloudExec = useCodingTerminal(scope, run.id);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [entries, setEntries] = useState<ShellEntry[]>([]);
+  const [history, setHistory] = useState<string[]>([]);
+  const [histIdx, setHistIdx] = useState<number>(-1);
+  const nextId = useRef(1);
+
+  if (!isLocal && (!scope || !run.base_sha)) return null;
+
+  const targetLabel = isLocal
+    ? `Local worktree: ${tree!.split(/[/\\]/).filter(Boolean).slice(-2).join("/")}`
+    : `Cloud workspace${run.branch ? ` (${run.branch})` : ""}`;
+
+  const runCommand = async (raw: string) => {
+    const command = raw.trim();
+    if (!command || busy || disabled) return;
+    setBusy(true);
+    setInput("");
+    setHistory((prev) => (prev[prev.length - 1] === command ? prev : [...prev.slice(-49), command]));
+    setHistIdx(-1);
+    try {
+      if (isLocal && bridge && tree && run.runner_id) {
+        const res = await bridge.exec(run.runner_id, tree, command);
+        const failed = res.timedOut || res.exitCode !== 0;
+        const output = res.output.trim() || (res.timedOut ? "Timed out after 60s." : res.exitCode === 0 ? "(no output)" : `Exited with code ${res.exitCode}`);
+        setEntries((prev) => [...prev, { id: nextId.current++, command, cwd: targetLabel, output, exitCode: res.exitCode, failed }]);
+      } else {
+        const res = await cloudExec.mutateAsync(command);
+        setEntries((prev) => [
+          ...prev,
+          { id: nextId.current++, command, cwd: res.cwd, output: res.output || "(no output)", exitCode: res.exit_code, failed: res.exit_code !== 0 },
+        ]);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Command failed";
+      setEntries((prev) => [...prev, { id: nextId.current++, command, cwd: targetLabel, output: message, exitCode: 1, failed: true }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="interactive-term" aria-label="Interactive shell">
+      <div className="interactive-term-bar">
+        <span className="interactive-term-target mono" title={tree ?? targetLabel}>
+          <Ic n="terminal" s={12} /> {targetLabel}
+        </span>
+        <div className="interactive-term-chips">
+          {(["git status", "git diff --stat", "ls"] as const).map((preset) => (
+            <button key={preset} type="button" className="btn btn-xs btn-ghost mono" disabled={busy || disabled} onClick={() => void runCommand(preset)}>
+              {preset}
+            </button>
+          ))}
+        </div>
+      </div>
+      {entries.length > 0 && (
+        <div className="interactive-term-log">
+          {entries.map((entry) => (
+            <div key={entry.id} className={`interactive-term-entry${entry.failed ? " is-failed" : ""}`}>
+              <div className="interactive-term-cmd mono">
+                <span className="faint">$</span> {entry.command}
+                {entry.exitCode !== null && entry.exitCode !== 0 && <span className="faint"> (exit {entry.exitCode})</span>}
+              </div>
+              <pre className="mono interactive-term-out">{entry.output}</pre>
+            </div>
+          ))}
+        </div>
+      )}
+      <form
+        className="interactive-term-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void runCommand(input);
+        }}
+      >
+        <span className="mono faint" aria-hidden="true">
+          $
+        </span>
+        <input
+          className="interactive-term-input mono"
+          value={input}
+          disabled={busy || disabled}
+          placeholder={isLocal ? "Run command in worktree (e.g. git status, pytest)…" : "Inspect cloud workspace (git status, git diff, ls, cat <path>)…"}
+          aria-label="Shell command"
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowUp" && history.length) {
+              e.preventDefault();
+              const next = histIdx === -1 ? history.length - 1 : Math.max(0, histIdx - 1);
+              setHistIdx(next);
+              setInput(history[next] ?? "");
+            } else if (e.key === "ArrowDown" && histIdx !== -1) {
+              e.preventDefault();
+              const next = histIdx + 1;
+              if (next >= history.length) {
+                setHistIdx(-1);
+                setInput("");
+              } else {
+                setHistIdx(next);
+                setInput(history[next] ?? "");
+              }
+            }
+          }}
+        />
+        <ActionButton type="submit" className="btn btn-xs btn-ghost" disabled={busy || disabled || !input.trim()}>
+          {busy ? "Running…" : "Run"}
+        </ActionButton>
+      </form>
+    </section>
   );
 }
 

@@ -22980,6 +22980,115 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/terminal": {
+      "post": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Run Coding Terminal",
+        "description": "Run a safe, read-only workspace inspection command (`git status`, `git diff`, `git log`, `ls`, `cat`, `pwd`)\nagainst the turn's prepared cloud repository snapshot.",
+        "operationId": "run_coding_terminal",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "coding_run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Coding Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodingTerminalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodingTerminalResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions/{session_id}/close": {
       "post": {
         "tags": [
@@ -34165,6 +34274,47 @@
           "status"
         ],
         "title": "CodingTaskRead"
+      },
+      "CodingTerminalRequest": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Command",
+            "description": "Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "CodingTerminalRequest"
+      },
+      "CodingTerminalResult": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "cwd": {
+            "type": "string",
+            "title": "Cwd"
+          },
+          "exit_code": {
+            "type": "integer",
+            "title": "Exit Code"
+          },
+          "output": {
+            "type": "string",
+            "title": "Output"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command",
+          "cwd",
+          "exit_code",
+          "output"
+        ],
+        "title": "CodingTerminalResult"
       },
       "CodingToolOption": {
         "properties": {

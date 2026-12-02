@@ -468,6 +468,17 @@ class CodingFile(BaseModel):
     too_large: bool = Field(description="Over 1 MB: not shown")
 
 
+class CodingTerminalRequest(BaseModel):
+    command: str = Field(default="", max_length=500, description="Single-line workspace inspection command (e.g. `git status`, `git diff --stat`, `ls`, `cat <path>`).")
+
+
+class CodingTerminalResult(BaseModel):
+    command: str
+    cwd: str
+    exit_code: int
+    output: str
+
+
 class SandboxNetworkUpdate(BaseModel):
     """A project's network policy: the hosts its coding sessions may reach besides the model API, within the
     workspace's limit. A new session pins it; follow-ups keep what their session pinned."""

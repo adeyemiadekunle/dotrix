@@ -244,6 +244,7 @@ interface LocalActionsBridge {
     profile(runnerId: string): Promise<LocalCodeProfile>;
     save(runnerId: string, profile: LocalCodeProfile): Promise<LocalCodeProfile | null>;
     run(runnerId: string, tree: string, action: keyof LocalCodeProfile): Promise<{ exitCode: number | null; output: string; timedOut: boolean }>;
+    exec(runnerId: string, tree: string, command: string): Promise<{ exitCode: number | null; output: string; timedOut: boolean }>;
   };
 }
 

@@ -48,6 +48,8 @@ from .schemas import (
     CodingRunRead,
     CodingSessionRead,
     CodingSessionUpdate,
+    CodingTerminalRequest,
+    CodingTerminalResult,
     CodingTree,
     RunnerHeartbeat,
     RunnerHeartbeatRead,
@@ -194,6 +196,17 @@ async def get_coding_run_file(
     """One file before a turn and after it (text; not binary files or ones over 1 MB)."""
     run = await coding.run_for(access, coding_run_id)
     return await TurnFiles(session, checkouts).file(access, run, path)
+
+
+@router.post("/runs/{coding_run_id}/terminal", responses=errors(409, 422))
+async def run_coding_terminal(
+    coding_run_id: uuid.UUID, data: CodingTerminalRequest, access: ProjectViewer, coding: Coding,
+    session: SessionDep, checkouts: Checkouts,
+) -> CodingTerminalResult:
+    """Run a safe, read-only workspace inspection command (`git status`, `git diff`, `git log`, `ls`, `cat`, `pwd`)
+    against the turn's prepared cloud repository snapshot."""
+    run = await coding.run_for(access, coding_run_id)
+    return await TurnFiles(session, checkouts).terminal(access, run, data.command)
 
 
 @router.post("/sessions/{session_id}/close", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403, 409))

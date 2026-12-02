@@ -542,6 +542,18 @@ export function useCodingTree(
   });
 }
 
+export function useCodingTerminal(scope: Scope | undefined, runId: string | undefined) {
+  return useMutation({
+    mutationFn: (command: string) =>
+      unwrap(
+        api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/terminal", {
+          params: { path: { ...path(scope!), coding_run_id: runId! } },
+          body: { command },
+        }),
+      ),
+  });
+}
+
 /** One file before a turn and after it (on this computer: in its worktree, as it is now). */
 export function useCodingFile(scope: Scope | undefined, runId: string | undefined, filePath: string | null, worktree: string | null = null, working = false) {
   const here = worktree ? desktop() : null;
