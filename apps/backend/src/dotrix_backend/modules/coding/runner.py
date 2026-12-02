@@ -1685,7 +1685,13 @@ def add_events(run: CodingRun, session: AsyncSession, *, events: list[dict[str, 
         ))
         run.event_count += 1
     if added:
-        run.events = (list(run.events) + added)[-MAX_EVENTS:]
+        combined = list(run.events) + added
+        tail = combined[-MAX_EVENTS:]
+        if not any(e.get("kind") == "plan" for e in tail):
+            latest_plan = next((e for e in reversed(combined) if e.get("kind") == "plan"), None)
+            if latest_plan is not None:
+                tail = [latest_plan, *tail[-(MAX_EVENTS - 1):]]
+        run.events = tail
 
 
 async def ready_for_acceptance(

@@ -4565,6 +4565,59 @@ textarea.onb2-input {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+.turn-plan {
+  margin: 0 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface-2, var(--bg-2));
+  overflow: hidden;
+}
+.turn-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.turn-plan-title {
+  font-weight: 600;
+}
+.turn-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px 12px 10px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.turn-plan-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.turn-plan-item > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.turn-plan-item.is-active {
+  color: var(--text);
+  font-weight: 500;
+}
+.turn-plan-item.is-done {
+  color: var(--text-3, var(--text-2));
+  text-decoration: line-through;
+  opacity: 0.78;
+}
 
 /* Responsive compositions share the design tokens; utility classes remain available for page layout. */
 @layer components {

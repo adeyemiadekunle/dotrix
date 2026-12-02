@@ -506,6 +506,38 @@ def describe(tool: str, args: dict[str, Any], root: Path | None = None) -> str |
 
 STEER_STATES = frozenset({"sent", "accepted", "delivered", "cancelled", "rejected"})
 
+_PLAN_STATUS_MAP = {
+    "completed": "completed",
+    "done": "completed",
+    "in_progress": "in_progress",
+    "in-progress": "in_progress",
+    "active": "in_progress",
+    "running": "in_progress",
+    "pending": "pending",
+    "todo": "pending",
+    "not_started": "pending",
+}
+
+
+def _plan_event(entries: Any) -> dict[str, Any] | None:
+    if not isinstance(entries, list):
+        return None
+    items: list[dict[str, str]] = []
+    for raw in entries[:30]:
+        if not isinstance(raw, dict):
+            continue
+        title = _clip(str(raw.get("content") or raw.get("title") or raw.get("text") or raw.get("subject") or "").strip(), 200)
+        if not title:
+            continue
+        if isinstance(raw.get("completed"), bool):
+            status = "completed" if raw["completed"] else "pending"
+        else:
+            status = _PLAN_STATUS_MAP.get(str(raw.get("status") or "").strip().lower(), "pending")
+        items.append({"title": title, "status": status})
+    if not items:
+        return None
+    return {"kind": "plan", "text": json.dumps(items, ensure_ascii=False, separators=(",", ":")), "ref": "turn-plan"}
+
 
 def drop_steer(inbox: Path, key: str, text: str) -> bool:
     """A person's message into the turn's inbox, as the local driver reads it: a dot-file, then renamed. False when
@@ -565,6 +597,12 @@ def _parse_line(line: str, out: Outcome) -> None:
             name = str(tool_info["name"])
             params = tool_info.get("parameters") if isinstance(tool_info.get("parameters"), dict) else {}
             ref = str(tool_info.get("id") or f"agy-step-{update.get('step_index', '')}")
+            if name == "update_steps":
+                if ref not in out.tools_seen:
+                    out.tools_seen.add(ref)
+                    if plan := _plan_event(params.get("steps")):
+                        out.events.append(plan)
+                return
             is_cmd = name in ("run_command", "shell", "bash")
             if ref not in out.tools_seen:
                 out.tools_seen.add(ref)
@@ -600,11 +638,14 @@ def _parse_line(line: str, out: Outcome) -> None:
             out.summary = str(res["response"])
         return
     kind = event.get("type")
-    if kind in ("item.started", "item.completed"):  # Codex exec
+    if kind in ("item.started", "item.updated", "item.completed"):  # Codex exec
         item = event.get("item") or {}
         identity = str(item.get("id") or "")
         item_kind = item.get("type")
-        if item_kind == "agent_message" and kind == "item.completed":
+        if item_kind == "todo_list":
+            if plan := _plan_event(item.get("items")):
+                out.events.append(plan)
+        elif item_kind == "agent_message" and kind == "item.completed":
             out.summary = item.get("text") or out.summary
             if item.get("text"):
                 out.events.append({"kind": "text", "text": item["text"][:4000]})
@@ -645,6 +686,9 @@ def _parse_line(line: str, out: Outcome) -> None:
         out.events.append({"kind": "error", "text": str((event.get("error") or {}).get("message") or "The local turn failed")[:4000]})
     elif kind == "delta" and isinstance(event.get("text"), str):  # fx's local driver: a piece of Kai's message
         out.live = (out.live + event["text"])[-LIVE_CHARS:]
+    elif kind == "plan" and isinstance(event.get("entries"), list):  # fx's local ACP driver: live task checklist
+        if plan := _plan_event(event["entries"]):
+            out.events.append(plan)
     elif kind == "stream_event" and not event.get("parent_tool_use_id"):  # Claude Code's partial messages: Kai's own
         delta = (event.get("event") or {}).get("delta") or {}
         if delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
@@ -685,6 +729,10 @@ def _parse_line(line: str, out: Outcome) -> None:
             if item.get("type") == "text" and item.get("text") and helper is None:
                 out.events.append({"kind": "text", "text": item["text"][:4000]})
             elif item.get("type") == "tool_use":
+                if item.get("name") == "TodoWrite" and helper is None and isinstance(item.get("input"), dict):
+                    if plan := _plan_event(item["input"].get("todos")):
+                        out.events.append(plan)
+                    continue
                 ref = str(item.get("id") or "") if item.get("name") == "Bash" else ""
                 if ref:
                     out.commands.add(ref)
@@ -719,6 +767,10 @@ def _parse_line(line: str, out: Outcome) -> None:
     elif kind == "tool_use":  # OpenCode
         part = event.get("part") or {}
         state = part.get("state") or {}
+        if part.get("tool") in ("todowrite", "TodoWrite") and isinstance(state.get("input"), dict):
+            if plan := _plan_event(state["input"].get("todos")):
+                out.events.append(plan)
+            return
         command = part.get("tool") in ("shell", "bash")
         ref = str(part.get("callID") or part.get("id") or "") if command else ""
         if said := describe(str(part.get("tool")), state.get("input") or {}, out.root):

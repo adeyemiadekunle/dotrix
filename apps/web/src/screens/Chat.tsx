@@ -109,6 +109,8 @@ import { toast } from "../ui/toast";
 import { CODING_AGENT, CODING_TOOLS } from "../core/team";
 import { CODING_VIEWS, CodingPanes, codingPaneType, newCodingPane, useActivePane, type CodingPaneId, type CodingView } from "../components/SidePanel";
 import { BackgroundTasks, KaiBackground } from "../components/BackgroundTasks";
+import { TurnPlan } from "../components/TurnPlan";
+import { extractTurnPlan } from "../core/turnPlan";
 import { SessionDetails, modeName } from "../components/SessionDetails";
 import { useConversationTasks, useReviewRunQueries, useReviewRuns, type SpecialistTask } from "@/lib/team";
 import { SessionTabs } from "../components/SessionTabs";
@@ -2293,8 +2295,9 @@ function KaiTurn({
   shotSrc: (runId: string, index: number) => string;
   writing?: string; // the message Kai is writing now, as it's written (`useCodingLive`)
 }) {
-  // output: under its command; background tasks: listed on their own (KaiBackground)
-  const steps = turn.events.filter((e) => e.kind !== "text" && !e.kind.startsWith("output") && !e.kind.startsWith("background-"));
+  // output: under its command; background tasks: listed on their own (KaiBackground); plan: rendered by TurnPlan
+  const steps = turn.events.filter((e) => e.kind !== "text" && e.kind !== "plan" && !e.kind.startsWith("output") && !e.kind.startsWith("background-"));
+  const hasPlan = extractTurnPlan(turn.events).length > 0;
   const working = turn.status === "running";
   const liveText = !turn.summary
     ? working && writing?.trim()
@@ -2331,32 +2334,37 @@ function KaiTurn({
       >
         {asked}
       </ChatMessage>
-      {(steps.length > 0 || replyText || turn.error) && (
+      {(steps.length > 0 || hasPlan || replyText || turn.error) && (
         <ChatTranscriptReply
           avatar={<Av id={CODING_AGENT.id} cls="sm" tip={false} />}
           author={CODING_AGENT.name}
           bubbleProps={{ className: "md kt-markdown" }}
           beforeBody={
-            steps.length > 0 ? (
-              <Trace className="agent-trace kt-trace">
-                <TraceCollapsible>
-                  <TraceCollapsibleTrigger>
-                    <TraceLine status={working ? "running" : undefined}>
-                      <TraceIcon>{working ? <Ic n="spinner-gap" cls="animate-spin" /> : <Ic n="list-checks" />}</TraceIcon>
-                      <TraceTitle>{working ? (steps.at(-1)?.text ?? "Working") : stepsSummary(turn.events, turn.status)}</TraceTitle>
-                    </TraceLine>
-                  </TraceCollapsibleTrigger>
-                  <TraceCollapsibleContent>
-                    <ToolCalls
-                      events={turn.events.slice(-200)}
-                      running={working}
-                      onPath={(path) => onPath(path, turn.id)}
-                      known={turn.files_changed.map(fileOf)}
-                      render={(text) => <PathLinks text={text} paths={turn.files_changed.map(fileOf)} onPath={(path) => onPath(path, turn.id)} />}
-                    />
-                  </TraceCollapsibleContent>
-                </TraceCollapsible>
-              </Trace>
+            steps.length > 0 || hasPlan ? (
+              <>
+                {hasPlan && <TurnPlan events={turn.events} running={working} />}
+                {steps.length > 0 && (
+                  <Trace className="agent-trace kt-trace">
+                    <TraceCollapsible>
+                      <TraceCollapsibleTrigger>
+                        <TraceLine status={working ? "running" : undefined}>
+                          <TraceIcon>{working ? <Ic n="spinner-gap" cls="animate-spin" /> : <Ic n="list-checks" />}</TraceIcon>
+                          <TraceTitle>{working ? (steps.at(-1)?.text ?? "Working") : stepsSummary(turn.events, turn.status)}</TraceTitle>
+                        </TraceLine>
+                      </TraceCollapsibleTrigger>
+                      <TraceCollapsibleContent>
+                        <ToolCalls
+                          events={turn.events.slice(-200)}
+                          running={working}
+                          onPath={(path) => onPath(path, turn.id)}
+                          known={turn.files_changed.map(fileOf)}
+                          render={(text) => <PathLinks text={text} paths={turn.files_changed.map(fileOf)} onPath={(path) => onPath(path, turn.id)} />}
+                        />
+                      </TraceCollapsibleContent>
+                    </TraceCollapsible>
+                  </Trace>
+                )}
+              </>
             ) : undefined
           }
           body={

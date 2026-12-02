@@ -539,8 +539,14 @@ function onUpdate(update) {
       }
       break;
     }
+    case "plan": {
+      if (Array.isArray(update.entries)) {
+        emit({ type: "plan", entries: update.entries });
+      }
+      break;
+    }
     default:
-      break; // plans, usage of the context, titles, commands: not what the session shows
+      break; // usage of the context, titles, commands: not what the session shows
   }
 }
 

@@ -463,6 +463,8 @@ async def run(profile: Path, browser: Path | None = None, steer_dir: Path | None
                         text.append(update["content"]["text"])
                         if update["content"]["text"]:  # the piece as it comes, for Code to show live
                             emit("delta", text=update["content"]["text"])
+                    elif kind == "plan" and isinstance(update.get("entries"), list):
+                        emit("plan", entries=update["entries"])
                     elif kind in ("tool_call", "tool_call_update"):
                         identity = str(update.get("toolCallId", ""))
                         if kind == "tool_call" and identity not in calls:
