@@ -18,6 +18,12 @@ function workspace(repo = root) {
   return packages;
 }
 
+function featureName(targetPath, featuresRoot) {
+  const rel = path.relative(featuresRoot, targetPath);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+  return rel.split(path.sep)[0] || null;
+}
+
 export function inspect(source, filename, owner, packages) {
   const failures = [];
   const tree = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
@@ -41,6 +47,19 @@ export function inspect(source, filename, owner, packages) {
       ) {
         failures.push(`cross-application filesystem import ${specifier}`);
         return;
+      }
+      if (owner.name === "@dotrix/web") {
+        const featuresRoot = path.join(owner.folder, "src", "features");
+        const fromFeature = featureName(filename, featuresRoot);
+        const toFeature = featureName(destination, featuresRoot);
+        if (fromFeature && toFeature && fromFeature !== toFeature) {
+          const toRel = path.relative(path.join(featuresRoot, toFeature), destination);
+          const isBarrel = toRel === "" || toRel === "index" || toRel === "index.ts" || toRel === "index.tsx";
+          if (!isBarrel) {
+            failures.push(`feature ${fromFeature} must import ${toFeature} through its public index barrel, not internal files`);
+            return;
+          }
+        }
       }
     }
     const other = packages.find((pkg) =>
