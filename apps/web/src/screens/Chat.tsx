@@ -113,6 +113,7 @@ import { SessionDetails, modeName } from "../components/SessionDetails";
 import { useConversationTasks, useReviewRunQueries, useReviewRuns, type SpecialistTask } from "@/lib/team";
 import { SessionTabs } from "../components/SessionTabs";
 import {
+  codingSlashSkills,
   CommandMenu,
   EffortPick,
   matchingCommands,
@@ -1702,10 +1703,7 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   const effortLevels = model ? (liveSession ? avail?.efforts?.[model] : SAMPLE_EFFORTS[model]) : undefined;
   const effort = chosenEffort && effortLevels?.levels.some((l) => l.name === chosenEffort) ? chosenEffort : null;
   const registry = useApi(skillRegistry, [live.ws?.id]).data;
-  const enabledSkills = useMemo(
-    () => (registry?.items ?? []).filter((s) => s.enabled).map((s) => ({ id: s.id, name: s.name, description: s.description })),
-    [registry],
-  );
+  const enabledSkills = useMemo(() => codingSlashSkills(registry?.items), [registry]);
   const commands = cmd === null ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", skills: enabledSkills });
   useEffect(() => {
     if (codingMode === "plan" && helper && SLASH_COMMANDS.find((c) => c.worker === helper)?.commands) setHelper(null);
@@ -2611,10 +2609,7 @@ export function Session({ cs }: { cs: CodingSession }) {
     setHelper(null);
   };
   const sessionRegistry = useApi(skillRegistry, [live.ws?.id]).data;
-  const sessionSkills = useMemo(
-    () => (sessionRegistry?.items ?? []).filter((s) => s.enabled).map((s) => ({ id: s.id, name: s.name, description: s.description })),
-    [sessionRegistry],
-  );
+  const sessionSkills = useMemo(() => codingSlashSkills(sessionRegistry?.items), [sessionRegistry]);
   const followCommands = cmd === null || working ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", issues: false, skills: sessionSkills });
   const runFollowCommand = (name: string) => {
     const cleaned = withoutTrigger(ask);

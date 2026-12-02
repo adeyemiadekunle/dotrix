@@ -1322,7 +1322,7 @@ class _ChatSession:
 
     def __init__(self, project: str, thread: str | None, *, agent: str, model: str | None, work_mode: str | None,
                  approval_mode: str | None, runtime: str | None) -> None:
-        self.project_root = Path(project).expanduser().resolve()
+        self.project_root = Path(os.path.abspath(registry.resolve(project))).resolve()
         self.state, self.client = _platform_agent(project)
         self.thread, self.agent, self.model, self.runtime = thread, agent, model, runtime
         self.work_mode, self.approval_mode = work_mode, approval_mode

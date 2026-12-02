@@ -55,3 +55,19 @@ def test_chat_slash_file_folder_and_skills(tmp_path: Path, capsys) -> None:
 
     assert session.command("/skills clear") is True
     assert session.attached_context == ["File: src/app.py", "Folder: src/"]
+
+
+def test_chat_session_resolves_registered_project_name(tmp_path: Path, monkeypatch) -> None:
+    import dotrix_cli.cli as cli_mod
+
+    repo = tmp_path / "linked-repo"
+    (repo / "src").mkdir(parents=True)
+    (repo / "src" / "main.py").write_text("x = 1\n", encoding="utf-8")
+
+    monkeypatch.setattr(cli_mod.registry, "resolve", lambda name: str(repo) if name == "my-app" else name)
+    monkeypatch.setattr(cli_mod, "_platform_agent", lambda _p: (SimpleNamespace(workspace_id="ws-1"), SimpleNamespace()))
+
+    session = _ChatSession("my-app", None, agent="auto", model=None, work_mode=None, approval_mode=None, runtime=None)
+    assert session.project_root == repo.resolve()
+    assert session.command("/file src/main.py") is True
+    assert session.attached_context == ["File: src/main.py"]

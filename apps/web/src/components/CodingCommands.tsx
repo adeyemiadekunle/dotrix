@@ -21,6 +21,15 @@ export interface SlashSkillOption {
   description: string;
 }
 
+/** Skills from the workspace registry that Kai can run in Code (enabled and either universal or naming `coding`). */
+export function codingSlashSkills(
+  items: readonly Pick<Schemas["SkillRegistryItemRead"], "id" | "name" | "description" | "enabled" | "agents">[] | undefined,
+): SlashSkillOption[] {
+  return (items ?? [])
+    .filter((s) => s.enabled && (s.agents.length === 0 || s.agents.includes("coding")))
+    .map((s) => ({ id: s.id, name: s.name, description: s.description }));
+}
+
 /** What `/` offers in Code's message box: Kai's workers, picking an issue, and enabled skills. */
 export const SLASH_COMMANDS: SlashCommandItem[] = [
   { cmd: "explore", worker: "explorer", label: "Explore", hint: "Explore codebase (read-only)" },
