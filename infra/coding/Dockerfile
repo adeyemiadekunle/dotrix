@@ -10,7 +10,7 @@
 FROM node:22-bookworm
 
 # The CLIs, installed globally; their binaries are what the provider profiles allow to reach
-# the model APIs (see dotrix-claude-code.yaml and dotrix-codex.yaml). Pinned like OpenCode and fx, because
+# the model APIs (see policies/dotrix-claude-code.yaml and policies/dotrix-codex.yaml). Pinned like OpenCode and fx, because
 # modules/coding/tools.py reads their headless events and passes their flags. Claude Code 2.1.323 and Codex
 # 0.169.0 (2026-11-13) gave the same parsed steps, output, usage and resume as the versions run on real
 # models (Claude Code 2.1.296 on Claude Haiku 5.5; Codex 0.166.0 on GPT-5.5, 2026-10-31), against a scripted

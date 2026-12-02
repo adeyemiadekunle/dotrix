@@ -1,5 +1,5 @@
 # OpenShell provider profile for dotrix's coding runs with Kai on fx, on DeepSeek. Import it once per gateway:
-#   openshell provider profile import -f infra/coding/dotrix-fx-deepseek.yaml --global
+#   openshell provider profile import -f infra/coding/policies/dotrix-fx-deepseek.yaml --global
 # Coding runs on fx with a DeepSeek model attach a provider of this type, made from the
 # run's DEEPSEEK_API_KEY: the sandbox sees a placeholder, and OpenShell's proxy puts the key on requests to
 # api.deepseek.com from fx only (fx-acp.mjs starts it; node itself never calls the model).

@@ -78,7 +78,7 @@ The policy and profiles follow OpenShell's schema reference (v0.1.10) and haven'
 new Claude Code session has `.claude/settings.json` rules for the `openshell` CLI. Once these pass,
 remove the broad `docker run *` rule from that file.
 
-- [ ] **Provider profiles.** Each `infra/coding/dotrix-*.yaml` lints and imports (`openshell provider profile lint -f`, then `import`), and a turn on each engine reaches its model through its provider.
+- [ ] **Provider profiles.** Each `infra/coding/policies/dotrix-*.yaml` lints and imports (`openshell provider profile lint -f`, then `import`), and a turn on each engine reaches its model through its provider.
 - [ ] **Project hosts.** The policy's `tls: skip` endpoints, `**.domain` wildcards and the `/**` binary rule let any program reach the session's hosts and nothing else.
 - [ ] **Host secrets.** The per-turn secret profile imports. `auth_style: bearer` and `auth_style: header` with `header_name` each put the real value in the header. An inspected endpoint (`protocol: rest`) for a secret's host works beside relayed `**.domain` endpoints, including one that covers it.
 - [ ] **Setup-only secrets.** `openshell sandbox provider detach <sandbox> <provider>` is the right command and takes effect for processes started afterwards. If the command is different, fix `OpenShellSession.drop_secrets`. Until then every turn with a setup-only secret stops safely before Kai runs. Also confirm the expected limitation: the secret's host is unreachable after setup.

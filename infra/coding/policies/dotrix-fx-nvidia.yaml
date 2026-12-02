@@ -1,5 +1,5 @@
 # OpenShell provider profile for dotrix's coding runs with Kai on fx, on NVIDIA. Import it once per gateway:
-#   openshell provider profile import -f infra/coding/dotrix-fx-nvidia.yaml --global
+#   openshell provider profile import -f infra/coding/policies/dotrix-fx-nvidia.yaml --global
 # Coding runs on fx with an NVIDIA model attach a provider of this type, made from the
 # run's NVIDIA_API_KEY: the sandbox sees a placeholder, and OpenShell's proxy puts the key on requests to
 # integrate.api.nvidia.com from fx only (fx-acp.mjs starts it; node itself never calls the model).

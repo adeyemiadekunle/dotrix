@@ -1,5 +1,5 @@
 # OpenShell provider profile for dotrix's coding runs with OpenCode on Anthropic. Import it once per gateway:
-#   openshell provider profile import -f infra/coding/dotrix-opencode-anthropic.yaml --global
+#   openshell provider profile import -f infra/coding/policies/dotrix-opencode-anthropic.yaml --global
 # Coding runs with DOTRIX_CODING_AGENT=opencode and a Anthropic model attach a provider of this type to
 # each sandbox, made from the run's ANTHROPIC_API_KEY: the sandbox sees a placeholder, and OpenShell's
 # proxy puts the key on requests to api.anthropic.com from OpenCode's binaries only.
