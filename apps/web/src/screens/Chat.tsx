@@ -34,6 +34,7 @@ import {
   providerName,
   runTitle,
   useContinueRun,
+  useCompactThread,
   useRunSteps,
   useModels,
   useChatRuntimeOptions,
@@ -1279,6 +1280,8 @@ function Conversation({ id, projectId }: { id: string; projectId: string | null 
   const crossStream = useCrossStream(ws, working?.id ?? "", !projectId && active);
   const stream = projectId ? ownStream : crossStream;
   const send = useSendMessage(scope);
+  const compact = useCompactThread(scope);
+  const models = useModels(ws).data ?? [];
   const sendCross = useSendCross(ws);
   const stop = useStopRun(scope);
   const stopCross = useStopCross(ws);
@@ -1302,7 +1305,23 @@ function Conversation({ id, projectId }: { id: string; projectId: string | null 
   const coded = (useCodingSessions(ws, Boolean(projectId)).data ?? []).filter((c) => c.thread_id === id);
   const anchorOf = (c: CodingSession) => runs.filter((r) => ms(r.created_at) <= ms(c.started_at)).at(-1)?.id ?? last?.id;
   const latestPlan = plans.at(-1);
+  const currentModel = last?.conversation_model ?? last?.model ?? undefined;
+  const runCompact = async (opts?: { model?: string; instructions?: string }) => {
+    if (!projectId || !p || active || awaitingApproval || compact.isPending) return;
+    try {
+      const next = await compact.mutateAsync({ threadId: id, model: opts?.model ?? null, instructions: opts?.instructions ?? null });
+      toast(opts?.model ? `Switched model to ${modelName(opts.model)}` : "Compacted conversation", { kind: "info" });
+      go("chat", { thread: next.thread_id, project: p.key });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Couldn't compact this conversation", { kind: "err" });
+    }
+  };
   const say = (message: string, m: WorkMode = mode) => {
+    const trimmed = message.trim();
+    if (projectId && /^\/compact(?:\s|$)/i.test(trimmed)) {
+      const focus = trimmed.replace(/^\/compact\s*/i, "").trim();
+      return runCompact({ instructions: focus || undefined });
+    }
     if (inputBusy) {
       const kind = awaitingApproval ? "queue" : inputKind;
       const retry = retryInput.current;
@@ -1353,6 +1372,18 @@ function Conversation({ id, projectId }: { id: string; projectId: string | null 
             </span>
           )}
           <span className="sp" />
+          {projectId && (
+            <ActionButton
+              className="btn btn-xs btn-ghost"
+              disabled={active || awaitingApproval || compact.isPending}
+              onClick={() => void runCompact()}
+              aria-label="Compact conversation"
+              data-tip="Compact conversation into a fresh continuation thread"
+            >
+              <Ic n="list-checks" s={13} />
+              {compact.isPending ? "Compacting…" : "Compact"}
+            </ActionButton>
+          )}
           <ActionButton className="ibtn ibtn-sm" onClick={() => copyText(location.href)} aria-label="Copy link to conversation" data-tip="Copy link">
             <Ic n="link" s={14} />
           </ActionButton>
@@ -1418,9 +1449,17 @@ function Conversation({ id, projectId }: { id: string; projectId: string | null 
                   }))}
               />
               <Composer
-                placeholder="Ask Nova, or type @ to pick a mode"
+                placeholder="Ask Nova, or type /compact or @ to pick a mode"
                 agent={agent}
-                model={last?.conversation_model ?? last?.model ?? undefined}
+                model={currentModel}
+                models={projectId ? models.map((m) => [m.id, m.name] as [string, string]) : undefined}
+                setModel={
+                  projectId && !active && !awaitingApproval && !compact.isPending
+                    ? (nextModel) => {
+                        if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
+                      }
+                    : undefined
+                }
                 context={p?.name ?? "General"}
                 onSend={(q) => say(q)}
                 mode={projectId ? mode : undefined}

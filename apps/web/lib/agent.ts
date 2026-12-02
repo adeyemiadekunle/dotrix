@@ -218,6 +218,20 @@ export function useSendMessage(scope: Scope | undefined) {
   );
 }
 
+/** Compact an existing project conversation into a fresh continuation thread, optionally switching models. */
+export function useCompactThread(scope: Scope | undefined) {
+  return useAgentMutation(
+    scope,
+    (s, { threadId, model = null, instructions = null }: { threadId: string; model?: string | null; instructions?: string | null }) =>
+      unwrap(
+        api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/compact", {
+          params: { path: { ...path(s), thread_id: threadId } },
+          body: { model, instructions },
+        }),
+      ),
+  );
+}
+
 /** A conversation's plan versions, first to latest; `stamp` (its finished runs) refetches them after a run. */
 export function useThreadPlans(scope: Scope | undefined, threadId: string | null, stamp: number) {
   return useQuery({

@@ -1378,13 +1378,43 @@ class _ChatSession:
             self.attach_path(arg, want_dir=True)
         elif name == "/skills":
             self.handle_skills(arg)
+        elif name == "/compact":
+            self.compact_thread(instructions=arg or None)
+        elif name == "/model":
+            self.switch_model(arg)
         else:
             typer.secho(
-                "Commands: /mode NAME, /file PATH, /folder PATH, /skills [ID], /approvals NAME, "
-                "/agent NAME, /plans, /build [VERSION], /continue [later], /new, /quit",
+                "Commands: /mode NAME, /model [ID], /compact [FOCUS], /file PATH, /folder PATH, "
+                "/skills [ID], /approvals NAME, /agent NAME, /plans, /build [VERSION], /continue [later], /new, /quit",
                 fg=typer.colors.RED,
             )
         return True
+
+    def compact_thread(self, *, model: str | None = None, instructions: str | None = None) -> None:
+        if not self.thread:
+            typer.secho("Start a conversation first before compacting.", fg=typer.colors.YELLOW)
+            return
+        run = _platform_call(lambda: self.client.compact(self.thread, model=model, instructions=instructions))
+        self.thread = run["thread_id"]
+        if run.get("conversation_model"):
+            self.model = run["conversation_model"]
+        self.limited = None
+        typer.secho(
+            f"Compacted conversation{f' onto {self.model}' if model else ''}.",
+            fg=typer.colors.GREEN,
+        )
+        self.follow(run)
+
+    def switch_model(self, raw: str) -> None:
+        target = raw.strip()
+        if not target:
+            typer.echo(f"Model: {self.model or 'default'}. Use /model <provider:model> to switch.")
+            return
+        if self.thread and target != self.model:
+            self.compact_thread(model=target)
+        else:
+            self.model = target
+            typer.echo(f"Model set to {target}.")
 
     def attach_path(self, raw: str, *, want_dir: bool) -> None:
         if not raw:

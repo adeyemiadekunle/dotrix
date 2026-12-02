@@ -42,6 +42,7 @@ from .schemas import (
     RunCreate,
     RunEventPage,
     RunStopRead,
+    ThreadCompactRequest,
     ThreadRead,
     ThreadRename,
     TriageRequest,
@@ -221,6 +222,14 @@ async def list_thread_plans(thread_id: uuid.UUID, access: Chatter, agents: Agent
 async def rename_thread(thread_id: uuid.UUID, data: ThreadRename, access: Chatter, agents: Agents) -> ThreadRead:
     """Rename a conversation."""
     return await agents.rename_thread(access, thread_id, data)
+
+
+@router.post("/threads/{thread_id}/compact", status_code=status.HTTP_202_ACCEPTED, responses=errors(403, 404, 409, 422, 503))
+async def compact_thread(
+    thread_id: uuid.UUID, data: ThreadCompactRequest, access: Chatter, agents: Agents
+) -> AgentRunRead:
+    """Compact a conversation's history into a fresh continuation thread, optionally switching to a new model."""
+    return await agents.compact_thread(access, thread_id, data)
 
 
 @router.get("/approvals")
