@@ -1,1 +1,1 @@
-export { chatPromptReceipt, codePromptReceipt, type PromptReceipt } from "../shared/conversation/promptMeta";
+export { chatPromptReceipt, codePromptReceipt, type PromptReceipt } from "../shared/conversation";

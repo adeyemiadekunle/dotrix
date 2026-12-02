@@ -87,8 +87,7 @@ import { allowed, approvalModes, defaultApproval, canManageIssues } from "../cor
 import { openPop, openTask } from "../core/actions";
 import { desktop, desktopBrowser, useBrowserSettings, useDesktopRunners, type DesktopRunner } from "../core/desktop";
 import { Ic } from "../core/icons";
-import { chatPromptReceipt, codePromptReceipt, type PromptReceipt } from "../core/promptMeta";
-import { chatInitLabel, codeInitLabel } from "../core/sessionStatus";
+import { chatInitLabel, chatPromptReceipt, codeInitLabel, codePromptReceipt, type PromptReceipt } from "../shared/conversation";
 import { newProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
 import { ago, greeting } from "../core/utils";

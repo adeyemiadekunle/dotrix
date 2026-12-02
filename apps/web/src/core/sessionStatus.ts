@@ -1,1 +1,1 @@
-export { chatInitLabel, codeInitLabel } from "../shared/conversation/sessionStatus";
+export { chatInitLabel, codeInitLabel } from "../shared/conversation";
