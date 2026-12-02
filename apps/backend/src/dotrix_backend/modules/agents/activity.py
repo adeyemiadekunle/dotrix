@@ -50,6 +50,7 @@ STAGE_LABELS = {
     "evidence": "Gathering the evidence",
     "diff": "Reading the changes",
     "blast_radius": "Working out what the change could affect",
+    "standards": "Checking against engineering standards",
     "findings": "Writing up the findings",
     "change": "Understanding the change",
     "affected": "Finding the documents it affects",
