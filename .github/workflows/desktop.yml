@@ -153,8 +153,7 @@ jobs:
     needs: changes
     if: >-
       (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
-      (github.event_name == 'workflow_dispatch' && (inputs.staging != true || inputs.artifact == 'cli')) ||
-      (inputs.release_tag != '' && inputs.staging != true) ||
+      ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
     strategy:
       fail-fast: false
