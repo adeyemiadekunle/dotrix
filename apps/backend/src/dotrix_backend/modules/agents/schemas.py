@@ -435,6 +435,19 @@ class ThreadRename(BaseModel):
     title: str = Field(min_length=1, max_length=120)
 
 
+class ThreadCompactRequest(BaseModel):
+    model: str | None = Field(
+        default=None,
+        max_length=100,
+        description="Optional new model to switch to in the compacted continuation conversation.",
+    )
+    instructions: str | None = Field(
+        default=None,
+        max_length=2_000,
+        description="Optional focus instructions to carry into the compacted conversation.",
+    )
+
+
 class PlanTaskRead(BaseModel):
     title: str
     detail: str

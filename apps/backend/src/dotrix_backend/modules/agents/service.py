@@ -79,6 +79,7 @@ from .schemas import (
     RunStopRead,
     SourceRead,
     StageUsage,
+    ThreadCompactRequest,
     ThreadRead,
     ThreadRename,
     ToolUsage,
@@ -934,6 +935,69 @@ class AgentService:
             raise ThreadBusy(
                 "This thread has a run in progress or waiting for approval; finish it first"
             )
+
+    async def compact_thread(
+        self, access: ProjectAccess, thread_id: uuid.UUID, data: ThreadCompactRequest
+    ) -> AgentRunRead:
+        """Compact a conversation's history into a fresh continuation thread, optionally switching models."""
+        await self._check_thread(access.project.id, thread_id, access.member)
+        runs = list(await self.session.scalars(
+            select(AgentRun)
+            .where(
+                AgentRun.project_id == access.project.id,
+                AgentRun.thread_id == thread_id,
+                AgentRun.parent_run_id.is_(None),
+                runs_visible_to(access.member),
+            )
+            .order_by(AgentRun.created_at, AgentRun.id)
+        ))
+        if not runs:
+            raise NotFound("Thread not found in this project")
+        first = runs[0]
+        last = runs[-1]
+        base_title = (first.title or title_from_message(first.message)).strip()
+        suffix = " (compacted)"
+        title = base_title if base_title.endswith(suffix) else f"{base_title[: 180 - len(suffix)]}{suffix}"
+        target_model = data.model.strip() if data.model and data.model.strip() else (first.conversation_model or access.project.model)
+        brief = compact_thread_summary(runs, instructions=data.instructions, switched_model=data.model)
+        return await self.start_run(
+            access,
+            RunCreate(
+                message=brief,
+                model=target_model,
+                work_mode=last.work_mode,
+                approval_mode=last.approval_mode,
+            ),
+            title=title,
+        )
+
+
+def compact_thread_summary(
+    runs: list[AgentRun], *, instructions: str | None = None, switched_model: str | None = None
+) -> str:
+    """Build a bounded markdown handoff brief from a conversation's prior turns."""
+    lines = ["Continue from the compacted conversation context below. Confirm briefly and wait for the next instruction unless asked to act."]
+    if switched_model and switched_model.strip():
+        lines.append(f"Model switched to `{switched_model.strip()}` for this continuation.")
+    if instructions and instructions.strip():
+        lines.append(f"Focus: {instructions.strip()[:1_000]}")
+    lines.append("")
+    lines.append("## Prior conversation summary")
+    # Keep the first user ask and the most recent turns within a strict 6,000-char budget.
+    selected = runs if len(runs) <= 8 else [runs[0], *runs[-7:]]
+    budget = 5_200
+    used = 0
+    for idx, r in enumerate(selected, start=1):
+        ask = " ".join((r.message or "").split())[:400]
+        reply = " ".join((r.response or "").split())[:600]
+        block = f"{idx}. **User:** {ask}"
+        if reply:
+            block += f"\n   **Nova:** {reply}"
+        if used + len(block) > budget:
+            break
+        lines.append(block)
+        used += len(block)
+    return "\n".join(lines)[:6_000]
 
 
 def _outputs(run: AgentRun) -> list[RunOutputRead]:

@@ -109,6 +109,15 @@ class PlatformAgent:
         """The conversation's saved plan versions."""
         return self.client.get(f"{self.base}/threads/{thread_id}/plans")
 
+    def compact(self, thread_id: str, *, model: str | None = None, instructions: str | None = None) -> dict:
+        """Compact a conversation into a fresh continuation thread, optionally switching models."""
+        body: dict[str, Any] = {}
+        if model:
+            body["model"] = model
+        if instructions:
+            body["instructions"] = instructions
+        return self.client.post(f"{self.base}/threads/{thread_id}/compact", body)
+
     def continue_run(self, run_id: str, *, when_reset: bool = False) -> dict:
         """Go on with a run that stopped at its model's limit: now, or once the limit resets."""
         return self.client.post(f"{self.base}/runs/{run_id}/continue", {"when_reset": when_reset})
