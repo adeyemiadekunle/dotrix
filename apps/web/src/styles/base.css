@@ -1,0 +1,469 @@
+/* dotrix's own surfaces (chat, proposed changes, diffs), on the design's tokens (design.css). */
+@layer components {
+  .chat-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .chat-scroll {
+    flex: 1;
+    overflow-y: auto;
+  }
+  /* A conversation and the selected turn's work beside it. */
+  .conv {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+  .conv-main {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+  .side-panel {
+    display: flex;
+    flex-direction: column;
+    width: 340px;
+    flex-shrink: 0;
+    border-left: 1px solid var(--border);
+    background: var(--bg);
+    min-height: 0;
+  }
+  .side-panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 12px;
+  }
+  .side-panel {
+    position: relative;
+  }
+  .side-panel-split {
+    position: absolute;
+    inset: 0 auto 0 -3px;
+    width: 6px;
+    z-index: 2;
+  }
+  /* Changes: each file's diff */
+  .kp-file {
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    margin-bottom: 8px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+  .kp-file-h {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 12px;
+    background: var(--surface-2);
+    border: 0;
+    text-align: left;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .kp-st {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    width: 14px;
+    text-align: center;
+    color: var(--amber);
+  }
+  .kp-st.added {
+    color: var(--green);
+  }
+  .kp-st.deleted {
+    color: var(--red);
+  }
+  .kp-diff {
+    font-size: 12.5px;
+    line-height: 1.55;
+    overflow-x: auto;
+  }
+  .kp-hunk {
+    padding: 2px 8px;
+    color: var(--text-3);
+    background: var(--surface-2);
+    white-space: pre;
+  }
+  .kp-line {
+    display: flex;
+    white-space: pre;
+    min-width: max-content;
+  }
+  .kp-line.add {
+    background: var(--green-soft);
+  }
+  .kp-line.del {
+    background: var(--red-soft);
+  }
+  .kp-line-reference {
+    background: var(--accent-soft, var(--surface-3));
+    box-shadow: inset 2px 0 var(--acc);
+  }
+  .kp-no {
+    width: 2.5em;
+    flex-shrink: 0;
+    padding-right: 6px;
+    text-align: right;
+    color: var(--text-4);
+    user-select: none;
+  }
+  .kp-changes.wrap .kp-diff {
+    overflow-x: hidden;
+  }
+  .kp-changes.wrap .kp-line {
+    white-space: pre-wrap;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .kp-changes.wrap .kp-text {
+    min-width: 0;
+    flex: 1;
+  }
+  .kp-sign {
+    width: 1.2em;
+    flex-shrink: 0;
+    color: var(--text-3);
+    user-select: none;
+  }
+  .kp-line.add .kp-sign {
+    color: var(--green);
+  }
+  .kp-line.del .kp-sign {
+    color: var(--red);
+  }
+  .kp-text {
+    padding-right: 12px;
+  }
+  .kp-note {
+    padding: 6px 8px;
+    margin: 0;
+    font-size: 12px;
+  }
+  /* Files: the tree */
+  .kp-tree {
+    font-size: 12px;
+  }
+  .kp-node {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    height: 24px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    text-align: left;
+    border-radius: var(--r-sm);
+    cursor: pointer;
+  }
+  .kp-folder .kp-chev {
+    transition: transform var(--dur);
+  }
+  .kp-folder[data-state="open"] .kp-chev {
+    transform: rotate(90deg);
+  }
+  .kp-node:hover {
+    background: var(--surface-3);
+  }
+  .kp-node.file.unchanged {
+    color: var(--text-3);
+  }
+  .kp-node.file.deleted .grow {
+    text-decoration: line-through;
+  }
+  /* Terminal: each command with its output */
+  .kp-term {
+    font-size: 11.5px;
+    background: var(--sunken);
+    border-radius: var(--r);
+    padding: 8px 10px;
+  }
+  .kp-cmd + .kp-cmd {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--divider);
+  }
+  .kp-prompt {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-weight: 500;
+  }
+  .kp-prompt .kp-fail {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .kp-dollar {
+    color: var(--acc);
+  }
+  .kp-cmd.failed .kp-dollar,
+  .kp-fail {
+    color: var(--red);
+  }
+  .kp-out {
+    margin: 4px 0 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text-3);
+    font: inherit;
+  }
+  .kp-cmd.failed .kp-out {
+    color: var(--red);
+  }
+  .kp-more {
+    margin-top: 4px;
+    border: 0;
+    background: none;
+    color: var(--acc);
+    font: inherit;
+    cursor: pointer;
+    padding: 0;
+  }
+  @media (max-width: 1200px) {
+    .side-panel:not(.panes) {
+      position: absolute;
+      inset: 0 0 0 auto;
+      width: min(420px, 100%) !important;
+      z-index: 5;
+      box-shadow: var(--shadow-pop);
+    }
+    .side-panel-split {
+      display: none;
+    }
+  }
+  .chat-col {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 24px var(--gutter, 24px) 12px;
+    width: 100%;
+  }
+  /* Spacing for the shared transcript inside Dotrix conversations. */
+  .chat-msg {
+    padding: 10px 0;
+  }
+  .chat-msg .who {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 14px;
+  }
+  .chat-msg .who b {
+    font-weight: 600;
+  }
+  .chat-msg .who time {
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+  }
+  .chat-ask-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .chat-ask-meta .ibtn {
+    opacity: 0.75;
+  }
+  .chat-msg .md {
+    font-size: 14.5px;
+    line-height: 1.6;
+  }
+  .chat-act {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    font-size: var(--fs-xs);
+    color: var(--text-3);
+    margin-top: 4px;
+  }
+  .chat-act span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .chat-input {
+    max-width: 760px;
+    margin: 0 auto;
+    width: 100%;
+    padding: 8px var(--gutter, 24px) 18px;
+  }
+  .change {
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    background: var(--surface);
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  .change-h {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    font-size: var(--fs-sm);
+    border-bottom: 1px solid var(--divider);
+  }
+  .change-b {
+    padding: 10px 12px;
+    font-size: var(--fs-sm);
+  }
+  .change-f {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--divider);
+    background: var(--surface-2);
+  }
+  .diff {
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.6;
+    overflow-x: auto;
+    margin: -10px -12px;
+  }
+  .diff div {
+    padding: 0 12px;
+    white-space: pre;
+  }
+  .diff .add {
+    background: var(--green-soft);
+    color: var(--green);
+  }
+  .diff .del {
+    background: var(--red-soft);
+    color: var(--red);
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--red) 40%, transparent);
+  }
+  /* An agent's face (ui/face.tsx): no tinted disc behind it. */
+  .av.face-av {
+    background: transparent;
+    box-shadow: none;
+  }
+  .face {
+    display: block;
+    flex-shrink: 0;
+  }
+  .face-working {
+    animation: facebob 1.6s ease-in-out infinite;
+  }
+  @keyframes facebob {
+    50% {
+      transform: translateY(-1px) scale(1.03);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .face-working {
+      animation: none;
+    }
+  }
+  .chat-msg .who .role {
+    color: var(--text-3);
+    font-size: var(--fs-xs);
+  }
+  .chat-msg .who .faint {
+    font-size: 11px;
+  }
+  .chat-refs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .chat-refs .ref {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--text-2);
+    background: var(--surface);
+  }
+  .chat-refs .ref:hover {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .chat-faces {
+    display: inline-flex;
+  }
+  .chat-faces > span + span {
+    margin-left: -5px;
+  }
+  .cbox-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .cpill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--text-2);
+    background: var(--surface-2);
+    max-width: 220px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .cpill.pick {
+    position: relative;
+    cursor: pointer;
+  }
+  .cpill.pick:hover {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  /* The select covers the whole pill, unseen, so a click anywhere on it opens the list. */
+  .cpill.pick select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    appearance: none;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+  }
+  .cpill.pick option {
+    background: var(--surface);
+    color: var(--text);
+  }
+  .cpill.pick:focus-within {
+    outline: 2px solid var(--accent-line);
+    outline-offset: 1px;
+  }
+  .cbox-send {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--text);
+    color: var(--text-inv);
+  }
+  .cbox-send:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+}
