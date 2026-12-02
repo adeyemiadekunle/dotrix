@@ -9,6 +9,7 @@ import pytest
 
 from dotrix_backend.modules.coding import sandbox
 from dotrix_backend.modules.coding.sandbox import ExecResult, interruptible
+from dotrix_execution.providers import base as exec_sandbox_base
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32" or not shutil.which("pgrep"), reason="POSIX shell and procps")
 
@@ -44,7 +45,9 @@ def _alive(pid: int) -> bool:
 
 async def test_stop_kills_the_turns_whole_process_tree(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(sandbox, "TURN_PID", str(tmp_path / "turn.pid"))
+    monkeypatch.setattr(exec_sandbox_base, "TURN_PID", str(tmp_path / "turn.pid"))
     monkeypatch.setattr(sandbox, "STOP_GRACE", 0.5)
+    monkeypatch.setattr(exec_sandbox_base, "STOP_GRACE", 0.5)
     pids = tmp_path / "pids"
     # An engine that ignores SIGINT, with a tool that started a test runner of its own.
     script = (f"trap '' INT; sh -c 'sleep 300 & echo $! >> {pids}; sleep 300 & echo $! >> {pids}; wait' & "
