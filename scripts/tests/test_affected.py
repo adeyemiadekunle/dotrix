@@ -58,11 +58,20 @@ class AffectedTests(unittest.TestCase):
         self.assertFalse(result['python'])
         self.assertFalse(result['node'])
 
+    def test_execution_reaches_backend_without_cli_or_desktop(self):
+        result = affected.select(['packages/execution/src/dotrix_execution/fences.py'])
+        self.assertEqual(result['components'], ['backend', 'execution'])
+        self.assertTrue(result['python'])
+        self.assertTrue(result['e2e'])
+        self.assertTrue(result['contract'])
+        self.assertFalse(result['cli'])
+        self.assertFalse(result['desktop'])
+
     def test_locks_workflows_unknown_paths_and_missing_history_fail_open(self):
         all_components = affected.select(None)['components']
         for files in (['.github/workflows/ci.yml'], ['new-tool.config'], ['new-resource.svg'], None):
             self.assertEqual(affected.select(files)['components'], all_components)
-        self.assertEqual(affected.select(['uv.lock'])['components'], ['backend', 'cli', 'desktop', 'engine'])
+        self.assertEqual(affected.select(['uv.lock'])['components'], ['backend', 'cli', 'desktop', 'engine', 'execution'])
         node_lock = affected.select(['pnpm-lock.yaml'])
         self.assertTrue(node_lock['node'])
         self.assertFalse(node_lock['python'])

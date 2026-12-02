@@ -4,16 +4,17 @@
 name = "dotrix-workspace"
 version = "0.0.0"
 requires-python = ">=3.11"
-dependencies = ["dotrix-engine", "dotrix", "dotrix-backend"]
+dependencies = ["dotrix-engine", "dotrix-execution", "dotrix", "dotrix-backend"]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/engine", "apps/cli", "apps/backend"]
+members = ["packages/engine", "packages/execution", "apps/cli", "apps/backend"]
 
 [tool.uv.sources]
 dotrix-engine = { workspace = true }
+dotrix-execution = { workspace = true }
 dotrix = { workspace = true }
 dotrix-backend = { workspace = true }
 
@@ -38,10 +39,10 @@ select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
 ignore = ["B008"]  # Typer declares CLI options as function-call defaults
 
 [tool.ruff.lint.isort]
-known-first-party = ["dotrix_engine", "dotrix_cli", "dotrix_backend"]
+known-first-party = ["dotrix_engine", "dotrix_execution", "dotrix_cli", "dotrix_backend"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/engine/tests", "apps/cli/tests", "apps/backend/tests"]
+testpaths = ["packages/engine/tests", "packages/execution/tests", "apps/cli/tests", "apps/backend/tests"]
 addopts = "--import-mode=importlib"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"

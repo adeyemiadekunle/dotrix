@@ -29,12 +29,14 @@ WORKDIR /app
 # The workspace's manifests first, so dependencies are cached until the lockfile changes.
 COPY pyproject.toml uv.lock ./
 COPY packages/engine/pyproject.toml packages/engine/
+COPY packages/execution/pyproject.toml packages/execution/
 COPY apps/cli/pyproject.toml apps/cli/
 COPY apps/backend/pyproject.toml apps/backend/
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace --package dotrix-backend
 
 COPY packages/engine packages/engine
 COPY --from=fx-host /fx/node_modules packages/engine/src/dotrix_engine/runtimes/fx_host/node_modules
+COPY packages/execution packages/execution
 COPY apps/backend apps/backend
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package dotrix-backend
 

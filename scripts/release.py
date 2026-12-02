@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GROUPS = {
     "platform": {
         "json": ["apps/web", "apps/site", "apps/admin", "packages/ui", "packages/api-client"],
-        "python": ["apps/backend", "packages/engine"], "changelog": "CHANGELOG.md", "prefix": "platform-v",
+        "python": ["apps/backend", "packages/engine", "packages/execution"], "changelog": "CHANGELOG.md", "prefix": "platform-v",
     },
     "desktop": {"json": ["apps/desktop"], "python": [], "changelog": "apps/desktop/CHANGELOG.md", "prefix": "v"},
     "cli": {"json": [], "python": ["apps/cli"], "changelog": "apps/cli/CHANGELOG.md", "prefix": "cli-v"},
