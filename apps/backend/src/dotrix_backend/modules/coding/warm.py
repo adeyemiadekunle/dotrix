@@ -1,6 +1,6 @@
-"""Compatibility shim for the warm sandbox pool moved to `dotrix_execution.providers.warm`."""
-from __future__ import annotations
+"""Compatibility shim; canonical module lives in dotrix_backend.modules.execution.coding.warm."""
+import sys as _sys
 
-from dotrix_execution.providers.warm import Released, Retire, WarmPool, close_quietly
+from dotrix_backend.modules.execution.coding import warm as _target
 
-__all__ = ["Released", "Retire", "WarmPool", "close_quietly"]
+_sys.modules[__name__] = _target
