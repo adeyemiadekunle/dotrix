@@ -3,7 +3,6 @@ from fastapi import APIRouter
 from dotrix_backend.api import features
 from dotrix_backend.modules.activity.router import router as activity
 from dotrix_backend.modules.activity.router import workspace_router as workspace_activity
-from dotrix_backend.modules.admin.router import router as admin
 from dotrix_backend.modules.agent_definitions.router import mine_router as my_agents
 from dotrix_backend.modules.agent_definitions.router import (
     project_router as project_agent_definitions,
@@ -16,28 +15,35 @@ from dotrix_backend.modules.agents.router import threads_router as workspace_thr
 from dotrix_backend.modules.agents.router import usage_router as workspace_agent_usage
 from dotrix_backend.modules.agents.router import workspace_router as workspace_approvals
 from dotrix_backend.modules.agents.team_api import router as agent_team
-from dotrix_backend.modules.api_tokens.router import device_router, tokens_router
 from dotrix_backend.modules.audit.router import router as audit
-from dotrix_backend.modules.auth.router import me_router
-from dotrix_backend.modules.auth.router import router as auth
-from dotrix_backend.modules.automations.router import router as automations
+from dotrix_backend.modules.automation.automations.router import router as automations
 from dotrix_backend.modules.coding.router import router as coding
 from dotrix_backend.modules.coding.router import workspace_router as workspace_coding
-from dotrix_backend.modules.connectors.router import project_router as project_repository
-from dotrix_backend.modules.connectors.router import webhook_router as github_webhook
-from dotrix_backend.modules.connectors.router import workspace_router as workspace_github
 from dotrix_backend.modules.documents.router import router as documents
 from dotrix_backend.modules.graph.router import router as graph
-from dotrix_backend.modules.invites.router import router as invites
-from dotrix_backend.modules.invites.router import workspace_router as workspace_invites
+from dotrix_backend.modules.identity.api_tokens.router import device_router, tokens_router
+from dotrix_backend.modules.identity.auth.router import me_router
+from dotrix_backend.modules.identity.auth.router import router as auth
+from dotrix_backend.modules.identity.invites.router import router as invites
+from dotrix_backend.modules.identity.invites.router import workspace_router as workspace_invites
+from dotrix_backend.modules.integrations.connectors.router import (
+    project_router as project_repository,
+)
+from dotrix_backend.modules.integrations.connectors.router import webhook_router as github_webhook
+from dotrix_backend.modules.integrations.connectors.router import (
+    workspace_router as workspace_github,
+)
 from dotrix_backend.modules.issues.router import router as issues
 from dotrix_backend.modules.issues.router import workspace_router as workspace_issues
 from dotrix_backend.modules.knowledge.router import router as knowledge
 from dotrix_backend.modules.model_keys.router import me_router as my_models
 from dotrix_backend.modules.model_keys.router import router as model_keys
-from dotrix_backend.modules.notifications.router import router as notifications
-from dotrix_backend.modules.notifications.router import settings_router as notification_settings
-from dotrix_backend.modules.observe.router import router as observe
+from dotrix_backend.modules.operations.admin.router import router as admin
+from dotrix_backend.modules.operations.notifications.router import router as notifications
+from dotrix_backend.modules.operations.notifications.router import (
+    settings_router as notification_settings,
+)
+from dotrix_backend.modules.operations.observe.router import router as observe
 from dotrix_backend.modules.projects.router import router as projects
 from dotrix_backend.modules.repo_knowledge.router import router as repository_knowledge
 from dotrix_backend.modules.rules.router import router as rules

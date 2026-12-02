@@ -13,6 +13,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Dev release: called build jobs get `contents: write`, and `.github/workflows/desktop.yml` builds again for production `release.yml` calls (`inputs.release_tag != ''`), fixing the `Dev release` startup failure.
 
 ### Changed
+- Grouped low-coupling backend modules into domain packages (`modules/identity/{auth,api_tokens,invites,web}`, `modules/operations/{admin,notifications,observe}`, `modules/integrations/connectors`, `modules/automation/automations`) with `sys.modules`-aliasing compatibility shims, updating `db/models.py`, `api/v1.py`, and `scripts/check_boundaries.py` (Architecture V2 Plan 02 PR 2C).
 - Extracted git patch checkpoint capture/encoding/verification (`dotrix_execution.checkpoints`) and capability/skill instruction builders (`dotrix_execution.capabilities`) from `modules/coding/{runner,capabilities}.py` (Architecture V2 Plan 01 PR 1D).
 - Moved shared conversation components (`AgentTrace`, `SessionTabs`) into `apps/web/src/shared/conversation/`, `SessionDetails` into `apps/web/src/features/coding/`, and Nova Chat components (`ChoiceCard`, `PublishChatOutcome`, `RunApprovals`) into `apps/web/src/features/chat/` (Architecture V2 Plan 03 PR 3C part 2).
 - Extracted Code-only workspace UI components (`SidePanel`, `BrowserPane`, `TurnViews`, `TurnPlan`, `BackgroundTasks`, `CodingCommands` and their unit tests) into `apps/web/src/features/coding/` behind the feature barrel (Architecture V2 Plan 03 PR 3C).
