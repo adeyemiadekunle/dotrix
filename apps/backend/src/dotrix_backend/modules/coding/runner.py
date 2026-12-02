@@ -70,6 +70,7 @@ from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
 from dotrix_backend.modules.workspaces.models import Workspace
 from dotrix_backend.modules.workspaces.repository import MembershipRepository
 from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
+from dotrix_execution.checkpoints import capture_checkpoint, decode_checkpoint, encode_checkpoint
 
 from . import guard
 from .brief import split_contract, with_task
@@ -787,30 +788,22 @@ class CodingWorker:
         self, run_id: uuid.UUID, box: SandboxSession, baseline: str, base_sha: str, repo_id: int, key: str,
     ) -> None:
         """Read the working files through a temporary Git index while the tool runs."""
-        script = (
-            """set -e; scratch=$(mktemp -d); trap 'rm -rf "$scratch"' EXIT; """
-            'export GIT_INDEX_FILE="$scratch/index"; git read-tree "$1"; git add -A; '
-            'git diff --cached --name-only --no-renames -z "$1"; printf "\\0"; '
-            'git -c core.quotepath=off diff --cached --binary --no-color --no-ext-diff --no-textconv --no-renames "$1"'
+        ok, patch = await capture_checkpoint(
+            box,
+            baseline,
+            max_patch_bytes=guard.MAX_PATCH_BYTES,
+            check_paths=guard.check,
+            leaks_secret=lambda candidate: guard.leaks(key, candidate),
         )
-        captured = await box.exec(["sh", "-c", script, "sh", baseline], timeout=25)
-        if captured.code != 0 or captured.truncated:
-            return
-        raw = captured.raw or captured.stdout.encode()
-        paths, delimiter, patch = raw.partition(b"\0\0")
-        if raw == b"\0":
-            paths, delimiter, patch = b"", raw, b""
-        if not delimiter or len(patch) > guard.MAX_PATCH_BYTES or guard.leaks(key, patch):
-            return
-        if guard.check([path.decode("utf-8", errors="replace") for path in paths.split(b"\0") if path]):
+        if not ok:
             return
         async with self.session_factory() as session:
             run = await session.get(CodingRun, run_id, with_for_update=True)
             if run is None or not self._holds(run) or run.status is not CodingRunStatus.RUNNING or run.stop_requested:
                 return
-            run.cloud_checkpoint = self.secrets.encrypt(json.dumps({
-                "run": str(run_id), "repository": repo_id, "base": base_sha, "patch": base64.b64encode(patch).decode(),
-            })) if patch else None
+            run.cloud_checkpoint = (
+                self.secrets.encrypt(encode_checkpoint(run_id, repo_id, base_sha, patch)) if patch else None
+            )
             await session.commit()
 
     async def _recover_lost_sandbox(self, run_id: uuid.UUID) -> bool:
@@ -833,15 +826,15 @@ class CodingWorker:
 
     def _checkpoint_patch(self, encrypted: str, run_id: uuid.UUID, repo_id: int, base_sha: str, key: str) -> bytes:
         try:
-            saved = json.loads(self.secrets.decrypt(encrypted) or "null")
-            if not isinstance(saved, dict) or (saved.get("run"), saved.get("repository"), saved.get("base")) != (
-                str(run_id), repo_id, base_sha,
-            ):
-                raise ValueError
-            patch = base64.b64decode(saved["patch"], validate=True)
-            if not patch or len(patch) > guard.MAX_PATCH_BYTES or guard.leaks(key, patch):
-                raise ValueError
-            return patch
+            decrypted = self.secrets.decrypt(encrypted)
+            return decode_checkpoint(
+                decrypted,
+                run_id=run_id,
+                repo_id=repo_id,
+                base_sha=base_sha,
+                max_patch_bytes=guard.MAX_PATCH_BYTES,
+                leaks_secret=lambda patch: guard.leaks(key, patch),
+            )
         except (DomainError, KeyError, TypeError, ValueError) as exc:
             raise RunFailed("The saved cloud checkpoint could not be verified for this repository and starting commit") from exc
 
