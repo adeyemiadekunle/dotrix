@@ -41,7 +41,7 @@ apps/backend/src/dotrix_backend/
 
 Enforce a clean DAG between domains (no upward cycles):
 
-1. `core/` and `db/` depend on nothing in `modules/`.
+1. `core/` and `db/` infrastructure (`base.py`, `session.py`, etc.) depend on nothing in `modules/`, with `db/models.py` explicitly exempted as the SQLAlchemy metadata composition root imported by `migrations/env.py`.
 2. `governance/audit` and `identity/` are leaf-level foundations (only depend on `core/`, `db/`, and each other where strictly required).
 3. `workspace/` depends only on `identity/`, `governance/audit`, and `core/`.
 4. `planning/` and `knowledge/` depend on `workspace/`, `identity/`, `governance/`, and `core/` — **never** on `intelligence/` or `execution/` (use domain events/outbox or explicit service interfaces instead of `issues` importing `coding` internals directly).
