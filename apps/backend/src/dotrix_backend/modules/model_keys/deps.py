@@ -1,22 +1,6 @@
-"""Provider access is personal in every workspace."""
-from __future__ import annotations
+"""Compatibility shim; canonical module lives in dotrix_backend.modules.intelligence.model_keys.deps."""
+import sys as _sys
 
-import uuid
-from typing import Annotated
+from dotrix_backend.modules.intelligence.model_keys import deps as _target
 
-from fastapi import Depends, Request
-
-from dotrix_backend.api.deps import CurrentUser, SessionDep
-
-from .service import run_keys
-
-
-async def personal_providers(workspace_id: uuid.UUID, session: SessionDep, user: CurrentUser, request: Request) -> set[str]:
-    keys = await run_keys(session, request.app.state.secrets, workspace_id, user.id)
-    return set(keys.keys)
-
-
-Personal = Annotated[set[str], Depends(personal_providers)]
-
-
-Connected = Personal
+_sys.modules[__name__] = _target

@@ -1,6 +1,6 @@
-"""Re-export of untrusted `<data>` fence helpers from `dotrix_execution.fences`."""
-from __future__ import annotations
+"""Compatibility shim; canonical module lives in dotrix_backend.modules.execution.coding.fences."""
+import sys as _sys
 
-from dotrix_execution.fences import defuse, fence, label
+from dotrix_backend.modules.execution.coding import fences as _target
 
-__all__ = ["defuse", "fence", "label"]
+_sys.modules[__name__] = _target

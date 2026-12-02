@@ -1,62 +1,6 @@
-"""Compatibility shim for Docker Cloud sandboxes moved to `dotrix_execution.providers.docker_cloud`."""
-from __future__ import annotations
+"""Compatibility shim; canonical module lives in dotrix_backend.modules.execution.coding.docker_cloud."""
+import sys as _sys
 
-from dotrix_execution.providers.docker_cloud import (
-    API_URL,
-    CREDENTIAL_PERMISSIONS,
-    DOCKER_HOME,
-    KILL_WAIT,
-    LINE_LIMIT,
-    ORPHAN_AGE,
-    PAGE_BYTES,
-    POLL_MAX,
-    POLL_MIN,
-    PREFIX,
-    READY_POLL,
-    READY_TIMEOUT,
-    REPO,
-    REQUEST_TIMEOUT,
-    RETRIES,
-    SIZES,
-    STOP_GRACE,
-    TOKEN_LIFETIME,
-    TOKEN_URL,
-    DockerCloudApi,
-    DockerCloudSandbox,
-    DockerCloudSession,
-    delete_sandbox,
-    delete_secret,
-    display_name,
-    key_injection,
-    size_for,
-)
+from dotrix_backend.modules.execution.coding import docker_cloud as _target
 
-__all__ = [
-    "API_URL",
-    "CREDENTIAL_PERMISSIONS",
-    "DOCKER_HOME",
-    "DockerCloudApi",
-    "DockerCloudSandbox",
-    "DockerCloudSession",
-    "KILL_WAIT",
-    "LINE_LIMIT",
-    "ORPHAN_AGE",
-    "PAGE_BYTES",
-    "POLL_MAX",
-    "POLL_MIN",
-    "PREFIX",
-    "READY_POLL",
-    "READY_TIMEOUT",
-    "REPO",
-    "REQUEST_TIMEOUT",
-    "RETRIES",
-    "SIZES",
-    "STOP_GRACE",
-    "TOKEN_LIFETIME",
-    "TOKEN_URL",
-    "delete_sandbox",
-    "delete_secret",
-    "display_name",
-    "key_injection",
-    "size_for",
-]
+_sys.modules[__name__] = _target
