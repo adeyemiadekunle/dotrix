@@ -1322,11 +1322,13 @@ class _ChatSession:
 
     def __init__(self, project: str, thread: str | None, *, agent: str, model: str | None, work_mode: str | None,
                  approval_mode: str | None, runtime: str | None) -> None:
+        self.project_root = Path(project).expanduser().resolve()
         self.state, self.client = _platform_agent(project)
         self.thread, self.agent, self.model, self.runtime = thread, agent, model, runtime
         self.work_mode, self.approval_mode = work_mode, approval_mode
         self.limited: dict | None = None  # the last run, when it stopped at its model's limit
         self.sessions: set[str] = set()  # Kai's sessions from this conversation already named
+        self.attached_context: list[str] = []  # /file, /folder, /skills context for the next message
 
     def prompt(self) -> str:
         return f"{MODE_NAMES[self.work_mode]} >" if self.work_mode else ">"
@@ -1370,12 +1372,65 @@ class _ChatSession:
             self.list_plans()
         elif name == "/build":
             self.build_plan(arg)
+        elif name == "/file":
+            self.attach_path(arg, want_dir=False)
+        elif name == "/folder":
+            self.attach_path(arg, want_dir=True)
+        elif name == "/skills":
+            self.handle_skills(arg)
         else:
             typer.secho(
-                "Commands: /mode NAME, /approvals NAME, /agent NAME, /plans, /build [VERSION], /continue [later], /new, /quit",
+                "Commands: /mode NAME, /file PATH, /folder PATH, /skills [ID], /approvals NAME, "
+                "/agent NAME, /plans, /build [VERSION], /continue [later], /new, /quit",
                 fg=typer.colors.RED,
             )
         return True
+
+    def attach_path(self, raw: str, *, want_dir: bool) -> None:
+        if not raw:
+            kind = "folder" if want_dir else "file"
+            typer.secho(f"Usage: /{kind} <path>", fg=typer.colors.RED)
+            return
+        candidate = (self.project_root / raw).resolve()
+        try:
+            rel = candidate.relative_to(self.project_root).as_posix()
+        except ValueError:
+            typer.secho("Path must stay inside this repository.", fg=typer.colors.RED)
+            return
+        if want_dir and not candidate.is_dir():
+            typer.secho(f"Folder not found: {rel}", fg=typer.colors.RED)
+            return
+        if not want_dir and not candidate.is_file():
+            typer.secho(f"File not found: {rel}", fg=typer.colors.RED)
+            return
+        label = f"Folder: {rel}/" if want_dir else f"File: {rel}"
+        if label not in self.attached_context:
+            self.attached_context.append(label)
+        typer.echo(f"Attached {label} for your next message.")
+
+    def handle_skills(self, arg: str) -> None:
+        if arg.lower() in ("off", "clear"):
+            self.attached_context = [c for c in self.attached_context if not c.startswith("Use skill `")]
+            typer.echo("Cleared attached skills.")
+            return
+        if arg:
+            entry = f"Use skill `{arg}`"
+            if entry not in self.attached_context:
+                self.attached_context.append(entry)
+            typer.echo(f"Attached skill `{arg}` for your next message.")
+            return
+        try:
+            reg = self.client.client.get(f"/workspaces/{self.state.workspace_id}/skills/registry")
+        except PlatformError as exc:
+            typer.secho(f"Couldn't load skills: {exc}", fg=typer.colors.RED)
+            return
+        items = [i for i in (reg.get("items") or []) if i.get("enabled")] if isinstance(reg, dict) else []
+        if not items:
+            typer.echo("No enabled skills in this workspace.")
+            return
+        for item in items:
+            typer.echo(f"  {item['id']:<40}  {item.get('description', '')}")
+        typer.secho("Use /skills <id> to apply a skill on your next message.", dim=True)
 
     def _plans(self) -> list[dict]:
         """The conversation's saved plans, newest first (none before it has a thread)."""
@@ -1411,6 +1466,10 @@ class _ChatSession:
         self.send("Build this plan", plan_id=chosen["id"])
 
     def send(self, message: str, *, plan_id: str | None = None) -> None:
+        if self.attached_context:
+            prefix = "\n".join(self.attached_context)
+            message = f"{prefix}\n\n{message}"
+            self.attached_context.clear()
         if self.work_mode == "build":
             self.sessions |= self._kai_sessions().keys()
         run = self.client.start(

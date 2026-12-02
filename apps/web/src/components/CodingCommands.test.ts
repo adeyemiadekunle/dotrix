@@ -21,4 +21,13 @@ describe("Code's / commands", () => {
     expect(withoutTrigger("why does it fail /tri")).toBe("why does it fail");
     expect(withoutTrigger("/explore")).toBe("");
   });
+
+  it("matches enabled skills via /<skill-id> alongside built-in commands", () => {
+    const skills = [
+      { id: "security-review", name: "Security Review", description: "OWASP checklist" },
+      { id: "backend-fastapi-service-patterns", name: "FastAPI Patterns", description: "FastAPI rules" },
+    ];
+    expect(matchingCommands("sec", { skills }).map((c) => c.cmd)).toEqual(["security-review"]);
+    expect(matchingCommands("fast", { skills }).map((c) => c.skillId)).toEqual(["backend-fastapi-service-patterns"]);
+  });
 });
