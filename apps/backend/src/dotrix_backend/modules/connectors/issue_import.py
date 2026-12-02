@@ -9,12 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
+from dotrix_backend.core.types import AuthorType
 from dotrix_backend.modules.audit.service import AuditLog
 from dotrix_backend.modules.auth.models import OAuthAccount, User
 from dotrix_backend.modules.issues.models import Issue, IssueStatus
 from dotrix_backend.modules.issues.schemas import IssueCreate, Link
 from dotrix_backend.modules.issues.service import IssueActor, IssueService
-from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.projects.deps import ProjectAccess
 from dotrix_backend.modules.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspaces.models import Membership, Role

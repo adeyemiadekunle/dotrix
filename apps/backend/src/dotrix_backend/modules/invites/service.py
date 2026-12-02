@@ -16,10 +16,10 @@ from dotrix_backend.core import email_templates, security
 from dotrix_backend.core.email import EmailSender
 from dotrix_backend.core.errors import Conflict, Forbidden, InvalidLink, NotFound
 from dotrix_backend.core.settings import Settings
+from dotrix_backend.core.types import AuthorType
 from dotrix_backend.modules.audit.service import AuditLog
 from dotrix_backend.modules.auth.models import User
 from dotrix_backend.modules.auth.repository import UserRepository
-from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.workspaces.availability import require_teams
 from dotrix_backend.modules.workspaces.models import Membership, Role, WorkspaceKind
 from dotrix_backend.modules.workspaces.repository import MembershipRepository
