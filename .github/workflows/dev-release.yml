@@ -1,23 +1,23 @@
 name: Dev release
 
-# Publishes development prereleases from `stage` (or any feature branch) so you can test
-# Desktop, standalone CLI, and Kai's coding image end-to-end before promoting `stage` to `main`.
+# Publishes development prereleases from `staging` (or any feature branch) so you can test
+# Desktop, standalone CLI, and Kai's coding image end-to-end before promoting `staging` to `main`.
 # Never publishes to production `latest` and never replaces production Desktop `latest.yml`.
 
 on:
   workflow_dispatch:
     inputs:
       component:
-        description: What to build for dev testing
+        description: What to build for dev/staging testing
         type: choice
         options: [all, desktop, cli, coding-image]
         default: all
       publish_prerelease:
-        description: Create a GitHub Prerelease tag (dev-YYYYMMDD-<sha7>) and attach Desktop/CLI assets
+        description: Create a GitHub Prerelease tag (staging-YYYYMMDD-<sha7>) and attach Desktop/CLI assets
         type: boolean
         default: true
       publish_coding_image:
-        description: Push CODING_IMAGE:dev-sha-<12> and :dev to the configured container registry
+        description: Push CODING_IMAGE:staging-sha-<12> and :staging to the configured container registry
         type: boolean
         default: false
 
@@ -48,14 +48,14 @@ jobs:
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          TAG="dev-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+          TAG="staging-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" \
               --target "$GITHUB_SHA" \
               --prerelease \
               --latest=false \
-              --title "Dotrix dev (${TAG})" \
-              --notes "Development prerelease built from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA::12}\` for pre-production testing. Does not affect production \`latest\`."
+              --title "Dotrix staging (${TAG})" \
+              --notes "Staging prerelease built from \`${GITHUB_REF_NAME}\` at \`${GITHUB_SHA::12}\` for pre-production testing. Does not affect production \`latest\`."
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
@@ -109,5 +109,5 @@ jobs:
           platforms: linux/amd64
           push: ${{ inputs.publish_coding_image }}
           tags: |
-            ${{ env.IMAGE }}:dev-sha-${{ github.sha }}
-            ${{ env.IMAGE }}:dev
+            ${{ env.IMAGE }}:staging-sha-${{ github.sha }}
+            ${{ env.IMAGE }}:staging

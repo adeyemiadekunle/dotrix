@@ -2,8 +2,8 @@
 
 Dotrix uses a two-branch release model—you do **not** need a separate `dev` branch:
 
-- **`dotrix`**: `stage` is the integration and pre-production branch; `main` is production (`release-flow.yml` enforces that PRs into `main` only come from `stage`).
-- **`kai-runtime`**: `main` is canonical; dev prereleases can be cut from `main` or any feature branch without touching npm's `latest` tag.
+- **`dotrix`**: `staging` is the integration and pre-production branch; `main` is production (`release-flow.yml` enforces that PRs into `main` only come from `staging`).
+- **`kai-runtime`**: `staging` is the pre-production integration branch and `main` is canonical; dev prereleases default to `staging` and publish under npm's `dev` dist-tag without touching `latest`.
 
 ---
 
@@ -14,7 +14,7 @@ When testing changes to `kai-runtime` (libfx or the `fx` CLI) before cutting a s
 ```bash
 gh workflow run publish-dev-libfx.yml \
   --repo adeyemiadekunle/kai-runtime \
-  -f ref=<branch-or-main> \
+  -f ref=staging \
   -f publish=true
 ```
 
@@ -24,21 +24,21 @@ gh workflow run publish-dev-libfx.yml \
 
 ---
 
-## 2. Cut a `dotrix` dev prerelease from `stage`
+## 2. Cut a `dotrix` staging prerelease from `staging`
 
 ```bash
 gh workflow run dev-release.yml \
   --repo adeyemiadekunle/dotrix \
-  --ref stage \
+  --ref staging \
   -f component=all \
   -f publish_prerelease=true \
   -f publish_coding_image=true
 ```
 
 What this produces without touching production:
-- **GitHub Prerelease (`dev-YYYYMMDD-<sha7>`):** marked `--prerelease --latest=false` so production Desktop auto-updaters (`latest.yml`) are unaffected.
+- **GitHub Prerelease (`staging-YYYYMMDD-<sha7>`):** marked `--prerelease --latest=false` so production Desktop auto-updaters (`latest.yml`) are unaffected.
 - **Staging Desktop & CLI binaries:** built via `desktop.yml` with `staging: true` and attached to the prerelease.
-- **Dev Coding Image:** pushed as `$CODING_IMAGE:dev` and `$CODING_IMAGE:dev-sha-<sha>` when `publish_coding_image=true`.
+- **Staging Coding Image:** pushed as `$CODING_IMAGE:staging` and `$CODING_IMAGE:staging-sha-<sha>` when `publish_coding_image=true`.
 
 ---
 
