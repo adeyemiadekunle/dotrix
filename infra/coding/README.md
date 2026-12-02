@@ -199,15 +199,15 @@ https://docs.docker.com/reference/api/sandboxes/latest/.
    `docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest infra/coding`
 3. Import the provider profiles:
    ```shell
-   openshell provider profile import -f infra/coding/dotrix-claude-code.yaml --global
-   openshell provider profile import -f infra/coding/dotrix-codex.yaml --global
+   openshell provider profile import -f infra/coding/policies/dotrix-claude-code.yaml --global
+   openshell provider profile import -f infra/coding/policies/dotrix-codex.yaml --global
    # OpenCode, one per provider it may run on (not yet checked on a gateway):
-   openshell provider profile import -f infra/coding/dotrix-opencode-anthropic.yaml --global
-   openshell provider profile import -f infra/coding/dotrix-opencode-openai.yaml --global
-   openshell provider profile import -f infra/coding/dotrix-opencode-google.yaml --global
+   openshell provider profile import -f infra/coding/policies/dotrix-opencode-anthropic.yaml --global
+   openshell provider profile import -f infra/coding/policies/dotrix-opencode-openai.yaml --global
+   openshell provider profile import -f infra/coding/policies/dotrix-opencode-google.yaml --global
    # fx, one per provider it may run on (not yet checked on a gateway):
    for p in openai anthropic xai deepseek mistral groq openrouter nvidia; do
-     openshell provider profile import -f "infra/coding/dotrix-fx-$p.yaml" --global
+     openshell provider profile import -f "infra/coding/policies/dotrix-fx-$p.yaml" --global
    done
    ```
 4. Add these to `.env` on the machine that runs agents: the worker, or the API in local mode.

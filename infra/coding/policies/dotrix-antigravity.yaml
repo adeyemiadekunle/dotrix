@@ -1,6 +1,6 @@
 # OpenShell provider profile for dotrix's coding runs with Antigravity (`agy`) using a Gemini API key.
 # Import it once per gateway:
-#   openshell provider profile import -f infra/coding/dotrix-antigravity.yaml --global
+#   openshell provider profile import -f infra/coding/policies/dotrix-antigravity.yaml --global
 # Coding runs attach a provider of this type to each sandbox, made from the requester's
 # GOOGLE_API_KEY / GEMINI_API_KEY; OpenShell's proxy puts it on requests to
 # generativelanguage.googleapis.com from Antigravity's binary only.

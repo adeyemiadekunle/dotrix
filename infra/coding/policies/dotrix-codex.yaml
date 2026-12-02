@@ -1,6 +1,6 @@
 # OpenShell provider profile for dotrix's coding runs with Codex (an OpenAI API key, not Codex's
 # ChatGPT sign-in). Import it once per gateway:
-#   openshell provider profile import -f infra/coding/dotrix-codex.yaml --global
+#   openshell provider profile import -f infra/coding/policies/dotrix-codex.yaml --global
 # Coding runs attach a provider of this type to each sandbox, made from the server's
 # OPENAI_API_KEY; OpenShell's proxy puts it on requests to api.openai.com from Codex's binaries only.
 #

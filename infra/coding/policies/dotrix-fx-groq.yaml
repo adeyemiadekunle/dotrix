@@ -1,5 +1,5 @@
 # OpenShell provider profile for dotrix's coding runs with Kai on fx, on Groq. Import it once per gateway:
-#   openshell provider profile import -f infra/coding/dotrix-fx-groq.yaml --global
+#   openshell provider profile import -f infra/coding/policies/dotrix-fx-groq.yaml --global
 # Coding runs on fx with a Groq model attach a provider of this type, made from the
 # run's GROQ_API_KEY: the sandbox sees a placeholder, and OpenShell's proxy puts the key on requests to
 # api.groq.com from fx only (fx-acp.mjs starts it; node itself never calls the model).
