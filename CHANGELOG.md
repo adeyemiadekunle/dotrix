@@ -9,6 +9,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ## [Unreleased]
 
+### Fixed
+- Dev release: called build jobs get `contents: write`, and `.github/workflows/desktop.yml` builds again for production `release.yml` calls (`inputs.release_tag != ''`), fixing the `Dev release` startup failure.
+
 ### Changed
 - Added distinct transactional email templates (`welcome`, `verify`, `security`, `invite`, `approval`, `digest`, `activity`) with per-category visual accents, badges, preheaders, metadata cards, itemized lists, and tailored footers in `apps/backend/src/dotrix_backend/core/email_templates.py` and `modules/notifications/emails.py`.
 - Upgraded Juno (`reviewer` agent in `packages/engine/src/dotrix_engine/builtins.py`, `skills.py`, `pipelines.py`) to global engineering review standards: added read-only `web.search` for verifying external contracts/advisories, explicit P0–P3 ranked `path:line` findings, API/migration contract parity checks, and UI copy/form hygiene checks (flagging unnecessary helper descriptions, repeated labels, and leaked internal engine names).

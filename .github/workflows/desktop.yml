@@ -56,7 +56,7 @@ jobs:
     needs: changes
     if: >-
       (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
-      github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' ||
+      github.event_name == 'workflow_dispatch' || inputs.release_tag != '' ||
       (github.event_name == 'release' && (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'cli-v')))
     runs-on: windows-latest
     outputs:
@@ -65,8 +65,8 @@ jobs:
       run:
         shell: bash
     env:
-      DOTRIX_WEB_URL: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
-      DOTRIX_STAGING_BUILD: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging == true }}
+      DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
       CLI_ONLY: ${{ startsWith(github.event.release.tag_name, 'cli-v') || startsWith(inputs.release_tag, 'cli-v') || inputs.artifact == 'cli' }}
     steps:
@@ -153,8 +153,7 @@ jobs:
     needs: changes
     if: >-
       (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.artifact == 'cli') ||
-      (github.event_name == 'workflow_call' && inputs.artifact == 'cli') ||
+      ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
     strategy:
       fail-fast: false
@@ -168,8 +167,8 @@ jobs:
             platform: darwin-arm64
     runs-on: ${{ matrix.runner }}
     env:
-      DOTRIX_WEB_URL: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
-      DOTRIX_STAGING_BUILD: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.staging == true }}
+      DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
       RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
