@@ -45,7 +45,7 @@ Architecture V2 strengthens four boundaries in a strict, incremental order where
 
 ## Non-negotiable invariants across every PR
 
-1. **Dotrix owns identities and governance:** People only see Nova, Lyra, Orion, Vega, Juno, Echo, and Kai — never underlying engines (`fx`, Claude Code, Codex, OpenCode). Authorization, session admission, leases, approvals, BYOK keys, audit, and human merge decisions stay in `apps/backend`.
+1. **Dotrix owns identities and governance:** People only see Nova, Lyra, Orion, Vega, Juno, Echo, and Kai — never underlying engines (`fx`, Claude Code, Codex, OpenCode, Antigravity). Authorization, session admission, leases, approvals, BYOK keys, audit, and human merge decisions stay in `apps/backend`.
 2. **Zero big-bang rewrites:** Move one seam per PR with temporary re-export shims where needed; remove shims only after all internal imports and tests are migrated.
 3. **Alembic & SQLAlchemy safety:** Never rename database tables or break `apps/backend/src/dotrix_backend/db/models.py` discovery during module reorganization.
 4. **Target branch:** Every Architecture V2 PR targets `staging`, is validated via `CI` + staging dev releases, and promotes to `main` via merge commit.

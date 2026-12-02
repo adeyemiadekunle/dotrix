@@ -10,8 +10,8 @@ Separate **how** coding workloads run (sandbox lifecycle, engine CLI/ACP adapter
 
 | Stays in `apps/backend` (Product, Auth, Governance) | Moves to `packages/execution` (Runtime & Sandbox Mechanics) |
 | --- | --- |
-| `router.py` (629), `schemas.py` (523), `models.py` (388) | `tools.py` (1,405) → `engines/{fx,claude_code,codex,opencode}/` |
-| `service.py` (1,183), `inputs.py` (431), `outcomes.py` (45) | `sandbox.py` (566) → `providers/docker/` + `contracts/sandbox.py` |
+| `router.py` (629), `schemas.py` (523), `models.py` (388) | `tools.py` (1,405) → `engines/{fx,claude_code,codex,opencode,antigravity}/` |
+| `service.py` (1,183), `inputs.py` (431), `outcomes.py` (45) | `sandbox.py` (566) → shared base helpers in `contracts/sandbox.py` + `providers/` |
 | `brief.py` (220), `planning.py` (109), `workers.py` (211) | `docker_cloud.py` (676) → `providers/docker_cloud/` |
 | `github_reviews.py` (378), `secrets.py` (544), `environments.py` (109) | `warm.py` (132), `network.py` (154), `fences.py` (23), `capabilities.py` (63) |
 | `runner.py` (1,971) — split: orchestration/DB state stays; driver loop delegates to `dotrix_execution` | `recovery.py` (238) patch/checkpoint primitives → `checkpoints/` |
@@ -31,8 +31,7 @@ packages/execution/
 │       │   ├── workspace.py     # WorkspaceCheckout, SliceWorkspaceSpec (Swarm-ready)
 │       │   └── usage.py         # ExecutionUsage, ResourceTelemetry (metering-ready)
 │       ├── providers/
-│       │   ├── docker/          # Local/VPS Docker + gVisor (runsc) + warm pool
-│       │   ├── docker_cloud/    # Docker Cloud sandboxes
+│       │   ├── docker_cloud/    # Docker Cloud sandboxes + gVisor warm pool
 │       │   ├── openshell/       # OpenShell gateway adapter
 │       │   ├── cloudflare/      # Cloudflare Sandbox provider (new)
 │       │   └── local/           # Local worktree / native namespace protocol types
@@ -40,7 +39,8 @@ packages/execution/
 │       │   ├── fx/              # Kai fx ACP adapter
 │       │   ├── claude_code/     # Headless Claude Code adapter
 │       │   ├── codex/           # Headless Codex adapter
-│       │   └── opencode/        # Headless OpenCode adapter
+│       │   ├── opencode/        # Headless OpenCode adapter
+│       │   └── antigravity/     # Google Antigravity CLI (`agy`) adapter
 │       ├── checkpoints/         # Bounded encrypted git-patch checkpoint helpers
 │       ├── fences.py            # Untrusted data fencing utilities
 │       └── telemetry/           # Structured duration, exit, and token/resource events
@@ -70,10 +70,10 @@ Add `"packages/execution"` to `scripts/check_boundaries.py`:
    - Register in root `pyproject.toml` workspace members, `uv.lock`, `scripts/check_boundaries.py`, and `scripts/affected.py`.
    - Keep `modules/coding/fences.py` and `modules/coding/capabilities.py` as thin re-exports.
 2. **PR 1B — Extract coding engine adapters (`tools.py` 1,405 LOC → `dotrix_execution.engines`):**
-   - Split `tools.py` into `engines/{fx,claude_code,codex,opencode}/` implementing `CodingEngine`.
+   - Split `tools.py` into `engines/{fx,claude_code,codex,opencode,antigravity}/` implementing `CodingEngine`.
    - Preserve the critical invariant: user-facing steps/errors/commit messages never expose engine names (keep the existing engine-redaction unit tests green).
 3. **PR 1C — Extract sandbox providers (`sandbox.py`, `docker_cloud.py`, `warm.py`, `network.py`):**
-   - Move Docker/gVisor, Docker Cloud, OpenShell, warm pool, and egress network policy builders into `dotrix_execution.providers.*`.
+   - Move Docker Cloud, OpenShell, shared warm pool, and egress network policy builders into `dotrix_execution.providers.*`.
    - Add the `providers/cloudflare/` skeleton implementing `SandboxProvider` behind feature flags.
 4. **PR 1D — Slim `coding/runner.py` (1,971 LOC → <700 LOC):**
    - Extract patch-checkpoint helpers into `dotrix_execution.checkpoints` and move the engine-execution loop behind `dotrix_execution.RunnerDriver`, leaving `coding/runner.py` focused on DB state transitions, leases, outbox events, and Juno review handoff.
