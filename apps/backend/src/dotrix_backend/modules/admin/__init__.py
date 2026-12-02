@@ -1,2 +1,1 @@
-"""The Admin app's backend: admin accounts (separate from app users), their sign-in, and the
-workspace-scoped observability and management they reach (apps/admin)."""
+"""Compatibility shim; canonical package lives in dotrix_backend.modules.operations.admin."""
