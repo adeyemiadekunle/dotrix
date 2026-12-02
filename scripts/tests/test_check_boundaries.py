@@ -82,6 +82,25 @@ class CheckBoundariesTests(unittest.TestCase):
             self.assertEqual(len(stale), 1)
             self.assertIn("stale BACKEND_DOMAIN_ALLOWLIST", stale[0])
 
+    def test_detects_parent_package_and_relative_parent_imports(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "dotrix_backend"
+            (root / "core").mkdir(parents=True)
+            (root / "modules" / "issues").mkdir(parents=True)
+            (root / "modules" / "coding").mkdir(parents=True)
+            (root / "core" / "bad_parent.py").write_text("from dotrix_backend.modules import issues\n")
+            (root / "modules" / "issues" / "service.py").write_text("from .. import coding\n")
+            (root / "modules" / "issues" / "abs_parent.py").write_text("from dotrix_backend.modules import coding\n")
+            errors = boundaries.backend_domain_violations(
+                root,
+                domains={"issues": "planning", "coding": "execution"},
+                allowed={"planning": {"planning"}, "execution": {"execution"}},
+                allowlist=set(),
+            )
+            self.assertEqual(len(errors), 3)
+            self.assertTrue(any("core cannot import modules.issues" in e for e in errors))
+            self.assertEqual(sum("disallowed planning -> execution import (modules.coding)" in e for e in errors), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
