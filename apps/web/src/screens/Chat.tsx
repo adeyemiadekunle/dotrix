@@ -87,6 +87,7 @@ import { openPop, openTask } from "../core/actions";
 import { desktop, desktopBrowser, useBrowserSettings, useDesktopRunners, type DesktopRunner } from "../core/desktop";
 import { Ic } from "../core/icons";
 import { chatPromptReceipt, codePromptReceipt, type PromptReceipt } from "../core/promptMeta";
+import { chatInitLabel, codeInitLabel } from "../core/sessionStatus";
 import { newProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
 import { ago, greeting } from "../core/utils";
@@ -1433,6 +1434,19 @@ function Conversation({ id, projectId }: { id: string; projectId: string | null 
         >
           <ChatMessageList followKey={last?.id}>
             <div className="chat-col">
+              {runs.length === 0 && (own.isLoading || cross.isLoading || send.isPending || sendCross.isPending) && (
+                <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
+                  <Ic n="spinner-gap" s={14} cls="animate-spin" />
+                  <span>
+                    {chatInitLabel({
+                      loading: projectId ? own.isLoading : cross.isLoading,
+                      submitting: send.isPending || sendCross.isPending,
+                      queued: false,
+                      hasRuns: false,
+                    })}
+                  </span>
+                </div>
+              )}
               {runs.map((r) => (
                 <div key={r.id}>
                   <RunMessages run={r} projectId={projectId} scope={scope} stream={r.id === last?.id && active ? stream : null} />
@@ -1467,7 +1481,16 @@ function Conversation({ id, projectId }: { id: string; projectId: string | null 
                       </TraceLine>
                     </Trace>
                   ) : (
-                    <ChatTypingIndicator label={`${agentName(agent)} is thinking…`} />
+                    <ChatTypingIndicator
+                      label={
+                        chatInitLabel({
+                          loading: false,
+                          submitting: send.isPending || sendCross.isPending,
+                          queued: working?.status === "queued",
+                          hasRuns: runs.length > 0,
+                        }) ?? `${agentName(agent)} is thinking…`
+                      }
+                    />
                   )}
                   {stream.thinking && <Reasoning text={stream.thinking} live />}
                 </ChatMessage>
@@ -3094,15 +3117,35 @@ export function Session({ cs }: { cs: CodingSession }) {
                 </div>
               )}
               {pushed?.ci_state && <CiCard turn={pushed} scope={scope} canFix={!busy && !follow.isPending} onFix={(message) => follow.mutate(message)} />}
+              {turns.length === 0 && (turnsQuery.isLoading || follow.isPending) && (
+                <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
+                  <Ic n="spinner-gap" s={14} cls="animate-spin" />
+                  <span>
+                    {codeInitLabel({
+                      loading: turnsQuery.isLoading,
+                      submitting: follow.isPending,
+                      queued: false,
+                      hasTurns: false,
+                      location: cs.location,
+                    })}
+                  </span>
+                </div>
+              )}
               {(latest?.status === "running" || latest?.status === "queued") && (
-                <div className="row" style={{ gap: 8 }}>
+                <div className="row" style={{ gap: 8 }} role="status" aria-live="polite">
                   <span className="chat-typing">
                     <i />
                     <i />
                     <i />
                   </span>
                   <span className="muted" style={{ fontSize: 12.5 }}>
-                    {latest.status === "queued" ? `${kai} starts soon` : `${kai} is working`}
+                    {codeInitLabel({
+                      loading: false,
+                      submitting: false,
+                      queued: latest.status === "queued",
+                      hasTurns: turns.length > 0,
+                      location: cs.location,
+                    }) ?? `${kai} is working`}
                   </span>
                 </div>
               )}
