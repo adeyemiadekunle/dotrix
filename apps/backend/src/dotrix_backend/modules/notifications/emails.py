@@ -13,8 +13,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import and_, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.email import EmailSender
-from dotrix_backend.core.email_templates import EmailContent, render
+from dotrix_backend.core import email_templates
+from dotrix_backend.core.email import EmailMessage, EmailSender
 from dotrix_backend.modules.agents.models import AgentApproval, ApprovalStatus
 from dotrix_backend.modules.auth.models import User
 from dotrix_backend.modules.coding.models import WAITING, CodingRun
@@ -58,7 +58,7 @@ def _line(n: Notification, project_key: str, actor: str | None) -> str:
     return f"{project_key} · {text}"
 
 
-def _content(items: list[Item], names: dict[uuid.UUID, str], app_url: str, *, digest: bool) -> EmailContent:
+def _message(to: str, items: list[Item], names: dict[uuid.UUID, str], app_url: str, *, digest: bool) -> EmailMessage:
     first = items[0]
     lines = [_line(i.notification, i.project_key, names.get(i.notification.actor_user_id or uuid.UUID(int=0)))
              for i in items[:MAX_LINES]]
@@ -74,16 +74,11 @@ def _content(items: list[Item], names: dict[uuid.UUID, str], app_url: str, *, di
     link = f"{app_url.rstrip('/')}/w/{first.workspace_slug}/approvals"
     if len(items) == 1:
         link += f"?n={first.notification.id}"
-    return EmailContent(
-        subject=subject,
-        heading="Waiting for your decision" if waiting and waiting == len(items) else ("Today in dotrix" if digest else "What's new"),
-        paragraphs=lines,
-        action_label="Open notifications",
-        action_url=link,
-        note=(
-            "A daily digest of what you haven't read. " if digest else "Sent as things happen, a minute apart at most. "
-        ) + "Choose immediately, daily, or off in Settings → Notifications.",
-    )
+    if digest:
+        return email_templates.daily_digest(to, subject=subject, lines=lines, link=link, total=len(items), waiting=waiting)
+    if waiting and waiting == len(items):
+        return email_templates.approval_waiting(to, subject=subject, lines=lines, link=link, count=waiting)
+    return email_templates.notification_update(to, subject=subject, lines=lines, link=link)
 
 
 class NotificationEmails:
@@ -203,7 +198,7 @@ class NotificationEmails:
         actors = {i.notification.actor_user_id for i in items if i.notification.actor_user_id}
         names = dict((await self.session.execute(select(User.id, User.display_name).where(User.id.in_(actors)))).all()) if actors else {}
         try:
-            await self.sender.send(render(user.email, _content(items, names, self.app_url, digest=digest)))
+            await self.sender.send(_message(user.email, items, names, self.app_url, digest=digest))
         except Exception:  # one person's failed email doesn't stop everyone else's
             logger.exception("notification email to user %s failed", user.id)
             return 0
