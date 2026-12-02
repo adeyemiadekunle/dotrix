@@ -597,6 +597,12 @@ def _parse_line(line: str, out: Outcome) -> None:
             name = str(tool_info["name"])
             params = tool_info.get("parameters") if isinstance(tool_info.get("parameters"), dict) else {}
             ref = str(tool_info.get("id") or f"agy-step-{update.get('step_index', '')}")
+            if name == "update_steps":
+                if ref not in out.tools_seen:
+                    out.tools_seen.add(ref)
+                    if plan := _plan_event(params.get("steps")):
+                        out.events.append(plan)
+                return
             is_cmd = name in ("run_command", "shell", "bash")
             if ref not in out.tools_seen:
                 out.tools_seen.add(ref)

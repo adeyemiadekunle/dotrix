@@ -1240,6 +1240,13 @@ class Antigravity(_NoUsageCommand):
                 name = str(tool_info["name"])
                 params = tool_info.get("parameters") if isinstance(tool_info.get("parameters"), dict) else {}
                 ref = str(tool_info.get("id") or f"agy-step-{update.get('step_index', '')}") or None
+                if name == "update_steps":
+                    if ref not in usage._tools:
+                        if ref:
+                            usage._tools[ref] = name
+                        if plan := _plan_step(params.get("steps")):
+                            out.steps.append(plan)
+                    return out
                 is_cmd = name in ("run_command", "shell", "bash")
                 if ref not in usage._tools:
                     said = _describe_antigravity_tool(name, params)

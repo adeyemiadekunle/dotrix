@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dotrix_backend.modules.coding.tools import (
     OPENCODE_PROVIDERS,
+    Antigravity,
     ClaudeCode,
     Codex,
     Fx,
@@ -79,9 +80,51 @@ def test_cloud_drivers_emit_normalized_plan_steps() -> None:
     assert oc_parsed.steps[0].kind == "plan"
     assert json.loads(oc_parsed.steps[0].text) == [{"title": "Ship it", "status": "completed"}]
 
+    # Antigravity update_steps tool_info
+    agy_parsed = Antigravity().parse(
+        json.dumps({
+            "event": "step_update",
+            "step_update": {
+                "step_index": 3,
+                "tool_info": {
+                    "id": "agy-1",
+                    "name": "update_steps",
+                    "parameters": {"steps": [
+                        {"title": "Check config", "status": "done"},
+                        {"title": "Write fix", "status": "in_progress"},
+                    ]},
+                },
+            },
+        }),
+        Usage(),
+    )
+    assert len(agy_parsed.steps) == 1
+    assert agy_parsed.steps[0].kind == "plan"
+    assert json.loads(agy_parsed.steps[0].text) == [
+        {"title": "Check config", "status": "completed"},
+        {"title": "Write fix", "status": "in_progress"},
+    ]
+
 
 def test_local_runner_emits_plan_events(tmp_path: Path) -> None:
     out = Outcome(root=tmp_path)
     parse_line(json.dumps({"type": "plan", "entries": [{"content": "Local step", "status": "in_progress"}]}), out)
     assert out.events[-1]["kind"] == "plan"
     assert json.loads(out.events[-1]["text"]) == [{"title": "Local step", "status": "in_progress"}]
+
+    parse_line(
+        json.dumps({
+            "event": "step_update",
+            "step_update": {
+                "step_index": 5,
+                "tool_info": {
+                    "id": "agy-local-1",
+                    "name": "update_steps",
+                    "parameters": {"steps": [{"title": "Verify locally", "status": "pending"}]},
+                },
+            },
+        }),
+        out,
+    )
+    assert out.events[-1]["kind"] == "plan"
+    assert json.loads(out.events[-1]["text"]) == [{"title": "Verify locally", "status": "pending"}]
