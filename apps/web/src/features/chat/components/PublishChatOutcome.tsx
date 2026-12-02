@@ -4,10 +4,10 @@ import { useRef, useState } from "react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
 import { useAllIssues, type Scope } from "@/lib/issues";
 import { useKnowledge, useKnowledgeFile } from "@/lib/knowledge";
-import { allowed, canManageIssues } from "../core/can";
-import { openTask } from "../core/actions";
-import { proj } from "../data/store";
-import { openDocument } from "../screens/Knowledge";
+import { allowed, canManageIssues } from "../../../core/can";
+import { openTask } from "../../../core/actions";
+import { proj } from "../../../data/store";
+import { openDocument } from "../../../screens/Knowledge";
 import { Markdown } from "@/components/markdown";
 
 type Draft = Schemas["ChatPublicationCreate"];

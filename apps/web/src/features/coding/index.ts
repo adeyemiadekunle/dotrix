@@ -25,4 +25,5 @@ export {
   type CodingView,
 } from "./components/SidePanel";
 export { TurnPlan } from "./components/TurnPlan";
+export { SessionDetails, modeName } from "./components/SessionDetails";
 export { ChangeList, CommandList, FileTree, FilesEmpty } from "./components/TurnViews";

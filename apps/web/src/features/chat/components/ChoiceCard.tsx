@@ -3,7 +3,7 @@
 // search once it's long and any extra actions (Add a folder) at its foot.
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import { Ic } from "../core/icons";
+import { Ic } from "../../../core/icons";
 
 export interface Choice {
   id: string;

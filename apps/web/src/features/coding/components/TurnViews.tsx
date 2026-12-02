@@ -11,7 +11,7 @@ import type { Scope } from "@/lib/issues";
 
 import { desktop, desktopLocalActions, type LocalCodeProfile, useDesktopRunners, worktreeHere } from "../../../core/desktop";
 import { Ic } from "../../../core/icons";
-import { OutputReading } from "../../../components/AgentTrace";
+import { OutputReading } from "../../../shared/conversation";
 import { buildTree, fileIcon, terminal, type DiffFile, type DiffHunk, type TreeNode } from "../../../core/kaiWork";
 import { toast } from "../../../ui/toast";
 

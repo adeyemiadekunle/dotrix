@@ -3,7 +3,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/cha
 import { Input } from "@dotrix/ui/components/input";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { Ic } from "../core/icons";
+import { Ic } from "../../core/icons";
 
 export type SessionTab = {
   id: string;
