@@ -179,9 +179,27 @@ function bridge(): void {
     if (action !== "setup" && action !== "tests") throw new Error("Choose setup or tests");
     return localActions.run(runnerFolder(id), worktree(tree), action);
   });
-  handle("dotrix:local-actions:exec", (_e, id: unknown, tree: unknown, command: unknown) => {
-    if (typeof command !== "string") throw new Error("Enter a command to run");
-    return localActions.exec(runnerFolder(id), worktree(tree), command);
+  const trustedTerminalTrees = new Set<string>();
+  handle("dotrix:local-actions:exec", async (event, id: unknown, tree: unknown, command: unknown) => {
+    const folder = runnerFolder(id);
+    const treePath = worktree(tree);
+    if (typeof command !== "string" || !command.trim()) throw new Error("Enter a command to run");
+    const trimmed = command.trim();
+    if (!trustedTerminalTrees.has(treePath)) {
+      const window = parent(event);
+      if (!window) throw new Error("Open the desktop window to approve this command");
+      const { response, checkboxChecked } = await dialog.showMessageBox(window, {
+        message: "Run command in local worktree?",
+        detail: `${treePath}\n\n$ ${trimmed}\n\nThis command runs directly on this computer.`,
+        buttons: ["Run command", "Cancel"],
+        cancelId: 1,
+        defaultId: 1,
+        checkboxLabel: "Allow terminal commands in this worktree until Dotrix closes",
+      });
+      if (response !== 0) return { exitCode: null, output: "Command cancelled.", timedOut: false };
+      if (checkboxChecked) trustedTerminalTrees.add(treePath);
+    }
+    return localActions.exec(folder, treePath, trimmed);
   });
   handle("dotrix:dev-servers:list", () => devServers.commands);
   handle("dotrix:dev-servers:save", (_e, folder: unknown, given: unknown) => {
