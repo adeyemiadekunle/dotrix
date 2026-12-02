@@ -6,8 +6,32 @@ import { Ic } from "../core/icons";
 export type ModelEffort = Schemas["ModelEffortRead"];
 export type WorkerName = "explorer" | "tester" | "triage" | "reviewer";
 
-/** What `/` offers in Code's message box: Kai's workers, then picking an issue. */
-export const SLASH_COMMANDS: { cmd: string; worker?: WorkerName; label: string; hint: string; commands?: boolean }[] = [
+export interface SlashCommandItem {
+  cmd: string;
+  worker?: WorkerName;
+  skillId?: string;
+  label: string;
+  hint: string;
+  commands?: boolean;
+}
+
+export interface SlashSkillOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** Skills from the workspace registry that Kai can run in Code (enabled and either universal or naming `coding`). */
+export function codingSlashSkills(
+  items: readonly Pick<Schemas["SkillRegistryItemRead"], "id" | "name" | "description" | "enabled" | "agents">[] | undefined,
+): SlashSkillOption[] {
+  return (items ?? [])
+    .filter((s) => s.enabled && (s.agents.length === 0 || s.agents.includes("coding")))
+    .map((s) => ({ id: s.id, name: s.name, description: s.description }));
+}
+
+/** What `/` offers in Code's message box: Kai's workers, picking an issue, and enabled skills. */
+export const SLASH_COMMANDS: SlashCommandItem[] = [
   { cmd: "explore", worker: "explorer", label: "Explore", hint: "Explore codebase (read-only)" },
   { cmd: "test", worker: "tester", label: "Test", hint: "Run tests, linters, and builds", commands: true },
   { cmd: "triage", worker: "triage", label: "Triage", hint: "Reproduce and trace a failure", commands: true },
@@ -25,10 +49,19 @@ export function typedTrigger(text: string): { kind: "command" | "issue"; query: 
 }
 
 /** The commands matching what's typed after `/`; a Plan turn (or a turn that runs no commands) leaves out the workers
- *  that need the shell. */
-export function matchingCommands(query: string, { noCommands = false, issues = true } = {}) {
+ *  that need the shell. Enabled workspace/reviewed skills are also searchable via `/<skill-id>`. */
+export function matchingCommands(query: string, { noCommands = false, issues = true, skills = [] as SlashSkillOption[] } = {}): SlashCommandItem[] {
   const q = query.toLowerCase();
-  return SLASH_COMMANDS.filter((c) => (!noCommands || !c.commands) && (issues || c.worker) && (c.cmd.startsWith(q) || c.label.toLowerCase().startsWith(q)));
+  const base = SLASH_COMMANDS.filter(
+    (c) => (!noCommands || !c.commands) && (issues || c.worker) && (c.cmd.startsWith(q) || c.label.toLowerCase().startsWith(q)),
+  );
+  if (!skills.length) return base;
+  const taken = new Set(SLASH_COMMANDS.map((c) => c.cmd));
+  const skillItems: SlashCommandItem[] = skills
+    .filter((s) => !taken.has(s.id) && (!q || s.id.toLowerCase().includes(q) || s.name.toLowerCase().includes(q)))
+    .slice(0, 8)
+    .map((s) => ({ cmd: s.id, skillId: s.id, label: s.name, hint: s.description }));
+  return [...base, ...skillItems];
 }
 
 /** Drop the `/word` or `@word` being typed at the end of the text. */

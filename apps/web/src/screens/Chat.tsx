@@ -91,6 +91,7 @@ import { chatInitLabel, codeInitLabel } from "../core/sessionStatus";
 import { newProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
 import { ago, greeting } from "../core/utils";
+import { skillRegistry, useApi } from "../data/account";
 import { isLive, live } from "../data/live";
 import { useLiveAllTasks, useLiveKnowledgeFiles } from "../../lib/workspace-data";
 import { D, S, canSee, me, proj, projByKey, render, who } from "../data/store";
@@ -112,6 +113,7 @@ import { SessionDetails, modeName } from "../components/SessionDetails";
 import { useConversationTasks, useReviewRunQueries, useReviewRuns, type SpecialistTask } from "@/lib/team";
 import { SessionTabs } from "../components/SessionTabs";
 import {
+  codingSlashSkills,
   CommandMenu,
   EffortPick,
   matchingCommands,
@@ -1700,7 +1702,9 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   // How hard the model thinks: its own levels (from its provider), Default to start; none for a model without levels.
   const effortLevels = model ? (liveSession ? avail?.efforts?.[model] : SAMPLE_EFFORTS[model]) : undefined;
   const effort = chosenEffort && effortLevels?.levels.some((l) => l.name === chosenEffort) ? chosenEffort : null;
-  const commands = cmd === null ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan" });
+  const registry = useApi(skillRegistry, [live.ws?.id]).data;
+  const enabledSkills = useMemo(() => codingSlashSkills(registry?.items), [registry]);
+  const commands = cmd === null ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", skills: enabledSkills });
   useEffect(() => {
     if (codingMode === "plan" && helper && SLASH_COMMANDS.find((c) => c.worker === helper)?.commands) setHelper(null);
   }, [codingMode, helper]);
@@ -1754,12 +1758,19 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
     ref.current?.focus();
   };
   const runCommand = (name: string) => {
-    setNote(withoutTrigger(note));
+    const cleaned = withoutTrigger(note);
     setCmd(null);
     setHl(0);
     const chosen = SLASH_COMMANDS.find((c) => c.cmd === name);
-    if (chosen?.worker) setHelper(chosen.worker);
-    else setMenuBtn(true); // /issue: the issue list, as the Issue button opens it
+    if (chosen?.worker) {
+      setNote(cleaned);
+      setHelper(chosen.worker);
+    } else if (chosen?.cmd === "issue") {
+      setNote(cleaned);
+      setMenuBtn(true); // /issue: the issue list, as the Issue button opens it
+    } else {
+      setNote(`${cleaned ? `${cleaned}\n` : ""}Use skill \`${name}\`: `);
+    }
     ref.current?.focus();
   };
   const ask = () => {
@@ -2597,13 +2608,20 @@ export function Session({ cs }: { cs: CodingSession }) {
     setAsk("");
     setHelper(null);
   };
-  const followCommands = cmd === null || working ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", issues: false });
+  const sessionRegistry = useApi(skillRegistry, [live.ws?.id]).data;
+  const sessionSkills = useMemo(() => codingSlashSkills(sessionRegistry?.items), [sessionRegistry]);
+  const followCommands = cmd === null || working ? [] : matchingCommands(cmd, { noCommands: codingMode === "plan", issues: false, skills: sessionSkills });
   const runFollowCommand = (name: string) => {
-    setAsk(withoutTrigger(ask));
+    const cleaned = withoutTrigger(ask);
     setCmd(null);
     setCmdHl(0);
     const chosen = SLASH_COMMANDS.find((c) => c.cmd === name);
-    if (chosen?.worker) setHelper(chosen.worker);
+    if (chosen?.worker) {
+      setAsk(cleaned);
+      setHelper(chosen.worker);
+    } else {
+      setAsk(`${cleaned ? `${cleaned}\n` : ""}Use skill \`${name}\`: `);
+    }
   };
   const followEffortLevels = latest?.model ? sessionEfforts?.[latest.model] : undefined;
   const followEffort = nextEffort !== undefined ? nextEffort : (latest?.effort ?? null);
