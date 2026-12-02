@@ -1,6 +1,7 @@
 from dotrix_execution import (
     CheckpointPatch,
     CodingEngine,
+    CodingEngineKind,
     ExecResult,
     ExecutionUsage,
     NetworkPolicySpec,
@@ -43,7 +44,7 @@ class _DummyEngine:
     async def run_turn(self, request: TurnRequest, *, on_event=None) -> TurnResult:
         return TurnResult(
             status="completed",
-            usage=ExecutionUsage(provider=SandboxKind.DOCKER, sandbox_seconds=1.5),
+            usage=ExecutionUsage(provider=SandboxKind.DOCKER_CLOUD, sandbox_seconds=1.5),
         )
 
     async def cancel(self, run_id: str) -> None:
@@ -87,3 +88,5 @@ def test_swarm_and_usage_contracts_preserve_single_session_defaults():
     assert spec.slice_id == "api"
     assert req.mode is TurnMode.BUILD
     assert patch.size_bytes == 512
+    assert "docker" not in {kind.value for kind in SandboxKind}
+    assert CodingEngineKind.ANTIGRAVITY == "antigravity"

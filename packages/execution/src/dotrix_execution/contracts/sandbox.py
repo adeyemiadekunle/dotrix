@@ -9,7 +9,6 @@ from typing import Protocol, runtime_checkable
 class SandboxKind(enum.StrEnum):
     """Supported execution isolation backends."""
 
-    DOCKER = "docker"
     DOCKER_CLOUD = "docker-cloud"
     OPENSHELL = "openshell"
     CLOUDFLARE = "cloudflare"
@@ -68,7 +67,7 @@ class SandboxHandle:
 
 @runtime_checkable
 class SandboxProvider(Protocol):
-    """Lifecycle interface implemented by Docker, Docker Cloud, OpenShell, Cloudflare, and local."""
+    """Lifecycle interface implemented by Docker Cloud, OpenShell, Cloudflare, and local."""
 
     kind: SandboxKind
 

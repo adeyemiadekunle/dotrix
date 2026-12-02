@@ -1,4 +1,4 @@
-"""Coding engine driver contracts (Kai runtime ACP, Claude Code, Codex, OpenCode).
+"""Coding engine driver contracts (Kai runtime ACP, Claude Code, Codex, OpenCode, Antigravity).
 
 Engine identifiers remain internal to execution drivers and logs; user-facing steps and errors
 must still present Kai only per Dotrix product policy.
@@ -11,6 +11,16 @@ from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
 from .usage import ExecutionUsage
+
+
+class CodingEngineKind(enum.StrEnum):
+    """Headless coding engines wrapped behind Kai."""
+
+    CLAUDE_CODE = "claude-code"
+    CODEX = "codex"
+    OPENCODE = "opencode"
+    FX = "fx"
+    ANTIGRAVITY = "antigravity"
 
 
 class TurnMode(enum.StrEnum):
@@ -34,7 +44,7 @@ class TurnRequest:
 
     run_id: str
     session_id: str
-    engine: str
+    engine: CodingEngineKind | str
     model: str
     provider: str
     prompt: str

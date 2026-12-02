@@ -4,6 +4,7 @@ from __future__ import annotations
 from .contracts import (
     CheckpointPatch,
     CodingEngine,
+    CodingEngineKind,
     ExecResult,
     ExecutionUsage,
     NetworkPolicySpec,
@@ -24,6 +25,7 @@ from .fences import defuse, fence, label
 __all__ = [
     "CheckpointPatch",
     "CodingEngine",
+    "CodingEngineKind",
     "ExecResult",
     "ExecutionUsage",
     "NetworkPolicySpec",

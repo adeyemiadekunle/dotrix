@@ -11,7 +11,7 @@ class ExecutionUsage:
     """Resource and model usage emitted by a completed execution turn.
 
     Reserved so future commercial metering can consume one struct regardless of whether the turn
-    ran in Docker, Docker Cloud, OpenShell, Cloudflare, or a local runner.
+    ran in Docker Cloud, OpenShell, Cloudflare, or a local runner.
     """
 
     provider: SandboxKind | str

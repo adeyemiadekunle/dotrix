@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from .runtime import (
     CodingEngine,
+    CodingEngineKind,
     SteeringMessage,
     TurnEvent,
     TurnMode,
@@ -23,6 +24,7 @@ from .workspace import CheckpointPatch, SliceWorkspaceSpec, WorkspaceCheckout
 __all__ = [
     "CheckpointPatch",
     "CodingEngine",
+    "CodingEngineKind",
     "ExecResult",
     "ExecutionUsage",
     "NetworkPolicySpec",
