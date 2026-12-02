@@ -62,6 +62,8 @@ jobs:
   desktop-dev:
     needs: prepare
     if: inputs.component == 'all' || inputs.component == 'desktop'
+    permissions:
+      contents: write
     uses: ./.github/workflows/desktop.yml
     secrets: inherit
     with:
@@ -72,6 +74,8 @@ jobs:
   cli-dev:
     needs: prepare
     if: inputs.component == 'all' || inputs.component == 'cli'
+    permissions:
+      contents: write
     uses: ./.github/workflows/desktop.yml
     secrets: inherit
     with:
