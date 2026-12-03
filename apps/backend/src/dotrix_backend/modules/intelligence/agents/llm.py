@@ -12,7 +12,19 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
 from dotrix_backend.core.errors import DomainError, Unprocessable
-from dotrix_backend.core.model_providers import OWN_ENDPOINTS, PROVIDERS, Provider
+from dotrix_backend.core.model_providers import (
+    OWN_ENDPOINTS as OWN_ENDPOINTS,
+)
+from dotrix_backend.core.model_providers import (
+    PROVIDERS,
+    Provider,
+)
+from dotrix_backend.core.model_providers import (
+    available_models as available_models,
+)
+from dotrix_backend.core.model_providers import (
+    has_key as has_key,
+)
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.agent import native_web_search
@@ -113,23 +125,6 @@ def key_for(settings: Settings, model: str, keys: Keys | None = None) -> str | N
     if keys and keys.get(provider):
         return keys[provider]
     return None
-
-
-def has_key(settings: Settings, model: str, connected: set[str] | None = None) -> bool:
-    provider = model.partition(":")[0]
-    return provider in (connected or set())
-
-
-def available_models(settings: Settings, *also: str, connected: set[str] | None = None) -> list[str]:
-    """The models a conversation or an agent can run on here: the catalogue (and `also`, e.g. the
-    project's model) whose provider has a personal key in `connected`,
-    in order, without repeats."""
-    found: list[str] = []
-    for model in [*also, *settings.models, settings.default_model]:
-        runnable = has_key(settings, model, connected) or (settings.e2e_models and model.startswith("e2e:"))
-        if model and runnable and model not in found:
-            found.append(model)
-    return found
 
 
 def settings_model_factory(settings: Settings) -> ModelFactory:

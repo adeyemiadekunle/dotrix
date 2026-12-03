@@ -13,18 +13,31 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import StorageFull
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.knowledge.documents.models import Document
-from dotrix_backend.modules.planning.issues.models import IssueAttachment
+from dotrix_backend.db.base import Base
 from dotrix_backend.modules.workspace.workspaces.models import Workspace
 
 
 async def usage(session: AsyncSession, workspace_id: uuid.UUID) -> tuple[int, int]:
     """(document originals, task attachments) in bytes."""
-    documents = await session.scalar(
-        select(func.coalesce(func.sum(Document.size), 0)).where(Document.workspace_id == workspace_id)
+    documents_table = Base.metadata.tables.get("documents")
+    attachments_table = Base.metadata.tables.get("issue_attachments")
+    documents = (
+        await session.scalar(
+            select(func.coalesce(func.sum(documents_table.c.size), 0)).where(
+                documents_table.c.workspace_id == workspace_id
+            )
+        )
+        if documents_table is not None
+        else 0
     )
-    attachments = await session.scalar(
-        select(func.coalesce(func.sum(IssueAttachment.size), 0)).where(IssueAttachment.workspace_id == workspace_id)
+    attachments = (
+        await session.scalar(
+            select(func.coalesce(func.sum(attachments_table.c.size), 0)).where(
+                attachments_table.c.workspace_id == workspace_id
+            )
+        )
+        if attachments_table is not None
+        else 0
     )
     return int(documents or 0), int(attachments or 0)
 
@@ -35,11 +48,25 @@ async def used_bytes(session: AsyncSession, workspace_id: uuid.UUID) -> int:
 
 async def project_bytes(session: AsyncSession, project_id: uuid.UUID) -> int:
     """What one project holds in counted uploads (for moving it into another workspace)."""
-    documents = await session.scalar(
-        select(func.coalesce(func.sum(Document.size), 0)).where(Document.project_id == project_id)
+    documents_table = Base.metadata.tables.get("documents")
+    attachments_table = Base.metadata.tables.get("issue_attachments")
+    documents = (
+        await session.scalar(
+            select(func.coalesce(func.sum(documents_table.c.size), 0)).where(
+                documents_table.c.project_id == project_id
+            )
+        )
+        if documents_table is not None
+        else 0
     )
-    attachments = await session.scalar(
-        select(func.coalesce(func.sum(IssueAttachment.size), 0)).where(IssueAttachment.project_id == project_id)
+    attachments = (
+        await session.scalar(
+            select(func.coalesce(func.sum(attachments_table.c.size), 0)).where(
+                attachments_table.c.project_id == project_id
+            )
+        )
+        if attachments_table is not None
+        else 0
     )
     return int(documents or 0) + int(attachments or 0)
 

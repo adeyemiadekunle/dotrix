@@ -1,5 +1,11 @@
 """Supported model providers and their fixed platform endpoints."""
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from dotrix_backend.core.settings import Settings
 
 
 @dataclass(frozen=True)
@@ -26,3 +32,20 @@ PROVIDERS = {
     # NVIDIA's hosted models (build.nvidia.com, keys "nvapi-…"): Chat Completions only, no Responses API.
     "nvidia": Provider("NVIDIA_API_KEY", "nvidia_api_key", "api_key", "NVIDIA", "https://integrate.api.nvidia.com/v1"),
 }
+
+
+def has_key(settings: Settings, model: str, connected: set[str] | None = None) -> bool:
+    provider = model.partition(":")[0]
+    return provider in (connected or set())
+
+
+def available_models(settings: Settings, *also: str, connected: set[str] | None = None) -> list[str]:
+    """The models a conversation or an agent can run on here: the catalogue (and `also`, e.g. the
+    project's model) whose provider has a personal key in `connected`,
+    in order, without repeats."""
+    found: list[str] = []
+    for model in [*also, *settings.models, settings.default_model]:
+        runnable = has_key(settings, model, connected) or (settings.e2e_models and model.startswith("e2e:"))
+        if model and runnable and model not in found:
+            found.append(model)
+    return found

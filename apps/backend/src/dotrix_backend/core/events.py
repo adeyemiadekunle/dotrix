@@ -28,10 +28,14 @@ class AutomationEvent(enum.StrEnum):
 EventRecorder = Callable[..., Awaitable[None]]
 NotifierFactory = Callable[[AsyncSession], Any]
 IssueExporter = Callable[[AsyncSession, uuid.UUID], Awaitable[dict[str, str]]]
+ProjectScaffolder = Callable[[AsyncSession, Any, dict[str, str]], Awaitable[None]]
+BaselineStateLoader = Callable[[AsyncSession, Any], Awaitable[Any]]
 
 _event_recorder: EventRecorder | None = None
 _notifier_factory: NotifierFactory | None = None
 _issue_exporter: IssueExporter | None = None
+_project_scaffolder: ProjectScaffolder | None = None
+_baseline_state_loader: BaselineStateLoader | None = None
 
 
 class _NullNotifier:
@@ -86,6 +90,16 @@ def register_issue_exporter(fn: IssueExporter) -> None:
     _issue_exporter = fn
 
 
+def register_project_scaffolder(fn: ProjectScaffolder) -> None:
+    global _project_scaffolder
+    _project_scaffolder = fn
+
+
+def register_baseline_state_loader(fn: BaselineStateLoader) -> None:
+    global _baseline_state_loader
+    _baseline_state_loader = fn
+
+
 async def emit_event(
     session: AsyncSession,
     *,
@@ -117,3 +131,15 @@ async def export_project_issues(session: AsyncSession, project_id: uuid.UUID) ->
     if _issue_exporter is None:
         return {}
     return await _issue_exporter(session, project_id)
+
+
+async def scaffold_project(session: AsyncSession, project: Any, files: dict[str, str]) -> None:
+    if _project_scaffolder is None:
+        return None
+    await _project_scaffolder(session, project, files)
+
+
+async def load_baseline_state(session: AsyncSession, project: Any) -> Any:
+    if _baseline_state_loader is None:
+        return None
+    return await _baseline_state_loader(session, project)
