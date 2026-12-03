@@ -14,6 +14,7 @@ from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Conflict, DomainError, Forbidden, NotFound, Unprocessable
+from dotrix_backend.core.events import get_notifier
 from dotrix_backend.core.jobs import Jobs, QueuedJobs
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage, StorageUnavailable
@@ -31,9 +32,8 @@ from dotrix_backend.modules.intelligence.model_keys.service import (
     effort_read,
     run_keys,
 )
-from dotrix_backend.modules.operations.notifications.notify import Notifier
 from dotrix_backend.modules.planning.issues.models import (
-    AgentAssignee,
+    CODING_AGENTS,
     Issue,
     IssueStatus,
     IssueType,
@@ -113,7 +113,7 @@ from .tools import (
 MAX_LISTED = 50
 logger = logging.getLogger(__name__)
 MAX_SESSION_RUNS = 500  # recent runs read to list a workspace's sessions
-CODING_AGENTS = frozenset({AgentAssignee.CODING_AGENT, AgentAssignee.CLAUDE_CODE, AgentAssignee.CODEX})
+assert CODING_AGENTS  # re-exported from planning.issues.models
 
 
 STATUS_WORDS = {
@@ -754,7 +754,7 @@ class CodingService:
         )
         if goes_through(ApprovalMode(run.approval_mode)):
             return run  # it starts at once: nobody waits on it
-        await Notifier(self.session).coding_waiting(
+        await get_notifier(self.session).coding_waiting(
             project, run.id, run.issue_id, f"Coding {issue.key}: {issue.title}" if issue else f"Coding: {task_title}",
             run.created_at, agent.value,
             requester_id=member.user_id,
@@ -772,7 +772,7 @@ class CodingService:
         run.decision_reason = data.reason
         if run.requested_by_id and run.requested_by_id != access.member.user_id:
             title = await self.session.scalar(select(Issue.title).where(Issue.id == run.issue_id)) or run.task_title or run.issue_key
-            Notifier(self.session).decided(
+            get_notifier(self.session).decided(
                 access.project, run.requested_by_id, None, f"Coding {run.issue_key}: {title}" if run.issue_key else f"Coding: {title}", run.decided_at,
                 approved=int(data.decision == "approve"), rejected=int(data.decision == "reject"), reason=data.reason,
                 actor_user_id=access.member.user_id, coding_run_id=run.id,
@@ -794,7 +794,7 @@ class CodingService:
         now = datetime.now(UTC)
         if run.requested_by_id and run.requested_by_id != access.member.user_id:
             title = await self.session.scalar(select(Issue.title).where(Issue.id == run.issue_id)) or run.task_title or run.issue_key
-            Notifier(self.session).decided(
+            get_notifier(self.session).decided(
                 access.project, run.requested_by_id, None, f"Changes for {run.issue_key}: {title}" if run.issue_key else f"Changes for {title}", now,
                 approved=int(data.decision == "approve"), rejected=int(data.decision == "reject"), reason=data.reason,
                 actor_user_id=access.member.user_id, coding_run_id=run.id,

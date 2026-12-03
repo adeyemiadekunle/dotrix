@@ -24,8 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
-from dotrix_backend.modules.automation.automations.events import record_event
-from dotrix_backend.modules.automation.automations.models import AutomationEvent
+from dotrix_backend.core.events import AutomationEvent, emit_event, export_project_issues
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
@@ -145,10 +144,6 @@ class KnowledgeService:
     async def export_zip(self, project: Project) -> bytes:
         """Every current file under `.dotrix/`, plus a rendered config.yaml and one Markdown
         file per issue (`issues/KUN-1.md`), so leaving the platform loses nothing."""
-        from dotrix_backend.modules.planning.issues.render import (
-            render_project_issues,  # avoid import cycle
-        )
-
         buffer = io.BytesIO()
         config = {
             "key": project.key,
@@ -160,7 +155,7 @@ class KnowledgeService:
             archive.writestr(".dotrix/config.yaml", yaml.safe_dump(config, sort_keys=False))
             for file in await self.files.list_files(project.id):
                 archive.writestr(f".dotrix/{file.path}", file.content)
-            for path, content in (await render_project_issues(self.session, project.id)).items():
+            for path, content in (await export_project_issues(self.session, project.id)).items():
                 archive.writestr(f".dotrix/{path}", content)
         return buffer.getvalue()
 
@@ -209,7 +204,7 @@ class KnowledgeService:
         self._audit(locked, "knowledge.write", file, actor, message)
         if actor.kind is AuthorType.USER and not clean.startswith("agent-rules/"):
             # A person's edit (or an upload's text) sets automations off; an agent's never does.
-            await record_event(
+            await emit_event(
                 self.session, workspace_id=locked.workspace_id, project_id=locked.id,
                 event=AutomationEvent.DOCUMENT_CHANGED,
                 summary=f"{clean} {'added' if file.version == 1 else f'edited (version {file.version})'}"

@@ -72,6 +72,9 @@ class AgentAssignee(enum.StrEnum):
     CODEX = "codex"
 
 
+CODING_AGENTS = frozenset({AgentAssignee.CODING_AGENT, AgentAssignee.CLAUDE_CODE, AgentAssignee.CODEX})
+
+
 # Which parent types each type may have (PRD "Issue types and hierarchy").
 PARENT_TYPES: dict[IssueType, frozenset[IssueType]] = {
     IssueType.EPIC: frozenset(),

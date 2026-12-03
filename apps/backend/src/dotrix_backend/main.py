@@ -16,6 +16,7 @@ from .db import models as _models  # noqa: F401
 # isort: split
 
 from .api import health, v1
+from .api import wiring as _wiring  # noqa: F401
 from .core.crypto import Secrets
 from .core.email import build_email_sender
 from .core.errors import register_exception_handlers

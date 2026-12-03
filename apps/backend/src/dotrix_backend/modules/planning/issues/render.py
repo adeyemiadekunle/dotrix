@@ -90,3 +90,8 @@ async def render_project_issues(session: AsyncSession, project_id: uuid.UUID) ->
         f"issues/{issue.key}.md": render_issue(issue, parent_key, depends[issue.id], events[issue.id])
         for issue, parent_key in rows
     }
+
+
+from dotrix_backend.core.events import register_issue_exporter  # noqa: E402
+
+register_issue_exporter(render_project_issues)

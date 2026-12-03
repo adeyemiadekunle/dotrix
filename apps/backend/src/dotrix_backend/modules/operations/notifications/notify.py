@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from dotrix_backend.core.events import register_notifier_factory
 from dotrix_backend.modules.identity.auth.models import User
 from dotrix_backend.modules.planning.issues.models import IssueWatcher
 from dotrix_backend.modules.workspace.projects.models import Project
@@ -241,3 +242,6 @@ class Notifier:
                 created_at=at,
             )
         )
+
+
+register_notifier_factory(Notifier)

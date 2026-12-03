@@ -12,7 +12,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 
 from dotrix_backend.core.errors import DomainError, Unprocessable
-from dotrix_backend.core.model_providers import PROVIDERS, Provider
+from dotrix_backend.core.model_providers import OWN_ENDPOINTS, PROVIDERS, Provider
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.agent import native_web_search
@@ -65,11 +65,6 @@ class GeminiWithBuiltinTools(ChatGoogleGenerativeAI):
         config = dict(tool_config or {})
         config.setdefault("include_server_side_tool_invocations", True)
         return super().bind_tools(tools, tool_config=config, **kwargs)
-
-
-# The providers' own APIs, given explicitly: their SDKs otherwise read ANTHROPIC_BASE_URL and
-# OPENAI_BASE_URL from the server's environment, which would send a person's key somewhere else.
-OWN_ENDPOINTS = {"anthropic": "https://api.anthropic.com", "openai": "https://api.openai.com/v1"}
 
 
 # Models whose thinking can't be shown this way (Haiku 4.5 still takes a token budget).

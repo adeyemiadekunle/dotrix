@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -125,3 +125,24 @@ def require_permission(permission: Permission) -> Callable[..., Awaitable[Member
         return membership
 
     return dependency
+
+
+class CodingStarter(Protocol):
+    async def start_for_assignment(self, access: Any, key: str) -> Any: ...
+
+
+def get_coding_starter(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    jobs: Annotated[Jobs, Depends(get_jobs)],
+) -> CodingStarter:
+    from dotrix_backend.modules.execution.coding.router import get_coding_service
+    from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
+
+    github_fn = request.app.dependency_overrides.get(get_github_app)
+    github = github_fn() if github_fn is not None else get_github_app(settings)
+    return get_coding_service(request, session, settings, jobs, github)
+
+
+CodingStarterDep = Annotated[CodingStarter, Depends(get_coding_starter)]

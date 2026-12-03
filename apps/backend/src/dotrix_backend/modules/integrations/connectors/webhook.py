@@ -17,9 +17,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Unauthorized
+from dotrix_backend.core.events import AutomationEvent, emit_event
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.automation.automations.events import record_event
-from dotrix_backend.modules.automation.automations.models import AutomationEvent
 from dotrix_backend.modules.identity.auth.github import GitHubUnavailable
 
 from .models import ConnectedRepo, GitHubDelivery, GitHubInstallation
@@ -149,7 +148,7 @@ async def _push(session: AsyncSession, payload: dict[str, Any]) -> tuple[str, li
     lines = str(head.get("message") or "").strip().splitlines()
     message = lines[0][:150] if lines else ""
     for project_id, workspace_id in rows:
-        await record_event(
+        await emit_event(
             session, workspace_id=workspace_id, project_id=project_id, event=AutomationEvent.CODE_PUSHED,
             summary=f"Pushed to {repo['default_branch']} at {str(after)[:7]}" + (f": {message}" if message else ""),
             details={"sha": str(after)[:40], "branch": str(repo["default_branch"])},

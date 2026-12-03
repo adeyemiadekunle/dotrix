@@ -11,6 +11,9 @@ class Provider:
     base_url: str | None = None
 
 
+OWN_ENDPOINTS = {"anthropic": "https://api.anthropic.com", "openai": "https://api.openai.com/v1"}
+
+
 PROVIDERS = {
     "anthropic": Provider("ANTHROPIC_API_KEY", "anthropic_api_key", "api_key", "Anthropic"),
     "openai": Provider("OPENAI_API_KEY", "openai_api_key", "api_key", "OpenAI"),

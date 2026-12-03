@@ -13,6 +13,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dotrix_backend.core.events import register_event_recorder
+
 from .models import Automation, AutomationEvent, AutomationEventRow
 
 
@@ -38,3 +40,6 @@ async def record_event(
         workspace_id=workspace_id, project_id=project_id, event=event, summary=summary[:300],
         details=details or {}, created_at=datetime.now(UTC),
     ))
+
+
+register_event_recorder(record_event)

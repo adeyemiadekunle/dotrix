@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 
+from .api import wiring as _wiring  # noqa: F401
 from .core.email import EmailMessage, EmailSendError
 from .core.jobs import JobContext, JobFunction
 from .modules.automation.automations.service import AutomationService
