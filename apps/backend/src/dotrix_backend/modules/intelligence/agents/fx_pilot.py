@@ -16,12 +16,17 @@ from sqlalchemy import and_, or_, select
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Conflict, Forbidden
 from dotrix_backend.core.model_providers import PROVIDERS
-from dotrix_backend.modules.agent_definitions.preferences import preferences_for, with_preferences
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.model_keys.service import run_keys
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.search.embeddings import Embedder
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.intelligence.agent_definitions.preferences import (
+    preferences_for,
+    with_preferences,
+)
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.intelligence.model_keys.service import run_keys
+from dotrix_backend.modules.knowledge.search.embeddings import Embedder
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_engine.agent import DECIDE_GUIDE
 from dotrix_engine.builtins import introduce, role_instructions
 from dotrix_engine.contracts import PM_HANDLE, AgentPolicy, AgentSpec

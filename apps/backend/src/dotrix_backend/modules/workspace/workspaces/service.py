@@ -9,12 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
 from dotrix_backend.core.types import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import User, UserAvatar
-from dotrix_backend.modules.auth.profile import ProfileService
-from dotrix_backend.modules.auth.repository import UserRepository
-from dotrix_backend.modules.projects.models import ProjectAccessLevel, ProjectMember
-from dotrix_backend.modules.projects.repository import ProjectRepository
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import User, UserAvatar
+from dotrix_backend.modules.identity.auth.profile import ProfileService
+from dotrix_backend.modules.identity.auth.repository import UserRepository
+from dotrix_backend.modules.workspace.projects.models import ProjectAccessLevel, ProjectMember
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 
 from .approval_modes import cap_of, rank
 from .availability import TeamsUnavailable

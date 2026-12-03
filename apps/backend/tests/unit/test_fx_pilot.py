@@ -1,8 +1,8 @@
 """The fx pilot uses fixed providers and the requesting person's credentials."""
 import pytest
 
-from dotrix_backend.modules.agents.fx_pilot import _connection
-from dotrix_backend.modules.agents.llm import ModelUnavailable
+from dotrix_backend.modules.intelligence.agents.fx_pilot import _connection
+from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
 
 
 def test_fx_pilot_resolves_a_fixed_openai_endpoint_without_exposing_the_key():
@@ -29,7 +29,7 @@ def test_fx_pilot_rejects_missing_keys_or_unapproved_provider_endpoints(model, k
 
 
 def test_fx_bindings_name_the_pinned_artifact_and_keep_todays_upgrades():
-    from dotrix_backend.modules.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._VERSION == f"libfx-{fx_pilot._LIBFX}-chat-3"
     assert fx_pilot._DURABLE_VERSION == f"libfx-{fx_pilot._LIBFX}-delegation-3"
@@ -40,7 +40,7 @@ def test_fx_bindings_name_the_pinned_artifact_and_keep_todays_upgrades():
 
 
 def test_the_kai_runtime_resumes_bindings_made_on_fx_0_0_16():
-    from dotrix_backend.modules.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.17-kai.1") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -50,7 +50,7 @@ def test_the_kai_runtime_resumes_bindings_made_on_fx_0_0_16():
 
 
 def test_kai_2_resumes_bindings_made_on_kai_1_and_on_fx_0_0_16():
-    from dotrix_backend.modules.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.17-kai.2") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -61,7 +61,7 @@ def test_kai_2_resumes_bindings_made_on_kai_1_and_on_fx_0_0_16():
 
 
 def test_kai_3_resumes_bindings_made_on_kai_2_kai_1_and_on_fx_0_0_16():
-    from dotrix_backend.modules.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.17-kai.3") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -73,7 +73,7 @@ def test_kai_3_resumes_bindings_made_on_kai_2_kai_1_and_on_fx_0_0_16():
 
 
 def test_0_0_18_kai_1_resumes_bindings_made_on_every_0_0_17_kai_and_on_fx_0_0_16():
-    from dotrix_backend.modules.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.18-kai.1") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -86,7 +86,7 @@ def test_0_0_18_kai_1_resumes_bindings_made_on_every_0_0_17_kai_and_on_fx_0_0_16
 
 
 def test_0_0_18_kai_2_resumes_bindings_made_on_0_0_18_kai_1_every_0_0_17_kai_and_on_fx_0_0_16():
-    from dotrix_backend.modules.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.18-kai.2") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -100,7 +100,7 @@ def test_0_0_18_kai_2_resumes_bindings_made_on_0_0_18_kai_1_every_0_0_17_kai_and
 
 
 def test_a_later_artifact_upgrades_only_the_bindings_it_was_shown_to_resume(monkeypatch):
-    from dotrix_backend.modules.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
     from dotrix_engine.runtimes import fx as fx_module
 
     monkeypatch.setitem(fx_module.LIBFX_ARTIFACTS, "0.0.17-test", ("0.0.16",))

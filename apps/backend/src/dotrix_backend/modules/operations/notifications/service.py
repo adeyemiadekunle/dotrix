@@ -8,13 +8,17 @@ from sqlalchemy import and_, exists, func, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from dotrix_backend.modules.agents.models import AgentApproval, AgentRun, ApprovalStatus
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.coding.models import WAITING, CodingRun
-from dotrix_backend.modules.issues.models import Issue
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import visible_to
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.execution.coding.models import WAITING, CodingRun
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.intelligence.agents.models import (
+    AgentApproval,
+    AgentRun,
+    ApprovalStatus,
+)
+from dotrix_backend.modules.planning.issues.models import Issue
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 
 from .models import OPTIONAL_KINDS, Notification, NotificationKind
 from .schemas import MarkRead, NotificationCounts, NotificationRead, NotificationSettings

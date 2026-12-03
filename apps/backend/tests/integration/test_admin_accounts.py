@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.email import OutboxEmailSender
-from dotrix_backend.modules.admin.models import AdminInvite, AdminSession, AdminUser
+from dotrix_backend.modules.operations.admin.models import AdminInvite, AdminSession, AdminUser
 
 from .test_admin import ADMIN, _admin
 

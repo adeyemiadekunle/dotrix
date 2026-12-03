@@ -13,8 +13,8 @@ from dotrix_backend.core.email import EmailSender
 from dotrix_backend.core.errors import Conflict, InvalidLink, Unauthorized, Unprocessable
 from dotrix_backend.core.jobs import Jobs
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.api_tokens.repository import ApiTokenRepository
-from dotrix_backend.modules.workspaces.service import WorkspaceService
+from dotrix_backend.modules.identity.api_tokens.repository import ApiTokenRepository
+from dotrix_backend.modules.workspace.workspaces.service import WorkspaceService
 
 from .github import GitHubProfile
 from .models import (

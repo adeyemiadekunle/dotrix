@@ -27,13 +27,13 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.code.checkouts import remove_tree
-from dotrix_backend.modules.connectors.github_app import GitHubApp, PullRequest
-from dotrix_backend.modules.connectors.models import ConnectedRepo, GitHubInstallation
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp, PullRequest
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
+from dotrix_backend.modules.knowledge.code.checkouts import remove_tree
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from . import guard
 from .models import CODING_AGENT_NAME, CodingRun, CodingRunEvent, CodingRunStatus, PrState

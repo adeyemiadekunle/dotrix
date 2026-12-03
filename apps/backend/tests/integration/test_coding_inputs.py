@@ -8,20 +8,20 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from dotrix_backend.modules.coding.inputs import (
+from dotrix_backend.modules.execution.coding.inputs import (
     deliver_for_job,
     settle_steers,
     steer_states,
     take_steers,
 )
-from dotrix_backend.modules.coding.models import (
+from dotrix_backend.modules.execution.coding.models import (
     CodingInput,
     CodingRun,
     CodingRunStatus,
     CodingSession,
     CodingSessionState,
 )
-from dotrix_backend.modules.coding.runner import add_events
+from dotrix_backend.modules.execution.coding.runner import add_events
 
 from .test_coding import (  # noqa: F401  (fixtures)
     _asked,
@@ -247,7 +247,7 @@ async def test_what_doesnt_fit_one_turn_waits_for_the_next(db_client: AsyncClien
 
 
 async def test_a_local_fx_turn_is_steered_through_its_runners_heartbeat(db_client: AsyncClient, queued) -> None:
-    from dotrix_backend.modules.coding.models import CodingLocation, CodingRunner
+    from dotrix_backend.modules.execution.coding.models import CodingLocation, CodingRunner
 
     ada, _, ws, _, _, _ = queued
     base, run = await _fx_asked(db_client, queued)
@@ -286,8 +286,8 @@ async def test_a_local_fx_turn_is_steered_through_its_runners_heartbeat(db_clien
 async def test_a_local_turns_heartbeat_carries_the_message_kai_is_writing(db_client: AsyncClient, queued) -> None:
     """A runner's heartbeat says what Kai has written of its message so far; Code's stream reads it from the
     same store as a cloud turn's. Empty clears it, and so does the turn's result."""
-    from dotrix_backend.modules.coding.live import live_replies
-    from dotrix_backend.modules.coding.models import CodingLocation, CodingRunner
+    from dotrix_backend.modules.execution.coding.live import live_replies
+    from dotrix_backend.modules.execution.coding.models import CodingLocation, CodingRunner
 
     ada, _, ws, _, _, _ = queued
     base, run = await _asked(db_client, queued)
@@ -318,7 +318,7 @@ async def test_a_local_turns_heartbeat_carries_the_message_kai_is_writing(db_cli
 
 
 async def test_a_queued_message_after_a_local_turn_is_the_next_turn_on_the_same_computer(db_client: AsyncClient, queued) -> None:
-    from dotrix_backend.modules.coding.models import CodingLocation, CodingRunner
+    from dotrix_backend.modules.execution.coding.models import CodingLocation, CodingRunner
 
     ada, _, ws, _, _, _ = queued
     base, run = await _asked(db_client, queued)  # Claude Code: queueing needs nothing of the engine
@@ -406,7 +406,7 @@ ASKED = """I started on refunds but stopped: two things only you can decide.
 
 
 def test_kais_questions_are_read_from_its_final_message() -> None:
-    from dotrix_backend.modules.coding.planning import questions_in
+    from dotrix_backend.modules.execution.coding.planning import questions_in
 
     assert questions_in(ASKED) == ["Should partial refunds be allowed?",
                                    "Which currency do refunds use when the order mixes several?"]
@@ -438,7 +438,7 @@ async def test_a_turn_that_asks_questions_holds_the_queue_until_the_person_answe
 async def test_a_plan_tasks_instructions_are_in_the_turns_task_not_kais_pinned_contract(db_client: AsyncClient, queued) -> None:
     """fx takes Kai's contract as the session's pinned system profile; a task's instructions must stay in the turn's
     own part of the brief, or a resumed session would never see them."""
-    from dotrix_backend.modules.coding.brief import CONTRACT_HEADING, split_contract
+    from dotrix_backend.modules.execution.coding.brief import CONTRACT_HEADING, split_contract
 
     ada, _, _, _, _, _ = queued
     base, plan = await _planned(db_client, queued)
@@ -467,7 +467,7 @@ class _KeptBox:
         self.closed = False
 
     async def exec(self, argv, **_):
-        from dotrix_backend.modules.coding.sandbox import ExecResult
+        from dotrix_backend.modules.execution.coding.sandbox import ExecResult
         assert argv[-1].startswith('cat "$HOME/.dotrix-fx-host/shells.json"')
         return ExecResult(0, json.dumps(self.report), "")
 

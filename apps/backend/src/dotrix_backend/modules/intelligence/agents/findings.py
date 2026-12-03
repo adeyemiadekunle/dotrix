@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.issues.models import Issue, IssueStatus
+from dotrix_backend.modules.planning.issues.models import Issue, IssueStatus
 
 from .models import AgentRunOutput
 

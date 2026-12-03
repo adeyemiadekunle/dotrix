@@ -9,7 +9,7 @@ import pytest
 from langchain_core.tools import StructuredTool
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
-from dotrix_backend.modules.agents.scripts import (
+from dotrix_backend.modules.intelligence.agents.scripts import (
     LIMITS,
     MAX_RESULT,
     SCRIPT_TOOL,

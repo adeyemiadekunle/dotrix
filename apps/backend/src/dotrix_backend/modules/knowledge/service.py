@@ -24,14 +24,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.automations.events import record_event
-from dotrix_backend.modules.automations.models import AutomationEvent
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.models import Role, Workspace, WorkspaceKind
-from dotrix_backend.modules.workspaces.permissions import can_manage_issues
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.automation.automations.events import record_event
+from dotrix_backend.modules.automation.automations.models import AutomationEvent
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.models import Role, Workspace, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.permissions import can_manage_issues
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.contracts import AgentPolicy
 from dotrix_engine.knowledge_index import describe
 from dotrix_engine.layout import MAX_FILE_BYTES, InvalidPath, normalize_path
@@ -145,7 +145,7 @@ class KnowledgeService:
     async def export_zip(self, project: Project) -> bytes:
         """Every current file under `.dotrix/`, plus a rendered config.yaml and one Markdown
         file per issue (`issues/KUN-1.md`), so leaving the platform loses nothing."""
-        from dotrix_backend.modules.issues.render import (
+        from dotrix_backend.modules.planning.issues.render import (
             render_project_issues,  # avoid import cycle
         )
 

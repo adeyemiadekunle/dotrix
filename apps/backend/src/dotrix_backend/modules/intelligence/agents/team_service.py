@@ -5,12 +5,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import NotFound
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.coding.models import CodingRun
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import visible_to
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.execution.coding.models import CodingRun
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_engine.team import TEAM
 
 from .models import AgentRun

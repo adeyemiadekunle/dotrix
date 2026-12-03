@@ -1,13 +1,13 @@
 import pytest
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agents.llm import (
+from dotrix_backend.modules.intelligence.agents.llm import (
     GeminiWithBuiltinTools,
     ModelUnavailable,
     build_chat_model,
     settings_model_factory,
 )
-from dotrix_backend.modules.projects.models import Project
+from dotrix_backend.modules.workspace.projects.models import Project
 
 
 def search_files(query: str) -> str:

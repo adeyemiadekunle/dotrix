@@ -15,9 +15,12 @@ from httpx import AsyncClient
 from pydantic import SecretStr
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.github import GitHubOAuth, get_github
-from dotrix_backend.modules.connectors.github_app import GitHubAppClient, get_github_app
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.identity.auth.github import GitHubOAuth, get_github
+from dotrix_backend.modules.integrations.connectors.github_app import (
+    GitHubAppClient,
+    get_github_app,
+)
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())

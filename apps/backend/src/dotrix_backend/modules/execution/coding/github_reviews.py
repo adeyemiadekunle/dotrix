@@ -26,11 +26,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Forbidden
 from dotrix_backend.core.jobs import JobContext
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.github import GitHubUnavailable
-from dotrix_backend.modules.connectors.github_app import GitHubApp, GitHubAppClient
-from dotrix_backend.modules.connectors.models import ConnectedRepo, GitHubInstallation
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.github import GitHubUnavailable
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp, GitHubAppClient
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
 
 from .fences import fence
 from .models import CodingRun
@@ -157,7 +157,7 @@ async def post_when_done(session_factory: Any, jobs: Any, agent_run_id: uuid.UUI
     """Queue posting a review that finished before it was linked to its turn (a run that ran at once);
     otherwise the runner queues it when the run finishes. Posting claims the turn, so it happens once.
     Called after the session that linked them is closed."""
-    from dotrix_backend.modules.agents.models import AgentRun, RunStatus
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 
     if jobs is None:
         return
@@ -169,7 +169,11 @@ async def post_when_done(session_factory: Any, jobs: Any, agent_run_id: uuid.UUI
 
 async def post_review(ctx: JobContext, *, run_id: str) -> None:
     """Juno's finished review, or its look at a CI failure, posted on the turn's PR (once)."""
-    from dotrix_backend.modules.agents.models import AgentRun, AgentRunOutput, RunStatus
+    from dotrix_backend.modules.intelligence.agents.models import (
+        AgentRun,
+        AgentRunOutput,
+        RunStatus,
+    )
 
     if not ctx.settings.github_pr_reviews:
         return
@@ -272,11 +276,11 @@ async def ci_completed(session: AsyncSession, settings: Any, payload: dict[str, 
 async def triage_ci(ctx: JobContext, *, coding_run_id: str, sha: str) -> None:
     """Juno on a failed CI: the failed jobs' logs (when the App may read them) in a run of its own,
     linked to the turn (`ci_review_run_id`); its finding notifies whoever asked for the turn."""
-    from dotrix_backend.modules.agents.schemas import RunCreate
-    from dotrix_backend.modules.agents.service import AgentService
-    from dotrix_backend.modules.projects.deps import ProjectAccess
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.workspaces.repository import MembershipRepository
+    from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
+    from dotrix_backend.modules.intelligence.agents.service import AgentService
+    from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+    from dotrix_backend.modules.workspace.projects.models import Project
+    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
     from dotrix_engine.permissions import REVIEWER
 
     if ctx.runner is None:
@@ -331,8 +335,8 @@ async def open_github_issue(
     can open, as their action (they asked for it; the App opens it, the audit names them), and mark the
     finding done with the issue's page. A finding already turned into a GitHub issue isn't opened twice."""
     from dotrix_backend.core.errors import Conflict, NotFound
-    from dotrix_backend.modules.agents.models import AgentRunOutput
-    from dotrix_backend.modules.agents.schemas import OutputItemUpdate
+    from dotrix_backend.modules.intelligence.agents.models import AgentRunOutput
+    from dotrix_backend.modules.intelligence.agents.schemas import OutputItemUpdate
 
     await agents.check_run(access, run_id)  # NotFound unless the person may open the run
     row = await session.scalar(select(AgentRunOutput).where(
@@ -358,7 +362,7 @@ async def open_github_issue(
         lines.append("**Where:** " + ", ".join(f"`{ref}`" for ref in finding["refs"][:10]))
     if turn is not None and turn.pr_number:
         lines.append(f"Found reviewing #{turn.pr_number} ({turn.issue_key}).")
-    from dotrix_backend.modules.auth.models import User
+    from dotrix_backend.modules.identity.auth.models import User
 
     person = await session.get(User, access.member.user_id)
     who = person.display_name if person is not None and person.display_name else "a person"

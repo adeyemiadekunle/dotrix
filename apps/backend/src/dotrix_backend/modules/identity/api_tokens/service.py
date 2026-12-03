@@ -18,7 +18,7 @@ from uuid_utils.compat import uuid7
 from dotrix_backend.core import security
 from dotrix_backend.core.errors import DomainError, NotFound, Unauthorized
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.models import User
+from dotrix_backend.modules.identity.auth.models import User
 
 from .models import ApiToken, DeviceAuthorization, DeviceStatus, Scope
 from .repository import ApiTokenRepository, DeviceAuthorizationRepository

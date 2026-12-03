@@ -24,9 +24,9 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.audit.models import AuditEvent
-from dotrix_backend.modules.workspaces.models import Membership, Role
-from dotrix_backend.modules.workspaces.permissions import Permission, can
+from dotrix_backend.modules.governance.audit.models import AuditEvent
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_engine.catalog import ACTIONS, LOW_RISK_ACTIONS, action_for
 from dotrix_engine.contracts import AgentPolicy, AgentSpec
 

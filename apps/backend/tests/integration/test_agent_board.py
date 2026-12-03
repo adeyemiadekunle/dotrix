@@ -159,10 +159,10 @@ async def test_service_refuses_specialist_edits_even_without_the_tool(
     import uuid
 
     from dotrix_backend.core.errors import Forbidden
-    from dotrix_backend.modules.issues.schemas import IssueUpdate
-    from dotrix_backend.modules.issues.service import IssueActor, IssueService
-    from dotrix_backend.modules.projects.repository import ProjectRepository
-    from dotrix_backend.modules.workspaces.repository import MembershipRepository
+    from dotrix_backend.modules.planning.issues.schemas import IssueUpdate
+    from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
+    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     ada, team, base = await project()
     await db_client.post(f"{base}/issues", json={"title": "Hub model"}, headers=ada.headers)

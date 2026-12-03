@@ -5,9 +5,9 @@ from datetime import UTC, datetime, timedelta
 from httpx import AsyncClient
 from sqlalchemy import update
 
-from dotrix_backend.modules.automations.models import Automation
-from dotrix_backend.modules.automations.service import next_run
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.automation.automations.models import Automation
+from dotrix_backend.modules.automation.automations.service import next_run
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 
 
@@ -71,7 +71,7 @@ async def test_set_up_and_who_may(db_client: AsyncClient, signup, create_team, a
 
 
 async def test_retired_custom_automation_cannot_be_reenabled_or_run(db_client, db_session, signup, create_team, add_member):
-    from dotrix_backend.modules.automations.models import Automation
+    from dotrix_backend.modules.automation.automations.models import Automation
 
     ada, _, _, base = await _world(db_client, signup, create_team, add_member)
     made = (await db_client.post(f"{base}/automations", headers=ada.headers, json={

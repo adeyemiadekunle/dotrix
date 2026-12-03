@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from dotrix_backend.core.operations import OperationsSnapshot
-from dotrix_backend.modules.observe.schemas import ObservedRun
+from dotrix_backend.modules.operations.observe.schemas import ObservedRun
 
 
 class WebsiteTraffic(BaseModel):

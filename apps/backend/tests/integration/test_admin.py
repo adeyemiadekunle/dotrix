@@ -10,11 +10,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.model_prices import cost_of
-from dotrix_backend.modules.admin.schemas import GrowthSnapshot, ReleaseDownloads, WebsiteTraffic
-from dotrix_backend.modules.agents.models import RunStatus
-from dotrix_backend.modules.audit.models import AuditEvent, AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.coding.models import CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import CodingRunStatus
+from dotrix_backend.modules.governance.audit.models import AuditEvent, AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.intelligence.agents.models import RunStatus
+from dotrix_backend.modules.operations.admin.schemas import (
+    GrowthSnapshot,
+    ReleaseDownloads,
+    WebsiteTraffic,
+)
 
 from .test_observe import _chat_run, _coding_run
 
@@ -280,7 +284,10 @@ async def test_health_covers_each_dependency_and_survives_a_failing_one(
 async def test_health_counts_old_unsent_notifications_and_mirrors_coding_slots(
     signup, db_client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from dotrix_backend.modules.notifications.models import Notification, NotificationKind
+    from dotrix_backend.modules.operations.notifications.models import (
+        Notification,
+        NotificationKind,
+    )
 
     owner = await signup()
     await _admin(db_client)

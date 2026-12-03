@@ -26,14 +26,14 @@ from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import DomainError
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.connectors.github_app import GitHubApp
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.planning import ExecutionSpec
 
 from .models import AgentRun, ConversationPlan, WorkMode
@@ -124,7 +124,7 @@ async def _save_plan(ctx: ModeContext, plan: SavePlan) -> dict[str, Any]:
         pending -= ready
     async with ctx.session_factory() as session:
         # Serialize version allocation with other saves for this project.
-        from dotrix_backend.modules.projects.models import Project
+        from dotrix_backend.modules.workspace.projects.models import Project
 
         await session.scalar(select(Project).where(
             Project.workspace_id == ctx.workspace_id, Project.id == ctx.project_id,
@@ -147,10 +147,14 @@ async def _save_plan(ctx: ModeContext, plan: SavePlan) -> dict[str, Any]:
 
 
 async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
-    from dotrix_backend.modules.coding.brief import with_task
-    from dotrix_backend.modules.coding.models import CodingRun, CodingSession, CodingSessionState
-    from dotrix_backend.modules.coding.schemas import CodingFollowUp, CodingRunCreate
-    from dotrix_backend.modules.coding.service import CodingService
+    from dotrix_backend.modules.execution.coding.brief import with_task
+    from dotrix_backend.modules.execution.coding.models import (
+        CodingRun,
+        CodingSession,
+        CodingSessionState,
+    )
+    from dotrix_backend.modules.execution.coding.schemas import CodingFollowUp, CodingRunCreate
+    from dotrix_backend.modules.execution.coding.service import CodingService
 
     assert ctx.settings is not None
     async with ctx.session_factory() as session:
@@ -228,7 +232,7 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
 
 
 async def _coding_evidence(ctx: ModeContext) -> dict[str, Any]:
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
 
     async with ctx.session_factory() as session:
         if not await _sees(session, ctx):

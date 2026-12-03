@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import StorageFull
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.documents.models import Document
-from dotrix_backend.modules.issues.models import IssueAttachment
-from dotrix_backend.modules.workspaces.models import Workspace
+from dotrix_backend.modules.knowledge.documents.models import Document
+from dotrix_backend.modules.planning.issues.models import IssueAttachment
+from dotrix_backend.modules.workspace.workspaces.models import Workspace
 
 
 async def usage(session: AsyncSession, workspace_id: uuid.UUID) -> tuple[int, int]:

@@ -12,15 +12,15 @@ from fastapi import APIRouter, Depends, Header, Request, status
 from dotrix_backend.api.deps import JobsDep, SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.errors import NotFound, Unprocessable
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.auth.github import GitHubDep
-from dotrix_backend.modules.projects.deps import (
+from dotrix_backend.modules.identity.auth.github import GitHubDep
+from dotrix_backend.modules.workspace.projects.deps import (
     ProjectAccess,
     ProjectManager,
     ProjectViewer,
     require_project_permission,
 )
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from . import webhook
 from .github_app import GitHubAppDep

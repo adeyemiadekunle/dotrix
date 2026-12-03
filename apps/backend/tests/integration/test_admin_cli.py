@@ -5,7 +5,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.admin_cli import build_parser
 from dotrix_backend.core.errors import Conflict, Unprocessable
-from dotrix_backend.modules.admin.accounts import create_admin, list_admins, reset_admin_password
+from dotrix_backend.modules.operations.admin.accounts import (
+    create_admin,
+    list_admins,
+    reset_admin_password,
+)
 
 PASSWORD = "a long enough secret"
 

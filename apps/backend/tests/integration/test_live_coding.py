@@ -20,8 +20,8 @@ from apps.backend.tests.integration.test_coding import (  # noqa: F401  (fixture
     coding,
     origin,
 )
-from dotrix_backend.modules.coding.runner import CodingWorker
-from dotrix_backend.modules.coding.sandbox import build_sandbox
+from dotrix_backend.modules.execution.coding.runner import CodingWorker
+from dotrix_backend.modules.execution.coding.sandbox import build_sandbox
 
 SANDBOX = os.environ.get("DOTRIX_LIVE_CODING_SANDBOX", "")
 IMAGE = os.environ.get("DOTRIX_LIVE_CODING_IMAGE", "dotrix-coding:latest")

@@ -9,31 +9,31 @@ from sqlalchemy import select
 
 from .core.email import EmailMessage, EmailSendError
 from .core.jobs import JobContext, JobFunction
-from .modules.admin.trail import delete_older
-from .modules.agents.service import continue_due_runs
-from .modules.api_tokens.repository import DeviceAuthorizationRepository
-from .modules.auth.repository import (
+from .modules.automation.automations.service import AutomationService
+from .modules.execution.coding.github_reviews import post_review as post_coding_review
+from .modules.execution.coding.github_reviews import triage_ci
+from .modules.execution.coding.inputs import deliver_for_job
+from .modules.execution.coding.models import CodingRun, CodingRunStatus
+from .modules.execution.service import accept_operation, load_operation
+from .modules.identity.api_tokens.repository import DeviceAuthorizationRepository
+from .modules.identity.auth.repository import (
     ActionTokenRepository,
     AuthSessionRepository,
     EmailSignupRepository,
     RefreshTokenRepository,
 )
-from .modules.auth.service import AuthService
-from .modules.automations.service import AutomationService
-from .modules.code.service import CodeService
-from .modules.coding.github_reviews import post_review as post_coding_review
-from .modules.coding.github_reviews import triage_ci
-from .modules.coding.inputs import deliver_for_job
-from .modules.coding.models import CodingRun, CodingRunStatus
-from .modules.connectors.webhook import delete_stale_deliveries, enqueue_stale_pending
-from .modules.documents.service import DocumentService
-from .modules.execution.service import accept_operation, load_operation
-from .modules.invites.repository import InviteRepository
-from .modules.notifications.emails import NotificationEmails
-from .modules.projects.models import Project
-from .modules.repo_knowledge.service import RepoKnowledgeService
-from .modules.research.service import KEEP_PAGES_FOR, delete_stale_pages
-from .modules.search.service import KnowledgeIndex
+from .modules.identity.auth.service import AuthService
+from .modules.identity.invites.repository import InviteRepository
+from .modules.integrations.connectors.webhook import delete_stale_deliveries, enqueue_stale_pending
+from .modules.intelligence.agents.service import continue_due_runs
+from .modules.intelligence.research.service import KEEP_PAGES_FOR, delete_stale_pages
+from .modules.knowledge.code.service import CodeService
+from .modules.knowledge.documents.service import DocumentService
+from .modules.knowledge.repo_knowledge.service import RepoKnowledgeService
+from .modules.knowledge.search.service import KnowledgeIndex
+from .modules.operations.admin.trail import delete_older
+from .modules.operations.notifications.emails import NotificationEmails
+from .modules.workspace.projects.models import Project
 
 logger = logging.getLogger(__name__)
 
@@ -73,8 +73,8 @@ async def cleanup_expired(ctx: JobContext, *, now: str | None = None) -> dict[st
     no longer connected (on this machine). Runs hourly (the worker's cron, or a loop
     in the API process in local mode); safe to run any time, from any number of processes."""
     # Imported here: it imports the issues service, which needs every model loaded first.
-    from .modules.coding.runner import end_cut_off_runs
-    from .modules.connectors.issue_import import cleanup_import_previews
+    from .modules.execution.coding.runner import end_cut_off_runs
+    from .modules.integrations.connectors.issue_import import cleanup_import_previews
 
     at = datetime.fromisoformat(now) if now else datetime.now(UTC)
     token_cutoff, invite_cutoff = at - TOKEN_RETENTION, at - INVITE_RETENTION
@@ -185,7 +185,7 @@ async def run_automations(ctx: JobContext) -> dict[str, int]:
         ).run_due()
         # Runs whose person asked to continue once their model's limit reset.
         done["continued"] = await continue_due_runs(session, ctx.runner)
-    from .modules.agents.chat_inputs import deliver_queued
+    from .modules.intelligence.agents.chat_inputs import deliver_queued
     done["chat_queued"] = await deliver_queued(ctx.session_factory, ctx.runner)
     if done.get("fired") or done.get("skipped") or done.get("continued") or done.get("chat_queued"):
         logger.info("automations: %s", done)
@@ -207,7 +207,7 @@ async def email_notifications(ctx: JobContext) -> dict[str, int]:
 async def check_operator_alerts(ctx: JobContext) -> dict[str, int]:
     """Email the operators when the deployment needs attention, and when it clears (modules/admin/alerts.py).
     Runs in the worker every `alert_interval_minutes`, or a loop in the API in local mode."""
-    from .modules.admin.alerts import (
+    from .modules.operations.admin.alerts import (
         evaluate,  # imported here: the admin console's reads pull in most models
     )
 
@@ -260,7 +260,7 @@ async def discard_coding_sandbox(ctx: JobContext, *, handle: dict) -> None:
 async def refresh_model_efforts(ctx: JobContext, *, user_id: str, provider: str) -> bool:
     """The effort levels a person's key can use, from its provider's models list (core/model_effort.py)."""
     from dotrix_backend.core.crypto import Secrets
-    from dotrix_backend.modules.model_keys.service import PersonalKeys
+    from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys
 
     async with ctx.session_factory() as session:
         return await PersonalKeys(session, Secrets.from_settings(ctx.settings)).refresh_efforts(uuid.UUID(user_id), provider)

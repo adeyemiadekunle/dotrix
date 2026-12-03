@@ -9,12 +9,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
-from dotrix_backend.modules.issues.schemas import IssueCreate
-from dotrix_backend.modules.issues.service import IssueActor, IssueService
 from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.permissions import Permission, can, can_manage_issues
+from dotrix_backend.modules.planning.issues.schemas import IssueCreate
+from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.permissions import (
+    Permission,
+    can,
+    can_manage_issues,
+)
 
 from .models import AgentRun, ChatPublication, RunStatus
 

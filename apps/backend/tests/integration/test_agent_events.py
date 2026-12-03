@@ -7,10 +7,10 @@ from datetime import UTC, datetime
 from httpx import AsyncClient
 from sqlalchemy import update
 
-from dotrix_backend.modules.agents.events import RunRecorder, follow_run
-from dotrix_backend.modules.agents.models import AgentRun, RunEventKind, RunStatus
-from dotrix_backend.modules.agents.streams import RunStreams
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.events import RunRecorder, follow_run
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunEventKind, RunStatus
+from dotrix_backend.modules.intelligence.agents.streams import RunStreams
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 
 

@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from sqlalchemy import select
 
-from dotrix_backend.modules.code.checkouts import run_git, run_git_bytes
+from dotrix_backend.modules.knowledge.code.checkouts import run_git, run_git_bytes
 from dotrix_engine.planning import ExecutionSpec
 
 from .models import CodingRun, CodingRunStatus

@@ -4,8 +4,8 @@ import uuid
 import pytest
 from sqlalchemy import update
 
-from dotrix_backend.modules.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 
 @pytest.mark.parametrize("destination", ["requirements", "decisions", "research", "task"])
@@ -78,7 +78,7 @@ async def test_publication_rechecks_permission_status_acknowledgement_and_projec
 async def test_publication_uses_current_destination_rights_even_for_a_saved_retry(
     db_client, signup, create_team, add_member, agent_script, db_session,
 ):
-    from dotrix_backend.modules.workspaces.models import Membership
+    from dotrix_backend.modules.workspace.workspaces.models import Membership
 
     owner = await signup()
     editor = await signup(email="editor@example.com", name="Editor")
@@ -198,7 +198,7 @@ async def test_pre_relationship_publication_retries_keep_their_original_digest(d
     import hashlib
     import json
 
-    from dotrix_backend.modules.agents.models import ChatPublication
+    from dotrix_backend.modules.intelligence.agents.models import ChatPublication
 
     owner, base, run, _, fields = await shared_publication_world()
     body = {key: value for key, value in fields.items() if key != "supersedes"}

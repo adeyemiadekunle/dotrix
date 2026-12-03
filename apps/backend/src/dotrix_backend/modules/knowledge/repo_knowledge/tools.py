@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_engine.inventory import DOMAINS
 
 from .models import PathStatus, RepoPath, RepoSnapshot

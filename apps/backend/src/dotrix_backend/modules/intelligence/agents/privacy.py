@@ -13,8 +13,12 @@ from typing import Any
 
 from sqlalchemy import or_
 
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission, can, can_approve_others
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import (
+    Permission,
+    can,
+    can_approve_others,
+)
 
 from .models import AgentRun, RunStatus
 

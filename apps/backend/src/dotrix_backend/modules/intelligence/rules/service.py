@@ -8,10 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, NotFound
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.audit.service import AuditLog
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_engine.skills import SKILL_CATEGORIES, build_skill_registry, describe_skill
 
 from .models import WorkspaceRule, WorkspaceSkill

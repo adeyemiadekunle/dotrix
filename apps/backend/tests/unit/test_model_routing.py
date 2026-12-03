@@ -2,7 +2,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from dotrix_backend.modules.agents.model_routing import specialist_model
+from dotrix_backend.modules.intelligence.agents.model_routing import specialist_model
 
 
 @pytest.mark.parametrize("automatic,agent,mutates,personal,override,expected", [

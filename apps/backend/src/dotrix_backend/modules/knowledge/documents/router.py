@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, File, Response, UploadFile, status
 from dotrix_backend.api.deps import JobsDep, SessionDep, SettingsDep
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.storage import BlobStorage, get_storage
-from dotrix_backend.modules.projects.deps import ProjectManager, ProjectViewer
+from dotrix_backend.modules.workspace.projects.deps import ProjectManager, ProjectViewer
 
 from .schemas import DocumentRead, DocumentRename
 from .service import DocumentService

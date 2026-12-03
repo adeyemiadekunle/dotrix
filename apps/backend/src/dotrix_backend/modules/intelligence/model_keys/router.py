@@ -21,10 +21,10 @@ from dotrix_backend.core.errors import Conflict, Forbidden
 from dotrix_backend.core.jobs import Jobs, get_jobs
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agents.llm import available_models
-from dotrix_backend.modules.auth.models import RemotePairingToken
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.identity.auth.models import RemotePairingToken
+from dotrix_backend.modules.intelligence.agents.llm import available_models
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from .schemas import (
     CodeModeRead,

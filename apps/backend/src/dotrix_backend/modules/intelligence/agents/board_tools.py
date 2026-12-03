@@ -16,13 +16,13 @@ from typing import Any
 from pydantic import ValidationError
 
 from dotrix_backend.core.errors import DomainError
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.issues.models import AgentAssignee, IssueStatus, IssueType
-from dotrix_backend.modules.issues.schemas import CommentCreate, IssueCreate, IssueUpdate
-from dotrix_backend.modules.issues.service import IssueActor, IssueService
+from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.planning.issues.models import AgentAssignee, IssueStatus, IssueType
+from dotrix_backend.modules.planning.issues.schemas import CommentCreate, IssueCreate, IssueUpdate
+from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.contracts import AgentPolicy
 
 from .storage_backend import SessionFactory, current_agent_role

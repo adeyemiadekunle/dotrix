@@ -40,10 +40,18 @@ from dotrix_backend.core.errors import DomainError
 from dotrix_backend.core.model_prices import cost_of
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.github import GitHubUnavailable
-from dotrix_backend.modules.code.checkouts import (
+from dotrix_backend.modules.execution.service import (
+    DispatchOperation,
+    accept_operation,
+    mark_coding_recovery_required,
+)
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.github import GitHubUnavailable
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp, PullRequest
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
+from dotrix_backend.modules.intelligence.model_keys.service import run_keys
+from dotrix_backend.modules.knowledge.code.checkouts import (
     CheckoutError,
     RepoRef,
     auth_env,
@@ -51,24 +59,16 @@ from dotrix_backend.modules.code.checkouts import (
     run_git,
     run_git_bytes,
 )
-from dotrix_backend.modules.connectors.github_app import GitHubApp, PullRequest
-from dotrix_backend.modules.connectors.models import ConnectedRepo, GitHubInstallation
-from dotrix_backend.modules.execution.service import (
-    DispatchOperation,
-    accept_operation,
-    mark_coding_recovery_required,
-)
-from dotrix_backend.modules.issues.models import IssueStatus
-from dotrix_backend.modules.issues.schemas import IssueUpdate, Link
-from dotrix_backend.modules.issues.service import IssueActor, IssueService
-from dotrix_backend.modules.model_keys.service import run_keys
-from dotrix_backend.modules.notifications.notify import Notifier
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspaces.models import Workspace
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.operations.notifications.notify import Notifier
+from dotrix_backend.modules.planning.issues.models import IssueStatus
+from dotrix_backend.modules.planning.issues.schemas import IssueUpdate, Link
+from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from dotrix_backend.modules.workspace.workspaces.models import Workspace
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
 from dotrix_execution.checkpoints import capture_checkpoint, decode_checkpoint, encode_checkpoint
 
@@ -1583,17 +1583,19 @@ class CodingWorker:
         async with self.session_factory() as session:
             linked = await session.get(CodingRun, run_id)
             if linked is not None and linked.origin_run_id:
-                from dotrix_backend.modules.agents.models import AgentRun
+                from dotrix_backend.modules.intelligence.agents.models import AgentRun
                 origin = await session.scalar(select(AgentRun).where(AgentRun.workspace_id == linked.workspace_id,
                     AgentRun.id == linked.origin_run_id, AgentRun.orchestration.is_(True)))
             else:
                 origin = None
             if origin is not None:
-                from dotrix_backend.modules.agents.coding_outcomes import sync_coding_outcomes
+                from dotrix_backend.modules.intelligence.agents.coding_outcomes import (
+                    sync_coding_outcomes,
+                )
                 await sync_coding_outcomes(self.reviewer)
                 return
-        from dotrix_backend.modules.agents.schemas import RunCreate
-        from dotrix_backend.modules.agents.service import AgentService
+        from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
+        from dotrix_backend.modules.intelligence.agents.service import AgentService
         from dotrix_engine.permissions import REVIEWER
 
         try:
@@ -1833,7 +1835,7 @@ def _slug(title: str) -> str:
 
 
 async def issue_title(session: AsyncSession, run: CodingRun) -> str:
-    from dotrix_backend.modules.issues.models import Issue
+    from dotrix_backend.modules.planning.issues.models import Issue
 
     return await session.scalar(select(Issue.title).where(Issue.id == run.issue_id)) or run.task_title or run.issue_key
 
@@ -1863,7 +1865,7 @@ def build_coding_worker(
 ) -> CodingWorker | None:
     """The coding worker for the process that runs agents (None: coding runs are off). Without a
     sandbox it still pushes what's accepted from local turns (and reverts), when the GitHub App is set up."""
-    from dotrix_backend.modules.connectors.github_app import GitHubAppClient
+    from dotrix_backend.modules.integrations.connectors.github_app import GitHubAppClient
 
     from .sandbox import build_sandbox
 

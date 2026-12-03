@@ -47,11 +47,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import DomainError
-from dotrix_backend.modules.audit.service import AuditLog
+from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, KnowledgeVersion
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
-from dotrix_backend.modules.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_engine.agent import role_for_agent_name
 from dotrix_engine.contracts import AgentPolicy
 

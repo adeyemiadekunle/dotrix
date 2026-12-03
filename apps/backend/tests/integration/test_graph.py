@@ -2,7 +2,7 @@
 walked for neighbours, impact, paths, and stale documents."""
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 
 async def _world(db_client: AsyncClient, signup, create_team, add_member):
@@ -160,10 +160,10 @@ async def test_a_big_project_s_pack_lists_the_documents_near_the_question(
     import uuid
     from datetime import UTC, datetime
 
-    from dotrix_backend.modules.agents.context import build_context_pack
-    from dotrix_backend.modules.agents.models import AgentRun, RunKind
+    from dotrix_backend.modules.intelligence.agents.context import build_context_pack
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunKind
     from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, _, base = await _world(db_client, signup, create_team, add_member)
     project = await db_session.get(Project, uuid.UUID(base.rsplit("/", 1)[1]))

@@ -14,7 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_backend.modules.agents.runtime_tools import RuntimeRunScope, scoped_knowledge_tools
+from dotrix_backend.modules.intelligence.agents.runtime_tools import (
+    RuntimeRunScope,
+    scoped_knowledge_tools,
+)
 from dotrix_engine.builtins import builtin
 from dotrix_engine.runtimes import AgentRuntimeConfig, FxRuntime
 from dotrix_engine.runtimes import fx as fx_module

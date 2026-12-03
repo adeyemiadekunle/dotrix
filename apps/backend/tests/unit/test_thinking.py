@@ -2,8 +2,8 @@
 import asyncio
 import uuid
 
-from dotrix_backend.modules.agents.llm import thinking_options
-from dotrix_backend.modules.agents.streams import RunStreams, text_of, thinking_of
+from dotrix_backend.modules.intelligence.agents.llm import thinking_options
+from dotrix_backend.modules.intelligence.agents.streams import RunStreams, text_of, thinking_of
 from dotrix_engine.agent import DECIDE_GUIDE
 
 

@@ -16,11 +16,13 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from dotrix_backend.core.errors import Conflict, DomainError, Forbidden
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.search.embeddings import Embedder
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.knowledge.search.embeddings import Embedder
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.catalog import tool_id
 from dotrix_engine.contracts import PM_HANDLE, AgentSpec
 from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolError

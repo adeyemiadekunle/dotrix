@@ -23,19 +23,19 @@ from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401 (fixture)
 )
 from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus, PrState
-from dotrix_backend.modules.coding.recovery import recover_uncertain_runs
-from dotrix_backend.modules.coding.runner import (
+from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus, PrState
+from dotrix_backend.modules.execution.coding.recovery import recover_uncertain_runs
+from dotrix_backend.modules.execution.coding.runner import (
     _LEASE,
     SHOTS_LIST,
     CodingWorker,
     _ReconciliationRequired,
 )
-from dotrix_backend.modules.coding.sandbox import ExecResult, LocalSandbox, LocalSession
-from dotrix_backend.modules.coding.warm import WarmPool
-from dotrix_backend.modules.connectors.github_app import get_github_app
-from dotrix_backend.modules.connectors.models import ConnectedRepo
+from dotrix_backend.modules.execution.coding.sandbox import ExecResult, LocalSandbox, LocalSession
+from dotrix_backend.modules.execution.coding.warm import WarmPool
 from dotrix_backend.modules.execution.service import expire_coding_leases
+from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
 from dotrix_engine.testing import tool_call
 
 
@@ -471,7 +471,7 @@ async def test_a_running_agent_is_stopped_and_nothing_is_pushed(
     db_client: AsyncClient, coding, github, claude: ScriptedClaude, monkeypatch
 ) -> None:
     """The worker polls for Stop while the agent works, and kills it."""
-    from dotrix_backend.modules.coding import runner as runner_module
+    from dotrix_backend.modules.execution.coding import runner as runner_module
 
     ada, _, ws, kun, _, _ = coding
     base = f"{ws}/projects/{kun['id']}"
@@ -1183,8 +1183,8 @@ async def test_a_turn_runs_at_an_effort_level_its_model_takes(db_client: AsyncCl
 async def test_kai_s_workers_are_tuned_per_workspace_and_project_and_pinned_by_the_session(
     db_client: AsyncClient, coding, db_session,
 ) -> None:
-    from dotrix_backend.modules.audit.models import AuditEvent
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
+    from dotrix_backend.modules.governance.audit.models import AuditEvent
 
     ada, bob, ws, kun, _, _ = coding
     settings = db_client._transport.app.state.settings  # type: ignore[attr-defined]
@@ -1493,7 +1493,7 @@ async def test_build_asks_kai_from_the_conversation_and_review_reads_the_evidenc
     assert "Refund within a week." in run["brief"] and "New scope" not in run["brief"]
     # The plan and the skills are this turn's: above Kai's contract, which fx pins as the session's profile and a
     # resumed session never takes again, so a revised plan in a later turn must reach the prompt, not the profile.
-    from dotrix_backend.modules.coding.brief import split_contract
+    from dotrix_backend.modules.execution.coding.brief import split_contract
 
     task, contract = split_contract(run["brief"])
     assert contract and "## Selected implementation plan" in task and "## Pinned skills" in task
@@ -1515,7 +1515,7 @@ async def test_build_asks_kai_from_the_conversation_and_review_reads_the_evidenc
     turn = await db_client.post(f"{base}/coding/sessions/{run['session_id']}/turns", headers=ada.headers,
                                 json={"message": "Handle partial refunds"})
     assert turn.status_code == 201, turn.text
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
 
     follow_up = await db_session.get(CodingRun, uuid.UUID(turn.json()["id"]))
     assert follow_up.plan_id == uuid.UUID(plan["id"])
@@ -1550,7 +1550,11 @@ async def test_build_asks_kai_from_the_conversation_and_review_reads_the_evidenc
     assert "Team issue assigned to you" in refused
 
     # Someone who lost the project after sending a Build message can't ask Kai for it.
-    from dotrix_backend.modules.agents.work_modes import ModeContext, StartCoding, _start_coding
+    from dotrix_backend.modules.intelligence.agents.work_modes import (
+        ModeContext,
+        StartCoding,
+        _start_coding,
+    )
 
     other = (await db_client.post(f"{base}/issues", headers=ada.headers, json={"type": "task", "title": "Other"})).json()
     await db_client.patch(ws, json={"member_permissions": ["agents:code"]}, headers=ada.headers)  # Cat may instruct Kai
@@ -2366,7 +2370,11 @@ async def first_pr_coding(db_client, github, nova_pilot_world, outbox, storage, 
 
     from apps.backend.tests.integration.test_fx_changes import fx_chat
     from dotrix_backend.core.security import create_access_token
-    from dotrix_backend.modules.workspaces.models import Membership, Workspace, WorkspaceKind
+    from dotrix_backend.modules.workspace.workspaces.models import (
+        Membership,
+        Workspace,
+        WorkspaceKind,
+    )
 
     old_app = db_client._transport.app
     settings = old_app.state.settings
@@ -2425,9 +2433,9 @@ async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation
     from contextlib import nullcontext
 
     from apps.backend.tests.integration.test_fx_changes import _has_fx, scripted_model
-    from dotrix_backend.modules.agents import fx_pilot
-    from dotrix_backend.modules.agents.coding_outcomes import sync_coding_outcomes
-    from dotrix_backend.modules.agents.models import AgentRun, AgentRuntimeBinding
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from dotrix_backend.modules.intelligence.agents.coding_outcomes import sync_coding_outcomes
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, AgentRuntimeBinding
 
     if runtime == "fx" and not _has_fx():
         pytest.skip("Install the fx host to check the fx first-PR journey")
@@ -2593,7 +2601,7 @@ async def test_a_waiting_cloud_turn_cannot_execute_in_a_replacement_repository(
 async def test_nova_assignment_notifies_once_and_inbox_approval_queues_kai(
     db_client: AsyncClient, coding, agent_script, monkeypatch,
 ) -> None:
-    from dotrix_backend.modules.coding.service import CodingService
+    from dotrix_backend.modules.execution.coding.service import CodingService
 
     async def hold_dispatch(*args):
         pass  # Test admission and approval, without running the external coding sandbox.
@@ -2672,7 +2680,7 @@ async def test_a_session_streams_its_turns_as_they_change(db_client: AsyncClient
 async def test_a_session_streams_the_message_kai_is_writing(db_client: AsyncClient, coding) -> None:
     """While a turn works, the stream sends the message Kai is writing as it grows (`live`), and an
     empty one once it's recorded; nothing for a turn that isn't working."""
-    from dotrix_backend.modules.coding.live import live_replies
+    from dotrix_backend.modules.execution.coding.live import live_replies
 
     ada, _, _, _, _, _ = coding
     base, run = await _asked(db_client, coding)
@@ -2703,7 +2711,7 @@ async def test_a_session_streams_the_message_kai_is_writing(db_client: AsyncClie
 
 
 async def test_codes_plan_saves_private_result_without_publication(db_client, coding, github, claude, db_session):
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
 
     ada, cat, ws, kun, _, _ = coding
     base = f"{ws}/projects/{kun['id']}"
@@ -2734,7 +2742,7 @@ async def test_codes_plan_saves_private_result_without_publication(db_client, co
 
 
 async def test_parallel_tasks_integrate_into_one_approved_patch(db_client, coding, github, origin, db_session, monkeypatch):
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
 
     ada, _, ws, kun, _, _ = coding
     base = f"{ws}/projects/{kun['id']}"
@@ -2745,7 +2753,7 @@ async def test_parallel_tasks_integrate_into_one_approved_patch(db_client, codin
     worker = app.state.jobs.ctx.coding
     worker.settings.coding_parallel = True
     # The transactional HTTP fixture shares one DB connection; exercise one-slot admission here.
-    from dotrix_backend.modules.coding.slots import RunSlots
+    from dotrix_backend.modules.execution.coding.slots import RunSlots
     worker.slots = RunSlots(1)
     tasks = [{"key": key, "task_number": i, "owned_paths": [f"src/{key}.py"], "instructions": "Add the module",
               "checks": [{"command": "true", "expected": "passes"}], "stop_conditions": ["Unexpected API"]}
@@ -2791,12 +2799,22 @@ async def race_world(engine, monkeypatch):
     from uuid_utils.compat import uuid7
 
     from apps.backend.tests.conftest import make_settings
-    from dotrix_backend.modules.auth.models import User
-    from dotrix_backend.modules.coding.models import CodingAgent
-    from dotrix_backend.modules.coding.service import CodingService
-    from dotrix_backend.modules.issues.models import Issue, IssueStatus, IssueType, Priority
-    from dotrix_backend.modules.projects.models import Project, ProjectSource
-    from dotrix_backend.modules.workspaces.models import Membership, Role, Workspace, WorkspaceKind
+    from dotrix_backend.modules.execution.coding.models import CodingAgent
+    from dotrix_backend.modules.execution.coding.service import CodingService
+    from dotrix_backend.modules.identity.auth.models import User
+    from dotrix_backend.modules.planning.issues.models import (
+        Issue,
+        IssueStatus,
+        IssueType,
+        Priority,
+    )
+    from dotrix_backend.modules.workspace.projects.models import Project, ProjectSource
+    from dotrix_backend.modules.workspace.workspaces.models import (
+        Membership,
+        Role,
+        Workspace,
+        WorkspaceKind,
+    )
 
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     user_id, workspace_id, project_id = uuid7(), uuid7(), uuid7()
@@ -2841,7 +2859,7 @@ async def race_world(engine, monkeypatch):
 
 
 def _race_run(workspace_id, project_id, issue, user_id, status, *, session_id=None, turn=1):
-    from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
+    from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
 
     run_id = uuid.uuid4()
     return CodingRun(
@@ -2853,10 +2871,10 @@ def _race_run(workspace_id, project_id, issue, user_id, status, *, session_id=No
 
 
 async def test_two_starts_on_one_issue_are_serialised(race_world) -> None:
-    from dotrix_backend.modules.coding.models import CodingLocation
-    from dotrix_backend.modules.coding.service import CodingBusy
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.workspaces.repository import MembershipRepository
+    from dotrix_backend.modules.execution.coding.models import CodingLocation
+    from dotrix_backend.modules.execution.coding.service import CodingBusy
+    from dotrix_backend.modules.workspace.projects.models import Project
+    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     sessions, service, workspace_id, project_id, user_id, issue = race_world
     async with sessions() as a, sessions() as b:
@@ -2875,11 +2893,11 @@ async def test_two_starts_on_one_issue_are_serialised(race_world) -> None:
 
 
 async def test_two_follow_ups_on_one_session_are_serialised(race_world) -> None:
-    from dotrix_backend.modules.coding.models import CodingLocation
-    from dotrix_backend.modules.coding.service import CodingBusy
-    from dotrix_backend.modules.projects.deps import ProjectAccess
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.workspaces.repository import MembershipRepository
+    from dotrix_backend.modules.execution.coding.models import CodingLocation
+    from dotrix_backend.modules.execution.coding.service import CodingBusy
+    from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+    from dotrix_backend.modules.workspace.projects.models import Project
+    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     sessions, service, workspace_id, project_id, user_id, issue = race_world
     first = _race_run(workspace_id, project_id, issue, user_id, CodingRunStatus.PR_OPENED)
@@ -3041,7 +3059,7 @@ async def test_a_session_keeps_the_profile_digest_its_engine_reported_while_the_
 ) -> None:
     """D2: the digest of the system profile an engine's session started with (fx reports it) is kept on the
     session, for the next resumed turn to check, and never by a worker another attempt fenced off."""
-    from dotrix_backend.modules.coding.models import CodingSession
+    from dotrix_backend.modules.execution.coding.models import CodingSession
 
     ada, _, ws, kun, _, _ = coding
     base = f"{ws}/projects/{kun['id']}"
@@ -3140,7 +3158,7 @@ async def test_repository_prompt_rejects_a_starting_branch_that_moved_before_app
 async def test_cloud_recovery_restores_only_a_checkpoint_from_the_same_base(
     db_client: AsyncClient, coding, github, origin, monkeypatch, branch_moved, db_session,
 ) -> None:
-    from dotrix_backend.modules.coding.sandbox import SandboxError
+    from dotrix_backend.modules.execution.coding.sandbox import SandboxError
 
     ada, _, _, _, _, sandbox = coding
     monkeypatch.setattr(sandbox, "kind", "openshell")

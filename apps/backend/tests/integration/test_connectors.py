@@ -186,7 +186,7 @@ async def test_the_sweep_queues_follow_ups_github_never_redelivers(
     from sqlalchemy import select, text
 
     from dotrix_backend.jobs import JobContext, cleanup_expired
-    from dotrix_backend.modules.connectors.models import GitHubDelivery
+    from dotrix_backend.modules.integrations.connectors.models import GitHubDelivery
 
     push, project_id = await _connected_push(db_client, github_world)
     _jobs(db_client, Down())

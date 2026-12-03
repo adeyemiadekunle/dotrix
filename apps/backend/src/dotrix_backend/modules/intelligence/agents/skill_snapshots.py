@@ -5,8 +5,8 @@ import hashlib
 import json
 
 from dotrix_backend.core.errors import Unprocessable
+from dotrix_backend.modules.intelligence.rules.service import WorkspaceSkills
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-from dotrix_backend.modules.rules.service import WorkspaceSkills
 from dotrix_engine.skills import (
     SKILLS_FOLDER,
     default_skills,

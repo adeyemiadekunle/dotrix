@@ -10,15 +10,15 @@ from sqlalchemy.orm import joinedload
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
 from dotrix_backend.core.types import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import OAuthAccount, User
-from dotrix_backend.modules.issues.models import Issue, IssueStatus
-from dotrix_backend.modules.issues.schemas import IssueCreate, Link
-from dotrix_backend.modules.issues.service import IssueActor, IssueService
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.models import Membership, Role
-from dotrix_backend.modules.workspaces.permissions import can_manage_issues
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import OAuthAccount, User
+from dotrix_backend.modules.planning.issues.models import Issue, IssueStatus
+from dotrix_backend.modules.planning.issues.schemas import IssueCreate, Link
+from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
+from dotrix_backend.modules.workspace.workspaces.permissions import can_manage_issues
 
 from .github_app import GitHubApp, GitHubUnavailable
 from .import_models import GitHubImportedIssue, GitHubImportPreview

@@ -24,8 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agents.models import AgentRun
-from dotrix_backend.modules.agents.storage_backend import SessionFactory
+from dotrix_backend.modules.intelligence.agents.models import AgentRun
+from dotrix_backend.modules.intelligence.agents.storage_backend import SessionFactory
 from dotrix_engine.web import (
     FakeSearch,
     Page,

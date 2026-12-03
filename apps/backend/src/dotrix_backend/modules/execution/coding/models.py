@@ -30,7 +30,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from dotrix_backend.db.base import Base, UUIDPrimaryKeyMixin, WorkspaceScopedMixin, str_enum
-from dotrix_backend.modules.issues.models import AgentAssignee
+from dotrix_backend.modules.planning.issues.models import AgentAssignee
 
 # The coding agent as people meet it: one teammate beside Nova and the specialists, whatever engine
 # codes for it (OpenCode; Claude Code and Codex as the server's fallbacks). Engines stay a detail.

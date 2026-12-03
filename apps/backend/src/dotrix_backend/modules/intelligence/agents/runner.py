@@ -35,15 +35,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Conflict
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agent_definitions.preferences import preferences_for, with_preferences
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.automations.events import record_event
-from dotrix_backend.modules.automations.models import Automation, AutomationEvent
-from dotrix_backend.modules.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.code.service import CodeService
-from dotrix_backend.modules.connectors.github_app import GitHubApp
+from dotrix_backend.modules.automation.automations.events import record_event
+from dotrix_backend.modules.automation.automations.models import Automation, AutomationEvent
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import (
     DispatchOperation,
@@ -51,21 +44,37 @@ from dotrix_backend.modules.execution.service import (
     accept_operation,
     record_dispatch,
 )
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp
+from dotrix_backend.modules.intelligence.agent_definitions.preferences import (
+    preferences_for,
+    with_preferences,
+)
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys, run_keys
+from dotrix_backend.modules.intelligence.research.service import RunWeb, WebResearch, check_report
+from dotrix_backend.modules.intelligence.rules.service import WorkspaceRules, layered
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
+from dotrix_backend.modules.knowledge.code.service import CodeService
 from dotrix_backend.modules.knowledge.models import AuthorType
+from dotrix_backend.modules.knowledge.repo_knowledge.advisories import dependency_tools
+from dotrix_backend.modules.knowledge.repo_knowledge.tools import MODE as REPO_MODE
+from dotrix_backend.modules.knowledge.repo_knowledge.tools import RepoContext, repo_tools
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-from dotrix_backend.modules.model_keys.service import PersonalKeys, run_keys
-from dotrix_backend.modules.notifications.notify import Notifier
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository, visible_to
-from dotrix_backend.modules.repo_knowledge.advisories import dependency_tools
-from dotrix_backend.modules.repo_knowledge.tools import MODE as REPO_MODE
-from dotrix_backend.modules.repo_knowledge.tools import RepoContext, repo_tools
-from dotrix_backend.modules.research.service import RunWeb, WebResearch, check_report
-from dotrix_backend.modules.rules.service import WorkspaceRules, layered
-from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode, effective, goes_through
-from dotrix_backend.modules.workspaces.models import Workspace
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.operations.notifications.notify import Notifier
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository, visible_to
+from dotrix_backend.modules.workspace.workspaces.approval_modes import (
+    ApprovalMode,
+    effective,
+    goes_through,
+)
+from dotrix_backend.modules.workspace.workspaces.models import Workspace
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine import approvals as hitl
 from dotrix_engine.agent import PM_ROLE, briefing_system_prompt, build_team, role_for_agent_name
 from dotrix_engine.code import build_code_tools
@@ -1263,7 +1272,7 @@ class AgentRunner:
     async def _post_to_github(self, session: Any, run: AgentRun) -> None:
         """Juno's review of a coding turn, or its look at the turn's failed CI: posted on the PR by a job
         (coding/github_reviews.py). Never fails the run."""
-        from dotrix_backend.modules.coding.github_reviews import linked_run
+        from dotrix_backend.modules.execution.coding.github_reviews import linked_run
 
         try:
             if await linked_run(session, run.workspace_id, run.id) is not None:

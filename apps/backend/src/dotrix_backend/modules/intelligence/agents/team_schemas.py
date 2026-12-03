@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from dotrix_backend.modules.coding.models import CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import CodingRunStatus
 from dotrix_engine.delegation import SpecialistResult
 
 from .models import RunStatus

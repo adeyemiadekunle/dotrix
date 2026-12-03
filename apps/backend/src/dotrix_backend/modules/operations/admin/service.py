@@ -21,9 +21,9 @@ from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unauthorized, Unprocessable
 from dotrix_backend.core.security import generate_token, hash_password, hash_token, verify_password
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.audit.service import AuditLog
+from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.workspaces.models import Workspace
+from dotrix_backend.modules.workspace.workspaces.models import Workspace
 
 from . import trail
 from .models import AdminRecoveryCode, AdminSession, AdminUser

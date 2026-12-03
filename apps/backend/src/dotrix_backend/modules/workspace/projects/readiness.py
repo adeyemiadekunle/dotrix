@@ -8,15 +8,15 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agents.llm import available_models
-from dotrix_backend.modules.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.connectors.models import ConnectedRepo, GitHubInstallation
-from dotrix_backend.modules.issues.models import Issue, IssueStatus
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
+from dotrix_backend.modules.intelligence.agents.llm import available_models
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
 from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, KnowledgeVersion
-from dotrix_backend.modules.model_keys.models import UserModelKey
-from dotrix_backend.modules.repo_knowledge.baseline import BaselineService
-from dotrix_backend.modules.workspaces.permissions import Permission, can
+from dotrix_backend.modules.knowledge.repo_knowledge.baseline import BaselineService
+from dotrix_backend.modules.planning.issues.models import Issue, IssueStatus
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_engine.layout import skeleton
 
 from .deps import ProjectAccess

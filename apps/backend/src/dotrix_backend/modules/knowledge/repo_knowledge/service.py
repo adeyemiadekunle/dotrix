@@ -21,11 +21,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Unprocessable
-from dotrix_backend.modules.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.code.service import CodeService
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
+from dotrix_backend.modules.knowledge.code.service import CodeService
 from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.notifications.notify import Notifier
-from dotrix_backend.modules.projects.models import Project
+from dotrix_backend.modules.operations.notifications.notify import Notifier
+from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.dependencies import read_dependencies
 from dotrix_engine.inventory import (
     DOMAINS,

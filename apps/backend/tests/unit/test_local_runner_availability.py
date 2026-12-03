@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_backend.modules.coding.local import ONLINE
-from dotrix_backend.modules.coding.service import CodingService
+from dotrix_backend.modules.execution.coding.local import ONLINE
+from dotrix_backend.modules.execution.coding.service import CodingService
 
 
 def _make_service(runner: object | None, *, publishable_reason: str | None = None) -> CodingService:

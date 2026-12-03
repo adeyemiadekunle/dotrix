@@ -2,7 +2,7 @@
 owners, admins, and the people added to it (docs/architecture.md)."""
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 
 

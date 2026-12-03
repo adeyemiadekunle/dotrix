@@ -31,7 +31,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from dotrix_backend.db.base import Base, UUIDPrimaryKeyMixin, WorkspaceScopedMixin, str_enum
 
 if TYPE_CHECKING:
-    from dotrix_backend.modules.research.models import ResearchSource
+    from dotrix_backend.modules.intelligence.research.models import ResearchSource
 
 
 class RunKind(enum.StrEnum):

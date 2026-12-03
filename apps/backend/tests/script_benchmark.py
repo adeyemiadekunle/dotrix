@@ -7,8 +7,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from dotrix_backend.modules.agents import scripts
-from dotrix_backend.modules.agents.usage import TokenUsage
+from dotrix_backend.modules.intelligence.agents import scripts
+from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
 from dotrix_engine.runtimes.fx import FxRuntime
 
 

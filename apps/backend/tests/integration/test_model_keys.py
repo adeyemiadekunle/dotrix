@@ -10,10 +10,15 @@ from pydantic import SecretStr
 from sqlalchemy import select
 
 from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.agents.llm import PROVIDERS, available_models, key_for, limit_error
-from dotrix_backend.modules.model_keys.models import UserModelKey, WorkspaceModelKey
-from dotrix_backend.modules.model_keys.service import run_keys
-from dotrix_backend.modules.workspaces.models import Role, Workspace
+from dotrix_backend.modules.intelligence.agents.llm import (
+    PROVIDERS,
+    available_models,
+    key_for,
+    limit_error,
+)
+from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey, WorkspaceModelKey
+from dotrix_backend.modules.intelligence.model_keys.service import run_keys
+from dotrix_backend.modules.workspace.workspaces.models import Role, Workspace
 from dotrix_engine.testing import ScriptedChatModel
 
 KEY = "sk-ant-test-" + "x" * 30 + "WXYZ"
@@ -189,7 +194,7 @@ def test_limit_errors_are_told_apart() -> None:
 async def test_effort_levels_come_from_the_provider_for_your_key(world, db_client, db_session) -> None:
     import httpx
 
-    from dotrix_backend.modules.model_keys.service import PersonalKeys
+    from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys
 
     _, ada, cat, _, _ = await world()
     await db_client.put("/v1/me/model-keys/anthropic", json={"api_key": KEY}, headers=ada.headers)

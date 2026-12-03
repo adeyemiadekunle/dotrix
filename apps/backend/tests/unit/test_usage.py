@@ -5,7 +5,11 @@ import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
 
-from dotrix_backend.modules.agents.usage import TokenBudgetExceeded, TokenUsage, merge_breakdown
+from dotrix_backend.modules.intelligence.agents.usage import (
+    TokenBudgetExceeded,
+    TokenUsage,
+    merge_breakdown,
+)
 from dotrix_engine.testing import ScriptedChatModel, tool_call
 
 

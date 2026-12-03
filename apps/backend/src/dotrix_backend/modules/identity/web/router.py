@@ -27,12 +27,12 @@ from dotrix_backend.core import security
 from dotrix_backend.core.email import ConsoleEmailSender
 from dotrix_backend.core.errors import DomainError, NotFound, Unauthorized
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.github import GitHubDep
-from dotrix_backend.modules.auth.limits import LOGIN, SIGNUP, ThrottleDep
-from dotrix_backend.modules.auth.models import RemotePairingToken, User
-from dotrix_backend.modules.auth.profile import ProfileService
-from dotrix_backend.modules.auth.router import Auth
-from dotrix_backend.modules.auth.schemas import (
+from dotrix_backend.modules.identity.auth.github import GitHubDep
+from dotrix_backend.modules.identity.auth.limits import LOGIN, SIGNUP, ThrottleDep
+from dotrix_backend.modules.identity.auth.models import RemotePairingToken, User
+from dotrix_backend.modules.identity.auth.profile import ProfileService
+from dotrix_backend.modules.identity.auth.router import Auth
+from dotrix_backend.modules.identity.auth.schemas import (
     EmailSignupFinish,
     GitHubSignupStart,
     LoginRequest,
@@ -41,14 +41,14 @@ from dotrix_backend.modules.auth.schemas import (
     TokenPair,
     TokenRequest,
 )
-from dotrix_backend.modules.auth.service import AuthService, TermsRequired
-from dotrix_backend.modules.connectors.github_app import get_github_app
-from dotrix_backend.modules.connectors.schemas import InstallationAdd
-from dotrix_backend.modules.connectors.service import ConnectorService
-from dotrix_backend.modules.workspaces.availability import available
-from dotrix_backend.modules.workspaces.models import Membership, Workspace
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.identity.auth.service import AuthService, TermsRequired
+from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
+from dotrix_backend.modules.integrations.connectors.schemas import InstallationAdd
+from dotrix_backend.modules.integrations.connectors.service import ConnectorService
+from dotrix_backend.modules.workspace.workspaces.availability import available
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from .session import (
     ACCESS_COOKIE,

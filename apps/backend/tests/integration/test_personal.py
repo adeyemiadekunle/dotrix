@@ -11,8 +11,8 @@ from httpx import AsyncClient
 from sqlalchemy import update
 
 from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import ScriptedChatModel, tool_call
 
 ANTHROPIC = "sk-ant-team-" + "t" * 30 + "TEAM"

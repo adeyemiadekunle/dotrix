@@ -20,7 +20,7 @@ from fastapi import Request, Response
 from dotrix_backend.core import security
 from dotrix_backend.core.errors import Forbidden
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.schemas import TokenPair
+from dotrix_backend.modules.identity.auth.schemas import TokenPair
 
 ACCESS_COOKIE = "dx_access"
 REFRESH_COOKIE = "dx_refresh"

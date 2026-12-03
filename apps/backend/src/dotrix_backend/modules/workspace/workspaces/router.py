@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Response, status
 
 from dotrix_backend.api.deps import CurrentUser, SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.auth.router import IMAGE_RESPONSE, image
+from dotrix_backend.modules.identity.auth.router import IMAGE_RESPONSE, image
 
 from .availability import require_teams
 from .models import Membership

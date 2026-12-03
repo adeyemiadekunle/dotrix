@@ -4,9 +4,9 @@ from __future__ import annotations
 import uuid
 from types import SimpleNamespace
 
-from dotrix_backend.modules.agents.schemas import ThreadCompactRequest
-from dotrix_backend.modules.agents.service import AgentService, compact_thread_summary
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.schemas import ThreadCompactRequest
+from dotrix_backend.modules.intelligence.agents.service import AgentService, compact_thread_summary
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 
 def test_compact_thread_summary_bounds_and_includes_focus_and_model() -> None:

@@ -9,8 +9,8 @@ import httpx
 from dotrix_backend.core import model_effort
 from dotrix_backend.core.model_effort import Effort, efforts
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding.models import CodingAgent
-from dotrix_backend.modules.coding.tools import takes_effort, tool_for
+from dotrix_backend.modules.execution.coding.models import CodingAgent
+from dotrix_backend.modules.execution.coding.tools import takes_effort, tool_for
 
 
 def _settings(**values) -> Settings:

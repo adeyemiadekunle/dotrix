@@ -3,7 +3,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from dotrix_backend.core.errors import Forbidden
-from dotrix_backend.modules.agents.runtime_tools import readable_failures
+from dotrix_backend.modules.intelligence.agents.runtime_tools import readable_failures
 from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolError
 from dotrix_engine.runtimes.fx import _said
 

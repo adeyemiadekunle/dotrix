@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, Query, Request
 
 from dotrix_backend.api.deps import SessionDep, require_permission
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.projects.deps import ProjectViewer
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.workspace.projects.deps import ProjectViewer
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from .embeddings import Embedder
 from .models import ChunkSource

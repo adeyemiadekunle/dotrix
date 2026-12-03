@@ -2,7 +2,7 @@
 whoever started them, and only while they still see every project in them."""
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 
 

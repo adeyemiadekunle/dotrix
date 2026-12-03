@@ -101,7 +101,7 @@ async def test_change_password_signs_out_the_others(signup, db_client: AsyncClie
 
 
 async def test_set_a_first_password(db_client: AsyncClient, signup, db_session) -> None:
-    from dotrix_backend.modules.auth.models import User
+    from dotrix_backend.modules.identity.auth.models import User
 
     ada = await signup()
     user = await db_session.get(User, __import__("uuid").UUID(ada.id))

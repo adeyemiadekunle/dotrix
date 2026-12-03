@@ -1,9 +1,9 @@
 import uuid
 from types import SimpleNamespace
 
-from dotrix_backend.modules.agents.delegation import ready_tasks
-from dotrix_backend.modules.agents.models import RunStatus
-from dotrix_backend.modules.agents.specialist_sessions import _policy_fingerprint
+from dotrix_backend.modules.intelligence.agents.delegation import ready_tasks
+from dotrix_backend.modules.intelligence.agents.models import RunStatus
+from dotrix_backend.modules.intelligence.agents.specialist_sessions import _policy_fingerprint
 from dotrix_engine.builtins import builtin
 from dotrix_engine.permissions import Access
 

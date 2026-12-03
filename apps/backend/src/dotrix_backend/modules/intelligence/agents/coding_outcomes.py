@@ -10,9 +10,9 @@ from sqlalchemy import String, cast, exists, select
 from sqlalchemy.orm import aliased, undefer
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
 from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
-from dotrix_backend.modules.projects.models import Project
+from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
 
 from .delegation import TERMINAL, DelegationService

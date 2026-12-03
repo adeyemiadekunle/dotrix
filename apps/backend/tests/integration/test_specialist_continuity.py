@@ -20,9 +20,9 @@ from dotrix_backend.core.security import create_access_token
 from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
-from dotrix_backend.modules.agents import fx_pilot
-from dotrix_backend.modules.agents.delegation import DelegationService
-from dotrix_backend.modules.agents.models import (
+from dotrix_backend.modules.intelligence.agents import fx_pilot
+from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
+from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
     AgentSpecialistSession,
@@ -30,14 +30,18 @@ from dotrix_backend.modules.agents.models import (
     RunStatus,
     WorkMode,
 )
-from dotrix_backend.modules.agents.runner import _LEASE, AgentRunner
-from dotrix_backend.modules.agents.specialist_sessions import (
+from dotrix_backend.modules.intelligence.agents.runner import _LEASE, AgentRunner
+from dotrix_backend.modules.intelligence.agents.specialist_sessions import (
     _current_policy,
     specialist_history,
 )
-from dotrix_backend.modules.agents.usage import TokenUsage
-from dotrix_backend.modules.projects.models import Project, ProjectAccessLevel, ProjectSource
-from dotrix_backend.modules.workspaces.models import Membership, Role
+from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
+from dotrix_backend.modules.workspace.projects.models import (
+    Project,
+    ProjectAccessLevel,
+    ProjectSource,
+)
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
 from dotrix_engine.testing import ScriptedChatModel, tool_call
 
@@ -50,7 +54,7 @@ def _batch(brief: str, agent: str = "research", *, changes_project: bool = False
 
 
 async def test_private_sessions_serialize_work_and_resume_with_saved_history(nova_pilot_world, monkeypatch):
-    from dotrix_backend.modules.agents import specialist_sessions
+    from dotrix_backend.modules.intelligence.agents import specialist_sessions
 
     root, sessions, secrets = nova_pilot_world
     async with sessions() as session:
@@ -293,11 +297,13 @@ async def test_cancelling_a_parent_releases_its_specialist_session(nova_pilot_wo
 @pytest.mark.parametrize("change", ["none", "role", "specialist", "sealed", "ephemeral"])
 async def test_saved_results_are_authorized_at_each_read(nova_pilot_world, monkeypatch, change):
     from dotrix_backend.core.errors import NotFound
-    from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-    from dotrix_backend.modules.agents.service import AgentService
-    from dotrix_backend.modules.agents.team_service import TeamService
-    from dotrix_backend.modules.projects.deps import ProjectAccess
-    from dotrix_backend.modules.workspaces.repository import MembershipRepository
+    from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+        AgentDefinitionRepository,
+    )
+    from dotrix_backend.modules.intelligence.agents.service import AgentService
+    from dotrix_backend.modules.intelligence.agents.team_service import TeamService
+    from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     root, sessions, secrets = nova_pilot_world
 
@@ -357,7 +363,7 @@ async def test_saved_results_are_authorized_at_each_read(nova_pilot_world, monke
     if not visible:
         assert "Private" not in str(result)
     if change == "none":
-        from dotrix_backend.modules.agents import router
+        from dotrix_backend.modules.intelligence.agents import router
 
         async def stream(*_args):
             yield "delta", "Before permission change"
@@ -380,11 +386,11 @@ async def test_saved_results_are_authorized_at_each_read(nova_pilot_world, monke
 
 
 async def test_only_one_limit_continuation_can_reserve_a_specialist_session(nova_pilot_world):
-    from dotrix_backend.modules.agents.service import continue_due_runs, resume_limited
-    from dotrix_backend.modules.agents.specialist_sessions import SpecialistSessionBusy
-    from dotrix_backend.modules.agents.team_service import TeamService
-    from dotrix_backend.modules.projects.deps import ProjectAccess
-    from dotrix_backend.modules.workspaces.repository import MembershipRepository
+    from dotrix_backend.modules.intelligence.agents.service import continue_due_runs, resume_limited
+    from dotrix_backend.modules.intelligence.agents.specialist_sessions import SpecialistSessionBusy
+    from dotrix_backend.modules.intelligence.agents.team_service import TeamService
+    from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     root, sessions, secrets = nova_pilot_world
     dispatched = []
@@ -448,7 +454,9 @@ async def test_only_one_limit_continuation_can_reserve_a_specialist_session(nova
 @pytest.mark.parametrize("change", ["none", "role", "specialist"])
 @pytest.mark.parametrize("when", ["before", "after"])
 async def test_dependency_handoff_withholds_results_under_changed_permissions(nova_pilot_world, monkeypatch, agent_script, change, when):
-    from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
+    from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+        AgentDefinitionRepository,
+    )
 
     root, sessions, secrets = nova_pilot_world
 
@@ -491,7 +499,9 @@ async def test_dependency_handoff_withholds_results_under_changed_permissions(no
         dependent = await session.scalar(select(AgentRun).where(AgentRun.parent_run_id == root.id, AgentRun.task_key == "docs"))
         assert dependent.status is (RunStatus.QUEUED if change == "none" or when == "after" else RunStatus.BLOCKED)
         assert ("Private dependency evidence" in dependent.message) is (change == "none" or when == "after")
-        from dotrix_backend.modules.agents.specialist_sessions import specialist_result_visible
+        from dotrix_backend.modules.intelligence.agents.specialist_sessions import (
+            specialist_result_visible,
+        )
 
         assert await specialist_result_visible(session, dependent) is (change == "none")
         dependent_id, message = dependent.id, dependent.message
@@ -588,8 +598,10 @@ async def test_checkpoint_continuation_revalidates_specialist_history(
     nova_pilot_world, agent_script, monkeypatch, continuation, change,
 ):
     """A checkpoint must not expose old history under a different permission policy."""
-    from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-    from dotrix_backend.modules.agents import runner as runner_module
+    from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+        AgentDefinitionRepository,
+    )
+    from dotrix_backend.modules.intelligence.agents import runner as runner_module
 
     class LimitedModel(ScriptedChatModel):
         def _generate(self, messages, *args, **kwargs):
@@ -674,7 +686,7 @@ async def test_checkpoint_continuation_revalidates_specialist_history(
         monkeypatch.setattr(AgentDefinitionRepository, "resolve", changed_permissions)
     model = agent_script.say(tool_call("submit_specialist_result", summary="Checked"), "Done.")
     if change == "early_error":
-        from dotrix_backend.modules.agents.llm import ModelUnavailable
+        from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
 
         def unavailable(*_args, **_kwargs):
             raise ModelUnavailable("The specialist's provider key is unavailable")

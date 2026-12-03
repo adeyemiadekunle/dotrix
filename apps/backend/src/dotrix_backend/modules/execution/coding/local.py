@@ -28,13 +28,13 @@ from dotrix_backend.core.errors import Conflict, NotFound, Unprocessable
 from dotrix_backend.core.jobs import Jobs
 from dotrix_backend.core.model_prices import cost_of
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspaces.models import Membership, Workspace
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from . import guard
 from .inputs import steer_states_in, take_steers_in

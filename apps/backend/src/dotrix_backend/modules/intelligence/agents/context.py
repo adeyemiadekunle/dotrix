@@ -20,16 +20,16 @@ from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import NotFound
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.graph.service import GraphService
-from dotrix_backend.modules.issues.models import Issue, IssueEvent, IssueStatus, Priority
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.knowledge.graph.service import GraphService
 from dotrix_backend.modules.knowledge.models import KnowledgeFile, KnowledgeVersion
+from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
+from dotrix_backend.modules.knowledge.search.models import ChunkSource
+from dotrix_backend.modules.knowledge.search.service import KnowledgeIndex
 from dotrix_backend.modules.knowledge.service import describe_file
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
-from dotrix_backend.modules.search.models import ChunkSource
-from dotrix_backend.modules.search.service import KnowledgeIndex
+from dotrix_backend.modules.planning.issues.models import Issue, IssueEvent, IssueStatus, Priority
+from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.graph import find_references
 
 from .models import AgentApproval, AgentRun, ApprovalStatus, RunKind, RunStatus

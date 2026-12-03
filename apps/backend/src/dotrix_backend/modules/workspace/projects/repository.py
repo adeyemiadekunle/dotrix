@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy import ColumnElement, exists, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.workspaces.models import Membership, Role
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 
 from .models import Project, ProjectAccessLevel, ProjectMember
 

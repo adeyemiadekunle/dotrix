@@ -19,16 +19,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, NotFound, Unprocessable
-from dotrix_backend.modules.code.checkouts import (
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
+from dotrix_backend.modules.knowledge.code.checkouts import (
     CheckoutError,
     CodeCheckouts,
     RepoRef,
     auth_env,
     run_git,
 )
-from dotrix_backend.modules.code.service import CodeService
-from dotrix_backend.modules.connectors.models import ConnectedRepo, GitHubInstallation
-from dotrix_backend.modules.projects.deps import ProjectAccess
+from dotrix_backend.modules.knowledge.code.service import CodeService
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 
 from .models import CodingRun, waiting_patch
 from .schemas import (

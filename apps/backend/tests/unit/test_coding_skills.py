@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_backend.modules.coding.sandbox import LocalSandbox, SandboxError
-from dotrix_backend.modules.coding.skills import catalog_brief, materialize
+from dotrix_backend.modules.execution.coding.sandbox import LocalSandbox, SandboxError
+from dotrix_backend.modules.execution.coding.skills import catalog_brief, materialize
 
 
 async def test_skills_are_loaded_as_files_without_prompting_full_content(tmp_path):
@@ -71,7 +71,7 @@ async def test_pinned_resources_are_materialized_and_hash_checked(tmp_path):
 
 
 async def test_snapshot_resources_and_missing_references(monkeypatch):
-    from dotrix_backend.modules.agents import skill_snapshots
+    from dotrix_backend.modules.intelligence.agents import skill_snapshots
 
     row = SimpleNamespace(path="agent-rules/skills/team/templates/check.md", content="# Template", deleted=False)
     repo = SimpleNamespace(list_files=AsyncMock(return_value=[row]))
@@ -80,14 +80,14 @@ async def test_snapshot_resources_and_missing_references(monkeypatch):
     snapshot = await skill_snapshots.with_resources(None, "project", {"team": text})
     assert snapshot["team"]["resources"]["templates/check.md"]["content"] == "# Template"
     assert snapshot["team"]["missing_resources"] == ["references/missing.md"]
-    from dotrix_backend.modules.coding.capabilities import skills
+    from dotrix_backend.modules.execution.coding.capabilities import skills
     assert skills(snapshot, [{"id": "browser", "available": False}])[0]["unavailable_tools"] == ["browser"]
     with pytest.raises(Exception, match="literal relative"):
         await skill_snapshots.with_resources(None, "project", {"team": "Resources: ../secret.md"})
 
 
 async def test_chat_resource_reads_stay_inside_the_authorized_snapshot():
-    from dotrix_backend.modules.agents.knowledge_tools import build_knowledge_tools
+    from dotrix_backend.modules.intelligence.agents.knowledge_tools import build_knowledge_tools
 
     tools = build_knowledge_tools(None, workspace_id="workspace", project_id="project", embedder=None,
                                   skill_snapshot={"team": "Original procedure"},
@@ -103,8 +103,8 @@ async def test_chat_resource_reads_stay_inside_the_authorized_snapshot():
 @pytest.mark.parametrize("mode", ["plan", "build"])
 def test_cloud_browser_capabilities_match_engine_support_and_mode(agent, mode):
     from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.coding.capabilities import describe
-    from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
+    from dotrix_backend.modules.execution.coding.capabilities import describe
+    from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
 
     run = SimpleNamespace(agent=CodingAgent(agent), model="openai:gpt-5.5", location=CodingLocation.CLOUD, work_mode=mode)
     settings = Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-browser-capabilities",
@@ -114,8 +114,8 @@ def test_cloud_browser_capabilities_match_engine_support_and_mode(agent, mode):
 
 def test_plan_capabilities_report_unavailable_writes_and_browser():
     from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.coding.capabilities import describe, instructions
-    from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
+    from dotrix_backend.modules.execution.coding.capabilities import describe, instructions
+    from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
 
     run = SimpleNamespace(agent=CodingAgent.CLAUDE_CODE, model="anthropic:claude-haiku-5-5",
                           location=CodingLocation.CLOUD, work_mode="plan")
@@ -130,7 +130,7 @@ def test_plan_capabilities_report_unavailable_writes_and_browser():
 
 
 async def test_resource_changes_do_not_change_a_pinned_run(monkeypatch):
-    from dotrix_backend.modules.agents import skill_snapshots
+    from dotrix_backend.modules.intelligence.agents import skill_snapshots
 
     text = "Description: Team\nResources: references/check.md"
     row = SimpleNamespace(path="agent-rules/skills/team/references/check.md", content="Original resource", deleted=False)
@@ -159,8 +159,8 @@ def test_local_terminal_says_it_depends_on_the_computers_sandbox(agent):
     """The platform can't see a computer's sandbox before its runner starts the turn: only Codex brings
     its own everywhere, so the others aren't promised a terminal (seen on a Mac, where fx is refused)."""
     from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.coding.capabilities import describe
-    from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
+    from dotrix_backend.modules.execution.coding.capabilities import describe
+    from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
 
     run = SimpleNamespace(agent=CodingAgent(agent), model="openai:gpt-5.5", location=CodingLocation.LOCAL, work_mode="build")
     settings = Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-local-terminal")
@@ -173,8 +173,8 @@ async def test_workspace_skill_registry_merges_categories_and_workspace_state(mo
     import uuid
     from datetime import UTC, datetime
 
-    from dotrix_backend.modules.rules.schemas import WorkspaceSkillRead
-    from dotrix_backend.modules.rules.service import WorkspaceSkills
+    from dotrix_backend.modules.intelligence.rules.schemas import WorkspaceSkillRead
+    from dotrix_backend.modules.intelligence.rules.service import WorkspaceSkills
 
     now = datetime.now(UTC)
     row = WorkspaceSkillRead(
@@ -200,8 +200,8 @@ async def test_workspace_skill_registry_merges_categories_and_workspace_state(mo
 
 def test_describe_capabilities_handles_missing_tool(monkeypatch):
     from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.coding import capabilities
-    from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
+    from dotrix_backend.modules.execution.coding import capabilities
+    from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
 
     monkeypatch.setattr(capabilities, "tool_for", lambda agent, model, settings: None)
     run = SimpleNamespace(agent=CodingAgent.FX, model="custom:test-model", location=CodingLocation.LOCAL, work_mode="build")

@@ -18,9 +18,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Unauthorized
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.github import GitHubUnavailable
-from dotrix_backend.modules.automations.events import record_event
-from dotrix_backend.modules.automations.models import AutomationEvent
+from dotrix_backend.modules.automation.automations.events import record_event
+from dotrix_backend.modules.automation.automations.models import AutomationEvent
+from dotrix_backend.modules.identity.auth.github import GitHubUnavailable
 
 from .models import ConnectedRepo, GitHubDelivery, GitHubInstallation
 
@@ -123,7 +123,7 @@ async def handle(
     if event == "pull_request":
         return await _pull_request(session, payload), []
     if event == "check_suite" and settings is not None:
-        from dotrix_backend.modules.coding.github_reviews import ci_completed
+        from dotrix_backend.modules.execution.coding.github_reviews import ci_completed
 
         return await ci_completed(session, settings, payload)
     return "ignored", []
@@ -192,8 +192,8 @@ async def _repositories(session: AsyncSession, payload: dict[str, Any]) -> str:
 async def _pull_request(session: AsyncSession, payload: dict[str, Any]) -> str:
     """A coding session's PR was merged, closed, or reopened: record it on the session's turns and
     in its issue's log. The issue itself stays where it is: only a person closes it."""
-    from dotrix_backend.modules.coding.models import CodingRun, PrState
-    from dotrix_backend.modules.issues.models import IssueEvent, IssueEventKind
+    from dotrix_backend.modules.execution.coding.models import CodingRun, PrState
+    from dotrix_backend.modules.planning.issues.models import IssueEvent, IssueEventKind
 
     action, pr = payload.get("action"), payload.get("pull_request") or {}
     repo_id, number = (payload.get("repository") or {}).get("id"), pr.get("number")

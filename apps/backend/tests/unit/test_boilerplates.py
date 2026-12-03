@@ -7,7 +7,10 @@ import tomllib
 import httpx
 import pytest
 
-from dotrix_backend.modules.connectors.github_app import GitHubAppClient, GitHubUnavailable
+from dotrix_backend.modules.integrations.connectors.github_app import (
+    GitHubAppClient,
+    GitHubUnavailable,
+)
 from dotrix_engine.boilerplates import BOILERPLATES, render_boilerplate
 
 

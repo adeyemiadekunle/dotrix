@@ -15,8 +15,10 @@ from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.process_stats import ProcessesRead, read_processes
 from dotrix_backend.core.ratelimit import client_ip
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.admin.platform import AdminRunService, PlatformObserve
-from dotrix_backend.modules.admin.schemas import (
+from dotrix_backend.modules.identity.auth.limits import LOGIN, ThrottleDep
+from dotrix_backend.modules.knowledge.models import AuthorType
+from dotrix_backend.modules.operations.admin.platform import AdminRunService, PlatformObserve
+from dotrix_backend.modules.operations.admin.schemas import (
     AuditPage,
     CodingBreakdown,
     DayStats,
@@ -29,8 +31,6 @@ from dotrix_backend.modules.admin.schemas import (
     StorageLimitUpdate,
     WorkspaceUsage,
 )
-from dotrix_backend.modules.auth.limits import LOGIN, ThrottleDep
-from dotrix_backend.modules.knowledge.models import AuthorType
 
 from . import trail
 from .accounts import AdminAccounts

@@ -16,16 +16,16 @@ from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.errors import NotFound
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.storage import BlobStorage, get_storage, optional_storage
-from dotrix_backend.modules.coding.router import Coding
-from dotrix_backend.modules.coding.service import CODING_AGENTS
-from dotrix_backend.modules.projects.deps import (
+from dotrix_backend.modules.execution.coding.router import Coding
+from dotrix_backend.modules.execution.coding.service import CODING_AGENTS
+from dotrix_backend.modules.workspace.projects.deps import (
     ProjectAccess,
     ProjectViewer,
     require_project_permission,
 )
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from .models import AgentAssignee, IssueStatus, IssueType
 from .schemas import (

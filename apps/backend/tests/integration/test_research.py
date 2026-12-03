@@ -9,10 +9,10 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.agents.models import AgentRunOutput
-from dotrix_backend.modules.research.models import ResearchSource, WebPage
-from dotrix_backend.modules.research.service import WebResearch
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.models import AgentRunOutput
+from dotrix_backend.modules.intelligence.research.models import ResearchSource, WebPage
+from dotrix_backend.modules.intelligence.research.service import WebResearch
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 from dotrix_engine.web import FakeSearch, PageFetcher, SearchHit
 
@@ -273,7 +273,7 @@ async def test_only_reports_are_saved_as_notes(world, db_client: AsyncClient, ag
 
 async def test_the_end_to_end_model_researches_on_the_fake_web(world, db_client: AsyncClient, agent_script) -> None:
     """What the browser test drives: the rule-based model on the canned web."""
-    from dotrix_backend.modules.research.service import fake_web_research
+    from dotrix_backend.modules.intelligence.research.service import fake_web_research
     from dotrix_engine.testing import RuleBasedChatModel
 
     ada, _, _, base = await world()

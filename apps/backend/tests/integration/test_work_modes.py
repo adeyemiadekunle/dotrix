@@ -82,7 +82,7 @@ async def test_plan_saves_versions_of_the_conversation_s_plan(
 async def test_a_conversation_s_plans_are_as_private_as_the_conversation(
     db_client: AsyncClient, signup, create_team, add_member, agent_script
 ) -> None:
-    from dotrix_backend.modules.workspaces.models import Role
+    from dotrix_backend.modules.workspace.workspaces.models import Role
 
     ada, base = await _project(db_client, signup, create_team)
     bob = await signup(email="bob@example.com", name="Bob")
