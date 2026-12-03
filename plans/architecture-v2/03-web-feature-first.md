@@ -83,6 +83,7 @@ Extend `scripts/check-boundaries.mjs` (TypeScript AST checker already running in
 ## Reserved extension points
 
 - **Swarm (post-Arch-V2):** `features/coding/components/SidePanel/` and `features/chat/` will be clean enough to add a **Swarm Board / Roster** tab and parallel Kai slice cards without touching a 3,500-LOC monolith.
+- **Unified Project Conversation ([../unified-project-conversation.md](../unified-project-conversation.md)):** splitting `screens/Chat.tsx` (3,494 LOC) into `features/chat/` + `features/coding/` + `shared/conversation/` directly unlocks PR 1's single project conversation with embedded coding run cards (terminal, diff, approvals, cancel) without leaving the thread.
 - **Commercial / Billing (paused):** `features/billing/` and `features/usage/` will slot directly into `features/` + `features/settings/` once pricing is defined.
 
 ## Verification
