@@ -121,7 +121,7 @@ export function ProjectConversation({ p }: { p: Project }) {
   }
 
   const threadPicker =
-    liveMode && projectThreads.length > 1 ? (
+    liveMode && projectThreads.length > 0 ? (
       <SelectField
         size="sm"
         aria-label="Conversation history"
@@ -135,7 +135,7 @@ export function ProjectConversation({ p }: { p: Project }) {
           { value: "new", label: "New brief…" },
         ]}
       />
-    ) : !liveMode && demoThreads.length > 1 ? (
+    ) : !liveMode && demoThreads.length > 0 ? (
       <SelectField
         size="sm"
         aria-label="Conversation history"
@@ -175,9 +175,6 @@ export function ProjectConversation({ p }: { p: Project }) {
           <div className="ns">
             <div className="ns-mid">
               <h2 className="ns-title">Brief Nova on {p.name}</h2>
-              <p className="muted" style={{ marginTop: 4, fontSize: 13 }}>
-                One place to plan, ask questions, inspect Kai&apos;s changes, and approve work.
-              </p>
             </div>
             <div className="ns-bottom">
               <Suggestions
