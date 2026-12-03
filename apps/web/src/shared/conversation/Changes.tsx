@@ -2,10 +2,10 @@
 // continue, change, or stop), the same in Chat and the Inbox.
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useState } from "react";
-import { ACTION_OF, alwaysAllow, answerCheckpoint, canAlwaysAllow, decideChange, threadOf } from "../core/agents";
-import { Ic } from "../core/icons";
-import { D, who } from "../data/store";
-import type { ProposedChange } from "../data/types";
+import { ACTION_OF, alwaysAllow, answerCheckpoint, canAlwaysAllow, decideChange, threadOf } from "../../core/agents";
+import { Ic } from "../../core/icons";
+import { D, who } from "../../data/store";
+import type { ProposedChange } from "../../data/types";
 export function Diff({ diff }: { diff: string }) {
   return (
     <div className="diff">

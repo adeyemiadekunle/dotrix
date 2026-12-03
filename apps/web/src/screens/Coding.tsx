@@ -30,7 +30,7 @@ import {
   STATUS,
   openCoding,
 } from "./Chat";
-import { ChatComposer, ChatComposerInput, ChatLayout, ChatMessageList, ChatSendButton, CodingOptions } from "../components/chat-ui";
+import { ChatComposer, ChatComposerInput, ChatLayout, ChatMessageList, ChatSendButton, CodingOptions } from "../shared/conversation";
 
 import { buildTree, parseDiff } from "../core/kaiWork";
 import {

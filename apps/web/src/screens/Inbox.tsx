@@ -4,7 +4,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useEffect, useRef, type CSSProperties } from "react";
 
 import { continueLimited, decideCoding } from "../core/agents";
-import { LimitNotice } from "../components/LimitNotice";
+import { ChangeCard, CiSensitiveNote, LimitNotice } from "../shared/conversation";
 import { openTask } from "../core/actions";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
@@ -12,8 +12,6 @@ import { ago, dayBucket } from "../core/utils";
 import { D, S, commentsOf, mutate, pColor, proj, render, task, toolName, who } from "../data/store";
 import { useCodingSessions, useNotifs, useThreads } from "../data/lists";
 import type { Notif, NotifType } from "../data/types";
-import { ChangeCard } from "../components/Changes";
-import { CiSensitiveNote } from "../components/CiSensitiveNote";
 import { isLive, live, liveCommentsOf, notifsRead } from "../data/live";
 import { useCodingRun, useDecideCoding } from "../../lib/coding";
 import { useIssue } from "../../lib/issues";
