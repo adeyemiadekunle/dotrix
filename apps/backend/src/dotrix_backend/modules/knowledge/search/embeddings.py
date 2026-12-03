@@ -74,7 +74,7 @@ def build_embedder(settings: Settings, keys: dict[str, str] | None = None) -> Em
             return None
         from langchain_openai import OpenAIEmbeddings
 
-        from dotrix_backend.modules.intelligence.agents.llm import OWN_ENDPOINTS
+        from dotrix_backend.core.model_providers import OWN_ENDPOINTS
 
         model = OpenAIEmbeddings(model=name, api_key=key, base_url=OWN_ENDPOINTS["openai"], dimensions=EMBEDDING_DIMENSIONS)
         return LangchainEmbedder(spec, model, model, settings.embedding_min_similarity)

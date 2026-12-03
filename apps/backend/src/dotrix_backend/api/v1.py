@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from dotrix_backend.api import features
+from dotrix_backend.api import wiring as _wiring  # noqa: F401
 from dotrix_backend.modules.automation.automations.router import router as automations
 from dotrix_backend.modules.execution.coding.router import router as coding
 from dotrix_backend.modules.execution.coding.router import workspace_router as workspace_coding

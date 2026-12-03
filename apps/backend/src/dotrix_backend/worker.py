@@ -20,6 +20,7 @@ from arq import cron, func
 from arq.worker import Function, Retry, run_worker
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .api import wiring as _wiring  # noqa: F401
 from .core.crypto import Secrets
 from .core.email import build_email_sender
 from .core.jobs import QUEUE_NAME, JobContext, JobFunction, QueuedJobs

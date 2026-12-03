@@ -12,12 +12,10 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
 
-from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
+from dotrix_backend.api.deps import CodingStarterDep, SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.errors import NotFound
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.storage import BlobStorage, get_storage, optional_storage
-from dotrix_backend.modules.execution.coding.router import Coding
-from dotrix_backend.modules.execution.coding.service import CODING_AGENTS
 from dotrix_backend.modules.workspace.projects.deps import (
     ProjectAccess,
     ProjectViewer,
@@ -27,7 +25,7 @@ from dotrix_backend.modules.workspace.projects.repository import ProjectReposito
 from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
-from .models import AgentAssignee, IssueStatus, IssueType
+from .models import CODING_AGENTS, AgentAssignee, IssueStatus, IssueType
 from .schemas import (
     Board,
     ClaimRequest,
@@ -72,7 +70,7 @@ def _actor(access: ProjectAccess, agent: AgentAssignee | None = None) -> IssueAc
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, responses=errors(403, 422))
-async def create_issue(data: IssueCreate, access: Editor, session: SessionDep, coding: Coding) -> IssueRead:
+async def create_issue(data: IssueCreate, access: Editor, session: SessionDep, coding: CodingStarterDep) -> IssueRead:
     """Create an issue. It gets the next key (`KUN-43`), never reused. Stories need acceptance
     criteria and bugs need repro steps in the description. Sub-tasks need a parent story, task,
     or bug; other types may sit under an epic. In Team workspaces, only Owners and Admins
@@ -170,7 +168,7 @@ async def get_issue(key: str, access: ProjectViewer, session: SessionDep) -> Iss
 
 
 @router.patch("/{key}", responses=errors(403, 422))
-async def update_issue(key: str, data: IssueUpdate, access: Editor, session: SessionDep, coding: Coding) -> IssueRead:
+async def update_issue(key: str, data: IssueUpdate, access: Editor, session: SessionDep, coding: CodingStarterDep) -> IssueRead:
     """Change fields; only what you send changes, and every change is logged (old → new).
     `depends_on` replaces the list and can't create a cycle. Only a person moves an issue to
     `done`; coding tools (`as_agent`) stop at `review`. Only Team Owners and Admins can close

@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import DomainError
+from dotrix_backend.core.events import get_notifier
 from dotrix_backend.core.model_prices import cost_of
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage
@@ -59,7 +60,6 @@ from dotrix_backend.modules.knowledge.code.checkouts import (
     run_git,
     run_git_bytes,
 )
-from dotrix_backend.modules.operations.notifications.notify import Notifier
 from dotrix_backend.modules.planning.issues.models import IssueStatus
 from dotrix_backend.modules.planning.issues.schemas import IssueUpdate, Link
 from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
@@ -1712,7 +1712,7 @@ async def ready_for_acceptance(
     ))
     assert project is not None
     label = f"{run.issue_key}: {title}" if run.issue_key else title
-    await Notifier(session).coding_waiting(
+    await get_notifier(session).coding_waiting(
         project, run.id, run.issue_id,
         f"Changes ready for {label}" + (" (they change files CI runs)" if named else ""),
         datetime.now(UTC), run.agent.value, requester_id=run.requested_by_id,
@@ -1765,7 +1765,7 @@ def turn_ended(session: AsyncSession, run: CodingRun, *, by: uuid.UUID | None = 
         title, why = f"{CODING_AGENT_NAME} didn't finish {key}", run.error
     else:
         return
-    Notifier(session).coding_done(
+    get_notifier(session).coding_done(
         workspace_id=run.workspace_id, project_id=run.project_id, requester_id=run.requested_by_id,
         coding_run_id=run.id, issue_id=run.issue_id, title=title, at=run.finished_at or datetime.now(UTC),
         agent=run.agent.value, why=why,

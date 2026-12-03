@@ -21,10 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Unprocessable
+from dotrix_backend.core.events import get_notifier
 from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
 from dotrix_backend.modules.knowledge.code.service import CodeService
 from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.operations.notifications.notify import Notifier
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.dependencies import read_dependencies
 from dotrix_engine.inventory import (
@@ -130,7 +130,7 @@ class RepoKnowledgeService:
             stale_now = _stale_sources(await self.pages(project))
             newly = [page for page, sources in stale_now.items() if sources - stale_before.get(page, set())]
             if newly:
-                await Notifier(self.session).stale_pages(project, newly, checkout.full_name, datetime.now(UTC))
+                await get_notifier(self.session).stale_pages(project, newly, checkout.full_name, datetime.now(UTC))
         await self.session.commit()
         logger.info("inventory of %s at %s: %d paths", checkout.full_name, inventory.commit[:7], len(rows))
         return RepoSnapshotRead.model_validate(row)

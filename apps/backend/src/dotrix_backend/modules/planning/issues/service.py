@@ -23,15 +23,13 @@ from sqlalchemy.orm import aliased
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
+from dotrix_backend.core.events import AutomationEvent, emit_event, get_notifier
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage
-from dotrix_backend.modules.automation.automations.events import record_event
-from dotrix_backend.modules.automation.automations.models import AutomationEvent
-from dotrix_backend.modules.execution.coding.models import CodingRun
+from dotrix_backend.db.base import Base
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.documents.service import safe_filename
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.operations.notifications.notify import Notifier
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository, visible_to
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Role, WorkspaceKind
@@ -308,7 +306,7 @@ class IssueService:
         self._event(issue, actor, IssueEventKind.CREATED)
         self._audit(project, actor, "issue.create", issue)
         if emit_automation_events and actor.agent_name is None:
-            await record_event(
+            await emit_event(
                 self.session, workspace_id=project.workspace_id, project_id=project.id,
                 event=AutomationEvent.ISSUE_CREATED, summary=f"{issue.key} created: {issue.title}",
                 details={"key": issue.key, "type": issue.type.value},
@@ -639,14 +637,14 @@ class IssueService:
             told.append(issue.assignee_user_id)
         if changes or note:
             issue.updated_at = _now()
-            await Notifier(self.session).watched(
+            await get_notifier(self.session).watched(
                 project, issue.id, f"{issue.key} {issue.title}", _what_changed(changes) or "added a note",
                 issue.updated_at, actor_user_id=actor.user_id, actor_agent=actor.agent_name, excerpt=note, skip=told,
             )
             self._event(issue, actor, IssueEventKind.UPDATED, changes=changes, body=note)
             self._audit(project, actor, "issue.update", issue, {"fields": sorted(changes)})
             if "status" in changes and issue.status is IssueStatus.DONE and actor.agent_name is None:
-                await record_event(
+                await emit_event(
                     self.session, workspace_id=project.workspace_id, project_id=project.id,
                     event=AutomationEvent.ISSUE_DONE, summary=f"{issue.key} done: {issue.title}",
                     details={"key": issue.key, "type": issue.type.value},
@@ -663,11 +661,11 @@ class IssueService:
             self._check_agent_owns(actor, issue)
         issue.updated_at = _now()
         self._event(issue, actor, IssueEventKind.COMMENTED, body=data.body)
-        mentioned = await Notifier(self.session).mentioned(
+        mentioned = await get_notifier(self.session).mentioned(
             project, data.mentions, data.body, issue.updated_at, title=issue.title,
             actor_user_id=actor.user_id, issue_id=issue.id,
         ) if data.mentions else []
-        await Notifier(self.session).watched(
+        await get_notifier(self.session).watched(
             project, issue.id, f"{issue.key} {issue.title}", "a new comment", issue.updated_at,
             actor_user_id=actor.user_id, actor_agent=actor.agent_name, excerpt=data.body, skip=mentioned,
         )
@@ -738,7 +736,14 @@ class IssueService:
             raise Forbidden("Agents can't move issues")
         issue = await self._by_key(project, key, for_update=True)
         await self._check_no_children(issue)
-        if await self.session.scalar(select(CodingRun.id).where(CodingRun.issue_id == issue.id).limit(1)) is not None:
+        coding_runs = Base.metadata.tables.get("coding_runs")
+        if (
+            coding_runs is not None
+            and await self.session.scalar(
+                select(coding_runs.c.id).where(coding_runs.c.issue_id == issue.id).limit(1)
+            )
+            is not None
+        ):
             raise Conflict(f"{issue.key} has coding sessions, which belong to {project.key}'s repo")
         assignee = issue.assignee_user_id
         if assignee is not None and not await ProjectRepository(self.session).can_see(target, assignee):
@@ -1233,7 +1238,7 @@ class IssueService:
 
     def _notify_assignee(self, project: Project, issue: Issue, actor: IssueActor) -> None:
         assert issue.assignee_user_id is not None
-        Notifier(self.session).assigned(
+        get_notifier(self.session).assigned(
             project, issue.assignee_user_id, issue.id, issue.title, _now(),
             actor_user_id=actor.user_id, actor_agent=actor.agent_name,
         )

@@ -34,9 +34,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Conflict
+from dotrix_backend.core.events import AutomationEvent, emit_event, get_notifier
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.automation.automations.events import record_event
-from dotrix_backend.modules.automation.automations.models import Automation, AutomationEvent
+from dotrix_backend.db.base import Base
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import (
     DispatchOperation,
@@ -64,7 +64,6 @@ from dotrix_backend.modules.knowledge.repo_knowledge.advisories import dependenc
 from dotrix_backend.modules.knowledge.repo_knowledge.tools import MODE as REPO_MODE
 from dotrix_backend.modules.knowledge.repo_knowledge.tools import RepoContext, repo_tools
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-from dotrix_backend.modules.operations.notifications.notify import Notifier
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository, visible_to
 from dotrix_backend.modules.workspace.workspaces.approval_modes import (
@@ -367,7 +366,13 @@ class AgentRunner:
         left = min(per_run, max(0, per_day - await changes_today(session, run.workspace_id)))
         members = MembershipRepository(session)
         workspace = await session.get(Workspace, run.workspace_id)
-        automation = await session.get(Automation, run.automation_id) if run.automation_id else None
+        automations = Base.metadata.tables.get("automations")
+        automation_unattended: bool | None = None
+        if run.automation_id is not None and automations is not None:
+            row_unattended = await session.scalar(
+                select(automations.c.unattended).where(automations.c.id == run.automation_id).limit(1)
+            )
+            automation_unattended = bool(row_unattended)
         authors = {
             handle: await members.get(run.workspace_id, agent.author_id) if agent.author_id else None
             for handle, agent in resolved.items()
@@ -380,7 +385,7 @@ class AgentRunner:
             # Past the day's cap, every change asks: as if paused.
             paused=bool(workspace and workspace.unattended_paused) or left <= 0 or recovered,
             briefing=run.kind is RunKind.BRIEFING,
-            automation=None if run.automation_id is None else bool(automation and automation.unattended),
+            automation=automation_unattended,
         )
         accepted: dict[str, frozenset[str]] = {}
         mode = None
@@ -1319,8 +1324,8 @@ class AgentRunner:
             run.continue_at_reset = False
             project = await session.get(Project, run.project_id) if run.project_id else None
             if project is not None and run.requested_by_id is not None:
-                Notifier(session).limit(project, run.requested_by_id, run.id, run.title or run.message[:80],
-                                        f"{label}: {said}", now, run.agent)
+                get_notifier(session).limit(project, run.requested_by_id, run.id, run.title or run.message[:80],
+                                            f"{label}: {said}", now, run.agent)
             await session.commit()
         return True
 
@@ -1429,7 +1434,7 @@ async def _changes_approved(session: Any, run: AgentRun) -> None:
     if not targets:
         return
     shown = ", ".join(t or "the board" for t in targets[:5]) + (f" and {len(targets) - 5} more" if len(targets) > 5 else "")
-    await record_event(
+    await emit_event(
         session, workspace_id=run.workspace_id, project_id=run.project_id, event=AutomationEvent.CHANGES_APPROVED,
         summary=f'"{run.title or "A conversation"}": {len(targets)} approved change{"s" * (len(targets) != 1)} ({shown})',
         details={"run_id": str(run.id), "targets": [t for t in targets if t][:20]},
@@ -1453,7 +1458,7 @@ async def _notify(session: Any, run: AgentRun, pending: list[dict], speaker: str
     project = await session.get(Project, run.project_id)
     if project is None:
         return
-    notifier = Notifier(session)
+    notifier = get_notifier(session)
     title = run.title or run.message
     checkpoints = [a for a in pending if a["tool"] == CHECKPOINT_TOOL]
     changes = len(pending) - len(checkpoints)

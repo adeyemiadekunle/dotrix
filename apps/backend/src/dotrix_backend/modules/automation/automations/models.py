@@ -3,7 +3,6 @@ project (agents v2 step 4). Each runs as the person who set it up ("instructed b
 daily limit; its changes wait for approval like anyone's."""
 from __future__ import annotations
 
-import enum
 import uuid
 from datetime import datetime
 from typing import Any
@@ -12,6 +11,7 @@ from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, SmallInteger, Str
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from dotrix_backend.core.events import AutomationEvent
 from dotrix_backend.db.base import (
     Base,
     TimestampMixin,
@@ -19,17 +19,6 @@ from dotrix_backend.db.base import (
     WorkspaceScopedMixin,
     str_enum,
 )
-
-
-class AutomationEvent(enum.StrEnum):
-    """What can set an automation off. Only what people (and pushes) do: an agent's own changes
-    never trigger automations, so they can't set each other off in a loop."""
-
-    ISSUE_CREATED = "issue.created"  # someone created an issue
-    ISSUE_DONE = "issue.done"  # someone moved an issue to done
-    DOCUMENT_CHANGED = "document.changed"  # someone edited a document (not agent-rules/)
-    CHANGES_APPROVED = "changes.approved"  # an agent's changes were approved and made (not an automation's)
-    CODE_PUSHED = "code.pushed"  # a push to the connected repo's default branch
 
 
 class Automation(UUIDPrimaryKeyMixin, TimestampMixin, WorkspaceScopedMixin, Base):

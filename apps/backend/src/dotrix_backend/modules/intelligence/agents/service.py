@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
+from dotrix_backend.core.events import get_notifier
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import User
 from dotrix_backend.modules.intelligence.agent_definitions.preferences import preferences_for
@@ -23,7 +24,6 @@ from dotrix_backend.modules.intelligence.model_keys.service import run_keys
 from dotrix_backend.modules.intelligence.research.models import ResearchSource
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
-from dotrix_backend.modules.operations.notifications.notify import Notifier
 from dotrix_backend.modules.planning.issues.service import IssueService
 from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 from dotrix_backend.modules.workspace.projects.models import Project
@@ -332,7 +332,7 @@ class AgentService:
                 item.error = "A new turn started before delivery could be confirmed"
                 audit(self.session, item, "rejected")
         if data.mentions:
-            await Notifier(self.session).mentioned(
+            await get_notifier(self.session).mentioned(
                 project, data.mentions, data.message, now, title=run.title or title_from_message(data.message),
                 actor_user_id=member.user_id, run_id=run.id,
             )
@@ -675,7 +675,7 @@ class AgentService:
         decided = [a for a in changes if a.status in (ApprovalStatus.APPROVED, ApprovalStatus.REJECTED)]
         if decided and run.requested_by_id is not None:
             rejected = [a for a in decided if a.status is ApprovalStatus.REJECTED]
-            Notifier(self.session).decided(
+            get_notifier(self.session).decided(
                 access.project, run.requested_by_id, run.id, run.title or run.message, now,
                 approved=len(decided) - len(rejected), rejected=len(rejected),
                 reason=next((a.reason for a in rejected if a.reason), None), actor_user_id=member.user_id,
