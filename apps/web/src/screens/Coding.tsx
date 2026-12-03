@@ -14,22 +14,9 @@ import { useRoute } from "../core/nav";
 import { ago } from "../core/utils";
 import { isLive, live } from "../data/live";
 import { D, S, demoRuntime, render } from "../data/store";
-import { Checkpoint, SessionTabs } from "../shared/conversation";
-import {
-  ApprovalPick,
-  ComposerModel,
-  SAMPLE_COMPOSER_MODELS,
-  copyText,
-  LineCounts,
-  Message,
-  NewSession,
-  Pending,
-  Session,
-  SessionRow,
-  SessionHeader,
-  STATUS,
-  openCoding,
-} from "./Chat";
+import { Checkpoint, ApprovalPick, Message, Pending, SessionHeader, SessionTabs } from "../shared/conversation";
+import { ComposerModel, LineCounts, NewSession, SAMPLE_COMPOSER_MODELS, STATUS, Session, SessionRow, openCoding } from "../features/coding";
+import { copyText } from "../shared/conversation";
 import { ChatComposer, ChatComposerInput, ChatLayout, ChatMessageList, ChatSendButton, CodingOptions } from "../shared/conversation";
 
 import { buildTree, parseDiff } from "../core/kaiWork";
