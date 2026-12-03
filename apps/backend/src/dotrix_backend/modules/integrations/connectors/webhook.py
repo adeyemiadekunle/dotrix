@@ -17,8 +17,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Unauthorized
-from dotrix_backend.core.events import AutomationEvent, emit_event
+from dotrix_backend.core.events import AutomationEvent, emit_event, handle_ci_completed
 from dotrix_backend.core.settings import Settings
+from dotrix_backend.db.base import Base, uuid7
 from dotrix_backend.modules.identity.auth.github import GitHubUnavailable
 
 from .models import ConnectedRepo, GitHubDelivery, GitHubInstallation
@@ -122,9 +123,7 @@ async def handle(
     if event == "pull_request":
         return await _pull_request(session, payload), []
     if event == "check_suite" and settings is not None:
-        from dotrix_backend.modules.execution.coding.github_reviews import ci_completed
-
-        return await ci_completed(session, settings, payload)
+        return await handle_ci_completed(session, settings, payload)
     return "ignored", []
 
 
@@ -191,28 +190,51 @@ async def _repositories(session: AsyncSession, payload: dict[str, Any]) -> str:
 async def _pull_request(session: AsyncSession, payload: dict[str, Any]) -> str:
     """A coding session's PR was merged, closed, or reopened: record it on the session's turns and
     in its issue's log. The issue itself stays where it is: only a person closes it."""
-    from dotrix_backend.modules.execution.coding.models import CodingRun, PrState
-    from dotrix_backend.modules.planning.issues.models import IssueEvent, IssueEventKind
+    coding_runs = Base.metadata.tables["coding_runs"]
+    issue_events = Base.metadata.tables["issue_events"]
 
     action, pr = payload.get("action"), payload.get("pull_request") or {}
     repo_id, number = (payload.get("repository") or {}).get("id"), pr.get("number")
     if action not in ("closed", "reopened") or not repo_id or not number:
         return "ignored"
-    state = PrState.OPEN if action == "reopened" else PrState.MERGED if pr.get("merged") else PrState.CLOSED
+    state = "open" if action == "reopened" else "merged" if pr.get("merged") else "closed"
     projects = select(ConnectedRepo.project_id).where(ConnectedRepo.github_repo_id == int(repo_id))
-    runs = list(await session.scalars(
-        select(CodingRun).where(CodingRun.project_id.in_(projects), CodingRun.pr_number == int(number))
-    ))
+    runs = (
+        await session.execute(
+            select(
+                coding_runs.c.id,
+                coding_runs.c.workspace_id,
+                coding_runs.c.issue_id,
+                coding_runs.c.turn,
+                coding_runs.c.agent,
+            ).where(
+                coding_runs.c.project_id.in_(projects),
+                coding_runs.c.pr_number == int(number),
+            )
+        )
+    ).all()
     if not runs:
         return "ignored"
-    for run in runs:
-        run.pr_state = state
+    await session.execute(
+        update(coding_runs)
+        .where(coding_runs.c.id.in_([r.id for r in runs]))
+        .values(pr_state=state)
+    )
     latest = max(runs, key=lambda r: r.turn)
     now = datetime.now(UTC)
-    said = {PrState.MERGED: "merged", PrState.CLOSED: "closed without merging", PrState.OPEN: "reopened"}[state]
-    session.add(IssueEvent(
-        workspace_id=latest.workspace_id, issue_id=latest.issue_id, kind=IssueEventKind.UPDATED,
-        author_agent=latest.agent.value, body=f"PR #{number} was {said} on GitHub", changes={}, created_at=now,
-    ))
+    said = {"merged": "merged", "closed": "closed without merging", "open": "reopened"}[state]
+    await session.execute(
+        insert(issue_events).values(
+            id=uuid7(),
+            workspace_id=latest.workspace_id,
+            issue_id=latest.issue_id,
+            kind="updated",
+            author_agent=getattr(latest.agent, "value", latest.agent),
+            body=f"PR #{number} was {said} on GitHub",
+            changes={},
+            created_at=now,
+            reactions={},
+        )
+    )
     await session.commit()
     return f"pull_request {action}: {len(runs)} coding runs"

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import enum
 import uuid
 from typing import Any
 
@@ -8,6 +7,7 @@ from sqlalchemy import ARRAY, Boolean, ForeignKey, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from dotrix_backend.core.types import Role, WorkspaceKind
 from dotrix_backend.db.base import (
     Base,
     TimestampMixin,
@@ -15,18 +15,6 @@ from dotrix_backend.db.base import (
     WorkspaceScopedMixin,
     str_enum,
 )
-
-
-class WorkspaceKind(enum.StrEnum):
-    PERSONAL = "personal"  # one per person, just its owner; never invites
-    TEAM = "team"  # a team: invites, roles, many projects
-
-
-class Role(enum.StrEnum):
-    OWNER = "owner"
-    ADMIN = "admin"
-    MEMBER = "member"
-    GUEST = "guest"
 
 
 class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):

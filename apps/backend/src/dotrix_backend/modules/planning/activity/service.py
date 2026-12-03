@@ -10,12 +10,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.intelligence.agents.models import (
-    AgentApproval,
-    AgentRun,
-    ApprovalStatus,
-)
-from dotrix_backend.modules.intelligence.agents.privacy import runs_visible_to
+from dotrix_backend.core.events import load_agent_activity
 from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, KnowledgeVersion
 from dotrix_backend.modules.planning.issues.models import Issue, IssueEvent
 from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
@@ -125,51 +120,13 @@ class ActivityService:
 
         # Conversations and decisions are for people who can chat with the agents here.
         if can(member, Permission.CHAT):
-            # Conversations are private to whoever started them (agents/privacy.py).
-            runs = select(AgentRun).where(AgentRun.project_id.in_(ids), runs_visible_to(member))
-            if before is not None:
-                runs = runs.where(AgentRun.created_at < before)
-            for run in await self.session.scalars(runs.order_by(AgentRun.created_at.desc()).limit(limit)):
-                items.append(
-                    ActivityItem(
-                        kind=ActivityKind.RUN_STARTED,
-                        at=run.created_at,
-                        actor_user_id=run.requested_by_id,
-                        actor_agent=None,
-                        body=run.title or run.message,
-                        run_id=run.id,
-                        run_kind=run.kind.value,
-                        run_status=run.status.value,
-                        **where(run.project_id),
-                    )
-                )
-
-            decided = select(AgentApproval).where(
-                AgentApproval.project_id.in_(ids),
-                AgentApproval.status != ApprovalStatus.PENDING,
-                AgentApproval.decided_by_id.is_not(None),  # rejected automatically: not a person's act
-                AgentApproval.decided_at.is_not(None),
-            )
-            if before is not None:
-                decided = decided.where(AgentApproval.decided_at < before)
-            for approval in await self.session.scalars(
-                decided.order_by(AgentApproval.decided_at.desc()).limit(limit)
+            for raw in await load_agent_activity(
+                self.session, member, ids, before=before, limit=limit
             ):
-                assert approval.decided_at is not None
-                items.append(
-                    ActivityItem(
-                        kind=ActivityKind.APPROVAL_DECIDED,
-                        at=approval.decided_at,
-                        actor_user_id=approval.decided_by_id,
-                        actor_agent=None,
-                        run_id=approval.run_id,
-                        tool=approval.tool,
-                        target=approval.target,
-                        decision=approval.status.value,
-                        reason=approval.reason,
-                        **where(approval.project_id),
-                    )
-                )
+                entry = dict(raw)
+                project_id = entry.pop("project_id")
+                entry["kind"] = ActivityKind(entry["kind"])
+                items.append(ActivityItem(**entry, **where(project_id)))
 
         items.sort(key=lambda item: item.at, reverse=True)
         return items[:limit]

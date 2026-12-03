@@ -10,4 +10,16 @@ class AuthorType(enum.StrEnum):
     SYSTEM = "system"  # scaffolding, imports
 
 
-__all__ = ["AuthorType"]
+class WorkspaceKind(enum.StrEnum):
+    PERSONAL = "personal"  # one per person, just its owner; never invites
+    TEAM = "team"  # a team: invites, roles, many projects
+
+
+class Role(enum.StrEnum):
+    OWNER = "owner"
+    ADMIN = "admin"
+    MEMBER = "member"
+    GUEST = "guest"
+
+
+__all__ = ["AuthorType", "Role", "WorkspaceKind"]
