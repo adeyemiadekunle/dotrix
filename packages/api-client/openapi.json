@@ -32974,6 +32974,19 @@
             ],
             "title": "Helper",
             "description": "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id",
+            "description": "Optional conversation thread in this project to link this coding session to"
           }
         },
         "type": "object",
@@ -40480,6 +40493,12 @@
             "title": "Automatic Model Routing",
             "description": "Host-owned task routing is enabled"
           },
+          "unified_conversation": {
+            "type": "boolean",
+            "title": "Unified Conversation",
+            "description": "Unified project conversation workflow is enabled for this project.",
+            "default": false
+          },
           "specialist_model": {
             "anyOf": [
               {
@@ -40849,6 +40868,18 @@
             ],
             "title": "Archived",
             "description": "true archives it (out of the sidebar and Projects, kept as it is), false restores it"
+          },
+          "unified_conversation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unified Conversation",
+            "description": "Enable the unified project Conversation tab with inline Kai coding run cards."
           }
         },
         "type": "object",
@@ -43972,6 +44003,19 @@
             ],
             "title": "Helper",
             "description": "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id",
+            "description": "Optional conversation thread in this project to link this coding session to"
           },
           "base_branch": {
             "anyOf": [

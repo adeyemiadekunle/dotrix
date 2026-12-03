@@ -253,6 +253,7 @@ function Sidebar() {
   const unreadInbox = useNotifs().items.filter((n) => !n.read).length;
   const myOpen = useAllTasks().tasks.filter((t) => isMine(t) && t.status !== "done" && t.due && diffD(parse(t.due)!, TODAY) <= 0).length;
   const projs = useProjects().items.filter((p) => p.status !== "complete");
+  const allUnified = projs.length > 0 && projs.every((p) => Boolean(p.unifiedConversation));
   const inProj = route === "project" ? projByKey(params.id)?.id : null;
   return (
     <nav
@@ -313,7 +314,7 @@ function Sidebar() {
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
         <SItem route="chat" label="Chat" icon="message-square" />
-        <SItem route="codes" label="Code" icon="code" />
+        {!allUnified && <SItem route="codes" label="Code" icon="code" />}
         <SItem route="projects" label="Projects" icon="folder-kanban" />
         <SItem route="activity" label="Activity" icon="activity" />
         <SItem route="skills" label="Skills" icon="scroll-text" />
@@ -336,8 +337,8 @@ function Sidebar() {
                   className={`sitem ${on ? "on" : ""}`}
                   role="link"
                   tabIndex={0}
-                  onClick={() => go("project", { id: p.key })}
-                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key })}
+                  onClick={() => go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
+                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     openPop(e.currentTarget, "ctx", { ctx: "project", id: p.id });
@@ -397,6 +398,7 @@ function Sidebar() {
                 <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
                   {(
                     [
+                      ...(p.unifiedConversation ? ([["conversation", "Conversation", "message-square"]] as const) : []),
                       ["board", "Board", "square-kanban"],
                       ["list", "List", "list"],
                       ["knowledge", "Knowledge", "book-open"],

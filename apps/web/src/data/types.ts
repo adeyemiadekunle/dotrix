@@ -38,6 +38,7 @@ export interface Project {
   /** dotrix: the connected repo, and the agents' model */
   repo?: string;
   model?: string;
+  unifiedConversation?: boolean;
 }
 export interface Subtask {
   id: string;

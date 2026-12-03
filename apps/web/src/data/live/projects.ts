@@ -32,6 +32,7 @@ export function projectChanged(p: Project, keys: (keyof Project)[]): Promise<voi
     else if (k === "status") Object.assign(body, PSTATUS_OUT[p.status]);
     else if (k === "private") body.access = p.private ? "restricted" : "workspace";
     else if (k === "archived") body.archived = Boolean(p.archived);
+    else if (k === "unifiedConversation") body.unified_conversation = Boolean(p.unifiedConversation);
   }
   if (!Object.keys(body).length) return Promise.resolve();
   const { archived, ...same } = body;
@@ -67,6 +68,7 @@ export function projectCreated(p: Project) {
     model: null,
     specialist_model: null,
     automatic_model_routing: false,
+    unified_conversation: false,
     health: null,
     target_date: p.due || null,
     status: "planning",

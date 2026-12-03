@@ -1196,3 +1196,37 @@
     padding-bottom: var(--bottomnav-h);
   }
 }
+
+/* Unified project conversation: embedded Kai coding run cards & inline launcher */
+.project-conv-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.project-conv-top {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.embedded-coding-turns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.embedded-coding-inspect {
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.embedded-coding-inspect-bar {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.embedded-coding-inspect-body {
+  max-height: 380px;
+  overflow: auto;
+  padding: 10px 12px;
+}
+.embedded-coding-launcher {
+  margin: 8px 0;
+  width: 100%;
+}

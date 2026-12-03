@@ -17,7 +17,7 @@ import type { Member } from "../../../data/types";
 import { ModalHeader, modalCss, topModal } from "../../../shared/modal";
 import { toast } from "../../../ui/toast";
 
-type AgentModelsDraft = { model: string; specialist: string; routing: boolean };
+type AgentModelsDraft = { model: string; specialist: string; routing: boolean; unified: boolean };
 type AgentModelsControl = { saveIfChanged: () => Promise<boolean> };
 
 /** Project-wide defaults; personal and per-agent choices still take precedence. */
@@ -36,11 +36,15 @@ function ProjectAgentModels({ projectId, control }: { projectId: string; control
       model: project.model,
       specialist: project.specialist_model ?? "",
       routing: project.automatic_model_routing,
+      unified: project.unified_conversation,
     });
   const changed = Boolean(
     project &&
     form &&
-    (form.routing !== project.automatic_model_routing || form.model.trim() !== project.model || form.specialist.trim() !== (project.specialist_model ?? "")),
+    (form.routing !== project.automatic_model_routing ||
+      form.unified !== project.unified_conversation ||
+      form.model.trim() !== project.model ||
+      form.specialist.trim() !== (project.specialist_model ?? "")),
   );
   const save = async (announce = true): Promise<boolean> => {
     if (!project || !form || !changed) return true;
@@ -49,8 +53,9 @@ function ProjectAgentModels({ projectId, control }: { projectId: string; control
       setError("Choose a project model.");
       return false;
     }
-    const body: Pick<Schemas["ProjectUpdate"], "model" | "specialist_model" | "automatic_model_routing"> = {};
+    const body: Pick<Schemas["ProjectUpdate"], "model" | "specialist_model" | "automatic_model_routing" | "unified_conversation"> = {};
     if (form.routing !== project.automatic_model_routing) body.automatic_model_routing = form.routing;
+    if (form.unified !== project.unified_conversation) body.unified_conversation = form.unified;
     if (form.model.trim() !== project.model) body.model = form.model.trim();
     if (form.specialist.trim() !== (project.specialist_model ?? "")) body.specialist_model = form.specialist.trim() || null;
     setBusy(true);
@@ -86,6 +91,10 @@ function ProjectAgentModels({ projectId, control }: { projectId: string; control
       <label className="field" style={{ display: "flex", gap: 8 }}>
         <input type="checkbox" checked={form.routing} onChange={(e) => set({ routing: e.target.checked })} />
         Automatic model routing
+      </label>
+      <label className="field" style={{ display: "flex", gap: 8 }}>
+        <input type="checkbox" checked={form.unified} onChange={(e) => set({ unified: e.target.checked })} />
+        Unified project conversation
       </label>
       <datalist id={listId}>
         {(options.data ?? []).map((option) => (

@@ -101,23 +101,36 @@ export function useStartCoding(
   workMode: "plan" | "build" = "build",
   effort: string | null = null,
 ) {
-  return useCodingMutation(scope, issueKey, (s, { note, baseBranch, helper }: { note: string | null; baseBranch?: string; helper?: CodingHelper | null }) => {
-    // Effort: one of the model's levels, or `default` (none sent). A worker (Code's /explore, /test, …) starts the turn.
-    const body = { approval_mode: approvalMode, location, agent, model, work_mode: workMode, effort: effort ?? "default", helper: helper ?? null };
-    return issueKey
-      ? unwrap(
-          api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/issues/{key}/runs", {
-            params: { path: { ...path(s), key: issueKey } },
-            body: { ...body, note },
-          }),
-        )
-      : unwrap(
-          api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions", {
-            params: { path: path(s) },
-            body: { ...body, note: note ?? "", base_branch: baseBranch || null },
-          }),
-        );
-  });
+  return useCodingMutation(
+    scope,
+    issueKey,
+    (s, { note, baseBranch, helper, threadId }: { note: string | null; baseBranch?: string; helper?: CodingHelper | null; threadId?: string | null }) => {
+      // Effort: one of the model's levels, or `default` (none sent). A worker (Code's /explore, /test, …) starts the turn.
+      const body = {
+        approval_mode: approvalMode,
+        location,
+        agent,
+        model,
+        work_mode: workMode,
+        effort: effort ?? "default",
+        helper: helper ?? null,
+        thread_id: threadId ?? null,
+      };
+      return issueKey
+        ? unwrap(
+            api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/issues/{key}/runs", {
+              params: { path: { ...path(s), key: issueKey } },
+              body: { ...body, note },
+            }),
+          )
+        : unwrap(
+            api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions", {
+              params: { path: path(s) },
+              body: { ...body, note: note ?? "", base_branch: baseBranch || null },
+            }),
+          );
+    },
+  );
 }
 
 export function useDecideCoding(scope: Scope | undefined, issueKey: string) {

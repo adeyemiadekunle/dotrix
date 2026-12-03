@@ -132,6 +132,10 @@ class ProjectUpdate(BaseModel):
     archived: bool | None = Field(
         default=None, description="true archives it (out of the sidebar and Projects, kept as it is), false restores it"
     )
+    unified_conversation: bool | None = Field(
+        default=None,
+        description="Enable the unified project Conversation tab with inline Kai coding run cards.",
+    )
 
 
 class ProjectRead(BaseModel):
@@ -149,6 +153,10 @@ class ProjectRead(BaseModel):
     )
     model: str
     automatic_model_routing: bool = Field(description="Host-owned task routing is enabled")
+    unified_conversation: bool = Field(
+        default=False,
+        description="Unified project conversation workflow is enabled for this project.",
+    )
     specialist_model: str | None = Field(
         description="The specialists' and summaries' model; null means the project's model"
     )

@@ -31,8 +31,8 @@ Architecture V2 strengthens four boundaries in a strict, incremental order where
 | --- | --- | --- | --- | --- |
 | Phase 1 | This folder (`plans/architecture-v2/`) | Source-level audit + self-contained implementation plans | Dev/staging release pipeline (done) | DONE (#381) |
 | Phase 2 | [01-packages-execution.md](01-packages-execution.md) | Extract `packages/execution` (`dotrix_execution`) contracts, providers, engines, and CI guard | Phase 1 | DONE (#382, #384, #385, #392) |
-| Phase 3 | [02-backend-domain-boundaries.md](02-backend-domain-boundaries.md) | Backend domain boundaries, overlap resolution, and Python AST domain rules | Phase 2 | IN PROGRESS (#387, #389, #390, #399, #401, #402, #404, #408; final PR 2H next) |
-| Phase 4 | [03-web-feature-first.md](03-web-feature-first.md) | Feature-first `apps/web/src/features/` migration, hotspot splits, and TS feature-isolation guard | Phase 1 (can run in parallel with Phase 3) | DONE (#383, #386, #388, #391, #393, #395, #397, #403, #405, #407; PR 3I) |
+| Phase 3 | [02-backend-domain-boundaries.md](02-backend-domain-boundaries.md) | Backend domain boundaries, overlap resolution, and Python AST domain rules | Phase 2 | DONE (#387, #389, #390, #399, #401, #402, #404, #408, #410) |
+| Phase 4 | [03-web-feature-first.md](03-web-feature-first.md) | Feature-first `apps/web/src/features/` migration, hotspot splits, and TS feature-isolation guard | Phase 1 (can run in parallel with Phase 3) | DONE (#383, #386, #388, #391, #393, #395, #397, #403, #405, #407, #409) |
 | Phase 5 | [04-infra-cloudflare-and-guards.md](04-infra-cloudflare-and-guards.md) | Consolidate `infra/` (local, docker, cloudflare, deployment, observability) & CI `affected.py` | Phase 2 | DONE (#394, #396, #398) |
 
 ## Deferred & future seams (reserved, not built in Arch V2)

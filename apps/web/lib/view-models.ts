@@ -100,6 +100,7 @@ export function toProject(p: Schemas["ProjectRead"], members: Schemas["MemberRea
     private: p.access === "restricted",
     repo: p.repo_url ?? undefined,
     model: p.model,
+    unifiedConversation: Boolean(p.unified_conversation),
     archived: p.archived_at ? true : undefined,
   };
 }
