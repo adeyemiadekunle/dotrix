@@ -15,8 +15,7 @@ import type { Notif, NotifType } from "../data/types";
 import { isLive, live, liveCommentsOf, notifsRead } from "../data/live";
 import { useCodingRun, useDecideCoding } from "../../lib/coding";
 import { useIssue } from "../../lib/issues";
-import { CellAssignee, CellDue, CellPrio, CellStatus } from "../features/tasks";
-import { CommentBox, CommentItem } from "../overlays/Drawer";
+import { CellAssignee, CellDue, CellPrio, CellStatus, CommentBox, CommentItem } from "../features/tasks";
 import { Av, CommentText, Empty } from "../ui/helpers";
 
 import { tabKeys } from "../ui/tabs";

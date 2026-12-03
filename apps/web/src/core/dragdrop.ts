@@ -10,7 +10,7 @@ import { isLive, taskRanked } from "../data/live";
 import { D, S, mutate, proj, render, save, task } from "../data/store";
 import type { Task } from "../data/types";
 import { viewOf } from "../shell/viewEngine";
-import { handleFiles } from "../overlays/Drawer";
+import { handleFiles } from "../features/tasks";
 import { toast } from "../ui/toast";
 type Drag = {
   type: "card" | "row" | "proj";
