@@ -29,11 +29,11 @@ Architecture V2 strengthens four boundaries in a strict, incremental order where
 
 | Phase | Plan | Scope | Depends on | Status |
 | --- | --- | --- | --- | --- |
-| Phase 1 | This folder (`plans/architecture-v2/`) | Source-level audit + self-contained implementation plans | Dev/staging release pipeline (done) | IN PROGRESS |
-| Phase 2 | [01-packages-execution.md](01-packages-execution.md) | Extract `packages/execution` (`dotrix_execution`) contracts, providers, engines, and CI guard | Phase 1 | PENDING |
-| Phase 3 | [02-backend-domain-boundaries.md](02-backend-domain-boundaries.md) | Backend domain boundaries, overlap resolution, and Python AST domain rules | Phase 2 | PENDING |
-| Phase 4 | [03-web-feature-first.md](03-web-feature-first.md) | Feature-first `apps/web/src/features/` migration, hotspot splits, and TS feature-isolation guard | Phase 1 (can run in parallel with Phase 3) | PENDING |
-| Phase 5 | [04-infra-cloudflare-and-guards.md](04-infra-cloudflare-and-guards.md) | Consolidate `infra/` (local, docker, cloudflare, deployment, observability) & CI `affected.py` | Phase 2 | PENDING |
+| Phase 1 | This folder (`plans/architecture-v2/`) | Source-level audit + self-contained implementation plans | Dev/staging release pipeline (done) | DONE (#381) |
+| Phase 2 | [01-packages-execution.md](01-packages-execution.md) | Extract `packages/execution` (`dotrix_execution`) contracts, providers, engines, and CI guard | Phase 1 | DONE (#382, #384, #385, #392) |
+| Phase 3 | [02-backend-domain-boundaries.md](02-backend-domain-boundaries.md) | Backend domain boundaries, overlap resolution, and Python AST domain rules | Phase 2 | IN PROGRESS (#387, #389, #390, #399, #401, #402; PR #404 open) |
+| Phase 4 | [03-web-feature-first.md](03-web-feature-first.md) | Feature-first `apps/web/src/features/` migration, hotspot splits, and TS feature-isolation guard | Phase 1 (can run in parallel with Phase 3) | IN PROGRESS (#383, #386, #388, #391, #393, #395, #397, #403; PR 3G open) |
+| Phase 5 | [04-infra-cloudflare-and-guards.md](04-infra-cloudflare-and-guards.md) | Consolidate `infra/` (local, docker, cloudflare, deployment, observability) & CI `affected.py` | Phase 2 | DONE (#394, #396, #398) |
 
 ## Deferred & future seams (reserved, not built in Arch V2)
 

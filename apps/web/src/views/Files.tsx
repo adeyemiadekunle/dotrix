@@ -9,7 +9,7 @@ import { previewFile } from "../core/more";
 import { ago } from "../core/utils";
 import { S, mem, render, task } from "../data/store";
 import { useProjectFiles } from "../data/lists";
-import { handleFiles, uploads } from "../overlays/Drawer";
+import { handleFiles, uploads } from "../features/tasks";
 import { Av, Empty, FT, FilePrev, fileType } from "../ui/helpers";
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;

@@ -70,8 +70,7 @@ import type { Task } from "../data/types";
 import { Av, PrIcon, StIcon } from "../ui/helpers";
 import { toast } from "../ui/toast";
 import { FIELDS, viewChange, viewOf } from "../shell/viewEngine";
-import { toggleReaction } from "./Drawer";
-import { taskForm } from "../features/tasks";
+import { taskForm, toggleReaction } from "../features/tasks";
 import { openPaletteSoon } from "../shell/Shell";
 
 const css = (o: Record<string, string | number>) => o as CSSProperties;
