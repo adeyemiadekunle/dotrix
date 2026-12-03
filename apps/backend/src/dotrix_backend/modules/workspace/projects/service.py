@@ -3,42 +3,19 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, insert, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
+from dotrix_backend.core.events import scaffold_project
 from dotrix_backend.core.settings import Settings
+from dotrix_backend.core.types import AuthorType
+from dotrix_backend.db.base import Base
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import User
 from dotrix_backend.modules.identity.auth.repository import UserRepository
-from dotrix_backend.modules.integrations.connectors.import_models import GitHubImportedIssue
-from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
-from dotrix_backend.modules.intelligence.agents.models import (
-    ACTIVE_STATUSES,
-    AgentApproval,
-    AgentRun,
-    AgentRunOutput,
-    ChatPublication,
-)
-from dotrix_backend.modules.intelligence.research.models import ResearchSource
-from dotrix_backend.modules.knowledge.documents.models import Document
-from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, KnowledgeVersion
-from dotrix_backend.modules.knowledge.repo_knowledge.models import (
-    RepoBaselineReview,
-    RepoPath,
-    RepoSnapshot,
-)
-from dotrix_backend.modules.knowledge.search.models import KnowledgeChunk
-from dotrix_backend.modules.knowledge.service import KnowledgeService
-from dotrix_backend.modules.planning.issues.models import (
-    Issue,
-    IssueAttachment,
-    IssueEvent,
-    IssueEventKind,
-    IssueStar,
-    IssueWatcher,
-)
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Role, WorkspaceKind
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
@@ -48,6 +25,14 @@ from dotrix_engine.layout import skeleton
 from .models import Project, ProjectAccessLevel, ProjectMember, ProjectStar
 from .repository import ProjectRepository, visible_to
 from .schemas import ProjectCreate, ProjectMemberRead, ProjectRead, ProjectUpdate
+
+_ACTIVE_AGENT_RUN_STATUSES = (
+    "queued",
+    "running",
+    "awaiting_approval",
+    "waiting_children",
+    "waiting_dependency",
+)
 
 
 class KeyTaken(Conflict):
@@ -61,10 +46,27 @@ class RepoTaken(Conflict):
 # Everything a project owns that carries its workspace, moved with it. Audit events stay: each
 # workspace's log keeps what happened while the project was there. The web page cache stays
 # too: it belongs to the workspace, not the project.
-_PROJECT_ROWS = (
-    KnowledgeFile, KnowledgeVersion, Issue, AgentRun, AgentApproval, AgentRunOutput, ResearchSource, Document,
-    KnowledgeChunk, ProjectMember, IssueAttachment, RepoSnapshot, RepoBaselineReview, ChatPublication, GitHubImportedIssue,
+_PROJECT_TABLE_NAMES = (
+    "knowledge_files",
+    "knowledge_versions",
+    "issues",
+    "agent_runs",
+    "agent_approvals",
+    "agent_run_outputs",
+    "research_sources",
+    "documents",
+    "knowledge_chunks",
+    "project_members",
+    "issue_attachments",
+    "repo_snapshots",
+    "repo_baseline_reviews",
+    "chat_publications",
+    "github_imported_issues",
 )
+
+
+def _table(name: str):
+    return Base.metadata.tables.get(name)
 
 
 class ProjectService:
@@ -100,9 +102,7 @@ class ProjectService:
             await self.session.flush()
         except IntegrityError as exc:  # concurrent create with the same key
             raise KeyTaken(f"This workspace already has a project with key {data.key}") from exc
-        await KnowledgeService(self.session).scaffold(
-            project, skeleton(data.name, data.description, readme=data.readme)
-        )
+        await scaffold_project(self.session, project, skeleton(data.name, data.description, readme=data.readme))
         await self.session.commit()
         await self.session.refresh(project)  # scaffolding bumped the revision (and updated_at)
         return ProjectRead.model_validate(project)
@@ -164,14 +164,30 @@ class ProjectService:
         """Delete a project and everything in it (issues, knowledge, documents, runs). Not while an
         agent run is working or waiting. Its audit history stays, recorded in the workspace.
         Returns the storage keys of its files, to delete once this is committed."""
-        active = await self.session.scalar(
-            select(AgentRun.id).where(AgentRun.project_id == project.id, AgentRun.status.in_(ACTIVE_STATUSES)).limit(1)
-        )
-        if active is not None:
-            raise Conflict("An agent run is still working or waiting for approval; stop it or decide it first")
+        agent_runs = _table("agent_runs")
+        if agent_runs is not None:
+            active = await self.session.scalar(
+                select(agent_runs.c.id)
+                .where(agent_runs.c.project_id == project.id, agent_runs.c.status.in_(_ACTIVE_AGENT_RUN_STATUSES))
+                .limit(1)
+            )
+            if active is not None:
+                raise Conflict("An agent run is still working or waiting for approval; stop it or decide it first")
+        documents = _table("documents")
+        issue_attachments = _table("issue_attachments")
         keys = [
-            *await self.session.scalars(select(Document.storage_key).where(Document.project_id == project.id)),
-            *await self.session.scalars(select(IssueAttachment.storage_key).where(IssueAttachment.project_id == project.id)),
+            *(
+                await self.session.scalars(select(documents.c.storage_key).where(documents.c.project_id == project.id))
+                if documents is not None
+                else ()
+            ),
+            *(
+                await self.session.scalars(
+                    select(issue_attachments.c.storage_key).where(issue_attachments.c.project_id == project.id)
+                )
+                if issue_attachments is not None
+                else ()
+            ),
         ]
         AuditLog(self.session).record(
             workspace_id=project.workspace_id, project_id=None, action="project.deleted", target=project.key,
@@ -234,32 +250,46 @@ class ProjectService:
             raise KeyTaken(f"{target.workspace.name} already has a project with key {project.key}")
         if project.repo_url and await self.projects.list(target_id, repo_url=project.repo_url):
             raise RepoTaken(f"{target.workspace.name} already has a project for {project.repo_url}")
-        active = await self.session.scalar(
-            select(AgentRun.id).where(AgentRun.project_id == project.id, AgentRun.status.in_(ACTIVE_STATUSES)).limit(1)
-        )
-        if active is not None:
-            raise Conflict("An agent run is still working or waiting for approval; stop it or decide it first")
+        agent_runs = _table("agent_runs")
+        if agent_runs is not None:
+            active = await self.session.scalar(
+                select(agent_runs.c.id)
+                .where(agent_runs.c.project_id == project.id, agent_runs.c.status.in_(_ACTIVE_AGENT_RUN_STATUSES))
+                .limit(1)
+            )
+            if active is not None:
+                raise Conflict("An agent run is still working or waiting for approval; stop it or decide it first")
         # Its uploads must fit in the other workspace's storage limit.
         await ensure_room(self.session, target_id, settings, await project_bytes(self.session, project.id))
 
         # Its repo was reached through this workspace's GitHub installation: connect it again there.
-        await self.session.execute(delete(ConnectedRepo).where(ConnectedRepo.project_id == project.id))
+        if (connected_repos := _table("connected_repos")) is not None:
+            await self.session.execute(delete(connected_repos).where(connected_repos.c.project_id == project.id))
         # Stars are per workspace (a sidebar's order there); people star it again where it went.
         await self.session.execute(delete(ProjectStar).where(ProjectStar.project_id == project.id))
-        moving = select(Issue.id).where(Issue.project_id == project.id).scalar_subquery()
-        await self.session.execute(delete(IssueStar).where(IssueStar.issue_id.in_(moving)))
-        for model in _PROJECT_ROWS:
+        issues = _table("issues")
+        issue_stars = _table("issue_stars")
+        if issues is not None and issue_stars is not None:
+            moving = select(issues.c.id).where(issues.c.project_id == project.id).scalar_subquery()
+            await self.session.execute(delete(issue_stars).where(issue_stars.c.issue_id.in_(moving)))
+        for table_name in _PROJECT_TABLE_NAMES:
+            if (table := _table(table_name)) is not None:
+                await self.session.execute(
+                    update(table).where(table.c.project_id == project.id).values(workspace_id=target_id)
+                )
+        issue_events = _table("issue_events")
+        if issues is not None and issue_events is not None:
+            issue_ids = select(issues.c.id).where(issues.c.project_id == project.id).scalar_subquery()
             await self.session.execute(
-                update(model).where(model.project_id == project.id).values(workspace_id=target_id)
+                update(issue_events).where(issue_events.c.issue_id.in_(issue_ids)).values(workspace_id=target_id)
             )
-        issues = select(Issue.id).where(Issue.project_id == project.id).scalar_subquery()
-        await self.session.execute(
-            update(IssueEvent).where(IssueEvent.issue_id.in_(issues)).values(workspace_id=target_id)
-        )
-        snapshots = select(RepoSnapshot.id).where(RepoSnapshot.project_id == project.id).scalar_subquery()
-        await self.session.execute(
-            update(RepoPath).where(RepoPath.snapshot_id.in_(snapshots)).values(workspace_id=target_id)
-        )
+        repo_snapshots = _table("repo_snapshots")
+        repo_paths = _table("repo_paths")
+        if repo_snapshots is not None and repo_paths is not None:
+            snapshots = select(repo_snapshots.c.id).where(repo_snapshots.c.project_id == project.id).scalar_subquery()
+            await self.session.execute(
+                update(repo_paths).where(repo_paths.c.snapshot_id.in_(snapshots)).values(workspace_id=target_id)
+            )
         project.workspace_id = target_id
         # Only people in the new workspace stay on a restricted project's list.
         await self.session.execute(
@@ -293,40 +323,59 @@ class ProjectService:
         """Clear assignments and watches for people who lose access to the project.
         A move into Team also clears agent assignees. Each unassignment is logged.
         Returns (unassigned, watchers removed)."""
+        issues_tbl = _table("issues")
+        if issues_tbl is None:
+            return 0, 0
         who = select(Membership.user_id).where(Membership.workspace_id == workspace_id, Membership.role != Role.GUEST)
         if project.access is ProjectAccessLevel.RESTRICTED:
             added = select(ProjectMember.user_id).where(ProjectMember.project_id == project.id)
             who = who.where(or_(Membership.role.in_((Role.OWNER, Role.ADMIN)), Membership.user_id.in_(added)))
         can_see = who.scalar_subquery()
-        issues = select(Issue.id).where(Issue.project_id == project.id).scalar_subquery()
+        issues_subq = select(issues_tbl.c.id).where(issues_tbl.c.project_id == project.id).scalar_subquery()
 
-        unavailable_assignee = Issue.assignee_user_id.not_in(can_see)
+        unavailable_assignee = issues_tbl.c.assignee_user_id.not_in(can_see)
         if drop_agent_assignees:
-            unavailable_assignee = or_(unavailable_assignee, Issue.assignee_agent.is_not(None))
-        stranded = list(
-            await self.session.scalars(
-                select(Issue).where(
-                    Issue.project_id == project.id,
+            unavailable_assignee = or_(unavailable_assignee, issues_tbl.c.assignee_agent.is_not(None))
+        stranded = (
+            await self.session.execute(
+                select(issues_tbl.c.id, issues_tbl.c.assignee_agent, issues_tbl.c.assignee_user_id).where(
+                    issues_tbl.c.project_id == project.id,
                     unavailable_assignee,
                 )
             )
-        )
+        ).all()
         now = datetime.now(UTC)
-        for issue in stranded:
-            field = "assignee_agent" if issue.assignee_agent is not None else "assignee_user_id"
-            self.session.add(
-                IssueEvent(
-                    workspace_id=workspace_id, issue_id=issue.id, kind=IssueEventKind.UPDATED,
-                    author_user_id=actor.user_id, changes={field: [str(getattr(issue, field)), None]},
-                    created_at=now,
+        issue_events = _table("issue_events")
+        for row in stranded:
+            field = "assignee_agent" if row.assignee_agent is not None else "assignee_user_id"
+            old_value = row.assignee_agent if field == "assignee_agent" else row.assignee_user_id
+            if issue_events is not None:
+                await self.session.execute(
+                    insert(issue_events).values(
+                        id=uuid7(),
+                        workspace_id=workspace_id,
+                        issue_id=row.id,
+                        kind="updated",
+                        author_user_id=actor.user_id,
+                        changes={field: [str(old_value), None]},
+                        created_at=now,
+                        reactions={},
+                    )
+                )
+            await self.session.execute(
+                update(issues_tbl).where(issues_tbl.c.id == row.id).values(**{field: None, "updated_at": now})
+            )
+        issue_watchers = _table("issue_watchers")
+        watchers_count = 0
+        if issue_watchers is not None:
+            watchers = await self.session.execute(
+                delete(issue_watchers).where(
+                    issue_watchers.c.issue_id.in_(issues_subq),
+                    issue_watchers.c.user_id.not_in(can_see),
                 )
             )
-            setattr(issue, field, None)
-            issue.updated_at = now
-        watchers = await self.session.execute(
-            delete(IssueWatcher).where(IssueWatcher.issue_id.in_(issues), IssueWatcher.user_id.not_in(can_see))
-        )
-        return len(stranded), watchers.rowcount or 0
+            watchers_count = watchers.rowcount or 0
+        return len(stranded), watchers_count
 
     # -- who can see a project -------------------------------------------------------------
 

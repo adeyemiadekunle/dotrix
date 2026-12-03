@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, Unprocessable
+from dotrix_backend.core.events import register_baseline_state_loader
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
@@ -135,3 +136,10 @@ class BaselineService:
             actor_user_id=access.member.user_id, details={"digest": review.digest, "decision": data.decision})
         await self.session.commit()
         return await self.state(project)
+
+
+async def _load_baseline_state(session: AsyncSession, project: Project):
+    return await BaselineService(session, None).state(project)
+
+
+register_baseline_state_loader(_load_baseline_state)

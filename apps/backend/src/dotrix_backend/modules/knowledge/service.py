@@ -24,7 +24,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
-from dotrix_backend.core.events import AutomationEvent, emit_event, export_project_issues
+from dotrix_backend.core.events import (
+    AutomationEvent,
+    emit_event,
+    export_project_issues,
+    register_project_scaffolder,
+)
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
@@ -386,3 +391,10 @@ def describe_file(file: KnowledgeFile) -> None:
     described = describe(file.path, file.content)
     file.title, file.summary, file.outline = described.title, described.summary, described.outline
     file.described_version = file.version
+
+
+async def _scaffold_project(session: AsyncSession, project: Project, files: dict[str, str]) -> None:
+    await KnowledgeService(session).scaffold(project, files)
+
+
+register_project_scaffolder(_scaffold_project)
