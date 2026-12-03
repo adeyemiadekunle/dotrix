@@ -49,3 +49,12 @@ Architecture V2 strengthens four boundaries in a strict, incremental order where
 2. **Zero big-bang rewrites:** Move one seam per PR with temporary re-export shims where needed; remove shims only after all internal imports and tests are migrated.
 3. **Alembic & SQLAlchemy safety:** Never rename database tables or break `apps/backend/src/dotrix_backend/db/models.py` discovery during module reorganization.
 4. **Target branch:** Every Architecture V2 PR targets `staging`, is validated via `CI` + staging dev releases, and promotes to `main` via merge commit.
+
+## Next Phase: Unified Project Conversation & Run Model
+
+- [plans/unified-project-conversation.md](../unified-project-conversation.md) defines the 4-PR follow-on rollout built on top of Architecture V2:
+  - **PR 1:** One primary project conversation with an embedded Kai coding run card (reusing existing terminal, diff, logs, approvals, and cancel controls).
+  - **PR 2:** Typed `spawn` delegation from Nova to Kai with parent/child resume links, deduplication, and root cancellation.
+  - **PR 3:** Shared run coordinator and unified SSE envelope wrapping both lightweight chat runs and sandboxed coding runs behind a routing flag.
+  - **PR 4:** Retiring the legacy chat-only orchestration path after staging telemetry parity and release-cycle validation.
+- Remaining Plan 02 (`modules/intelligence/agents/` decomposition and allowlist reduction) and Plan 03 (`screens/Chat.tsx` → `features/chat/` + `features/coding/`) splits prepare directly for PR 1 and PR 2.

@@ -66,6 +66,8 @@ Enforce a clean DAG between domains (no upward cycles):
 - **Swarm (post-Arch-V2):**
   - `intelligence/scheduler/` + `governance/` will host the Swarm board tables (`swarm_sessions`, `swarm_messages`, `swarm_members`), wake-up cap enforcement, and personal BYOK budget checks.
   - `automation/` keeps its loop-free outer trigger (`AutomationEvent`) while gaining an optional `playbook_mode = "swarm"` target inside `intelligence/scheduler/`.
+- **Unified Project Conversation & Run Model ([../unified-project-conversation.md](../unified-project-conversation.md)):**
+  - `modules/execution/` (`RunDispatch` / `RunDispatcher`) evolves into the shared run coordinator wrapping lightweight conversational `AgentRun` execution and sandboxed `CodingRun` execution, with typed `spawn` delegation from `intelligence/agents` to `execution/coding`.
 - **Commercial / Billing (paused):**
   - `modules/commercial/` stays an empty reserved slot until pricing tiers are finalized; `governance/` and `execution/` will query a single `EntitlementChecker` protocol (defaulting to allow-all in solo/dev mode).
 
