@@ -22,8 +22,8 @@ from typing import Any
 from sqlalchemy import and_, case, delete, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from dotrix_backend.db.base import Base
 from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.planning.issues.models import Issue, IssueEvent, IssueEventKind
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspace.workspaces.models import Membership
@@ -164,29 +164,44 @@ class KnowledgeIndex:
         return len(stale)
 
     async def _sync_issues(self, project: Project) -> int:
+        issues_tbl = Base.metadata.tables["issues"]
+        issue_events_tbl = Base.metadata.tables["issue_events"]
         indexed = (
             select(KnowledgeChunk.issue_id, func.max(KnowledgeChunk.source_updated_at).label("at"))
             .where(KnowledgeChunk.project_id == project.id, KnowledgeChunk.source == ChunkSource.ISSUE)
             .group_by(KnowledgeChunk.issue_id)
             .subquery()
         )
-        stale = list(
-            await self.session.scalars(
-                select(Issue)
-                .outerjoin(indexed, indexed.c.issue_id == Issue.id)
-                .where(Issue.project_id == project.id, or_(indexed.c.at.is_(None), indexed.c.at < Issue.updated_at))
+        stale = (
+            await self.session.execute(
+                select(
+                    issues_tbl.c.id,
+                    issues_tbl.c.key,
+                    issues_tbl.c.title,
+                    issues_tbl.c.type,
+                    issues_tbl.c.status,
+                    issues_tbl.c.priority,
+                    issues_tbl.c.labels,
+                    issues_tbl.c.description,
+                    issues_tbl.c.updated_at,
+                )
+                .outerjoin(indexed, indexed.c.issue_id == issues_tbl.c.id)
+                .where(
+                    issues_tbl.c.project_id == project.id,
+                    or_(indexed.c.at.is_(None), indexed.c.at < issues_tbl.c.updated_at),
+                )
             )
-        )
+        ).all()
         comments: dict[uuid.UUID, list[str]] = {}
         if stale:
             rows = await self.session.execute(
-                select(IssueEvent.issue_id, IssueEvent.body)
+                select(issue_events_tbl.c.issue_id, issue_events_tbl.c.body)
                 .where(
-                    IssueEvent.issue_id.in_([i.id for i in stale]),
-                    IssueEvent.kind == IssueEventKind.COMMENTED,
-                    IssueEvent.body.is_not(None),
+                    issue_events_tbl.c.issue_id.in_([i.id for i in stale]),
+                    issue_events_tbl.c.kind == "commented",
+                    issue_events_tbl.c.body.is_not(None),
                 )
-                .order_by(IssueEvent.created_at.desc())
+                .order_by(issue_events_tbl.c.created_at.desc())
             )
             for issue_id, body in rows:
                 listed = comments.setdefault(issue_id, [])
@@ -216,9 +231,11 @@ class KnowledgeIndex:
         return len(stale)
 
     @staticmethod
-    def _issue_text(issue: Issue, comments: list[str]) -> str:
-        lines = [f"{issue.type.value.replace('_', ' ').capitalize()}, {issue.status.value.replace('_', ' ')}, "
-                 f"{issue.priority.value} priority"]
+    def _issue_text(issue: Any, comments: list[str]) -> str:
+        issue_type = str(getattr(issue.type, "value", issue.type))
+        issue_status = str(getattr(issue.status, "value", issue.status))
+        issue_priority = str(getattr(issue.priority, "value", issue.priority))
+        lines = [f"{issue_type.replace('_', ' ').capitalize()}, {issue_status.replace('_', ' ')}, {issue_priority} priority"]
         if issue.labels:
             lines.append("Labels: " + ", ".join(issue.labels))
         if issue.description.strip():
@@ -303,10 +320,11 @@ class KnowledgeIndex:
             .group_by(KnowledgeChunk.issue_id)
             .subquery()
         )
+        issues_tbl = Base.metadata.tables["issues"]
         issues = (
-            select(Issue.project_id)
-            .outerjoin(indexed_issues, indexed_issues.c.issue_id == Issue.id)
-            .where(or_(indexed_issues.c.at.is_(None), indexed_issues.c.at < Issue.updated_at))
+            select(issues_tbl.c.project_id)
+            .outerjoin(indexed_issues, indexed_issues.c.issue_id == issues_tbl.c.id)
+            .where(or_(indexed_issues.c.at.is_(None), indexed_issues.c.at < issues_tbl.c.updated_at))
         )
         queries = [documents, issues]
         if self.embedder is not None:

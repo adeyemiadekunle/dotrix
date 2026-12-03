@@ -109,22 +109,16 @@ BACKEND_DOMAIN_ALLOWED: dict[str, set[str]] = {
     "operations": ALL_BACKEND_DOMAINS,
 }
 
-# Pre-existing cross-domain imports locked at Plan 02 baseline. Remove entries as PRs 2B-2D decouple them.
+# Structural cross-domain imports remaining at Plan 02 completion (RBAC/auth/issue_import/OpenAPI).
 BACKEND_DOMAIN_ALLOWLIST: set[tuple[str, str]] = {
-    ("modules/planning/activity/service.py", "agents"),
     ("modules/governance/audit/router.py", "workspaces"),
     ("modules/identity/auth/router.py", "workspaces"),
     ("modules/identity/auth/service.py", "workspaces"),
     ("modules/integrations/connectors/issue_import.py", "issues"),
-    ("modules/integrations/connectors/webhook.py", "coding"),
-    ("modules/integrations/connectors/webhook.py", "issues"),
-    ("modules/knowledge/graph/service.py", "issues"),
     ("modules/identity/invites/models.py", "workspaces"),
     ("modules/identity/invites/router.py", "workspaces"),
-    ("modules/identity/invites/schemas.py", "workspaces"),
     ("modules/identity/invites/service.py", "workspaces"),
     ("modules/knowledge/repo_knowledge/router.py", "agents"),
-    ("modules/knowledge/search/service.py", "issues"),
     ("modules/identity/web/router.py", "connectors"),
     ("modules/identity/web/router.py", "workspaces"),
 }

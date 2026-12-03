@@ -9,6 +9,7 @@ from __future__ import annotations
 import enum
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,12 +31,16 @@ NotifierFactory = Callable[[AsyncSession], Any]
 IssueExporter = Callable[[AsyncSession, uuid.UUID], Awaitable[dict[str, str]]]
 ProjectScaffolder = Callable[[AsyncSession, Any, dict[str, str]], Awaitable[None]]
 BaselineStateLoader = Callable[[AsyncSession, Any], Awaitable[Any]]
+CiCompletedHandler = Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[tuple[str, list[tuple[str, dict[str, Any]]]]]]
+AgentActivityLoader = Callable[..., Awaitable[list[dict[str, Any]]]]
 
 _event_recorder: EventRecorder | None = None
 _notifier_factory: NotifierFactory | None = None
 _issue_exporter: IssueExporter | None = None
 _project_scaffolder: ProjectScaffolder | None = None
 _baseline_state_loader: BaselineStateLoader | None = None
+_ci_completed_handler: CiCompletedHandler | None = None
+_agent_activity_loader: AgentActivityLoader | None = None
 
 
 class _NullNotifier:
@@ -100,6 +105,16 @@ def register_baseline_state_loader(fn: BaselineStateLoader) -> None:
     _baseline_state_loader = fn
 
 
+def register_ci_completed_handler(fn: CiCompletedHandler) -> None:
+    global _ci_completed_handler
+    _ci_completed_handler = fn
+
+
+def register_agent_activity_loader(fn: AgentActivityLoader) -> None:
+    global _agent_activity_loader
+    _agent_activity_loader = fn
+
+
 async def emit_event(
     session: AsyncSession,
     *,
@@ -143,3 +158,26 @@ async def load_baseline_state(session: AsyncSession, project: Any) -> Any:
     if _baseline_state_loader is None:
         return None
     return await _baseline_state_loader(session, project)
+
+
+async def handle_ci_completed(
+    session: AsyncSession, settings: Any, payload: dict[str, Any]
+) -> tuple[str, list[tuple[str, dict[str, Any]]]]:
+    if _ci_completed_handler is None:
+        return "ignored", []
+    return await _ci_completed_handler(session, settings, payload)
+
+
+async def load_agent_activity(
+    session: AsyncSession,
+    member: Any,
+    project_ids: list[uuid.UUID],
+    *,
+    before: datetime | None,
+    limit: int,
+) -> list[dict[str, Any]]:
+    if _agent_activity_loader is None:
+        return []
+    return await _agent_activity_loader(
+        session, member, project_ids, before=before, limit=limit
+    )

@@ -25,6 +25,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Forbidden
+from dotrix_backend.core.events import register_ci_completed_handler
 from dotrix_backend.core.jobs import JobContext
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
@@ -380,3 +381,6 @@ async def open_github_issue(
     # The finding is done, and links to the issue (the link is ours, so it skips the form's length limit).
     update = OutputItemUpdate.model_construct(state="done", reason=None, link=issue.html_url)
     return await agents.update_output_item(access, run_id, output_id, index, update)
+
+
+register_ci_completed_handler(ci_completed)

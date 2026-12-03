@@ -22,9 +22,10 @@ from sqlalchemy import and_, delete, exists, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, NotFound
+from dotrix_backend.core.types import AuthorType
+from dotrix_backend.db.base import Base
 from dotrix_backend.modules.governance.audit.service import AuditLog
-from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile
-from dotrix_backend.modules.planning.issues.models import Issue, IssueDependency, IssueStatus
+from dotrix_backend.modules.knowledge.models import KnowledgeFile
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.graph import find_references, folder
 
@@ -91,10 +92,18 @@ class GraphService:
             .where(KnowledgeFile.project_id == project.id, KnowledgeFile.deleted.is_(False),
                    *(~KnowledgeFile.path.startswith(p) for p in NOT_IN_GRAPH))
         )).all()
+        issues_tbl = Base.metadata.tables["issues"]
         issues = (await self.session.execute(
-            select(Issue.id, Issue.key, Issue.type, Issue.title, Issue.status, Issue.updated_at, Issue.created_at,
-                   Issue.resolved_at)
-            .where(Issue.project_id == project.id)
+            select(
+                issues_tbl.c.id,
+                issues_tbl.c.key,
+                issues_tbl.c.type,
+                issues_tbl.c.title,
+                issues_tbl.c.status,
+                issues_tbl.c.updated_at,
+                issues_tbl.c.created_at,
+                issues_tbl.c.resolved_at,
+            ).where(issues_tbl.c.project_id == project.id)
         )).all()
 
         live_files, live_issues = {f.id for f in files}, {i.id for i in issues}
@@ -125,8 +134,10 @@ class GraphService:
                 continue
             node = node or self._node(project, i.key, NodeKind.ISSUE, nodes)
             node.issue_id, node.synced_at = i.id, i.updated_at
-            node.subtype, node.title, node.status = i.type.value, i.title[:300], i.status.value
-            node.changed_at = i.resolved_at if i.status is IssueStatus.DONE and i.resolved_at else i.created_at
+            issue_type = getattr(i.type, "value", i.type)
+            issue_status = getattr(i.status, "value", i.status)
+            node.subtype, node.title, node.status = issue_type, i.title[:300], issue_status
+            node.changed_at = i.resolved_at if issue_status == "done" and i.resolved_at else i.created_at
             changed.append((node, i))
         if not changed and not gone:
             return 0
@@ -168,17 +179,20 @@ class GraphService:
         )
         file_ids = [row.id for n, row in changed if n.kind is NodeKind.DOCUMENT]
         issue_ids = [row.id for n, row in changed if n.kind is NodeKind.ISSUE]
+        issues_tbl = Base.metadata.tables["issues"]
+        issue_deps_tbl = Base.metadata.tables["issue_dependencies"]
         contents = dict((await self.session.execute(
             select(KnowledgeFile.id, KnowledgeFile.content).where(KnowledgeFile.id.in_(file_ids))
         )).all()) if file_ids else {}
         details = {row.id: row for row in (await self.session.execute(
-            select(Issue.id, Issue.description, Issue.links, Issue.parent_id).where(Issue.id.in_(issue_ids))
+            select(issues_tbl.c.id, issues_tbl.c.description, issues_tbl.c.links, issues_tbl.c.parent_id)
+            .where(issues_tbl.c.id.in_(issue_ids))
         )).all()} if issue_ids else {}
         blockers: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
         if issue_ids:
             for issue_id, depends_on_id in (await self.session.execute(
-                select(IssueDependency.issue_id, IssueDependency.depends_on_id)
-                .where(IssueDependency.issue_id.in_(issue_ids))
+                select(issue_deps_tbl.c.issue_id, issue_deps_tbl.c.depends_on_id)
+                .where(issue_deps_tbl.c.issue_id.in_(issue_ids))
             )).all():
                 blockers[issue_id].append(depends_on_id)
 
@@ -373,13 +387,13 @@ class GraphService:
             if edge.source_id in docs and edge.kind is EdgeKind.MENTIONS:
                 if target.kind is NodeKind.DOCUMENT and newer(target, source):
                     reasons[source.id].append(f"{target.ref} changed since")
-                elif target.kind is NodeKind.ISSUE and target.status == IssueStatus.DONE and newer(target, source):
+                elif target.kind is NodeKind.ISSUE and target.status == "done" and newer(target, source):
                     reasons[source.id].append(f"{target.ref} ({target.title}) was finished since")
             if edge.target_id in docs:
                 if edge.kind is EdgeKind.SUPERSEDES and source.kind is NodeKind.DOCUMENT:
                     reasons[target.id].append(f"superseded by {source.ref}")
                 elif (edge.kind in (EdgeKind.IMPLEMENTS, EdgeKind.DECIDED_BY) and source.kind is NodeKind.ISSUE
-                      and source.status == IssueStatus.DONE and newer(source, target)):
+                      and source.status == "done" and newer(source, target)):
                     reasons[target.id].append(f"{source.ref} ({source.title}), which builds on it, was finished since")
         found = [StaleRead(node=node_read(docs[i]), reasons=r[:MAX_REASONS]) for i, r in reasons.items()]
         return sorted(found, key=lambda s: (-len(s.reasons), s.node.ref))[:MAX_RESULTS]
