@@ -26,4 +26,5 @@ export {
 } from "./components/SidePanel";
 export { TurnPlan } from "./components/TurnPlan";
 export { SessionDetails, modeName } from "./components/SessionDetails";
+export { SharedCodingOutcomes } from "./components/SharedCodingOutcomes";
 export { ChangeList, CommandList, FileTree, FilesEmpty } from "./components/TurnViews";

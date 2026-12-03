@@ -29,7 +29,7 @@ import type { CodingSession, Comment, Subtask, Task } from "../data/types";
 import { CellAssignee, CellDue, CellPrio, CellProject, CellStatus } from "../features/tasks";
 import { Av, CommentText, FT, FilePrev, Lbl, ProgBar, fileType, fsize } from "../ui/helpers";
 import { toast } from "../ui/toast";
-import { SharedCodingOutcomes } from "../components/SharedCodingOutcomes";
+import { SharedCodingOutcomes } from "../features/coding";
 import { useCodingRuns } from "@/lib/coding";
 import { editorCanKeep } from "../data/markdown";
 import { useTask, useTaskDetail } from "../data/tasks";

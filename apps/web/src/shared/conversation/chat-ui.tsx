@@ -17,7 +17,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
-import { Ic } from "../core/icons";
+import { Ic } from "../../core/icons";
 
 export function InlineCode({ children, className = "", ...props }: ComponentProps<"code">) {
   return (

@@ -1,4 +1,3 @@
-import { useAtPicker } from "../components/AtPicker";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
@@ -7,18 +6,27 @@ import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-
 import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
 import { Select, SelectContent, SelectField, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
 import {
+  ChangeCard,
   ChatComposer,
   ChatComposerInput,
   ChatLayout,
   ChatMessageList,
   ChatSendButton,
+  CiSensitiveNote,
   CodingOptions,
   ComplexSelector,
   DesignButton,
   InlineCode,
   Lightbox,
+  LimitNotice,
   Selector,
-} from "../components/chat-ui";
+  chatInitLabel,
+  chatPromptReceipt,
+  codeInitLabel,
+  codePromptReceipt,
+  useAtPicker,
+  type PromptReceipt,
+} from "../shared/conversation";
 // dotrix's workspace Chat: conversations grouped by project (and
 // "General"), a new chat with project, agent, and model; replies with what the agent did
 // and the changes it proposes; and a card for each of Kai's sessions started from a conversation, linking to it in Codes.
@@ -81,13 +89,10 @@ import {
 } from "@/lib/coding";
 import { useCrossConversations, useCrossStream, useCrossThread, useSendCross, useStopCross } from "@/lib/conversations";
 import type { Scope } from "@/lib/issues";
-import { CiSensitiveNote } from "../components/CiSensitiveNote";
-import { LimitNotice } from "../components/LimitNotice";
 import { allowed, approvalModes, defaultApproval, canManageIssues } from "../core/can";
 import { openPop, openTask } from "../core/actions";
 import { desktop, desktopBrowser, useBrowserSettings, useDesktopRunners, type DesktopRunner } from "../core/desktop";
 import { Ic } from "../core/icons";
-import { chatInitLabel, chatPromptReceipt, codeInitLabel, codePromptReceipt, type PromptReceipt } from "../shared/conversation";
 import { newProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
 import { ago, greeting } from "../core/utils";
@@ -98,7 +103,6 @@ import { D, S, canSee, me, proj, projByKey, render, who } from "../data/store";
 import { useAgents, useProjects } from "../data/lists";
 import { useAllTasks } from "../data/tasks";
 import { Markdown } from "@/components/markdown";
-import { ChangeCard } from "../components/Changes";
 import { ChoiceCard, PublishChatOutcome, RunApprovals, type Choice } from "../features/chat";
 import { openDocument } from "./Knowledge";
 import { Av, PIcon } from "../ui/helpers";

@@ -1,4 +1,4 @@
-import { Ic } from "../core/icons";
+import { Ic } from "../../core/icons";
 
 /** Why a turn's changes wait in every approval mode: they change files CI runs. */
 export function CiSensitiveNote({ files }: { files: string[] }) {

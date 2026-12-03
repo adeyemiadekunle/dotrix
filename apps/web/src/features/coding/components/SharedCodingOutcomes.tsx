@@ -1,7 +1,7 @@
 import type { Scope } from "@/lib/issues";
 import { useSharedCodingOutcomes } from "@/lib/coding";
-import { closeDrawer } from "../core/actions";
-import { go } from "../core/nav";
+import { closeDrawer } from "../../../core/actions";
+import { go } from "../../../core/nav";
 
 /** No sample/live mutation or private-session query is needed to read published evidence. */
 export function SharedCodingOutcomes({ scope, issueKey }: { scope: Scope | undefined; issueKey: string }) {

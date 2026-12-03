@@ -2,7 +2,7 @@
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { MODE_ICONS, type WorkMode } from "@/lib/agent";
-import { Ic } from "../core/icons";
+import { Ic } from "../../core/icons";
 
 type Item = { kind: "project" | "mode"; id: string; label: string };
 

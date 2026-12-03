@@ -12,8 +12,7 @@ import { Confirmation as ConfirmPrompt } from "@dotrix/ui/components/ai-elements
 import { canApplyAgentApproval } from "../../../core/can";
 import { Ic } from "../../../core/icons";
 import { D, who } from "../../../data/store";
-import { PlanSteps } from "../../../shared/conversation";
-import { Diff } from "../../../components/Changes";
+import { Diff, PlanSteps } from "../../../shared/conversation";
 
 const KIND: Record<string, [string, string]> = {
   write_file: ["file-pen", "Edit document"],
