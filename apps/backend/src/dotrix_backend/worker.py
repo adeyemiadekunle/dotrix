@@ -37,16 +37,10 @@ from .jobs import (
     index_knowledge,
     run_automations,
 )
-from .modules.agents.checkpoints import open_checkpointer
-from .modules.agents.llm import settings_model_factory
-from .modules.agents.queue import RunQueue
-from .modules.agents.runner import AgentRunner
-from .modules.agents.streams import RedisRunStreams
-from .modules.code.checkouts import build_checkouts
-from .modules.coding.inputs import deliver_for_job
-from .modules.coding.models import CodingRun
-from .modules.coding.recovery import recover_uncertain_runs
-from .modules.coding.runner import build_coding_worker, needs_worker
+from .modules.execution.coding.inputs import deliver_for_job
+from .modules.execution.coding.models import CodingRun
+from .modules.execution.coding.recovery import recover_uncertain_runs
+from .modules.execution.coding.runner import build_coding_worker, needs_worker
 from .modules.execution.service import (
     RunDispatcher,
     expire_agent_leases,
@@ -54,8 +48,14 @@ from .modules.execution.service import (
     load_operation,
     record_dispatch,
 )
-from .modules.research.service import build_web_research
-from .modules.search.embeddings import build_embedder
+from .modules.intelligence.agents.checkpoints import open_checkpointer
+from .modules.intelligence.agents.llm import settings_model_factory
+from .modules.intelligence.agents.queue import RunQueue
+from .modules.intelligence.agents.runner import AgentRunner
+from .modules.intelligence.agents.streams import RedisRunStreams
+from .modules.intelligence.research.service import build_web_research
+from .modules.knowledge.code.checkouts import build_checkouts
+from .modules.knowledge.search.embeddings import build_embedder
 
 logger = logging.getLogger(__name__)
 
@@ -182,7 +182,7 @@ async def dispatch_runs(ctx: dict[str, Any]) -> None:
     runner: AgentRunner = ctx["runner"]
     if operations := ctx.get("operations"):
         await operations.heartbeat(ctx.get("deployment_revision"))
-    from .modules.agents.coding_outcomes import sweep_team
+    from .modules.intelligence.agents.coding_outcomes import sweep_team
     await sweep_team(runner)
     queue = RunQueue(ctx["redis"])
     await expire_agent_leases(runner.session_factory, queue_name=queue.queue_name)

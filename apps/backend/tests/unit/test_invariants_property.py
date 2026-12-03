@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from dotrix_backend.modules.coding.environments import (
+from dotrix_backend.modules.execution.coding.environments import (
     MAX_VALUE,
     RESERVED,
     RESERVED_PREFIXES,
@@ -16,7 +16,7 @@ from dotrix_backend.modules.coding.environments import (
     check_variable,
     with_variables,
 )
-from dotrix_backend.modules.coding.guard import (
+from dotrix_backend.modules.execution.coding.guard import (
     CI_CONFIG,
     CI_CONFIG_DIRS,
     ci_sensitive,
@@ -24,8 +24,8 @@ from dotrix_backend.modules.coding.guard import (
     needs_a_person,
     refused,
 )
-from dotrix_backend.modules.coding.planning import parse_plan, task_order
-from dotrix_backend.modules.workspaces.approval_modes import (
+from dotrix_backend.modules.execution.coding.planning import parse_plan, task_order
+from dotrix_backend.modules.workspace.workspaces.approval_modes import (
     ApprovalMode,
     cap_of,
     default_of,
@@ -34,7 +34,7 @@ from dotrix_backend.modules.workspaces.approval_modes import (
     lowest,
     rank,
 )
-from dotrix_backend.modules.workspaces.models import Role, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.models import Role, WorkspaceKind
 
 
 def test_approval_mode_lattice_exhaustive_proof():

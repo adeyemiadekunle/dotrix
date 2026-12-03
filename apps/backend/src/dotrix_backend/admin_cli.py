@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dotrix_backend.core.errors import DomainError
 from dotrix_backend.core.settings import get_database_settings
 from dotrix_backend.db.session import create_engine, create_sessionmaker
-from dotrix_backend.modules.admin import accounts
+from dotrix_backend.modules.operations.admin import accounts
 
 
 def read_password() -> str:

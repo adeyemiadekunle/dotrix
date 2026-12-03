@@ -12,9 +12,9 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
-from dotrix_backend.modules.audit.service import AuditLog
+from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.workspaces.models import Membership, Role
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine import catalog
 from dotrix_engine.builtins import builtin, configure_builtin
 from dotrix_engine.contracts import RESERVED_HANDLES, AgentSpec

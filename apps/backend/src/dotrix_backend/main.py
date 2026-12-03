@@ -36,18 +36,18 @@ from .jobs import (
     INDEX_INTERVAL_SECONDS,
     JOBS,
 )
-from .modules.admin.growth import GrowthMetrics
-from .modules.agents.checkpoints import open_checkpointer
-from .modules.agents.llm import settings_model_factory
-from .modules.agents.queue import RunQueue
-from .modules.agents.runner import AgentRunner, mark_interrupted_runs
-from .modules.agents.streams import RedisRunStreams
-from .modules.code.checkouts import build_checkouts
-from .modules.coding.runner import build_coding_worker, end_cut_off_runs
-from .modules.documents.service import mark_interrupted_conversions
-from .modules.research.service import build_web_research
-from .modules.search.embeddings import build_embedder
-from .modules.web import router as web_session
+from .modules.execution.coding.runner import build_coding_worker, end_cut_off_runs
+from .modules.identity.web import router as web_session
+from .modules.intelligence.agents.checkpoints import open_checkpointer
+from .modules.intelligence.agents.llm import settings_model_factory
+from .modules.intelligence.agents.queue import RunQueue
+from .modules.intelligence.agents.runner import AgentRunner, mark_interrupted_runs
+from .modules.intelligence.agents.streams import RedisRunStreams
+from .modules.intelligence.research.service import build_web_research
+from .modules.knowledge.code.checkouts import build_checkouts
+from .modules.knowledge.documents.service import mark_interrupted_conversions
+from .modules.knowledge.search.embeddings import build_embedder
+from .modules.operations.admin.growth import GrowthMetrics
 
 API_VERSION = "0.4.0"
 logger = logging.getLogger(__name__)

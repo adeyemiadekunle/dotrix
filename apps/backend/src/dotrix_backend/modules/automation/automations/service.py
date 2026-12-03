@@ -18,17 +18,19 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import DomainError, Forbidden, NotFound, Unprocessable
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.agents.schemas import RunCreate
-from dotrix_backend.modules.audit.service import AuditLog
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.models import Role
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from .models import Automation, AutomationEvent, AutomationEventRow
 from .schemas import AutomationCreate, AutomationRead, AutomationUpdate
@@ -246,7 +248,7 @@ class AutomationService:
             automation.last_error = "Turned off: whoever set it up can no longer ask agents in this project"
             return False
 
-        from dotrix_backend.modules.agents.service import (
+        from dotrix_backend.modules.intelligence.agents.service import (
             AgentService,  # (agents imports this module)
         )
 

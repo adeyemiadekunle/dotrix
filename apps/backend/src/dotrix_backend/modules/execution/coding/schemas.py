@@ -6,8 +6,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from dotrix_backend.modules.model_keys.schemas import ModelEffortRead
-from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
+from dotrix_backend.modules.intelligence.model_keys.schemas import ModelEffortRead
+from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
 
 from .models import (
     CodingAgent,

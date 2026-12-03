@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from dotrix_backend.modules.auth.models import User
+from dotrix_backend.modules.identity.auth.models import User
 
 from .models import Membership, Role, Workspace, WorkspaceKind
 

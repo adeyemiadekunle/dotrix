@@ -22,11 +22,11 @@ from typing import Any
 from sqlalchemy import and_, case, delete, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.issues.models import Issue, IssueEvent, IssueEventKind
 from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.planning.issues.models import Issue, IssueEvent, IssueEventKind
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_engine.knowledge_index import sections
 
 from .embeddings import CHARS_PER_TOKEN, Embedder

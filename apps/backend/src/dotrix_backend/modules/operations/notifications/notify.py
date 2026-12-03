@@ -10,12 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.issues.models import IssueWatcher
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import visible_to
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import (
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.planning.issues.models import IssueWatcher
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import (
     Permission,
     can,
     can_approve_run,

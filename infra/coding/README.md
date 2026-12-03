@@ -278,7 +278,7 @@ model, and nothing else.
 ```shell
 export ANTHROPIC_API_KEY=sk-ant-...
 openshell provider create --name check-claude --type dotrix-claude-code --credential ANTHROPIC_API_KEY
-python -c "from dotrix_backend.modules.coding.sandbox import sandbox_policy; import json; print(json.dumps(sandbox_policy()))" > /tmp/policy.yaml
+python -c "from dotrix_backend.modules.execution.coding.sandbox import sandbox_policy; import json; print(json.dumps(sandbox_policy()))" > /tmp/policy.yaml
 openshell sandbox create --name check --from dotrix-coding:latest --policy /tmp/policy.yaml \
   --provider check-claude --detach -- sleep infinity
 mkdir -p /tmp/repo && echo 'x = 1' > /tmp/repo/a.py && git -C /tmp/repo init -q && git -C /tmp/repo add -A \

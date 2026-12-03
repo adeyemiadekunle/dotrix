@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agents.llm import PROVIDERS, available_models
+from dotrix_backend.modules.intelligence.agents.llm import PROVIDERS, available_models
 from dotrix_execution.engines import (
     _OPENCODE_TOTALS,
     AGENT_BROWSER_MCP,

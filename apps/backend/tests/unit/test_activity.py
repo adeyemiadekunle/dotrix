@@ -1,8 +1,8 @@
 import asyncio
 import uuid
 
-from dotrix_backend.modules.agents.activity import activity_label
-from dotrix_backend.modules.agents.streams import RunStreams
+from dotrix_backend.modules.intelligence.agents.activity import activity_label
+from dotrix_backend.modules.intelligence.agents.streams import RunStreams
 
 
 def test_labels_say_what_the_pm_is_doing() -> None:
@@ -56,7 +56,7 @@ async def test_in_process_streams_carry_activity() -> None:
 def test_only_the_models_own_steps_give_activity() -> None:
     from langchain_core.messages import AIMessage, ToolMessage
 
-    from dotrix_backend.modules.agents.runner import _activities
+    from dotrix_backend.modules.intelligence.agents.runner import _activities
 
     call = AIMessage(content="", tool_calls=[{"name": "write_file", "args": {"file_path": "/dotrix/roadmap.md"}, "id": "c1"}])
     assert _activities({"model": {"messages": [call]}}) == ["Drafting a change to roadmap.md"]
@@ -69,8 +69,8 @@ def test_only_the_models_own_steps_give_activity() -> None:
 def test_stages_and_results_say_what_a_person_would() -> None:
     from langchain_core.messages import AIMessage, ToolMessage
 
-    from dotrix_backend.modules.agents.activity import STAGE_LABELS, result_label
-    from dotrix_backend.modules.agents.runner import _activities
+    from dotrix_backend.modules.intelligence.agents.activity import STAGE_LABELS, result_label
+    from dotrix_backend.modules.intelligence.agents.runner import _activities
     from dotrix_engine.outputs import PIPELINES
 
     assert {stage for stages in PIPELINES.values() for stage in stages} <= set(STAGE_LABELS)  # every stage has words
@@ -92,8 +92,8 @@ def test_stages_and_results_say_what_a_person_would() -> None:
 async def test_the_reply_says_it_is_being_written_once_it_starts() -> None:
     from langchain_core.messages import AIMessageChunk
 
-    from dotrix_backend.modules.agents.activity import WRITING
-    from dotrix_backend.modules.agents.runner import _run_graph
+    from dotrix_backend.modules.intelligence.agents.activity import WRITING
+    from dotrix_backend.modules.intelligence.agents.runner import _run_graph
 
     class Graph:  # what the graph streams: a tool call's label, then the reply in two pieces
         async def astream(self, *_args, **_kwargs):

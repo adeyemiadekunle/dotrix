@@ -26,10 +26,10 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.workspaces.models import Membership, Workspace
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
 from dotrix_engine import network_policy
 from dotrix_engine.network_policy import PRESETS, InvalidEntry
 

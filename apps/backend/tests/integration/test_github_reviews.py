@@ -15,8 +15,12 @@ from apps.backend.tests.integration.test_coding import (  # noqa: F401  (fixture
     coding,
     origin,
 )
-from dotrix_backend.modules.audit.models import AuditEvent
-from dotrix_backend.modules.coding.github_reviews import diff_lines, post_review, review_comments
+from dotrix_backend.modules.execution.coding.github_reviews import (
+    diff_lines,
+    post_review,
+    review_comments,
+)
+from dotrix_backend.modules.governance.audit.models import AuditEvent
 from dotrix_engine.testing import tool_call
 
 DIFF = """diff --git a/src/payments.py b/src/payments.py
@@ -216,9 +220,9 @@ async def _post_again(db_client, github, db_session, coding_run_id: str, field: 
     from types import SimpleNamespace
 
     from dotrix_backend.core.jobs import JobContext
-    from dotrix_backend.modules.agents.models import AgentRun
-    from dotrix_backend.modules.coding.models import CodingRun
-    from dotrix_backend.modules.connectors.github_app import get_github_app
+    from dotrix_backend.modules.execution.coding.models import CodingRun
+    from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun
 
     app = db_client._transport.app  # type: ignore[attr-defined]
     client = app.dependency_overrides[get_github_app]()

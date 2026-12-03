@@ -9,13 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, Unprocessable
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.connectors.models import ConnectedRepo
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
 from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
 
 from .models import RepoBaselineReview
 from .schemas import (

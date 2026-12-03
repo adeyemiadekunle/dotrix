@@ -52,7 +52,7 @@ def readonly_command(argv: list[str]) -> list[str]:
 
 
 def planning_brief(brief: str, repository: str, base_sha: str) -> str:
-    from dotrix_backend.modules.agents.work_modes import SavePlan
+    from dotrix_backend.modules.intelligence.agents.work_modes import SavePlan
 
     return ("You are Kai in strict Plan mode. Read the repository and prepare a plan only. "
             "Do not edit project files, install packages, publish, or delegate project changes. "
@@ -65,7 +65,7 @@ def planning_brief(brief: str, repository: str, base_sha: str) -> str:
 
 
 def parse_plan(summary: str | None) -> dict:
-    from dotrix_backend.modules.agents.work_modes import SavePlan
+    from dotrix_backend.modules.intelligence.agents.work_modes import SavePlan
 
     plan = SavePlan.model_validate_json(summary or "")
     if plan.execution:

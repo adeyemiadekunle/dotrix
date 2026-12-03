@@ -13,8 +13,8 @@ from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import NotFound, Unprocessable
 from dotrix_backend.core.model_providers import PROVIDERS
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 
 from .models import UserModelKey
 from .schemas import (

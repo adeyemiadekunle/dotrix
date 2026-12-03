@@ -15,9 +15,9 @@ from apps.backend.tests.integration.test_coding import (  # noqa: F401  (fixture
     origin,
 )
 from apps.backend.tests.integration.test_sandbox_network import SleepingSandbox
-from dotrix_backend.modules.audit.models import AuditEvent
-from dotrix_backend.modules.coding.models import CodingRun, CodingSecret
-from dotrix_backend.modules.coding.warm import WarmPool
+from dotrix_backend.modules.execution.coding.models import CodingRun, CodingSecret
+from dotrix_backend.modules.execution.coding.warm import WarmPool
+from dotrix_backend.modules.governance.audit.models import AuditEvent
 
 VALUE = "npm_REAL-secret-value-1234"
 
@@ -314,7 +314,7 @@ async def test_a_setup_only_secret_without_a_setup_script_goes_nowhere_and_a_fai
         box = await original(*args, **kwargs)
 
         async def refuse(names):
-            from dotrix_backend.modules.coding.sandbox import SandboxError
+            from dotrix_backend.modules.execution.coding.sandbox import SandboxError
 
             raise SandboxError("the gateway said no")
 

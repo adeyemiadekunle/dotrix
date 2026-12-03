@@ -1,7 +1,7 @@
 """Project specialist reads stay scoped without widening cross-project contracts."""
-from dotrix_backend.modules.agents.fx_pilot import _specialist_directory
-from dotrix_backend.modules.agents.runner import _read_only_specialist
-from dotrix_backend.modules.agents.workspace_runs import read_only
+from dotrix_backend.modules.intelligence.agents.fx_pilot import _specialist_directory
+from dotrix_backend.modules.intelligence.agents.runner import _read_only_specialist
+from dotrix_backend.modules.intelligence.agents.workspace_runs import read_only
 from dotrix_engine.builtins import builtin, builtin_specs
 
 

@@ -9,9 +9,9 @@ import pytest
 from httpx import AsyncClient
 from pydantic import Field
 
-from dotrix_backend.modules.agents.llm import ModelChoice
-from dotrix_backend.modules.agents.runner import AgentRunner
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
+from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import ScriptedChatModel, tool_call
 
 

@@ -9,15 +9,20 @@ import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import NotFound
-from dotrix_backend.modules.agent_definitions.preferences import preferences_for, with_preferences
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.graph.service import GraphService
-from dotrix_backend.modules.issues.schemas import IssueRead
+from dotrix_backend.modules.intelligence.agent_definitions.preferences import (
+    preferences_for,
+    with_preferences,
+)
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.intelligence.rules.service import WorkspaceSkills
+from dotrix_backend.modules.knowledge.graph.service import GraphService
+from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 from dotrix_backend.modules.knowledge.service import KnowledgeService
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
-from dotrix_backend.modules.rules.service import WorkspaceSkills
+from dotrix_backend.modules.planning.issues.schemas import IssueRead
+from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.builtins import role_instructions
 from dotrix_engine.coding_helpers import HELPERS_RULE
 from dotrix_engine.layout import default_rules

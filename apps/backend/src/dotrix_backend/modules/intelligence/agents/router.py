@@ -10,16 +10,16 @@ from fastapi.responses import StreamingResponse
 
 from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.agent_definitions.schemas import AgentRead
-from dotrix_backend.modules.connectors.github_app import GitHubAppDep
-from dotrix_backend.modules.model_keys.deps import Connected, Personal
-from dotrix_backend.modules.projects.deps import (
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubAppDep
+from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentRead
+from dotrix_backend.modules.intelligence.model_keys.deps import Connected, Personal
+from dotrix_backend.modules.workspace.projects.deps import (
     KnowledgeEditor,
     ProjectAccess,
     require_project_permission,
 )
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from .events import PAGE_MAX as EVENTS_PAGE_MAX
 from .events import follow_run
@@ -361,7 +361,7 @@ async def open_github_issue_from_finding(
     review of a PR): its title, detail, suggested fix and where it is, opened by the GitHub App at your
     request and audited as you. The finding is marked done with the issue's page. 409 when the finding
     is already a GitHub issue or the project has no connected repository; the App needs Issues (write)."""
-    from dotrix_backend.modules.coding.github_reviews import open_github_issue
+    from dotrix_backend.modules.execution.coding.github_reviews import open_github_issue
 
     return await open_github_issue(session, app, agents, access, run_id, output_id, index)
 

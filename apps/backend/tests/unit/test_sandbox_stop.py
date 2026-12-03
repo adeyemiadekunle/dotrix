@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_backend.modules.coding import sandbox
-from dotrix_backend.modules.coding.sandbox import ExecResult, interruptible
+from dotrix_backend.modules.execution.coding import sandbox
+from dotrix_backend.modules.execution.coding.sandbox import ExecResult, interruptible
 from dotrix_execution.providers import base as exec_sandbox_base
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32" or not shutil.which("pgrep"), reason="POSIX shell and procps")

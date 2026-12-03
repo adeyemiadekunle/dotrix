@@ -14,14 +14,23 @@ from uuid_utils.compat import uuid7
 
 from apps.backend.tests.integration.test_runtime_tools import model_server
 from dotrix_backend.core.errors import Conflict, Forbidden
-from dotrix_backend.modules.agents import chat_inputs, fx_pilot
-from dotrix_backend.modules.agents.chat_inputs import ChatSteering
-from dotrix_backend.modules.agents.models import AgentRun, ChatInput, ChatRuntime, RunStatus
-from dotrix_backend.modules.agents.runner import _GRAPH, AgentRunner, _continue_from_checkpoint
-from dotrix_backend.modules.agents.schemas import ChatInputCreate
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.workspaces.models import Membership, Role
+from dotrix_backend.modules.intelligence.agents import chat_inputs, fx_pilot
+from dotrix_backend.modules.intelligence.agents.chat_inputs import ChatSteering
+from dotrix_backend.modules.intelligence.agents.models import (
+    AgentRun,
+    ChatInput,
+    ChatRuntime,
+    RunStatus,
+)
+from dotrix_backend.modules.intelligence.agents.runner import (
+    _GRAPH,
+    AgentRunner,
+    _continue_from_checkpoint,
+)
+from dotrix_backend.modules.intelligence.agents.schemas import ChatInputCreate
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine.testing import ScriptedChatModel, tool_call
 
 pytest_plugins = ["apps.backend.tests.integration.test_runtime_tools"]
@@ -121,7 +130,7 @@ async def test_steering_rechecks_access_and_lease_before_delivery(nova_pilot_wor
 async def test_fx_native_steering_reaches_the_model(nova_pilot_world, monkeypatch, durable):
     require_fx()
     run, sessions, secrets = nova_pilot_world
-    from dotrix_backend.modules.agents.delegation import DelegationService
+    from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
 
     started, gate, requests = threading.Event(), threading.Event(), []
     if durable:
@@ -209,7 +218,7 @@ async def test_queue_rejects_revoked_access(nova_pilot_world):
 
 
 async def test_stop_cancels_pending_inputs_and_approval_does_not_deliver_them(nova_pilot_world):
-    from dotrix_backend.modules.agents.service import AgentService
+    from dotrix_backend.modules.intelligence.agents.service import AgentService
 
     run, sessions, secrets = nova_pilot_world
     runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
@@ -263,7 +272,7 @@ async def test_queue_recovery_does_not_duplicate_a_committed_dispatch(nova_pilot
 
 async def test_fx_steering_survives_restart_before_host_acknowledgement(nova_pilot_world, monkeypatch):
     require_fx()
-    from dotrix_backend.modules.agents.delegation import DelegationService
+    from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
     from dotrix_engine.runtimes import FxRuntime
 
     run, sessions, secrets = nova_pilot_world
@@ -347,8 +356,8 @@ async def test_input_racing_turn_completion_cannot_remain_pending(nova_pilot_wor
 
 
 async def test_new_message_retires_unconfirmed_steering_of_abandoned_limit_turn(nova_pilot_world, monkeypatch):
-    from dotrix_backend.modules.agents.schemas import RunCreate
-    from dotrix_backend.modules.agents.service import AgentService
+    from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
+    from dotrix_backend.modules.intelligence.agents.service import AgentService
 
     run, sessions, secrets = nova_pilot_world
     item = await submit(sessions, run)
@@ -375,8 +384,8 @@ async def test_new_message_retires_unconfirmed_steering_of_abandoned_limit_turn(
 @pytest.mark.parametrize("runtime", [ChatRuntime.DEEPAGENTS, ChatRuntime.FX])
 @pytest.mark.parametrize("error_kind", ["model_limit", "interrupted"])
 async def test_only_resumable_failures_keep_follow_ups_waiting(nova_pilot_world, monkeypatch, runtime, error_kind):
-    from dotrix_backend.modules.agents.schemas import RunCreate
-    from dotrix_backend.modules.agents.service import AgentService, ThreadBusy
+    from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
+    from dotrix_backend.modules.intelligence.agents.service import AgentService, ThreadBusy
 
     run, sessions, secrets = nova_pilot_world
     first = await submit(sessions, run, "First follow-up", "queue")
@@ -408,7 +417,7 @@ async def test_only_resumable_failures_keep_follow_ups_waiting(nova_pilot_world,
 
 @pytest.mark.parametrize("limited", [True, False])
 async def test_failure_reconciles_checkpointed_steering_before_marking_it_rejected(nova_pilot_world, limited):
-    from dotrix_backend.modules.agents.usage import TokenUsage
+    from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
 
     class ProviderFailure(Exception):
         pass
@@ -462,7 +471,7 @@ async def test_failure_reconciles_checkpointed_steering_before_marking_it_reject
 
 
 async def test_unreadable_checkpoint_does_not_claim_steering_was_rejected(nova_pilot_world):
-    from dotrix_backend.modules.agents.usage import TokenUsage
+    from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
 
     run, sessions, secrets = nova_pilot_world
     item = await submit(sessions, run)
@@ -480,7 +489,7 @@ async def test_unreadable_checkpoint_does_not_claim_steering_was_rejected(nova_p
 
 
 async def test_runner_failure_uses_its_restored_graph_to_accept_checkpointed_steering(nova_pilot_world):
-    from dotrix_backend.modules.agents.llm import ModelChoice
+    from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
 
     class Limited(ScriptedChatModel):
         def _generate(self, *args, **kwargs):

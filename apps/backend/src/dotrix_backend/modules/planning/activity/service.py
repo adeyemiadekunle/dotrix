@@ -10,15 +10,19 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.agents.models import AgentApproval, AgentRun, ApprovalStatus
-from dotrix_backend.modules.agents.privacy import runs_visible_to
-from dotrix_backend.modules.issues.models import Issue, IssueEvent
+from dotrix_backend.modules.intelligence.agents.models import (
+    AgentApproval,
+    AgentRun,
+    ApprovalStatus,
+)
+from dotrix_backend.modules.intelligence.agents.privacy import runs_visible_to
 from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, KnowledgeVersion
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission, can
+from dotrix_backend.modules.planning.issues.models import Issue, IssueEvent
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 
 from .schemas import ActivityItem, ActivityKind
 

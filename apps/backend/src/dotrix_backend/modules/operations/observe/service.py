@@ -12,17 +12,17 @@ from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agents.models import ACTIVE_STATUSES, AgentRun, RunStatus
-from dotrix_backend.modules.agents.privacy import runs_visible_to
-from dotrix_backend.modules.coding.models import ACTIVE as CODING_ACTIVE
-from dotrix_backend.modules.coding.models import WAITING as CODING_WAITING
-from dotrix_backend.modules.coding.models import CodingRun, CodingRunner, CodingRunStatus
-from dotrix_backend.modules.coding.service import visible_runs
-from dotrix_backend.modules.documents.models import Document
+from dotrix_backend.modules.execution.coding.models import ACTIVE as CODING_ACTIVE
+from dotrix_backend.modules.execution.coding.models import WAITING as CODING_WAITING
+from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunner, CodingRunStatus
+from dotrix_backend.modules.execution.coding.service import visible_runs
 from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import visible_to
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.intelligence.agents.models import ACTIVE_STATUSES, AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.agents.privacy import runs_visible_to
+from dotrix_backend.modules.knowledge.documents.models import Document
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 
 from .schemas import (
     ObserveCounts,

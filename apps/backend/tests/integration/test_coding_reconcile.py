@@ -6,10 +6,10 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.modules.agents.queue import RunQueue
-from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import RunDispatcher
+from dotrix_backend.modules.intelligence.agents.queue import RunQueue
 
 from .test_observe import _coding_run, _personal_ws
 

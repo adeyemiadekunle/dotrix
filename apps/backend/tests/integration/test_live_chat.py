@@ -11,8 +11,8 @@ from apps.backend.tests.integration.test_fx_changes import _file, _has_fx, fx_ch
 from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401  (a fixture)
 )
-from dotrix_backend.modules.agents.llm import settings_model_factory
-from dotrix_backend.modules.model_keys.models import UserModelKey
+from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
+from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
 
 LIVE = {"anthropic": ("DOTRIX_LIVE_ANTHROPIC_API_KEY", "anthropic:claude-haiku-5-5"),
         "openai": ("DOTRIX_LIVE_OPENAI_API_KEY", "openai:gpt-5.5"),

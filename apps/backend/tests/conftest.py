@@ -37,11 +37,11 @@ from dotrix_backend.core.storage import MemoryBlobStorage, get_storage, optional
 from dotrix_backend.db.session import get_session
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
-from dotrix_backend.modules.agents.llm import ModelChoice, ModelUnavailable
-from dotrix_backend.modules.agents.runner import AgentRunner
-from dotrix_backend.modules.auth.schemas import TermsVersion
-from dotrix_backend.modules.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.workspaces.models import Membership, Role
+from dotrix_backend.modules.identity.auth.schemas import TermsVersion
+from dotrix_backend.modules.intelligence.agents.llm import ModelChoice, ModelUnavailable
+from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine.testing import ScriptedChatModel
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]

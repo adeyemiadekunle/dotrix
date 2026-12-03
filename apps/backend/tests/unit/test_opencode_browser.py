@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_backend.modules.coding import tools
+from dotrix_backend.modules.execution.coding import tools
 
 OPENCODE = os.environ.get("DOTRIX_TEST_OPENCODE") or shutil.which("opencode")
 MCP = os.environ.get("DOTRIX_TEST_PLAYWRIGHT_MCP") or shutil.which("playwright-mcp")

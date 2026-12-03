@@ -22,10 +22,10 @@ from sqlalchemy import and_, delete, exists, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, NotFound
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.issues.models import Issue, IssueDependency, IssueStatus
+from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile
-from dotrix_backend.modules.projects.models import Project
+from dotrix_backend.modules.planning.issues.models import Issue, IssueDependency, IssueStatus
+from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.graph import find_references, folder
 
 from .models import EdgeKind, EdgeOrigin, GraphEdge, GraphNode, NodeKind

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.coding.models import (
+from dotrix_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingRun,
     CodingRunner,

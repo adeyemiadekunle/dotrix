@@ -224,7 +224,7 @@ def github_remote(app: object) -> Remote:
 
 
 def build_checkouts(settings: Settings) -> CodeCheckouts:
-    from dotrix_backend.modules.connectors.github_app import GitHubAppClient
+    from dotrix_backend.modules.integrations.connectors.github_app import GitHubAppClient
 
     app = GitHubAppClient(settings)
     return CodeCheckouts(

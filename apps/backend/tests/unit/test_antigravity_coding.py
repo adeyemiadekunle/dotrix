@@ -5,9 +5,9 @@ import json
 from types import SimpleNamespace
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding import capabilities
-from dotrix_backend.modules.coding.models import CodingAgent, CodingLocation
-from dotrix_backend.modules.coding.tools import (
+from dotrix_backend.modules.execution.coding import capabilities
+from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
+from dotrix_backend.modules.execution.coding.tools import (
     Antigravity,
     Usage,
     choose_agent,

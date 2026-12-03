@@ -26,13 +26,13 @@ from dotrix_backend.core.errors import Conflict, DomainError, NotFound, Unproces
 from dotrix_backend.core.jobs import Jobs
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage
-from dotrix_backend.modules.audit.service import AuditLog
+from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
-from dotrix_backend.modules.workspaces.storage import ensure_room
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.workspace.workspaces.storage import ensure_room
 from dotrix_engine.ingest import SUPPORTED_EXTENSIONS, UnsupportedDocument, to_markdown
 
 from .models import Document, DocumentStatus

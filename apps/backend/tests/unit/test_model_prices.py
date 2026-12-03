@@ -1,7 +1,7 @@
 import json
 
 from dotrix_backend.core.model_prices import cost_of
-from dotrix_backend.modules.coding.tools import FX_PROVIDERS, Codex, Fx, Usage
+from dotrix_backend.modules.execution.coding.tools import FX_PROVIDERS, Codex, Fx, Usage
 
 
 def test_a_turn_is_priced_by_its_fresh_cached_and_written_tokens() -> None:

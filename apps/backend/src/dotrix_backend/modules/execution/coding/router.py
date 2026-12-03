@@ -13,15 +13,15 @@ from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.jobs import Jobs, get_jobs
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.storage import BlobStorage, get_storage, optional_storage
-from dotrix_backend.modules.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.connectors.github_app import GitHubApp, get_github_app
-from dotrix_backend.modules.projects.deps import (
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp, get_github_app
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
+from dotrix_backend.modules.workspace.projects.deps import (
     ProjectAccess,
     ProjectViewer,
     require_project_permission,
 )
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from . import inputs
 from .environments import EnvironmentRead, EnvironmentSave, profile, require_approved_image
@@ -569,9 +569,9 @@ async def set_cloud_environment(data: EnvironmentSave, access: ProjectNetworkEdi
     from sqlalchemy import select
 
     from dotrix_backend.core.errors import Conflict
-    from dotrix_backend.modules.audit.models import AuthorType
-    from dotrix_backend.modules.audit.service import AuditLog
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.governance.audit.models import AuthorType
+    from dotrix_backend.modules.governance.audit.service import AuditLog
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     project = await session.scalar(select(Project).where(
         Project.id == access.project.id, Project.workspace_id == access.member.workspace_id).with_for_update().execution_options(populate_existing=True))
@@ -586,7 +586,7 @@ async def set_cloud_environment(data: EnvironmentSave, access: ProjectNetworkEdi
     if clash:
         raise Conflict(f"{', '.join(clash)} is a host secret's name; a variable can't share it")
     if data.network is not None:  # first: a refusal (outside the workspace's limit) changes nothing
-        from dotrix_backend.modules.workspaces.models import Workspace
+        from dotrix_backend.modules.workspace.workspaces.models import Workspace
 
         SandboxNetwork(session).change_project(access.member, project, data.network,
                                                await session.get(Workspace, access.member.workspace_id))

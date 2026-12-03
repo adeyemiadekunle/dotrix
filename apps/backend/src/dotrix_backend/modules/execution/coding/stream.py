@@ -18,7 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from dotrix_backend.core.errors import NotFound
-from dotrix_backend.modules.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 
 from .live import LiveReplies
 from .models import CodingRun, CodingRunStatus

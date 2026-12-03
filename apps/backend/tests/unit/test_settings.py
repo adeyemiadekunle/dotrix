@@ -4,8 +4,8 @@ from fastapi import Response
 from pydantic import ValidationError
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.schemas import TokenPair
-from dotrix_backend.modules.web.session import set_session
+from dotrix_backend.modules.identity.auth.schemas import TokenPair
+from dotrix_backend.modules.identity.web.session import set_session
 
 BASE = {
     "database_url": "postgresql+asyncpg://localhost/unused",

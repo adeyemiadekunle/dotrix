@@ -12,9 +12,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import NotFound, Unprocessable
-from dotrix_backend.modules.audit.service import AuditLog
+from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_engine.contracts import AgentSpec
 
 from .models import AgentPreference, AgentPreferenceVersion

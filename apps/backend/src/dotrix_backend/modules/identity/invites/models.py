@@ -8,7 +8,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from dotrix_backend.db.base import Base, UUIDPrimaryKeyMixin, WorkspaceScopedMixin, str_enum
-from dotrix_backend.modules.workspaces.models import Role, Workspace
+from dotrix_backend.modules.workspace.workspaces.models import Role, Workspace
 
 
 class InviteKind(enum.StrEnum):

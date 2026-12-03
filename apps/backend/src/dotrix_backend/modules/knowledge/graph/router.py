@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, status
 
 from dotrix_backend.api.deps import SessionDep
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.projects.deps import KnowledgeEditor, ProjectViewer
+from dotrix_backend.modules.workspace.projects.deps import KnowledgeEditor, ProjectViewer
 
 from .schemas import ImpactRead, LinkCreate, NeighborsRead, PathRead, StaleRead, SubgraphRead
 from .service import MAX_IMPACT_DEPTH, MAX_VIEW_DEPTH, GraphService, Linker

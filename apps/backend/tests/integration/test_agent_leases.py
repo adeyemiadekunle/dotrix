@@ -9,10 +9,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
 
-from dotrix_backend.modules.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.agents.storage_backend import PlatformKnowledgeBackend
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import expire_agent_leases
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.agents.storage_backend import PlatformKnowledgeBackend
 from dotrix_engine.testing import tool_call
 
 

@@ -21,19 +21,21 @@ from sqlalchemy.orm import selectinload
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, NotFound, Unprocessable
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.issues.models import Issue, IssueStatus
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.intelligence.model_keys.service import run_keys
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-from dotrix_backend.modules.model_keys.service import run_keys
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import visible_to
-from dotrix_backend.modules.search.embeddings import Embedder
-from dotrix_backend.modules.search.models import ChunkSource
-from dotrix_backend.modules.search.service import KnowledgeIndex
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.knowledge.search.embeddings import Embedder
+from dotrix_backend.modules.knowledge.search.models import ChunkSource
+from dotrix_backend.modules.knowledge.search.service import KnowledgeIndex
+from dotrix_backend.modules.planning.issues.models import Issue, IssueStatus
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_engine.contracts import AgentSpec
 
 from .board_tools import BoardContext, build_board_tools

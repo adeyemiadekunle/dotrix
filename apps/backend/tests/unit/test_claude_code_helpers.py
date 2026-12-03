@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_backend.modules.coding.tools import ClaudeCode, Usage
+from dotrix_backend.modules.execution.coding.tools import ClaudeCode, Usage
 
 CLAUDE = os.environ.get("DOTRIX_TEST_CLAUDE") or shutil.which("claude")
 PINNED = "2.1.323"

@@ -6,11 +6,11 @@ import pytest
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.workspaces.models import Workspace, WorkspaceKind
-from dotrix_backend.modules.workspaces.schemas import FirstWorkspaceChoice
-from dotrix_backend.modules.workspaces.service import WorkspaceService
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.workspaces.models import Workspace, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.schemas import FirstWorkspaceChoice
+from dotrix_backend.modules.workspace.workspaces.service import WorkspaceService
 
 URL = "/v1/me/onboarding-workspace"
 

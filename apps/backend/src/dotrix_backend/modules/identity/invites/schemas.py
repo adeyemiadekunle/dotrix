@@ -6,8 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from dotrix_backend.modules.auth.schemas import Email
-from dotrix_backend.modules.workspaces.models import Role, WorkspaceKind
+from dotrix_backend.modules.identity.auth.schemas import Email
+from dotrix_backend.modules.workspace.workspaces.models import Role, WorkspaceKind
 
 from .models import InviteKind
 

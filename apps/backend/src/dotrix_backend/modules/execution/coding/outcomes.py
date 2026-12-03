@@ -3,8 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
-from dotrix_backend.modules.issues.service import IssueService
-from dotrix_backend.modules.projects.deps import ProjectAccess
+from dotrix_backend.modules.planning.issues.service import IssueService
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 
 from .models import CodingRun, CodingRunStatus
 from .schemas import SharedCodingOutcomeRead

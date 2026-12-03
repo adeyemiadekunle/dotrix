@@ -14,7 +14,7 @@ from langchain_openai import ChatOpenAI
 from dotrix_backend.core.errors import DomainError, Unprocessable
 from dotrix_backend.core.model_providers import PROVIDERS, Provider
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.projects.models import Project
+from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.agent import native_web_search
 
 

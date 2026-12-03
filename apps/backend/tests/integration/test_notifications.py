@@ -4,7 +4,7 @@ import pytest
 from httpx import AsyncClient
 from langchain_core.messages import AIMessage
 
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 
 
@@ -209,7 +209,7 @@ async def _verify(db_session, *people) -> None:
 
     from sqlalchemy import update
 
-    from dotrix_backend.modules.auth.models import User
+    from dotrix_backend.modules.identity.auth.models import User
 
     await db_session.execute(update(User).where(User.id.in_([p.id for p in people])).values(email_verified_at=datetime.now(UTC)))
     await db_session.commit()
@@ -221,7 +221,7 @@ async def _a_minute_later(db_client: AsyncClient, db_session) -> None:
 
     from sqlalchemy import update
 
-    from dotrix_backend.modules.notifications.models import Notification
+    from dotrix_backend.modules.operations.notifications.models import Notification
 
     await db_session.execute(update(Notification).values(created_at=Notification.created_at - timedelta(minutes=2)))
     await db_session.commit()
@@ -271,9 +271,9 @@ async def test_daily_digest_off_and_read(world, db_client: AsyncClient, agent_sc
 
     from sqlalchemy import update
 
-    from dotrix_backend.modules.auth.models import User
-    from dotrix_backend.modules.notifications.emails import NotificationEmails
-    from dotrix_backend.modules.notifications.models import Notification
+    from dotrix_backend.modules.identity.auth.models import User
+    from dotrix_backend.modules.operations.notifications.emails import NotificationEmails
+    from dotrix_backend.modules.operations.notifications.models import Notification
 
     ada, _, cat, _, ws, base = await world()
     await _verify(db_session, ada, cat)
@@ -349,8 +349,8 @@ async def test_a_crash_while_emailing_does_not_email_everyone_again(world, db_cl
 
     from sqlalchemy import func, select, update
 
-    from dotrix_backend.modules.notifications.emails import NotificationEmails
-    from dotrix_backend.modules.notifications.models import Notification
+    from dotrix_backend.modules.operations.notifications.emails import NotificationEmails
+    from dotrix_backend.modules.operations.notifications.models import Notification
 
     ada, bob, cat, _, _, base = await world()
     await _verify(db_session, ada, bob, cat)

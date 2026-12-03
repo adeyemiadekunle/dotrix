@@ -9,9 +9,9 @@ import pytest
 from httpx import AsyncClient
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.github import GitHubOAuth, get_github
-from dotrix_backend.modules.auth.schemas import TermsVersion
-from dotrix_backend.modules.web.session import SharedRefresh
+from dotrix_backend.modules.identity.auth.github import GitHubOAuth, get_github
+from dotrix_backend.modules.identity.auth.schemas import TermsVersion
+from dotrix_backend.modules.identity.web.session import SharedRefresh
 
 WEB = {"X-Requested-With": "dotrix-web"}
 PASSWORD = "correct horse battery"

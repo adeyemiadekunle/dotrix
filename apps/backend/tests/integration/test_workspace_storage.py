@@ -114,7 +114,7 @@ async def test_duplicate_is_refused_when_it_would_not_fit(db_client: AsyncClient
 async def test_a_workspace_limit_overrides_the_setting_both_ways(
     db_client: AsyncClient, db_session, world, limit
 ) -> None:
-    from dotrix_backend.modules.workspaces.models import Workspace
+    from dotrix_backend.modules.workspace.workspaces.models import Workspace
 
     limit(1)
     ada, team, base = await world()
@@ -173,7 +173,7 @@ async def test_over_the_limit_still_reads_downloads_and_deletes(
 async def test_moving_a_project_needs_room_in_the_destination(
     db_client: AsyncClient, world, limit, db_session
 ) -> None:
-    from dotrix_backend.modules.workspaces.models import Workspace
+    from dotrix_backend.modules.workspace.workspaces.models import Workspace
 
     limit(0)
     ada, team, base = await world()

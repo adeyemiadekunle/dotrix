@@ -6,15 +6,15 @@ from datetime import UTC, datetime, timedelta
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.agents.models import AgentRun, RunKind, RunStatus
-from dotrix_backend.modules.coding.models import (
+from dotrix_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingLocation,
     CodingRun,
     CodingRunStatus,
 )
 from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunKind, RunStatus
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 
 def _chat_run(ws: str, project: str, ada, **kw) -> AgentRun:

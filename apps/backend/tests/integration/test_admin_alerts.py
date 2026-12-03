@@ -10,10 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dotrix_backend.core.email import EmailMessage, EmailSendError, OutboxEmailSender
 from dotrix_backend.core.jobs import JobContext
 from dotrix_backend.jobs import check_operator_alerts
-from dotrix_backend.modules.admin.alerts import conditions, evaluate
-from dotrix_backend.modules.admin.models import AdminAlert, AdminUser
-from dotrix_backend.modules.admin.schemas import DependencyCheck, PlatformHealth, StuckRun
-from dotrix_backend.modules.agents.models import RunStatus
+from dotrix_backend.modules.intelligence.agents.models import RunStatus
+from dotrix_backend.modules.operations.admin.alerts import conditions, evaluate
+from dotrix_backend.modules.operations.admin.models import AdminAlert, AdminUser
+from dotrix_backend.modules.operations.admin.schemas import (
+    DependencyCheck,
+    PlatformHealth,
+    StuckRun,
+)
 
 from .test_observe import _chat_run
 

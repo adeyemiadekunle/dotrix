@@ -9,20 +9,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.agents.models import (
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.identity.auth.repository import UserRepository
+from dotrix_backend.modules.integrations.connectors.import_models import GitHubImportedIssue
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
+from dotrix_backend.modules.intelligence.agents.models import (
     ACTIVE_STATUSES,
     AgentApproval,
     AgentRun,
     AgentRunOutput,
     ChatPublication,
 )
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.auth.repository import UserRepository
-from dotrix_backend.modules.connectors.import_models import GitHubImportedIssue
-from dotrix_backend.modules.connectors.models import ConnectedRepo
-from dotrix_backend.modules.documents.models import Document
-from dotrix_backend.modules.issues.models import (
+from dotrix_backend.modules.intelligence.research.models import ResearchSource
+from dotrix_backend.modules.knowledge.documents.models import Document
+from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, KnowledgeVersion
+from dotrix_backend.modules.knowledge.repo_knowledge.models import (
+    RepoBaselineReview,
+    RepoPath,
+    RepoSnapshot,
+)
+from dotrix_backend.modules.knowledge.search.models import KnowledgeChunk
+from dotrix_backend.modules.knowledge.service import KnowledgeService
+from dotrix_backend.modules.planning.issues.models import (
     Issue,
     IssueAttachment,
     IssueEvent,
@@ -30,15 +39,10 @@ from dotrix_backend.modules.issues.models import (
     IssueStar,
     IssueWatcher,
 )
-from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, KnowledgeVersion
-from dotrix_backend.modules.knowledge.service import KnowledgeService
-from dotrix_backend.modules.repo_knowledge.models import RepoBaselineReview, RepoPath, RepoSnapshot
-from dotrix_backend.modules.research.models import ResearchSource
-from dotrix_backend.modules.search.models import KnowledgeChunk
-from dotrix_backend.modules.workspaces.models import Membership, Role, WorkspaceKind
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
-from dotrix_backend.modules.workspaces.storage import ensure_room, project_bytes
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.workspace.workspaces.storage import ensure_room, project_bytes
 from dotrix_engine.layout import skeleton
 
 from .models import Project, ProjectAccessLevel, ProjectMember, ProjectStar

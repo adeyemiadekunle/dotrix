@@ -8,10 +8,10 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from dotrix_backend.api.deps import SessionDep
 from dotrix_backend.core.errors import Conflict, Unprocessable
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.agents.router import Agents
-from dotrix_backend.modules.agents.schemas import AgentRunRead
-from dotrix_backend.modules.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.projects.deps import KnowledgeEditor, ProjectViewer
+from dotrix_backend.modules.intelligence.agents.router import Agents
+from dotrix_backend.modules.intelligence.agents.schemas import AgentRunRead
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
+from dotrix_backend.modules.workspace.projects.deps import KnowledgeEditor, ProjectViewer
 
 from .baseline import BaselineService
 from .models import PathStatus

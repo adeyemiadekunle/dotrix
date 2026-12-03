@@ -8,8 +8,8 @@ from langchain_core.messages import ToolMessage
 from apps.backend.tests.integration import test_live_scripts as benchmark
 from apps.backend.tests.integration.test_live_scripts import LARGE_FILES, MATCHES, RECORDS
 from apps.backend.tests.script_benchmark import instrument, result_bytes
-from dotrix_backend.modules.agents import scripts
-from dotrix_backend.modules.agents.usage import TokenUsage
+from dotrix_backend.modules.intelligence.agents import scripts
+from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
 from dotrix_engine.runtimes.fx import FxRuntime
 
 

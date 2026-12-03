@@ -20,7 +20,7 @@ from fastapi import Depends
 from dotrix_backend.api.deps import SettingsDep
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.github import API_URL, GitHubUnavailable
+from dotrix_backend.modules.identity.auth.github import API_URL, GitHubUnavailable
 
 HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 MAX_REPOS = 1_000  # per installation, in pages of 100

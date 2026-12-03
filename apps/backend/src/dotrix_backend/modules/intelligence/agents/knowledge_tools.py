@@ -9,12 +9,12 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 
+from dotrix_backend.modules.intelligence.rules.service import WorkspaceSkills
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.rules.service import WorkspaceSkills
-from dotrix_backend.modules.search.embeddings import Embedder
-from dotrix_backend.modules.search.models import ChunkSource
-from dotrix_backend.modules.search.service import KnowledgeIndex
+from dotrix_backend.modules.knowledge.search.embeddings import Embedder
+from dotrix_backend.modules.knowledge.search.models import ChunkSource
+from dotrix_backend.modules.knowledge.search.service import KnowledgeIndex
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_engine.knowledge_index import describe, find_section, sections
 from dotrix_engine.skills import SKILLS_FOLDER
 

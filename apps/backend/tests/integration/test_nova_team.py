@@ -10,10 +10,10 @@ from sqlalchemy import select
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict
-from dotrix_backend.modules.agents.delegation import DelegationService
-from dotrix_backend.modules.agents.models import AgentRun, RunKind, RunStatus, WorkMode
-from dotrix_backend.modules.coding.models import CodingAgent, CodingRun, CodingRunStatus
-from dotrix_backend.modules.workspaces.models import Membership, Role
+from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingRun, CodingRunStatus
+from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunKind, RunStatus, WorkMode
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
 from dotrix_engine.testing import tool_call
 
@@ -59,9 +59,9 @@ async def test_fixed_roster_and_nova_handles_specialist_mentions(nova_world, db_
 
 
 async def test_kai_guidance_is_protected_layered_and_versioned(nova_world, db_client, db_session, signup, add_member):
-    from dotrix_backend.modules.coding.brief import build_brief
-    from dotrix_backend.modules.issues.service import IssueService
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.execution.coding.brief import build_brief
+    from dotrix_backend.modules.planning.issues.service import IssueService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     person, workspace, project_data, url, base = nova_world
     workspace_kai = (await db_client.get(f"{url}/agents/coding-agent", headers=person.headers)).json()
@@ -102,7 +102,7 @@ async def test_kai_guidance_is_protected_layered_and_versioned(nova_world, db_cl
 
 
 async def test_permission_revocation_fails_child_and_wakes_parent(nova_world, db_client, db_session, monkeypatch):
-    from dotrix_backend.modules.agents.runner import _LEASE
+    from dotrix_backend.modules.intelligence.agents.runner import _LEASE
 
     root = await parent_run(db_session, nova_world)
     runner = db_client._transport.app.state.runner
@@ -151,8 +151,8 @@ async def test_checkpointed_child_result_returns_to_nova(nova_world, db_client, 
 
 
 async def test_specialist_models_are_pinned_before_settings_change(nova_world, db_client, agent_script, db_session, monkeypatch):
-    from dotrix_backend.modules.agent_definitions.models import AgentPreference
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.intelligence.agent_definitions.models import AgentPreference
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     root = await parent_run(db_session, nova_world)
     project = await db_session.get(Project, root.project_id)
@@ -193,9 +193,9 @@ async def test_specialist_models_are_pinned_before_settings_change(nova_world, d
 
 
 async def test_pinned_specialist_does_not_require_new_project_model_key(nova_world, db_client, agent_script, db_session, monkeypatch):
-    from dotrix_backend.modules.agents import llm
-    from dotrix_backend.modules.agents import runner as runner_module
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.intelligence.agents import llm
+    from dotrix_backend.modules.intelligence.agents import runner as runner_module
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     root = await parent_run(db_session, nova_world)
     project = await db_session.get(Project, root.project_id)
@@ -349,7 +349,7 @@ async def test_private_child_activity_and_cancellation(nova_world, db_client, db
 
 @pytest.mark.parametrize("status", [CodingRunStatus.PR_OPENED, CodingRunStatus.FAILED])
 async def test_coding_outcomes_and_juno_return_once_to_original_chat(nova_world, db_client, db_session, agent_script, status):
-    from dotrix_backend.modules.agents.coding_outcomes import (
+    from dotrix_backend.modules.intelligence.agents.coding_outcomes import (
         start_ready_outcomes,
         sync_coding_outcomes,
     )
@@ -430,7 +430,7 @@ async def test_a_turn_waiting_on_the_person_is_reported_in_the_original_chat(
     """Phase 2: Kai's checked changes waiting to be accepted, or a turn needing recovery, is a
     decision for the person. Nova says so in the conversation that asked, without a review of
     unpublished work, and the turn's later outcome is still reported on its own."""
-    from dotrix_backend.modules.agents.coding_outcomes import sync_coding_outcomes
+    from dotrix_backend.modules.intelligence.agents.coding_outcomes import sync_coding_outcomes
 
     origin = await parent_run(db_session, nova_world)
     origin.status = RunStatus.COMPLETED
@@ -469,7 +469,7 @@ async def test_juno_review_from_a_conversation_is_posted_on_the_pr(
         nova_world, db_client, db_session, agent_script, monkeypatch):
     """Phase 2: Juno's review of a conversation's turn goes to GitHub like a standalone review,
     and Codes' review link opens the conversation where it was reported."""
-    from dotrix_backend.modules.agents.coding_outcomes import sync_coding_outcomes
+    from dotrix_backend.modules.intelligence.agents.coding_outcomes import sync_coding_outcomes
 
     origin = await parent_run(db_session, nova_world)
     origin.status = RunStatus.COMPLETED
@@ -498,7 +498,7 @@ async def test_juno_review_from_a_conversation_is_posted_on_the_pr(
 
 async def test_a_follow_up_turn_reports_its_own_outcome_in_the_same_chat(nova_world, db_client, db_session, agent_script):
     """Phase 2: each turn of a session started from a conversation comes back to it, once."""
-    from dotrix_backend.modules.agents.coding_outcomes import sync_coding_outcomes
+    from dotrix_backend.modules.intelligence.agents.coding_outcomes import sync_coding_outcomes
 
     origin = await parent_run(db_session, nova_world)
     origin.status = RunStatus.COMPLETED
@@ -519,7 +519,7 @@ async def test_a_follow_up_turn_reports_its_own_outcome_in_the_same_chat(nova_wo
 
 
 async def test_automatic_routing_uses_host_task_policy_and_pins_choices(nova_world, db_client, db_session):
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     root = await parent_run(db_session, nova_world)
     project = await db_session.get(Project, root.project_id)

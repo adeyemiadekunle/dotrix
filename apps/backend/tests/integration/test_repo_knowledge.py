@@ -9,8 +9,8 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import update
 
-from dotrix_backend.modules.code.checkouts import CodeCheckouts, RepoRef
-from dotrix_backend.modules.repo_knowledge.models import PathStatus, RepoPath
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts, RepoRef
+from dotrix_backend.modules.knowledge.repo_knowledge.models import PathStatus, RepoPath
 
 
 def _git(root: Path, *args: str) -> str:
@@ -248,9 +248,9 @@ async def test_a_page_goes_stale_when_the_code_it_cites_changes(
 async def test_runs_and_kai_start_from_the_repository_s_wiki(
     db_client: AsyncClient, github_world, github, origin: Path, agent_script
 ) -> None:
-    from dotrix_backend.modules.coding.brief import build_brief
-    from dotrix_backend.modules.issues.service import IssueService
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.execution.coding.brief import build_brief
+    from dotrix_backend.modules.planning.issues.service import IssueService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, kun, _ = await github_world()
     await _connect(db_client, ws, kun, ada.headers)
@@ -318,9 +318,9 @@ async def test_a_human_baseline_review_is_bound_to_evidence_and_never_edits_proj
 ) -> None:
     from sqlalchemy import func, select
 
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.repo_knowledge.models import RepoBaselineReview
-    from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.knowledge.repo_knowledge.models import RepoBaselineReview
+    from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, cat, ws, kun, _ = await github_world()
     project = f"{ws}/projects/{kun['id']}"
@@ -436,8 +436,8 @@ async def test_refresh_is_pinned_to_selected_wiki_pages_across_approval(
 
 
 async def test_human_context_is_available_before_an_inventory_exists(db_client, github_world):
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, kun, _ = await github_world()
     base = f"{ws}/projects/{kun['id']}/repository/knowledge"
@@ -459,9 +459,9 @@ async def test_intervening_shared_context_invalidates_an_open_review_and_blank_c
 ) -> None:
     from sqlalchemy import select
 
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.repo_knowledge.models import RepoBaselineReview
-    from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.knowledge.repo_knowledge.models import RepoBaselineReview
+    from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, kun, _ = await github_world()
     await _connect(db_client, ws, kun, ada.headers)
@@ -514,7 +514,7 @@ async def test_intervening_shared_context_invalidates_an_open_review_and_blank_c
 async def test_legacy_review_retries_preserve_context_without_rebinding_old_confirmations(db_client, github_world):
     from datetime import UTC, datetime
 
-    from dotrix_backend.modules.repo_knowledge.models import RepoBaselineReview
+    from dotrix_backend.modules.knowledge.repo_knowledge.models import RepoBaselineReview
 
     ada, _, ws, kun, _ = await github_world()
     base = f"{ws}/projects/{kun['id']}/repository/knowledge"

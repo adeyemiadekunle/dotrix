@@ -25,19 +25,23 @@ from uuid_utils.compat import uuid7
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.automations.events import record_event
-from dotrix_backend.modules.automations.models import AutomationEvent
-from dotrix_backend.modules.coding.models import CodingRun
-from dotrix_backend.modules.documents.service import safe_filename
+from dotrix_backend.modules.automation.automations.events import record_event
+from dotrix_backend.modules.automation.automations.models import AutomationEvent
+from dotrix_backend.modules.execution.coding.models import CodingRun
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.knowledge.documents.service import safe_filename
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.notifications.notify import Notifier
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository, visible_to
-from dotrix_backend.modules.workspaces.models import Membership, Role, WorkspaceKind
-from dotrix_backend.modules.workspaces.permissions import Permission, can, can_manage_issues
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
-from dotrix_backend.modules.workspaces.storage import ensure_room
+from dotrix_backend.modules.operations.notifications.notify import Notifier
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository, visible_to
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.permissions import (
+    Permission,
+    can,
+    can_manage_issues,
+)
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.workspace.workspaces.storage import ensure_room
 from dotrix_engine.contracts import AgentPolicy
 
 from .models import (

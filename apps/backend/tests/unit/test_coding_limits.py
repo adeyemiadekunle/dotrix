@@ -4,7 +4,7 @@ import asyncio
 import pytest
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding.slots import RunSlots, Stopped
+from dotrix_backend.modules.execution.coding.slots import RunSlots, Stopped
 
 
 def _settings(**values) -> Settings:

@@ -13,11 +13,11 @@ from typing import Any
 from pydantic import ValidationError
 
 from dotrix_backend.core.errors import DomainError
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.graph.schemas import LinkCreate, NodeRead
-from dotrix_backend.modules.graph.service import GraphService, Linker
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.knowledge.graph.schemas import LinkCreate, NodeRead
+from dotrix_backend.modules.knowledge.graph.service import GraphService, Linker
 from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 
 from .board_tools import BoardContext
 from .storage_backend import current_agent_role

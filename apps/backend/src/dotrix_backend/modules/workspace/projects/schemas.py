@@ -14,7 +14,7 @@ from pydantic import (
 )
 
 from dotrix_backend.core.model_providers import PROVIDERS
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 from .models import (
     PROJECT_ICONS,

@@ -25,38 +25,41 @@ BANNED = {
 
 BACKEND_MODULE_DOMAINS: dict[str, str] = {
     "identity": "identity",
+    "workspace": "workspace",
+    "knowledge": "knowledge",
+    "planning": "planning",
+    "intelligence": "intelligence",
+    "execution": "execution",
+    "automation": "automation",
+    "integrations": "integrations",
+    "governance": "governance",
+    "commercial": "commercial",
+    "operations": "operations",
+}
+
+BACKEND_SUBMODULE_DOMAINS: dict[str, str] = {
     "auth": "identity",
     "api_tokens": "identity",
     "invites": "identity",
     "web": "identity",
-    "workspace": "workspace",
     "workspaces": "workspace",
     "projects": "workspace",
-    "knowledge": "knowledge",
     "documents": "knowledge",
     "repo_knowledge": "knowledge",
     "graph": "knowledge",
     "search": "knowledge",
     "code": "knowledge",
-    "planning": "planning",
     "issues": "planning",
     "activity": "planning",
-    "intelligence": "intelligence",
     "agents": "intelligence",
     "agent_definitions": "intelligence",
     "rules": "intelligence",
     "research": "intelligence",
     "model_keys": "intelligence",
     "coding": "execution",
-    "execution": "execution",
-    "automation": "automation",
     "automations": "automation",
-    "integrations": "integrations",
     "connectors": "integrations",
-    "governance": "governance",
     "audit": "governance",
-    "commercial": "commercial",
-    "operations": "operations",
     "admin": "operations",
     "notifications": "operations",
     "observe": "operations",
@@ -174,23 +177,54 @@ def violations(source: str, banned: set[str]) -> list[tuple[int, str]]:
     return found
 
 
-def _module_targets(source: str, rel: Path) -> list[tuple[int, str]]:
+def _resolve_target(
+    mod_parts: list[str],
+    alias_name: str | None,
+    submodules: dict[str, str],
+) -> str | None:
+    if not mod_parts:
+        return alias_name.split(".")[0] if alias_name and alias_name != "*" else None
+    if len(mod_parts) >= 2 and mod_parts[1] in submodules:
+        return mod_parts[1]
+    if len(mod_parts) == 1 and alias_name and alias_name != "*":
+        candidate = alias_name.split(".")[0]
+        if candidate in submodules:
+            return candidate
+    return mod_parts[0]
+
+
+def _module_targets(
+    source: str,
+    rel: Path,
+    submodules: dict[str, str] = BACKEND_SUBMODULE_DOMAINS,
+) -> list[tuple[int, str]]:
     targets: list[tuple[int, str]] = []
     for node in ast.walk(ast.parse(source)):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 parts = alias.name.split(".")
                 if len(parts) >= 3 and parts[0] == "dotrix_backend" and parts[1] == "modules":
-                    targets.append((node.lineno, parts[2]))
+                    tgt = _resolve_target(parts[2:], None, submodules)
+                    if tgt:
+                        targets.append((node.lineno, tgt))
         elif isinstance(node, ast.ImportFrom):
             if node.level == 0 and node.module:
                 parts = node.module.split(".")
                 if parts == ["dotrix_backend", "modules"]:
                     for alias in node.names:
-                        if alias.name != "*":
-                            targets.append((node.lineno, alias.name.split(".")[0]))
+                        tgt = _resolve_target([], alias.name, submodules)
+                        if tgt:
+                            targets.append((node.lineno, tgt))
                 elif len(parts) >= 3 and parts[0] == "dotrix_backend" and parts[1] == "modules":
-                    targets.append((node.lineno, parts[2]))
+                    if len(parts) == 3 and any(a.name.split(".")[0] in submodules for a in node.names):
+                        for alias in node.names:
+                            tgt = _resolve_target(parts[2:], alias.name, submodules)
+                            if tgt:
+                                targets.append((node.lineno, tgt))
+                    else:
+                        tgt = _resolve_target(parts[2:], None, submodules)
+                        if tgt:
+                            targets.append((node.lineno, tgt))
             elif node.level > 0 and len(rel.parts) >= 2:
                 # Resolve relative import base against `dotrix_backend/<rel.parent>`.
                 pkg_parts = list(rel.parts[:-1])
@@ -201,10 +235,19 @@ def _module_targets(source: str, rel: Path) -> list[tuple[int, str]]:
                     resolved = base + mod_parts
                     if resolved == ["modules"]:
                         for alias in node.names:
-                            if alias.name != "*":
-                                targets.append((node.lineno, alias.name.split(".")[0]))
+                            tgt = _resolve_target([], alias.name, submodules)
+                            if tgt:
+                                targets.append((node.lineno, tgt))
                     elif len(resolved) >= 2 and resolved[0] == "modules":
-                        targets.append((node.lineno, resolved[1]))
+                        if len(resolved) == 2 and any(a.name.split(".")[0] in submodules for a in node.names):
+                            for alias in node.names:
+                                tgt = _resolve_target(resolved[1:], alias.name, submodules)
+                                if tgt:
+                                    targets.append((node.lineno, tgt))
+                        else:
+                            tgt = _resolve_target(resolved[1:], None, submodules)
+                            if tgt:
+                                targets.append((node.lineno, tgt))
     return targets
 
 
@@ -216,6 +259,8 @@ def backend_domain_violations(
     allowlist: set[tuple[str, str]] = BACKEND_DOMAIN_ALLOWLIST,
 ) -> list[str]:
     errors: list[str] = []
+    submodules = BACKEND_SUBMODULE_DOMAINS if domains is BACKEND_MODULE_DOMAINS else {}
+    all_domains = {**submodules, **domains}
     modules_dir = backend_root / "modules"
     if modules_dir.is_dir():
         for entry in sorted(modules_dir.iterdir()):
@@ -235,8 +280,8 @@ def backend_domain_violations(
             if rel_posix == "db/models.py":
                 continue
             src_domain = area if area != "modules" else domains.get(rel.parts[1], "")
-            for line, tgt_mod in _module_targets(path.read_text(), rel):
-                tgt_domain = domains.get(tgt_mod, tgt_mod)
+            for line, tgt_mod in _module_targets(path.read_text(), rel, submodules):
+                tgt_domain = all_domains.get(tgt_mod, tgt_mod)
                 if area in ("core", "db"):
                     edge = (rel_posix, tgt_mod)
                     if edge in allowlist:

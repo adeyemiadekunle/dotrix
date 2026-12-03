@@ -27,15 +27,15 @@ from dotrix_backend.core.errors import Forbidden, NotFound, Unauthorized
 from dotrix_backend.core.jobs import Jobs, get_jobs
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.db.session import get_session
-from dotrix_backend.modules.api_tokens.models import Scope
-from dotrix_backend.modules.api_tokens.service import ApiTokenService, is_api_token
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.auth.repository import AuthSessionRepository, UserRepository
-from dotrix_backend.modules.web.session import ACCESS_COOKIE, require_web_header
-from dotrix_backend.modules.workspaces.availability import available
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.identity.api_tokens.models import Scope
+from dotrix_backend.modules.identity.api_tokens.service import ApiTokenService, is_api_token
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.identity.auth.repository import AuthSessionRepository, UserRepository
+from dotrix_backend.modules.identity.web.session import ACCESS_COOKIE, require_web_header
+from dotrix_backend.modules.workspace.workspaces.availability import available
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 
 def get_app_settings(request: Request) -> Settings:

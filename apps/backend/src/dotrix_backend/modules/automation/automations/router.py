@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, status
 
 from dotrix_backend.api.deps import SessionDep, SettingsDep
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.agents.router import get_runner
-from dotrix_backend.modules.agents.runner import AgentRunner
-from dotrix_backend.modules.projects.deps import ProjectManager, ProjectViewer
+from dotrix_backend.modules.intelligence.agents.router import get_runner
+from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
+from dotrix_backend.modules.workspace.projects.deps import ProjectManager, ProjectViewer
 
 from .schemas import AutomationCreate, AutomationRead, AutomationUpdate
 from .service import AutomationService

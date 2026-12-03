@@ -15,12 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core import email_templates
 from dotrix_backend.core.email import EmailMessage, EmailSender
-from dotrix_backend.modules.agents.models import AgentApproval, ApprovalStatus
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.coding.models import WAITING, CodingRun
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import visible_to
-from dotrix_backend.modules.workspaces.models import Membership, Workspace
+from dotrix_backend.modules.execution.coding.models import WAITING, CodingRun
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.intelligence.agents.models import AgentApproval, ApprovalStatus
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
 
 from .models import Notification, NotificationKind
 

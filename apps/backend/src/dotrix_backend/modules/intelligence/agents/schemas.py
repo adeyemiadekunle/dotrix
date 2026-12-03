@@ -6,8 +6,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from dotrix_backend.modules.coding.models import CodingRunStatus
-from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode
+from dotrix_backend.modules.execution.coding.models import CodingRunStatus
+from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
 from dotrix_engine.catalog import action_for
 from dotrix_engine.planning import ExecutionSpec
 

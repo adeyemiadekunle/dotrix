@@ -1,6 +1,10 @@
 """Layered guidance shared by project chat runtimes."""
+from dotrix_backend.modules.intelligence.rules.service import (
+    WorkspaceRules,
+    WorkspaceSkills,
+    layered,
+)
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-from dotrix_backend.modules.rules.service import WorkspaceRules, WorkspaceSkills, layered
 from dotrix_engine.layout import AGENTS
 from dotrix_engine.skills import (
     SKILLS_FOLDER,

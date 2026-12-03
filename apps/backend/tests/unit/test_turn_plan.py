@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from dotrix_backend.modules.coding.tools import (
+from dotrix_backend.modules.execution.coding.tools import (
     OPENCODE_PROVIDERS,
     Antigravity,
     ClaudeCode,
@@ -135,7 +135,7 @@ def test_add_events_preserves_latest_plan_beyond_rolling_window() -> None:
     from datetime import UTC, datetime
     from types import SimpleNamespace
 
-    from dotrix_backend.modules.coding.runner import MAX_EVENTS, add_events
+    from dotrix_backend.modules.execution.coding.runner import MAX_EVENTS, add_events
 
     now = datetime.now(UTC).isoformat()
     run = SimpleNamespace(

@@ -5,10 +5,10 @@ import json
 import uuid
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding import live as live_module
-from dotrix_backend.modules.coding.live import LiveWriter, MemoryLiveReplies
-from dotrix_backend.modules.coding.models import CodingAgent
-from dotrix_backend.modules.coding.tools import Usage, tool_for
+from dotrix_backend.modules.execution.coding import live as live_module
+from dotrix_backend.modules.execution.coding.live import LiveWriter, MemoryLiveReplies
+from dotrix_backend.modules.execution.coding.models import CodingAgent
+from dotrix_backend.modules.execution.coding.tools import Usage, tool_for
 
 
 def _settings() -> Settings:

@@ -1,7 +1,7 @@
 """Kai's helpers: the named workers Kai may start during a coding turn, in each coding engine's own terms.
 
 Dotrix defines them once (`WORKERS`, in fx's terms: an agent profile each); the cloud adapters
-(`dotrix_backend.modules.coding.tools`) and the local runner (`dotrix_cli.runner`) hand them to their engine:
+(`dotrix_backend.modules.execution.coding.tools`) and the local runner (`dotrix_cli.runner`) hand them to their engine:
 
 - fx: agent profiles, written by its driver for a new session and kept with it.
 - Claude Code: `--agents`, a subagent each (`claude_agents`).

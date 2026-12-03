@@ -28,12 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Unprocessable
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.model_keys.schemas import ModelEffortRead
-from dotrix_backend.modules.model_keys.service import PersonalKeys, effort_read
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.workspaces.models import Membership, Workspace
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.intelligence.model_keys.schemas import ModelEffortRead
+from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys, effort_read
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
 from dotrix_engine.coding_helpers import READ, READ_LIMITS, WORKER_NAMES, WORKERS
 
 from .models import CodingAgent

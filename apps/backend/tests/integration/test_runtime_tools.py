@@ -29,11 +29,12 @@ from dotrix_backend.core.security import create_access_token
 from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
-from dotrix_backend.modules.agent_definitions.models import AgentPreference
-from dotrix_backend.modules.agents import fx_pilot, runtime_journal, runtime_tools
-from dotrix_backend.modules.agents.delegation import DelegationService
-from dotrix_backend.modules.agents.llm import ModelUnavailable
-from dotrix_backend.modules.agents.models import (
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.intelligence.agent_definitions.models import AgentPreference
+from dotrix_backend.modules.intelligence.agents import fx_pilot, runtime_journal, runtime_tools
+from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
+from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
+from dotrix_backend.modules.intelligence.agents.models import (
     AgentRun,
     AgentRuntimeBinding,
     AgentRuntimeCheckpoint,
@@ -43,19 +44,26 @@ from dotrix_backend.modules.agents.models import (
     RunStatus,
     WorkMode,
 )
-from dotrix_backend.modules.agents.runner import AgentRunner
-from dotrix_backend.modules.agents.runtime_journal import JournalFenced, RuntimeJournal
-from dotrix_backend.modules.agents.runtime_sessions import (
+from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
+from dotrix_backend.modules.intelligence.agents.runtime_journal import JournalFenced, RuntimeJournal
+from dotrix_backend.modules.intelligence.agents.runtime_sessions import (
     RuntimeIdentity,
     bind_runtime_session,
     get_runtime_session,
 )
-from dotrix_backend.modules.agents.runtime_tools import RuntimeRunScope, scoped_knowledge_tools
-from dotrix_backend.modules.auth.models import User
+from dotrix_backend.modules.intelligence.agents.runtime_tools import (
+    RuntimeRunScope,
+    scoped_knowledge_tools,
+)
+from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
 from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.model_keys.models import UserModelKey
-from dotrix_backend.modules.projects.models import Project, ProjectSource
-from dotrix_backend.modules.workspaces.models import Membership, Role, Workspace, WorkspaceKind
+from dotrix_backend.modules.workspace.projects.models import Project, ProjectSource
+from dotrix_backend.modules.workspace.workspaces.models import (
+    Membership,
+    Role,
+    Workspace,
+    WorkspaceKind,
+)
 from dotrix_engine.builtins import builtin
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
 from dotrix_engine.runtimes import (
@@ -373,8 +381,8 @@ async def test_runtime_journal_rejects_unreadable_data_and_oversize_writes(journ
 
 @pytest.mark.parametrize("settlement", ["completion", "sweep", "expired"])
 async def test_failed_fx_parent_cancels_its_unstarted_specialists(journal_world, settlement):
-    from dotrix_backend.modules.agents.coding_outcomes import sweep_team
     from dotrix_backend.modules.execution.service import expire_agent_leases
+    from dotrix_backend.modules.intelligence.agents.coding_outcomes import sweep_team
 
     run, sessions, secrets, _, _ = journal_world
     stopped = []
@@ -409,7 +417,7 @@ async def test_failed_fx_parent_cancels_its_unstarted_specialists(journal_world,
 
 
 async def test_fx_delegation_cannot_commit_after_its_lease_expires(journal_world, monkeypatch):
-    from dotrix_backend.modules.agents import delegation
+    from dotrix_backend.modules.intelligence.agents import delegation
 
     run, sessions, secrets, _, _ = journal_world
     async with sessions() as session:
@@ -737,7 +745,7 @@ async def test_binding_requires_current_membership_and_an_unexpired_lease(runtim
 
 
 async def test_binding_does_not_commit_if_the_lease_expires_during_policy_lookup(runtime_world, db_session, monkeypatch):
-    from dotrix_backend.modules.agents import runtime_sessions
+    from dotrix_backend.modules.intelligence.agents import runtime_sessions
 
     _, _, _, run, scope, sessions = runtime_world
     run.lease_expires_at = datetime.now(UTC) + timedelta(seconds=2)
@@ -1203,7 +1211,7 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
         assert default.json()["reply"] == "Default DeepAgents answer"
         # Production runner (settings_model_factory): new interactive project conversations default to fx
         # when the model's provider is supported by fx and has a personal key.
-        from dotrix_backend.modules.agents.llm import settings_model_factory
+        from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
 
         runner.model_factory = settings_model_factory(settings)
         with model_server() as url:
@@ -1462,7 +1470,7 @@ async def test_fx_handoff_uses_the_real_delegation_scheduler(runtime_world, db_s
 
 
 async def test_fx_context_guidance_is_private_encrypted_and_stable_on_recovery(nova_pilot_world, monkeypatch):
-    from dotrix_backend.modules.rules.models import WorkspaceRule
+    from dotrix_backend.modules.intelligence.rules.models import WorkspaceRule
     from dotrix_engine.runtimes import TurnResult
 
     run, sessions, secrets = nova_pilot_world
@@ -1516,7 +1524,7 @@ async def test_fx_context_guidance_is_private_encrypted_and_stable_on_recovery(n
 
 
 async def test_fx_project_reads_share_builders_and_recheck_access(runtime_world, db_session):
-    from dotrix_backend.modules.agents.runtime_tools import scoped_project_tools
+    from dotrix_backend.modules.intelligence.agents.runtime_tools import scoped_project_tools
 
     _, _, _, run, scope, sessions = runtime_world
     run.agent = None
@@ -1544,7 +1552,7 @@ async def test_fx_project_reads_share_builders_and_recheck_access(runtime_world,
 
 
 async def test_fx_code_and_web_reads_are_filtered_and_cannot_return_after_revocation(runtime_world, db_session):
-    from dotrix_backend.modules.agents.runtime_tools import scoped_project_tools
+    from dotrix_backend.modules.intelligence.agents.runtime_tools import scoped_project_tools
 
     _, _, _, run, scope, sessions = runtime_world
     run.agent = None

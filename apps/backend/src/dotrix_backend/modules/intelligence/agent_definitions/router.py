@@ -10,11 +10,11 @@ from fastapi import APIRouter, Depends, Path, status
 
 from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.agents.llm import available_models
-from dotrix_backend.modules.model_keys.deps import Connected
-from dotrix_backend.modules.projects.deps import ProjectManager, ProjectViewer
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.intelligence.agents.llm import available_models
+from dotrix_backend.modules.intelligence.model_keys.deps import Connected
+from dotrix_backend.modules.workspace.projects.deps import ProjectManager, ProjectViewer
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from .preferences import AgentPreferences
 from .schemas import (

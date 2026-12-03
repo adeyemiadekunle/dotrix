@@ -11,8 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import NotFound
-from dotrix_backend.modules.auth.github import GitHubUnavailable
-from dotrix_backend.modules.connectors.models import ConnectedRepo, GitHubInstallation
+from dotrix_backend.modules.identity.auth.github import GitHubUnavailable
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
 
 from .checkouts import CheckoutError, CodeCheckouts, RepoRef
 

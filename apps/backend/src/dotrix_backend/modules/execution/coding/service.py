@@ -17,32 +17,49 @@ from dotrix_backend.core.errors import Conflict, DomainError, Forbidden, NotFoun
 from dotrix_backend.core.jobs import Jobs, QueuedJobs
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage, StorageUnavailable
-from dotrix_backend.modules.agents.queue import RunQueue
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.connectors.github_app import GitHubApp, GitHubAppClient
-from dotrix_backend.modules.connectors.models import ConnectedRepo
-from dotrix_backend.modules.connectors.service import ConnectorService
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
-from dotrix_backend.modules.issues.models import AgentAssignee, Issue, IssueStatus, IssueType
-from dotrix_backend.modules.issues.schemas import IssueRead, IssueUpdate
-from dotrix_backend.modules.issues.service import IssueActor, IssueService, can_code_team_issue
-from dotrix_backend.modules.model_keys.service import PersonalKeys, effort_read, run_keys
-from dotrix_backend.modules.notifications.notify import Notifier
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository, visible_to
-from dotrix_backend.modules.workspaces.approval_modes import ApprovalMode, effective, goes_through
-from dotrix_backend.modules.workspaces.models import Membership, Workspace, WorkspaceKind
-from dotrix_backend.modules.workspaces.permissions import (
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp, GitHubAppClient
+from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
+from dotrix_backend.modules.integrations.connectors.service import ConnectorService
+from dotrix_backend.modules.intelligence.agents.queue import RunQueue
+from dotrix_backend.modules.intelligence.model_keys.service import (
+    PersonalKeys,
+    effort_read,
+    run_keys,
+)
+from dotrix_backend.modules.operations.notifications.notify import Notifier
+from dotrix_backend.modules.planning.issues.models import (
+    AgentAssignee,
+    Issue,
+    IssueStatus,
+    IssueType,
+)
+from dotrix_backend.modules.planning.issues.schemas import IssueRead, IssueUpdate
+from dotrix_backend.modules.planning.issues.service import (
+    IssueActor,
+    IssueService,
+    can_code_team_issue,
+)
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository, visible_to
+from dotrix_backend.modules.workspace.workspaces.approval_modes import (
+    ApprovalMode,
+    effective,
+    goes_through,
+)
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.permissions import (
     Permission,
     can,
     can_approve_others,
     can_approve_run,
 )
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from . import guard
 from .brief import build_brief, with_task
@@ -299,7 +316,7 @@ class CodingService:
         """Freeze the selected private plan into the brief shown for approval."""
         if plan_id is None:
             return
-        from dotrix_backend.modules.agents.models import AgentRun, ConversationPlan
+        from dotrix_backend.modules.intelligence.agents.models import AgentRun, ConversationPlan
 
         plan = await self.session.scalar(select(ConversationPlan).join(AgentRun, AgentRun.id == ConversationPlan.run_id).where(
             ConversationPlan.id == plan_id, ConversationPlan.workspace_id == access.project.workspace_id,
@@ -651,7 +668,11 @@ class CodingService:
             agent, model = selection or await self._selection(
                 project, member.user_id, location, agent=requested_agent, model=requested_model,
             )
-        from dotrix_backend.modules.agents.skill_snapshots import for_role, resolve, with_resources
+        from dotrix_backend.modules.intelligence.agents.skill_snapshots import (
+            for_role,
+            resolve,
+            with_resources,
+        )
 
         from .fences import fence
 

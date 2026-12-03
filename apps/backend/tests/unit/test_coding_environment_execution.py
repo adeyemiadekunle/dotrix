@@ -4,12 +4,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from dotrix_backend.modules.coding.runner import CodingWorker, RunFailed, _Stopped
-from dotrix_backend.modules.coding.sandbox import ExecResult
+from dotrix_backend.modules.execution.coding.runner import CodingWorker, RunFailed, _Stopped
+from dotrix_backend.modules.execution.coding.sandbox import ExecResult
 
 
 async def test_stop_cancels_setup_and_does_not_forward_command_output(monkeypatch):
-    monkeypatch.setattr("dotrix_backend.modules.coding.runner.STOP_POLL_SECONDS", 0.001)
+    monkeypatch.setattr("dotrix_backend.modules.execution.coding.runner.STOP_POLL_SECONDS", 0.001)
     events = []
 
     async def update(*args, **kwargs):
@@ -47,7 +47,7 @@ async def test_timeout_is_a_failure_and_output_is_not_in_the_error():
 
 async def test_pinning_an_image_does_not_mutate_the_shared_sandbox_factory():
     from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.coding.sandbox import OpenShellSandbox
+    from dotrix_backend.modules.execution.coding.sandbox import OpenShellSandbox
 
     sandbox = OpenShellSandbox(Settings(database_url="postgresql+asyncpg://localhost/unused",
         jwt_secret="test-only-secret-long-enough-for-settings", coding_image="dotrix-coding:latest"))

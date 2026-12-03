@@ -19,8 +19,11 @@ from dotrix_backend.api.deps import (
 from dotrix_backend.core import security
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.ratelimit import client_ip
-from dotrix_backend.modules.workspaces.schemas import FirstWorkspaceChoice, WorkspaceWithRole
-from dotrix_backend.modules.workspaces.service import WorkspaceService
+from dotrix_backend.modules.workspace.workspaces.schemas import (
+    FirstWorkspaceChoice,
+    WorkspaceWithRole,
+)
+from dotrix_backend.modules.workspace.workspaces.service import WorkspaceService
 
 from .github import GitHubDep
 from .limits import LOGIN, MAGIC_LINK, PASSWORD_RESET, SIGNUP, VERIFY_RESEND, ThrottleDep

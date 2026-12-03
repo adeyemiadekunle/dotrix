@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 
 @pytest.fixture
@@ -498,8 +498,8 @@ async def test_stopping_a_repeat_stops_the_next_one(project, db_client: AsyncCli
 
 
 def test_next_due_keeps_the_day_and_clamps_to_short_months() -> None:
-    from dotrix_backend.modules.issues.models import Recurrence
-    from dotrix_backend.modules.issues.service import next_due
+    from dotrix_backend.modules.planning.issues.models import Recurrence
+    from dotrix_backend.modules.planning.issues.service import next_due
 
     assert next_due(date(2026, 1, 31), Recurrence.MONTHLY) == date(2026, 2, 28)
     assert next_due(date(2026, 12, 15), Recurrence.MONTHLY) == date(2027, 1, 15)

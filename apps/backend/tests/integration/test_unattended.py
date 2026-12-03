@@ -6,8 +6,8 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.agents.unattended import Unattended, effective_specs
-from dotrix_backend.modules.workspaces.models import Membership, Role
+from dotrix_backend.modules.intelligence.agents.unattended import Unattended, effective_specs
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine.contracts import AgentPolicy, AgentSpec
 from dotrix_engine.testing import tool_call
 
@@ -154,7 +154,7 @@ async def test_an_automation_acts_unasked_only_with_its_own_switch(
 
 
 def _member(role: Role, permissions: list[str] | None = None) -> Membership:
-    from dotrix_backend.modules.workspaces.models import Workspace
+    from dotrix_backend.modules.workspace.workspaces.models import Workspace
 
     member = Membership(user_id=uuid.uuid4(), role=role)
     member.workspace = Workspace(member_permissions=permissions or [])

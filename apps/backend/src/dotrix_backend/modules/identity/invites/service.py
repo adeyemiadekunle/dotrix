@@ -17,13 +17,13 @@ from dotrix_backend.core.email import EmailSender
 from dotrix_backend.core.errors import Conflict, Forbidden, InvalidLink, NotFound
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.types import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.auth.repository import UserRepository
-from dotrix_backend.modules.workspaces.availability import require_teams
-from dotrix_backend.modules.workspaces.models import Membership, Role, WorkspaceKind
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
-from dotrix_backend.modules.workspaces.schemas import WorkspaceWithRole
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.identity.auth.repository import UserRepository
+from dotrix_backend.modules.workspace.workspaces.availability import require_teams
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Role, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.workspace.workspaces.schemas import WorkspaceWithRole
 
 from .models import Invite, InviteKind
 from .repository import InviteRepository

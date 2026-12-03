@@ -13,10 +13,10 @@ from arq.worker import Worker
 from httpx import AsyncClient
 from pydantic import Field
 
-from dotrix_backend.modules.agents.llm import ModelChoice
-from dotrix_backend.modules.agents.queue import RunQueue
-from dotrix_backend.modules.agents.runner import AgentRunner
-from dotrix_backend.modules.agents.streams import RedisRunStreams
+from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
+from dotrix_backend.modules.intelligence.agents.queue import RunQueue
+from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
+from dotrix_backend.modules.intelligence.agents.streams import RedisRunStreams
 from dotrix_backend.worker import run_agent
 from dotrix_engine.testing import ScriptedChatModel, tool_call
 
@@ -172,7 +172,7 @@ async def test_a_retried_step_does_not_resend_the_message(db_client: AsyncClient
 
     # Pretend the first attempt's outcome was never saved, then retry the job.
     runner: AgentRunner = db_client._transport.app.state.runner  # type: ignore[attr-defined]
-    from dotrix_backend.modules.agents.models import AgentRun, RunStatus
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 
     async with runner.session_factory() as session:
         row = await session.get(AgentRun, uuid.UUID(run["id"]))
@@ -190,8 +190,8 @@ async def test_a_run_whose_worker_stopped_goes_on_in_another(worker_mode, db_cli
 
     from sqlalchemy import update
 
-    from dotrix_backend.modules.agents.models import AgentRun, RunStatus
     from dotrix_backend.modules.execution.service import RunDispatcher, expire_agent_leases
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 
     ada, _, base, make_worker = await worker_mode()
     app = db_client._transport.app  # type: ignore[attr-defined]
@@ -220,9 +220,9 @@ async def test_a_follow_up_delivered_in_the_worker_gets_its_own_dispatch(
 ) -> None:
     from sqlalchemy import select
 
-    from dotrix_backend.modules.agents.models import AgentRun
     from dotrix_backend.modules.execution.models import RunDispatch
     from dotrix_backend.modules.execution.service import RunDispatcher
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun
 
     ada, _, base, make_worker = await worker_mode()
     agent_script.say("First answer.", "Second answer.")

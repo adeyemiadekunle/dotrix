@@ -9,12 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
 from dotrix_backend.core.types import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.github import GitHubClient
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repo_urls import normalize_repo_url
-from dotrix_backend.modules.workspaces.models import Membership
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.github import GitHubClient
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repo_urls import normalize_repo_url
+from dotrix_backend.modules.workspace.workspaces.models import Membership
 
 from .github_app import GitHubApp
 from .models import ConnectedRepo, GitHubInstallation

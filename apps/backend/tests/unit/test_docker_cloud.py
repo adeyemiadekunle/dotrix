@@ -14,10 +14,10 @@ import httpx
 import pytest
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding import docker_cloud
-from dotrix_backend.modules.coding.docker_cloud import DockerCloudSandbox, size_for
-from dotrix_backend.modules.coding.sandbox import SandboxError, build_sandbox
-from dotrix_backend.modules.coding.tools import ClaudeCode
+from dotrix_backend.modules.execution.coding import docker_cloud
+from dotrix_backend.modules.execution.coding.docker_cloud import DockerCloudSandbox, size_for
+from dotrix_backend.modules.execution.coding.sandbox import SandboxError, build_sandbox
+from dotrix_backend.modules.execution.coding.tools import ClaudeCode
 from dotrix_execution.providers import docker_cloud as exec_docker_cloud
 
 IMAGE = "docker.io/acme/dotrix-coding:0.1.0"
@@ -429,7 +429,7 @@ async def test_a_sandbox_that_fails_to_start_is_deleted_and_says_why(fake: FakeD
 async def test_host_secrets_are_docker_secrets_injected_into_their_hosts_requests_only(
     fake: FakeDockerCloud, repo: Path,
 ) -> None:
-    from dotrix_backend.modules.coding.secrets import HostSecret
+    from dotrix_backend.modules.execution.coding.secrets import HostSecret
 
     sandbox = _sandbox(fake)
     npm = HostSecret("NPM_TOKEN", "registry.npmjs.org", 443, "Authorization", "Bearer ", "npm-real-value", 1)
@@ -455,7 +455,7 @@ async def test_host_secrets_are_docker_secrets_injected_into_their_hosts_request
 
 
 async def test_host_secrets_need_docker_secret_injection(fake: FakeDockerCloud, repo: Path) -> None:
-    from dotrix_backend.modules.coding.secrets import HostSecret
+    from dotrix_backend.modules.execution.coding.secrets import HostSecret
 
     sandbox = _sandbox(fake, docker_cloud_key_injection=False)
     with pytest.raises(SandboxError, match="secret injection"):
@@ -467,7 +467,7 @@ async def test_host_secrets_need_docker_secret_injection(fake: FakeDockerCloud, 
 async def test_a_setup_only_secret_is_deleted_and_its_placeholder_gone_before_kai(
     fake: FakeDockerCloud, repo: Path,
 ) -> None:
-    from dotrix_backend.modules.coding.secrets import HostSecret
+    from dotrix_backend.modules.execution.coding.secrets import HostSecret
 
     sandbox = _sandbox(fake)
     setup = HostSecret("PYPI_TOKEN", "pypi.org", 443, "Authorization", "Bearer ", "pypi-value", 1, "setup")
@@ -484,7 +484,7 @@ async def test_a_setup_only_secret_is_deleted_and_its_placeholder_gone_before_ka
 
 
 async def test_a_setup_only_secret_that_wont_delete_raises(fake: FakeDockerCloud, repo: Path) -> None:
-    from dotrix_backend.modules.coding.secrets import HostSecret
+    from dotrix_backend.modules.execution.coding.secrets import HostSecret
 
     sandbox = _sandbox(fake)
     setup = HostSecret("PYPI_TOKEN", "pypi.org", 443, "Authorization", "Bearer ", "v", 1, "setup")

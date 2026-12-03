@@ -11,24 +11,26 @@ from sqlalchemy.orm import selectinload
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
-from dotrix_backend.modules.agent_definitions.preferences import preferences_for
-from dotrix_backend.modules.agent_definitions.repository import AgentDefinitionRepository
-from dotrix_backend.modules.agent_definitions.schemas import AgentRead
-from dotrix_backend.modules.agent_definitions.service import AgentDefinitionService
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.issues.service import IssueService
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.intelligence.agent_definitions.preferences import preferences_for
+from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    AgentDefinitionRepository,
+)
+from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentRead
+from dotrix_backend.modules.intelligence.agent_definitions.service import AgentDefinitionService
+from dotrix_backend.modules.intelligence.model_keys.service import run_keys
+from dotrix_backend.modules.intelligence.research.models import ResearchSource
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
-from dotrix_backend.modules.model_keys.service import run_keys
-from dotrix_backend.modules.notifications.notify import Notifier
-from dotrix_backend.modules.projects.deps import ProjectAccess
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import visible_to
-from dotrix_backend.modules.research.models import ResearchSource
-from dotrix_backend.modules.workspaces.approval_modes import effective
-from dotrix_backend.modules.workspaces.models import Membership, WorkspaceKind
-from dotrix_backend.modules.workspaces.permissions import (
+from dotrix_backend.modules.operations.notifications.notify import Notifier
+from dotrix_backend.modules.planning.issues.service import IssueService
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.workspaces.approval_modes import effective
+from dotrix_backend.modules.workspace.workspaces.models import Membership, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.permissions import (
     Permission,
     can,
     can_approve_run,

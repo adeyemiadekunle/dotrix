@@ -20,7 +20,23 @@ from dotrix_backend.core.jobs import QUEUE_NAME
 from dotrix_backend.core.model_prices import cost_of
 from dotrix_backend.core.operations import Operations
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.admin.schemas import (
+from dotrix_backend.modules.automation.automations.models import AutomationEventRow
+from dotrix_backend.modules.execution.coding.models import ACTIVE as CODING_ACTIVE
+from dotrix_backend.modules.execution.coding.models import (
+    CodingLocation,
+    CodingRun,
+    CodingRunner,
+    CodingRunStatus,
+    CodingSession,
+    CodingSessionState,
+)
+from dotrix_backend.modules.execution.models import RunDispatch
+from dotrix_backend.modules.governance.audit.models import AuditEvent
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.intelligence.agents.models import ACTIVE_STATUSES, AgentRun, RunStatus
+from dotrix_backend.modules.knowledge.documents.models import Document
+from dotrix_backend.modules.knowledge.models import AuthorType
+from dotrix_backend.modules.operations.admin.schemas import (
     AuditPage,
     CodingBreakdown,
     DayStats,
@@ -35,28 +51,12 @@ from dotrix_backend.modules.admin.schemas import (
     StuckRun,
     WorkspaceUsage,
 )
-from dotrix_backend.modules.agents.models import ACTIVE_STATUSES, AgentRun, RunStatus
-from dotrix_backend.modules.audit.models import AuditEvent
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.automations.models import AutomationEventRow
-from dotrix_backend.modules.coding.models import ACTIVE as CODING_ACTIVE
-from dotrix_backend.modules.coding.models import (
-    CodingLocation,
-    CodingRun,
-    CodingRunner,
-    CodingRunStatus,
-    CodingSession,
-    CodingSessionState,
-)
-from dotrix_backend.modules.documents.models import Document
-from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.issues.models import IssueAttachment
-from dotrix_backend.modules.knowledge.models import AuthorType
-from dotrix_backend.modules.notifications.models import Notification
-from dotrix_backend.modules.observe.service import ObserveService
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.workspaces.models import Membership, Workspace
-from dotrix_backend.modules.workspaces.storage import limit_bytes
+from dotrix_backend.modules.operations.notifications.models import Notification
+from dotrix_backend.modules.operations.observe.service import ObserveService
+from dotrix_backend.modules.planning.issues.models import IssueAttachment
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
+from dotrix_backend.modules.workspace.workspaces.storage import limit_bytes
 
 RUNNER_ONLINE = timedelta(minutes=2)
 ARQ_HEALTH_SUFFIX = ":health-check"  # arq's key for a queue; worker.py keeps arq's default interval

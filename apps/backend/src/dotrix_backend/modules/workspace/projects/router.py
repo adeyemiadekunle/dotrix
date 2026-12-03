@@ -11,8 +11,8 @@ from dotrix_backend.api.deps import CurrentUser, SessionDep, SettingsDep, requir
 from dotrix_backend.core.errors import Unprocessable
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.core.storage import BlobStorage, optional_storage
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from .deps import ProjectManager, ProjectViewer
 from .readiness import ProjectReadiness, project_readiness
