@@ -253,6 +253,9 @@ class WorkspaceRunService:
     async def create(
         self, member: Membership, data: WorkspaceRunCreate, *, default_model: str, available: list[str]
     ) -> AgentRunRead:
+        model_factory = getattr(self.runner, "model_factory", None)
+        scripted = model_factory is None or hasattr(model_factory, "__self__")
+        e2e_models = bool(getattr(getattr(self.runner, "settings", None), "e2e_models", False))
         if data.thread_id is not None:
             first = await self._first(member, data.thread_id)
             if any(s in ACTIVE_STATUSES for s in await self.session.scalars(
@@ -266,18 +269,21 @@ class WorkspaceRunService:
                 raise ScopeLocked("A conversation keeps the model it started with; start a new one for another")
             project_ids, model, thread_id = list(first.project_ids or []), first.conversation_model, data.thread_id
             runtime = first.chat_runtime
+            if not scripted and runtime is ChatRuntime.DEEPAGENTS:
+                raise Unprocessable(
+                    "This conversation used the retired DeepAgents runtime; start a new conversation to continue on Kai runtime"
+                )
         else:
             project_ids, thread_id = list(dict.fromkeys(data.project_ids)), uuid7()
             model = data.model or default_model
             if model != default_model and model not in available:
                 raise ModelNotAvailable(f"{model} can't run here; choose one of: {', '.join(available) or 'none'}")
             keys = (await run_keys(self.session, self.runner.secrets, member.workspace_id, member.user_id)).keys
-            from .fx_pilot import fx_supports_model, validate_fx_pilot_model
+            from .fx_pilot import validate_fx_pilot_model
 
-            scripted = hasattr(self.runner.model_factory, "__self__")
-            if not scripted and fx_supports_model(model, keys):
+            if not scripted:
                 runtime = ChatRuntime.FX
-                validate_fx_pilot_model(model, keys)
+                validate_fx_pilot_model(model, keys, e2e_models=e2e_models)
             else:
                 runtime = ChatRuntime.DEEPAGENTS
                 self.runner.model_factory(SimpleNamespace(model=model, specialist_model=None), model, keys=keys)

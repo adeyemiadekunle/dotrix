@@ -190,6 +190,7 @@ class DelegationService:
 
             model_factory = getattr(self.runner, "model_factory", None)
             scripted = model_factory is None or hasattr(model_factory, "__self__")
+            e2e_models = bool(getattr(settings, "e2e_models", False))
             keys = (
                 (await run_keys(session, self.runner.secrets, workspace_id, parent.requested_by_id)).keys
                 if parent.chat_runtime is ChatRuntime.FX and not scripted and parent.requested_by_id is not None
@@ -203,7 +204,9 @@ class DelegationService:
                 chosen_model = specialist_model(project, parent, task, specs[task.agent], preference)
                 child_runtime = (
                     ChatRuntime.FX
-                    if parent.chat_runtime is ChatRuntime.FX and not scripted and fx_supports_model(chosen_model, keys)
+                    if parent.chat_runtime is ChatRuntime.FX and not scripted and fx_supports_model(
+                        chosen_model, keys, e2e_models=e2e_models,
+                    )
                     else ChatRuntime.DEEPAGENTS
                 )
                 if continuity and not task.changes_project and task.agent not in sessions:

@@ -92,7 +92,9 @@ async def sync_coding_outcomes(runner):
             )
             session.add(root)
             if coding.status is CodingRunStatus.PR_OPENED and coding.files_changed:
-                scripted = hasattr(runner.model_factory, "__self__")
+                model_factory = getattr(runner, "model_factory", None)
+                scripted = model_factory is None or hasattr(model_factory, "__self__")
+                e2e_models = bool(getattr(getattr(runner, "settings", None), "e2e_models", False))
                 reviewer_runtime = ChatRuntime.DEEPAGENTS
                 review_model: str | None = None
                 if origin.chat_runtime is ChatRuntime.FX and not scripted and coding.requested_by_id is not None:
@@ -120,7 +122,7 @@ async def sync_coding_outcomes(runner):
                                     or origin.conversation_model
                                     or (project.model if project else None))
                     keys = (await run_keys(session, runner.secrets, workspace_id, coding.requested_by_id)).keys
-                    if fx_supports_model(review_model, keys):
+                    if fx_supports_model(review_model, keys, e2e_models=e2e_models):
                         reviewer_runtime = ChatRuntime.FX
                 review = AgentRun(
                     id=uuid7(), workspace_id=workspace_id, project_id=coding.project_id, thread_id=uuid7(),

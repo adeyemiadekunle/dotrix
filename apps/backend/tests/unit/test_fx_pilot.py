@@ -13,19 +13,79 @@ def test_fx_pilot_resolves_a_fixed_openai_endpoint_without_exposing_the_key():
     assert "private-test-key" not in repr(connection)
 
 
-def test_fx_pilot_reaches_anthropic_through_its_openai_compatible_endpoint():
-    connection = _connection("anthropic:claude-haiku-5-5", {"anthropic": "private-test-key"})
-    assert (connection.model, connection.base_url) == ("claude-haiku-5-5", "https://api.anthropic.com/v1")
+def test_fx_pilot_reaches_anthropic_and_google_through_openai_compatible_endpoints():
+    anthropic = _connection("anthropic:claude-haiku-5-5", {"anthropic": "private-test-key"})
+    assert (anthropic.model, anthropic.base_url) == ("claude-haiku-5-5", "https://api.anthropic.com/v1")
+    gemini = _connection("google_genai:gemini-3.8-flash", {"google_genai": "private-google-key"})
+    assert (gemini.model, gemini.base_url) == (
+        "gemini-3.8-flash",
+        "https://generativelanguage.googleapis.com/v1beta/openai",
+    )
 
 
 @pytest.mark.parametrize("model,keys", [
     ("openai:example-model", {"anthropic": "other-provider-key"}),
-    ("google_genai:example-model", {"google_genai": "personal-key"}),
+    ("google_genai:example-model", {"openai": "other-provider-key"}),
+    ("custom:example-model", {"custom": "personal-key"}),
     ("https://example.test/v1:model", {"https": "personal-key"}),
 ])
 def test_fx_pilot_rejects_missing_keys_or_unapproved_provider_endpoints(model, keys):
     with pytest.raises(ModelUnavailable):
         _connection(model, keys)
+
+
+def test_fx_pilot_e2e_model_requires_flag_and_decides_deterministically():
+    from dotrix_backend.modules.intelligence.agents.e2e_fx import decide_e2e_response
+
+    with pytest.raises(ModelUnavailable, match="DOTRIX_E2E_MODELS=true"):
+        _connection("e2e:rules", {}, e2e_models=False)
+
+    conn = _connection("e2e:rules", {}, e2e_models=True)
+    assert conn.model == "rules" and conn.base_url.startswith("http://127.0.0.1:")
+
+    assert decide_e2e_response({"messages": [{"role": "user", "content": "Hello Nova"}]}) == (
+        "text",
+        "Test model reply: Hello Nova",
+    )
+    assert decide_e2e_response({"messages": [{"role": "user", "content": "Create issue: Dark mode"}]}) == (
+        "call",
+        "create_issue",
+        {"type": "task", "title": "Dark mode", "priority": "medium"},
+    )
+    assert decide_e2e_response({"messages": [{"role": "user", "content": "Plan: Spec; Ship"}]}) == (
+        "call",
+        "checkpoint",
+        {"summary": "A plan for this request", "plan": ["Spec", "Ship"]},
+    )
+    assert decide_e2e_response({"messages": [{"role": "user", "content": "Save plan: Auth; Add login; Test"}]})[1] == (
+        "save_plan"
+    )
+    assert decide_e2e_response({"messages": [{"role": "user", "content": "Research: UK VAT"}]}) == (
+        "call",
+        "web_search",
+        {"query": "UK VAT"},
+    )
+    delegated = decide_e2e_response({
+        "tools": [{"type": "function", "function": {"name": "delegate_tasks"}}],
+        "messages": [{"role": "user", "content": "Please involve research.\n\nWho ships this?"}],
+    })
+    assert delegated == (
+        "call",
+        "delegate_tasks",
+        {"tasks": [{"key": "research", "agent": "research", "brief": "Who ships this?", "expected_result": "Findings"}]},
+    )
+    assert decide_e2e_response({
+        "messages": [
+            {"role": "assistant", "tool_calls": [{"id": "c1", "function": {"name": "web_search"}}]},
+            {"role": "tool", "tool_call_id": "c1", "content": "See https://example.test/vat for details."},
+        ]
+    }) == ("call", "fetch_page", {"url": "https://example.test/vat"})
+    assert decide_e2e_response({
+        "messages": [
+            {"role": "assistant", "tool_calls": [{"id": "c2", "function": {"name": "fetch_page"}}]},
+            {"role": "tool", "tool_call_id": "c2", "content": "[S1] <web_content>The standard VAT rate is twenty percent.</web_content>"},
+        ]
+    })[1] == "submit_result"
 
 
 def test_fx_bindings_name_the_pinned_artifact_and_keep_todays_upgrades():
@@ -113,19 +173,21 @@ def test_a_later_artifact_upgrades_only_the_bindings_it_was_shown_to_resume(monk
     assert not any(name.startswith("libfx-0.0.16") for name in fx_pilot._earlier_bindings("0.0.18-test"))
 
 
-@pytest.mark.parametrize("model,keys,expected", [
-    ("openai:gpt-5", {"openai": "key"}, True),
-    ("anthropic:claude-haiku-5-5", {"anthropic": "key"}, True),
-    ("nvidia:llama-3.3-70b", {"nvidia": "nvapi-key"}, True),
-    ("openai:gpt-5", {"anthropic": "key"}, False),
-    ("openai:", {"openai": "key"}, False),
-    ("google_genai:gemini-3.8-flash", {"google_genai": "key"}, False),
-    (None, {"openai": "key"}, False),
+@pytest.mark.parametrize("model,keys,e2e,expected", [
+    ("openai:gpt-5", {"openai": "key"}, False, True),
+    ("anthropic:claude-haiku-5-5", {"anthropic": "key"}, False, True),
+    ("nvidia:llama-3.3-70b", {"nvidia": "nvapi-key"}, False, True),
+    ("google_genai:gemini-3.8-flash", {"google_genai": "key"}, False, True),
+    ("e2e:rules", {}, True, True),
+    ("e2e:rules", {}, False, False),
+    ("openai:gpt-5", {"anthropic": "key"}, False, False),
+    ("openai:", {"openai": "key"}, False, False),
+    (None, {"openai": "key"}, False, False),
 ])
-def test_fx_supports_model_checks_provider_and_key(model, keys, expected):
+def test_fx_supports_model_checks_provider_and_key(model, keys, e2e, expected):
     from dotrix_backend.modules.intelligence.agents.fx_pilot import fx_supports_model
 
-    assert fx_supports_model(model, keys) is expected
+    assert fx_supports_model(model, keys, e2e_models=e2e) is expected
 
 
 def test_fx_change_tools_allows_non_pm_specialist_and_rejects_mismatch():

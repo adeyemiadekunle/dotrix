@@ -97,7 +97,7 @@ async def fx(nova_pilot_world, db_client, outbox, storage, checkouts, agent_scri
     """Inline test app with a plain function `model_factory` so service.py auto-routes to fx."""
     existing, sessions, secrets = nova_pilot_world
     settings = db_client._transport.app.state.settings.model_copy(
-        update={"default_model": "openai:test-model", "models": ["openai:test-model"]},
+        update={"default_model": "openai:test-model", "models": ["openai:test-model", "google_genai:gemini-3.8-flash"]},
     )
     app = create_app(settings)
     app.state.sessionmaker, app.state.secrets, app.state.checkouts = sessions, secrets, checkouts
@@ -466,3 +466,76 @@ async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_re
             gate.set()
             if not task.done():
                 task.cancel()
+
+
+async def test_google_genai_routes_to_fx_and_handles_tool_calls(fx, monkeypatch):
+    from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
+
+    async with fx.sessions() as session:
+        session.add(UserModelKey(
+            user_id=fx.existing.requested_by_id,
+            provider="google_genai",
+            encrypted=fx.secrets.encrypt("google-test-key"),
+            last4="-key",
+        ))
+        await session.commit()
+
+    def respond(request: dict[str, Any]):
+        tools_seen = _tool_msgs(request)
+        if len(tools_seen) == 0:
+            return ("call", "read_file", {"file_path": "/dotrix/research/runtime.md"})
+        return ("text", "Gemini on fx read the project file.")
+
+    with chat_server(respond) as url:
+        monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "google_genai", url)
+        res = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+            "message": "Read research/runtime.md via Gemini",
+            "model": "google_genai:gemini-3.8-flash",
+            "work_mode": "discuss",
+        })
+    assert res.status_code == 202, res.text
+    run = res.json()
+    assert run["chat_runtime"] == "fx" and run["model"] == "google_genai:gemini-3.8-flash"
+    assert run["status"] == "completed" and "Gemini on fx read the project file." in run["reply"]
+
+
+async def test_historical_deepagents_threads_remain_readable_and_refuse_continuation(fx):
+    now = datetime.now(UTC)
+    project_thread, ws_thread = uuid7(), uuid7()
+    async with fx.sessions() as session:
+        session.add_all([
+            AgentRun(
+                id=uuid7(), workspace_id=fx.existing.workspace_id, project_id=fx.existing.project_id,
+                thread_id=project_thread, kind=RunKind.CHAT, status=RunStatus.COMPLETED,
+                source="user", message="Legacy project turn", reply="Legacy project answer.",
+                work_mode="discuss", conversation_model="openai:test-model", model="openai:test-model",
+                chat_runtime=ChatRuntime.DEEPAGENTS, requested_by_id=fx.existing.requested_by_id,
+                created_at=now, updated_at=now, finished_at=now,
+            ),
+            AgentRun(
+                id=uuid7(), workspace_id=fx.existing.workspace_id, project_id=None,
+                project_ids=[fx.existing.project_id], thread_id=ws_thread, kind=RunKind.CHAT,
+                status=RunStatus.COMPLETED, source="user", message="Legacy workspace turn",
+                reply="Legacy workspace answer.", conversation_model="openai:test-model",
+                model="openai:test-model", chat_runtime=ChatRuntime.DEEPAGENTS,
+                requested_by_id=fx.existing.requested_by_id,
+                created_at=now, updated_at=now, finished_at=now,
+            ),
+        ])
+        await session.commit()
+
+    listed = await fx.client.get(f"{fx.base}/runs?thread_id={project_thread}", headers=fx.headers)
+    assert listed.status_code == 200 and listed.json()[0]["reply"] == "Legacy project answer."
+
+    blocked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+        "message": "Continue legacy thread", "thread_id": str(project_thread),
+    })
+    assert blocked.status_code == 422 and "start a new conversation" in blocked.text.lower()
+
+    ws_listed = await fx.client.get(f"{fx.ws_base}/conversations/runs?thread_id={ws_thread}", headers=fx.headers)
+    assert ws_listed.status_code == 200 and ws_listed.json()[0]["reply"] == "Legacy workspace answer."
+
+    ws_blocked = await fx.client.post(f"{fx.ws_base}/conversations/runs", headers=fx.headers, json={
+        "message": "Continue legacy ws thread", "thread_id": str(ws_thread),
+    })
+    assert ws_blocked.status_code == 422 and "start a new conversation" in ws_blocked.text.lower()

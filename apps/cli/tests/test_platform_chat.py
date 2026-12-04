@@ -254,3 +254,20 @@ def test_chat_with_a_custom_agent_and_list_the_agents(linked_repo: Path, platfor
     assert listed.exit_code == 0, listed.output
     assert "@research" in listed.output and "[built-in]" in listed.output
     assert "@security" in listed.output and "Security reviewer  [custom (this project)]" in listed.output
+
+
+def test_removed_local_engine_commands_require_linked_platform_repo(tmp_path: Path) -> None:
+    import inspect
+
+    source = inspect.getsource(cli_module)
+    assert "langgraph" not in source and "dotrix_engine.agent" not in source
+
+    for args in (
+        ["brief", "--project", str(tmp_path)],
+        ["chat", "--project", str(tmp_path)],
+        ["run", "Check docs", "--project", str(tmp_path)],
+        ["jobs", "--project", str(tmp_path)],
+        ["brief", "--local", "--project", str(tmp_path)],
+    ):
+        result = CliRunner().invoke(cli_module.app, args)
+        assert result.exit_code != 0
