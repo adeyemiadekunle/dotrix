@@ -2,7 +2,6 @@ import { Markdown } from "@/components/markdown";
 import {
   isActive as isOpenTurn,
   statusLabel,
-  useCodingDiff,
   useCodingLive,
   useCodingSession,
   useCodingSessionStream,
@@ -13,58 +12,41 @@ import {
   type CodingSession,
 } from "@/lib/coding";
 import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { defaultApproval } from "../../../core/can";
+import { desktopBrowser } from "../../../core/desktop";
 import { Ic } from "../../../core/icons";
-import { parseDiff } from "../../../core/kaiWork";
-import { go, useRoute } from "../../../core/nav";
 import { CODING_AGENT } from "../../../core/team";
 import { ago } from "../../../core/utils";
 import { live } from "../../../data/live";
 import { InlineCode } from "../../../shared/conversation";
 import { LineCounts } from "./CodingSessionView";
 import { STATUS, openCoding } from "./SessionShared";
-import { ChangesView, FilesView, TerminalView } from "./TurnViews";
+import type { CodingView } from "./SidePanel";
 
-export type EmbeddedCodingTab = "changes" | "terminal" | "files";
-
-const VALID_TABS: EmbeddedCodingTab[] = ["changes", "terminal", "files"];
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
+const PREVIEW_FILES = 5;
 
-/** Kai's coding run card embedded in a conversation, with inline approvals and optional inspection tabs. */
-export function EmbeddedCodingRunCard({ cs, syncUrl = false, allowInspect = false }: { cs: CodingSession; syncUrl?: boolean; allowInspect?: boolean }) {
+/** Quiet inline coding run card; opens full Changes/Files/Terminal/Review/Browser in the right <aside> when available. */
+export function EmbeddedCodingRunCard({
+  cs,
+  onInspect,
+  inspected = false,
+}: {
+  cs: CodingSession;
+  onInspect?: (cs: CodingSession, view: CodingView, extra?: Record<string, string>) => void;
+  inspected?: boolean;
+}) {
   const ws = live.ws?.id;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: cs.project_id } : undefined), [ws, cs.project_id]);
-  const { route, params, search } = useRoute();
   const turnsQuery = useCodingSession(scope, cs.session_id);
   const turns = turnsQuery.data ?? [];
   const latest = turns.at(-1);
   const liveRun = turns.find(isOpenTurn) ?? (isOpenTurn(cs) ? latest : undefined);
   useCodingSessionStream(scope, cs.session_id, Boolean(liveRun));
   const liveReplies = useCodingLive(cs.session_id);
-
-  const urlTabRaw = allowInspect && syncUrl && search.get("coding") === cs.session_id ? search.get("cpanel") : null;
-  const urlTab = VALID_TABS.includes(urlTabRaw as EmbeddedCodingTab) ? (urlTabRaw as EmbeddedCodingTab) : null;
-  const urlTurn = allowInspect && syncUrl && search.get("coding") === cs.session_id ? search.get("cturn") : null;
-
-  const [openTab, setOpenTab] = useState<EmbeddedCodingTab | null>(() => urlTab);
-  const [pickedTurnId, setPickedTurnId] = useState<string | null>(() => urlTurn);
   const [showTurns, setShowTurns] = useState(false);
-
-  useEffect(() => {
-    if (!allowInspect) {
-      setOpenTab(null);
-      return;
-    }
-    if (urlTab) setOpenTab(urlTab);
-    if (urlTurn) setPickedTurnId(urlTurn);
-  }, [allowInspect, urlTab, urlTurn]);
-
-  const selectedTurn = turns.find((t) => t.id === pickedTurnId) ?? latest;
-  const diff = useCodingDiff(scope, openTab === "changes" ? selectedTurn : undefined);
-  const diffFiles = useMemo(() => parseDiff(diff.data?.diff ?? ""), [diff.data?.diff]);
 
   const decide = useDecideCoding(scope, cs.issue_key);
   const stop = useStopCoding(scope, cs.issue_key);
@@ -77,36 +59,33 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false, allowInspect = fals
   const ready = latest?.status === "changes_ready";
   const streamingReply = latest ? liveReplies[latest.id] : undefined;
 
-  const updateUrl = (tab: EmbeddedCodingTab | null, turnId: string | null) => {
-    if (!syncUrl || route === "notfound") return;
-    const next = new URLSearchParams(search);
-    if (tab) {
-      next.set("coding", cs.session_id);
-      next.set("cpanel", tab);
-      if (turnId) next.set("cturn", turnId);
-      else next.delete("cturn");
-    } else if (next.get("coding") === cs.session_id) {
-      next.delete("coding");
-      next.delete("cpanel");
-      next.delete("cturn");
-    }
-    go(route, params, { replace: true, search: next.toString() });
-  };
-
-  const toggleTab = (tab: EmbeddedCodingTab) => {
-    if (!allowInspect) return;
-    const next = openTab === tab ? null : tab;
-    setOpenTab(next);
-    updateUrl(next, pickedTurnId);
-  };
-
   const openCodeSearch = new URLSearchParams({ session: cs.session_id });
-  if (selectedTurn) openCodeSearch.set("turn", selectedTurn.id);
-  if (allowInspect && openTab) openCodeSearch.set("panel", openTab);
+  if (latest) openCodeSearch.set("turn", latest.id);
+
+  const openChangesInCode = () => {
+    const next = new URLSearchParams(openCodeSearch);
+    next.set("panel", "changes");
+    openCoding(next.toString());
+  };
+
+  const openFileInCode = (path: string) => {
+    const next = new URLSearchParams(openCodeSearch);
+    next.set("panel", "files");
+    next.set("file", path);
+    openCoding(next.toString());
+  };
+
+  const panelButtons: readonly (readonly [CodingView, string, string])[] = [
+    ["changes", "Changes", "git-compare"],
+    ["files", "Files", "folder-tree"],
+    ["terminal", "Terminal", "square-terminal"],
+    ["review", "Review", "shield-check"],
+    ...(desktopBrowser() ? ([["browser", "Browser", "globe"]] as const) : []),
+  ];
 
   return (
     <div
-      className="change embedded-coding-card"
+      className={`change embedded-coding-card${inspected ? " is-inspected" : ""}`}
       role="group"
       aria-label={`Kai on ${cs.issue_key || cs.title || "coding session"}`}
       style={{ margin: "4px 0 12px" }}
@@ -139,12 +118,51 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false, allowInspect = fals
             {files.length} file{files.length === 1 ? "" : "s"} changed
             <LineCounts
               files={files}
-              onClick={allowInspect ? () => toggleTab("changes") : () => openCoding(openCodeSearch.toString())}
-              tip={allowInspect ? "Inspect changes inline" : "Open changes in Code"}
+              onClick={onInspect ? () => onInspect(cs, "changes", { turn: latest.id }) : openChangesInCode}
+              tip={onInspect ? "Open Changes panel" : "Open changes in Code"}
             />
           </span>
         )}
       </div>
+
+      {onInspect && files.length > 0 && (
+        <div className="change-b embedded-coding-files" aria-label="Changed files">
+          {files.slice(0, PREVIEW_FILES).map((file) => {
+            const path = typeof file.path === "string" ? file.path : "";
+            if (!path) return null;
+            const added = typeof file.added === "number" ? file.added : 0;
+            const removed = typeof file.removed === "number" ? file.removed : 0;
+            return (
+              <button
+                key={path}
+                type="button"
+                className="embedded-coding-file"
+                onClick={() => (onInspect ? onInspect(cs, "files", { file: path, ...(latest ? { turn: latest.id } : {}) }) : openFileInCode(path))}
+              >
+                <Ic n="file-code" s={12} />
+                <span className="mono trunc">{path}</span>
+                <span className="sp" />
+                {(added > 0 || removed > 0) && (
+                  <span className="embedded-coding-diffstat mono">
+                    {added > 0 && <span className="plus">+{added}</span>}
+                    {removed > 0 && <span className="minus">−{removed}</span>}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {files.length > PREVIEW_FILES && (
+            <button
+              type="button"
+              className="link muted"
+              style={{ fontSize: 12, textAlign: "left", padding: "2px 4px" }}
+              onClick={() => onInspect(cs, "changes", latest ? { turn: latest.id } : undefined)}
+            >
+              +{files.length - PREVIEW_FILES} more in Changes…
+            </button>
+          )}
+        </div>
+      )}
 
       {streamingReply && (
         <div className="change-b embedded-coding-live" aria-live="polite" style={{ fontSize: 13 }}>
@@ -170,43 +188,6 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false, allowInspect = fals
               {showTurns ? "Show latest turn only" : `Show all ${turns.length} turns`}
             </button>
           )}
-        </div>
-      )}
-
-      {allowInspect && openTab && (
-        <div className="embedded-coding-inspect" role="region" aria-label={`${openTab} for ${cs.issue_key || cs.session_id}`}>
-          <div className="embedded-coding-inspect-bar row" style={{ gap: 8 }}>
-            <b style={{ fontSize: 12.5, textTransform: "capitalize" }}>{openTab}</b>
-            {turns.length > 1 && selectedTurn && (
-              <SelectField
-                size="sm"
-                aria-label="Select turn"
-                value={selectedTurn.id}
-                onValueChange={(value) => {
-                  setPickedTurnId(value);
-                  updateUrl(openTab, value);
-                }}
-                options={turns.map((t) => ({ value: t.id, label: `Turn ${t.turn}` }))}
-              />
-            )}
-            <span className="sp" />
-            <ActionButton className="ibtn ibtn-xs" aria-label={`Close ${openTab}`} onClick={() => toggleTab(openTab)}>
-              <Ic n="x" s={13} />
-            </ActionButton>
-          </div>
-          <div className="embedded-coding-inspect-body">
-            {!selectedTurn ? (
-              <p className="muted" style={{ fontSize: 12.5 }}>
-                {turnsQuery.isLoading ? "Loading turn details…" : turnsQuery.isError ? "Could not load turn details." : "No turn details yet."}
-              </p>
-            ) : openTab === "changes" ? (
-              <ChangesView run={selectedTurn} files={diffFiles} loading={diff.isLoading} error={diff.isError} onRetry={() => void diff.refetch()} />
-            ) : openTab === "terminal" ? (
-              <TerminalView scope={scope} run={selectedTurn} enabled />
-            ) : (
-              <FilesView scope={scope} run={selectedTurn} enabled />
-            )}
-          </div>
         </div>
       )}
 
@@ -240,21 +221,10 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false, allowInspect = fals
             Check and recover
           </ActionButton>
         )}
-        {allowInspect && (
+        {onInspect && (
           <div className="row" style={{ gap: 4 }}>
-            {(
-              [
-                ["changes", "Changes", "git-compare"],
-                ["terminal", "Terminal", "square-terminal"],
-                ["files", "Files", "folder-tree"],
-              ] as const
-            ).map(([tab, tabLabel, icon]) => (
-              <ActionButton
-                key={tab}
-                className={`btn btn-xs ${openTab === tab ? "btn-secondary" : "btn-ghost"}`}
-                aria-pressed={openTab === tab}
-                onClick={() => toggleTab(tab)}
-              >
+            {panelButtons.map(([view, tabLabel, icon]) => (
+              <ActionButton key={view} className="btn btn-xs btn-ghost" onClick={() => onInspect(cs, view, latest ? { turn: latest.id } : undefined)}>
                 <Ic n={icon} s={12} />
                 {tabLabel}
               </ActionButton>

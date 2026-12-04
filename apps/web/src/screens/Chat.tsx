@@ -326,7 +326,7 @@ function Conversations({ search }: { search: URLSearchParams }) {
           <DemoConversation key={threadId} id={threadId} />
         ) : threadId ? (
           thread ? (
-            <ConversationView key={thread.id} id={thread.id} projectId={thread.projectId} syncCodingUrl />
+            <ConversationView key={thread.id} id={thread.id} projectId={thread.projectId} />
           ) : failed ? (
             <Pending text="The conversation couldn't be loaded." onRetry={retry} />
           ) : (

@@ -75,7 +75,7 @@ import {
 import { Face } from "../../../ui/face";
 import { PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
-import { ComposerModel, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS } from "../../coding";
+import { ComposerModel, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView } from "../../coding";
 import { PublishChatOutcome } from "./PublishChatOutcome";
 import { RunApprovals } from "./RunApprovals";
 
@@ -540,16 +540,16 @@ export function ConversationView({
   id,
   projectId,
   embeddedInProject = false,
-  syncCodingUrl = false,
-  allowCodingInspect = false,
+  onInspectCoding,
+  inspectedCodingSessionId = null,
   headerExtra,
   betweenMessagesAndComposer,
 }: {
   id: string;
   projectId: string | null;
   embeddedInProject?: boolean;
-  syncCodingUrl?: boolean;
-  allowCodingInspect?: boolean;
+  onInspectCoding?: (cs: CodingSession, view: CodingView, extra?: Record<string, string>) => void;
+  inspectedCodingSessionId?: string | null;
   headerExtra?: ReactNode;
   betweenMessagesAndComposer?: ReactNode;
 }) {
@@ -805,7 +805,7 @@ export function ConversationView({
                   {coded
                     .filter((c) => anchorOf(c) === r.id)
                     .map((c) => (
-                      <EmbeddedCodingRunCard key={c.session_id} cs={c} syncUrl={syncCodingUrl} allowInspect={allowCodingInspect} />
+                      <EmbeddedCodingRunCard key={c.session_id} cs={c} onInspect={onInspectCoding} inspected={inspectedCodingSessionId === c.session_id} />
                     ))}
                 </div>
               ))}

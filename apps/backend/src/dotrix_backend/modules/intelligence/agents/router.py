@@ -326,11 +326,12 @@ async def list_workspace_threads(
     member: Annotated[Membership, Depends(require_permission(Permission.CHAT))],
     agents: Agents,
     limit: int = Query(default=100, ge=1, le=500),
+    project_id: uuid.UUID | None = Query(default=None),
 ) -> list[WorkspaceThread]:
     """The workspace's conversations with the agents, most recently active first, each with its
     project, title, and whether it waits for a decision. Only projects you can see. Read one
     with `GET .../projects/{project_id}/agent/runs?thread_id=`."""
-    return await agents.workspace_threads(member, limit=limit)
+    return await agents.workspace_threads(member, limit=limit, project_id=project_id)
 
 
 @workspace_router.get("")

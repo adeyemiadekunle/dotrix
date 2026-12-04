@@ -541,8 +541,18 @@ class AgentService:
             by_agent=[AgentRunCount(agent=name, runs=count) for name, count in per_agent],
         )
 
-    async def workspace_threads(self, member: Membership, *, limit: int) -> list[WorkspaceThread]:
+    async def workspace_threads(
+        self, member: Membership, *, limit: int, project_id: uuid.UUID | None = None
+    ) -> list[WorkspaceThread]:
         """The most recently active conversations in the workspace's projects you can see."""
+        filters = [
+            Project.workspace_id == member.workspace_id,
+            visible_to(member.user_id, member.role),
+            AgentRun.parent_run_id.is_(None),
+            runs_visible_to(member),
+        ]
+        if project_id is not None:
+            filters.append(AgentRun.project_id == project_id)
         latest = (
             select(
                 AgentRun.thread_id,
@@ -553,8 +563,7 @@ class AgentService:
                 func.bool_or(AgentRun.status == RunStatus.AWAITING_APPROVAL).label("waiting"),
             )
             .join(Project, Project.id == AgentRun.project_id)
-            .where(Project.workspace_id == member.workspace_id, visible_to(member.user_id, member.role),
-                   AgentRun.parent_run_id.is_(None), runs_visible_to(member))
+            .where(*filters)
             .group_by(AgentRun.thread_id, AgentRun.project_id, Project.key, Project.name)
             .order_by(func.max(AgentRun.updated_at).desc())
             .limit(limit)

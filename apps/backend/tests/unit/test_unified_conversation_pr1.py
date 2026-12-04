@@ -165,3 +165,30 @@ async def test_thread_linked_coding_runs_bind_origin_run_id(monkeypatch: pytest.
     for run in created_runs:
         assert run.thread_id == thread_id
         assert run.origin_run_id == origin_run_id
+
+
+async def test_workspace_threads_accepts_project_id_filter() -> None:
+    from dotrix_backend.modules.intelligence.agents.service import AgentService
+    from dotrix_backend.modules.workspace.workspaces.models import Role
+
+    statements: list[object] = []
+
+    class FakeResult:
+        def all(self):
+            return []
+
+    async def fake_execute(stmt):
+        statements.append(stmt)
+        return FakeResult()
+
+    session = AsyncMock()
+    session.execute = fake_execute
+    service = AgentService(session, runner=SimpleNamespace())  # type: ignore[arg-type]
+    ws_id, pid = uuid.uuid4(), uuid.uuid4()
+    member = SimpleNamespace(workspace_id=ws_id, user_id=uuid.uuid4(), role=Role.OWNER)
+
+    rows = await service.workspace_threads(member, limit=50, project_id=pid)  # type: ignore[arg-type]
+
+    assert rows == []
+    assert len(statements) == 1
+    assert "agent_runs.project_id" in str(statements[0])
