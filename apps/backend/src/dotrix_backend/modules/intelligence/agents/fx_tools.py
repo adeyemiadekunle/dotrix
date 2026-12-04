@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from langchain_core.tools import StructuredTool
+from pydantic import ValidationError
 from sqlalchemy import func, select
 
 from dotrix_backend.core.crypto import Secrets
@@ -40,7 +41,7 @@ from .unattended import Unattended
 CUT_OFF = ("Cut off: this change was interrupted before its result was saved, so it may or may not have gone "
            "through. Check the project before trying again, and tell the person.")
 _KNOWLEDGE_TOOLS = ("write_file", "edit_file")
-_MODE_TOOLS = {"save_plan", "start_coding"}
+_MODE_TOOLS = {"save_plan", "start_coding", "spawn_coding"}
 
 
 def call_key(execution_id: str, tool: str, args: dict) -> str:
@@ -210,7 +211,10 @@ def fx_change_tools(
                     approval_id=approval_id, started_at=datetime.now(UTC),
                 ))
                 await session.commit()
-            result = await change.make(approver)(args)
+            try:
+                result = await change.make(approver)(args)
+            except ValidationError as exc:
+                result = {"error": str(exc)}
             async with sessions() as session:
                 call = await session.scalar(select(AgentRuntimeCall).where(
                     AgentRuntimeCall.workspace_id == scope.workspace_id, AgentRuntimeCall.run_id == scope.run_id,

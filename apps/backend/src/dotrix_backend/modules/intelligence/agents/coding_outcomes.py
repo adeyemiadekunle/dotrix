@@ -11,6 +11,7 @@ from sqlalchemy.orm import aliased, undefer
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.coding.planning import escalation_for
 from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
@@ -64,7 +65,10 @@ async def sync_coding_outcomes(runner):
                 continue
             now = datetime.now(UTC)
             context = {"coding_run_id": str(coding.id), "session_id": str(coding.session_id),
-                       "issue_key": coding.issue_key, "revision": revision, "pr_url": coding.pr_url,
+                       "origin_run_id": str(coding.origin_run_id) if coding.origin_run_id else None,
+                       "issue_key": coding.issue_key, "task_title": coding.task_title,
+                       "escalation": escalation_for(coding),
+                       "revision": revision, "pr_url": coding.pr_url,
                        "status": coding.status.value, "reported_summary": coding.summary,
                        "error": coding.error, "files": coding.files_changed,
                        "diff_truncated": len(coding.diff or "") > 60_000,
@@ -93,7 +97,7 @@ async def sync_coding_outcomes(runner):
                     parent_run_id=root.id, delegation_key="coding-review", task_key="review",
                     depends_on=[], source="specialist", orchestration=True, review_context=context,
                     kind=RunKind.CHAT, mode="reviewer.issue", status=RunStatus.WAITING_DEPENDENCY,
-                    message="Review the recorded coding outcome against its issue and acceptance criteria, "
+                    message="Review the recorded coding outcome against its issue or objective brief and acceptance criteria, "
                             "then against the definition of done below, item by item (met, not met, or couldn't "
                             "check). Cite evidence for findings, distinguish reported checks from observed results, "
                             "and state what you could not verify.\n\n" + DEFINITION_OF_DONE

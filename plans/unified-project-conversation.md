@@ -1,6 +1,6 @@
 # Dotrix: One project conversation, one run model
 
-**Status:** Active implementation plan (PR 1 in progress)  
+**Status:** Active implementation plan (PR 1 merged `991fdb67`; PR 2 in progress)  
 **Suggested repository path:** `plans/unified-project-conversation.md`  
 **Starting point:** Architecture V2 completed on `staging` at `580e8a81`.
 
@@ -28,6 +28,9 @@ Instead of managing multiple separate chats and polling tabs, the user works wit
 3. **Two depths of stepping in:**
    - **Inline (90% of interventions):** Answer a question or click Approve/Reject directly on the blocker/run card inside the project conversation (or Inbox); the child session resumes immediately.
    - **Full session (10% of interventions):** Open the child session view (`Open in Code`) to inspect full terminal output, repository tree, diffs, or steer Kai directly — then return to the project conversation.
+
+- **UI `<aside>` model:** Keep timeline run cards quiet (status badge, concise changed-file summary, inline Approve/Reject/Stop/Recover decisions, and open triggers). Inspect full **Changes** (with Juno annotations), **Files**, **Terminal**, **Review**, and desktop **Browser** in the shared right-side `<aside>` (`CodingPanes`) docked beside the project conversation (reusing the same pane tabs and shortcuts as Code).
+- **On-demand ephemeral worktree / sandbox lifecycle:** Plain chat and planning allocate zero sandboxes. Sandboxes/git worktrees are created lazily only when Kai edits or runs code, scaled up to worker/runner slot capacity (`RunSlots` / runner availability) for `spawn` and parallel Swarm workstreams, and automatically closed/discarded once work is merged, closed, or cancelled (leaving clean state behind).
 
 **Important boundary:** unify orchestration, not runtimes. Simple answers and planning do not need a sandbox. Kai and other code-capable specialists use the existing coding adapters when a task needs a checkout, shell, or build. A coding-only engine should not become a dependency of ordinary chat. Retire the **separate chat orchestration path**, not the ability to call an LLM and stream a conversational response.
 

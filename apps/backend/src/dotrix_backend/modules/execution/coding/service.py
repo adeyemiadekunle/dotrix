@@ -79,7 +79,7 @@ from .models import (
     CodingSessionState,
     PrState,
 )
-from .planning import questions_in, task_order
+from .planning import escalation_for, questions_in, task_order
 from .recovery import Recovered, discard, lease_live, recover
 from .runner import needs_worker
 from .schemas import (
@@ -352,6 +352,8 @@ class CodingService:
         self, access: ProjectAccess, key: str, data: CodingRunCreate, *,
         thread_id: uuid.UUID | None = None, plan_id: uuid.UUID | None = None,
         origin_run_id: uuid.UUID | None = None,
+        idempotency_key: str | None = None,
+        spawn_context_refs: list[dict[str, Any]] | None = None,
     ) -> CodingRunRead:
         """Ask for a coding run on an issue: a new session, waiting for an approval (or started at
         once, when the person's approval mode lets it go through). From a conversation in Build mode:
@@ -364,9 +366,18 @@ class CodingService:
             verified_run_id = await self._verify_thread_access(access, data.thread_id)
             if resolved_origin_run_id is None:
                 resolved_origin_run_id = verified_run_id
+        if effective_thread_id or idempotency_key:
+            await ProjectRepository(self.session).get(access.member.workspace_id, access.project.id, for_update=True)
+        if idempotency_key:
+            existing = await self.session.scalar(select(CodingRun).where(
+                CodingRun.workspace_id == access.member.workspace_id,
+                CodingRun.idempotency_key == idempotency_key,
+            ))
+            if existing is not None:
+                if existing.project_id != access.project.id or existing.requested_by_id != access.member.user_id:
+                    raise Conflict("Idempotency key belongs to another coding request")
+                return self._read(existing, access)
         if effective_thread_id:
-            await self.session.scalar(select(Project).where(Project.workspace_id == access.member.workspace_id,
-                                                           Project.id == access.project.id).with_for_update())
             busy = await self.session.scalar(select(CodingRun.id).where(
                 CodingRun.workspace_id == access.member.workspace_id, CodingRun.thread_id == effective_thread_id,
                 CodingRun.status.in_(ACTIVE)).limit(1))
@@ -381,18 +392,39 @@ class CodingService:
         self._ask_helper(run, data.helper)
         run.thread_id, run.plan_id = effective_thread_id, plan_id
         run.origin_run_id = resolved_origin_run_id
+        run.idempotency_key = idempotency_key
+        run.spawn_context_refs = list(spawn_context_refs) if spawn_context_refs else None
         await self._attach_plan(access, run, plan_id)
         return await self._settle(access, run)
 
-    async def start_standalone(self, access: ProjectAccess, data: StandaloneCodingCreate) -> CodingRunRead:
+    async def start_standalone(
+        self, access: ProjectAccess, data: StandaloneCodingCreate, *,
+        thread_id: uuid.UUID | None = None, plan_id: uuid.UUID | None = None,
+        origin_run_id: uuid.UUID | None = None,
+        idempotency_key: str | None = None,
+        spawn_context_refs: list[dict[str, Any]] | None = None,
+    ) -> CodingRunRead:
         if data.work_mode == "plan" and data.location is CodingLocation.LOCAL:
             raise Unprocessable("Plan mode requires a platform sandbox with read-only enforcement")
         await ProjectRepository(self.session).get(access.project.workspace_id, access.project.id, for_update=True)
-        resolved_origin_run_id: uuid.UUID | None = None
-        if data.thread_id is not None:
-            resolved_origin_run_id = await self._verify_thread_access(access, data.thread_id)
+        if idempotency_key:
+            existing = await self.session.scalar(select(CodingRun).where(
+                CodingRun.workspace_id == access.member.workspace_id,
+                CodingRun.idempotency_key == idempotency_key,
+            ))
+            if existing is not None:
+                if existing.project_id != access.project.id or existing.requested_by_id != access.member.user_id:
+                    raise Conflict("Idempotency key belongs to another coding request")
+                return self._read(existing, access)
+        effective_thread_id = thread_id or data.thread_id
+        resolved_origin_run_id = origin_run_id
+        if thread_id is None and data.thread_id is not None:
+            verified_run_id = await self._verify_thread_access(access, data.thread_id)
+            if resolved_origin_run_id is None:
+                resolved_origin_run_id = verified_run_id
+        if effective_thread_id is not None:
             busy = await self.session.scalar(select(CodingRun.id).where(
-                CodingRun.workspace_id == access.member.workspace_id, CodingRun.thread_id == data.thread_id,
+                CodingRun.workspace_id == access.member.workspace_id, CodingRun.thread_id == effective_thread_id,
                 CodingRun.status.in_(ACTIVE)).limit(1))
             if busy:
                 raise CodingBusy("Kai already has an active turn in this conversation")
@@ -406,9 +438,12 @@ class CodingService:
             base_branch=data.base_branch, source_sha=source_sha,
         )
         run.work_mode = data.work_mode
-        run.thread_id = data.thread_id
+        run.thread_id, run.plan_id = effective_thread_id, plan_id
         run.origin_run_id = resolved_origin_run_id
+        run.idempotency_key = idempotency_key
+        run.spawn_context_refs = list(spawn_context_refs) if spawn_context_refs else None
         self._ask_helper(run, data.helper)
+        await self._attach_plan(access, run, plan_id)
         return await self._settle(access, run)
 
     async def start_for_assignment(self, access: ProjectAccess, key: str) -> CodingRunRead | None:
@@ -1177,6 +1212,7 @@ class CodingService:
 
         capabilities = describe(run, self.settings)
         usage = can(access.member, Permission.VIEW_USAGE)
+        questions = questions_in(run.summary) if run.status not in ACTIVE and run.work_mode != "plan" else []
         return CodingRunRead(
             environment_image_id=run.environment_image_id,
             id=run.id, project_id=run.project_id, issue_key=run.issue_key, agent=run.agent, model=run.model, effort=run.effort,
@@ -1209,7 +1245,7 @@ class CodingService:
             can_stop=run.status in ACTIVE and run.status is not CodingRunStatus.RECOVERY_REQUIRED
             and self._can_stop(run, access),
             can_recover=run.status is CodingRunStatus.RECOVERY_REQUIRED and self._can_stop(run, access),
-            questions=questions_in(run.summary) if run.status not in ACTIVE and run.work_mode != "plan" else [],
+            questions=questions,
             accepts_steering=accepts_steering(run) and run.requested_by_id == access.member.user_id
             and can(access.member, Permission.INSTRUCT_CODING_AGENT),
             work_mode=run.work_mode, plan_result=run.plan_result,
@@ -1219,6 +1255,9 @@ class CodingService:
                     "usage": item.get("usage", {}) if usage else {}}
                    for key, item in (run.task_records or {}).items()],
             thread_id=run.thread_id, plan_id=run.plan_id, approval_mode=run.approval_mode or "manual",
+            origin_run_id=run.origin_run_id if run.requested_by_id == access.member.user_id else None,
+            spawn_context_refs=list(run.spawn_context_refs or []),
+            escalation=escalation_for(run, questions=questions),
         )
 
     def _audit(self, project: Project, access: ProjectAccess, action: str, run: CodingRun) -> None:

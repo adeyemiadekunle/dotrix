@@ -19,6 +19,7 @@ from .models import (
     CodingSessionState,
     PrState,
 )
+from .planning import EscalationKind
 
 
 class CodingToolOption(BaseModel):
@@ -241,6 +242,9 @@ class CodingRunRead(BaseModel):
     can_decide: bool = Field(description="Whether you may approve or reject it now")
     can_stop: bool = Field(description="Whether you may stop it now")
     thread_id: uuid.UUID | None = Field(default=None, description="The conversation it was started from (Build mode)")
+    origin_run_id: uuid.UUID | None = Field(default=None, description="Originating chat run ID (only to whoever asked for it)")
+    spawn_context_refs: list[dict[str, Any]] = Field(default_factory=list, description="Validated context references attached when spawned")
+    escalation: EscalationKind | None = Field(default=None, description="Typed human escalation state for conversation and Inbox surfaces")
     approval_mode: ApprovalMode = Field(default=ApprovalMode.MANUAL, description="The approval mode it was asked in")
     plan_id: uuid.UUID | None = Field(default=None, description="The plan version it builds from")
     can_recover: bool = Field(default=False, description="Whether you may recover it now (its outcome is uncertain)")

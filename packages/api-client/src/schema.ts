@@ -7917,6 +7917,23 @@ export interface components {
              */
             thread_id?: string | null;
             /**
+             * Origin Run Id
+             * @description Originating chat run ID (only to whoever asked for it)
+             */
+            origin_run_id?: string | null;
+            /**
+             * Spawn Context Refs
+             * @description Validated context references attached when spawned
+             */
+            spawn_context_refs?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Escalation
+             * @description Typed human escalation state for conversation and Inbox surfaces
+             */
+            escalation?: ("approval.required" | "ready_for_review" | "recovery_required" | "check.failed" | "question.asked") | null;
+            /**
              * @description The approval mode it was asked in
              * @default manual
              */

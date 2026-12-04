@@ -33484,6 +33484,47 @@
             "title": "Thread Id",
             "description": "The conversation it was started from (Build mode)"
           },
+          "origin_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Run Id",
+            "description": "Originating chat run ID (only to whoever asked for it)"
+          },
+          "spawn_context_refs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Spawn Context Refs",
+            "description": "Validated context references attached when spawned"
+          },
+          "escalation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "approval.required",
+                  "ready_for_review",
+                  "recovery_required",
+                  "check.failed",
+                  "question.asked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalation",
+            "description": "Typed human escalation state for conversation and Inbox surfaces"
+          },
           "approval_mode": {
             "$ref": "#/components/schemas/ApprovalMode",
             "description": "The approval mode it was asked in",
