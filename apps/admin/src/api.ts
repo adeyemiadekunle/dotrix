@@ -130,6 +130,10 @@ export type Health = {
     email_permanent_failures_today: number;
     first_nova_event_samples_today: number;
     first_nova_event_mean_ms_today: number | null;
+    run_dispatches_published_today?: number;
+    conversation_leases_expired_today?: number;
+    coding_leases_expired_today?: number;
+    coding_runs_reconciled_today?: number;
   } | null;
   environment: string;
   jobs: string;

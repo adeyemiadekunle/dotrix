@@ -12,7 +12,7 @@ from uuid_utils.compat import uuid7
 
 from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
 from dotrix_backend.modules.execution.coding.planning import escalation_for
-from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
+from dotrix_backend.modules.execution.coordinator import RunCoordinator
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
 
@@ -145,13 +145,14 @@ async def start_ready_outcomes(runner):
                 AgentRun.workspace_id == workspace_id, AgentRun.parent_run_id == root.id).limit(1)))
             root.status = RunStatus.WAITING_CHILDREN if has_review else RunStatus.QUEUED
             payload = {"kind": "start", "message": root.message}
+            operation = None
             if not has_review and queue:
-                operation = record_dispatch(session, root, payload, queue_name=queue.queue_name)
+                operation = RunCoordinator.prepare_dispatch(session, root, payload, queue_name=queue.queue_name)
             await session.commit()
         if has_review:
             await DelegationService(runner).advance(workspace_id, run_id)
-        elif queue:
-            await RunDispatcher(runner.session_factory, queue).kick(workspace_id, operation.id)
+        elif queue and operation is not None:
+            await RunCoordinator.kick_dispatch(runner.session_factory, queue, workspace_id, operation.id)
         else:
             await runner._dispatch(run_id, payload)
 

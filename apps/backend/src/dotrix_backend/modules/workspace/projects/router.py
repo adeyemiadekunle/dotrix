@@ -96,7 +96,11 @@ async def create_project(
     The key (e.g. `KUN`) prefixes issue keys and can't be changed; 409 if it's taken, and 409
     `repo_taken` if a project in this workspace already uses the repo."""
     return await ProjectService(session).create(
-        member.workspace_id, user, data, default_model=settings.default_model
+        member.workspace_id,
+        user,
+        data,
+        default_model=settings.default_model,
+        unified_conversation=settings.unified_conversation_enabled,
     )
 
 

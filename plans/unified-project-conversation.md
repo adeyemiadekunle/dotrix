@@ -1,6 +1,6 @@
 # Dotrix: One project conversation, one run model
 
-**Status:** Active implementation plan (PR 1 merged `991fdb67`; PR 2 in review; PR 3 implemented)  
+**Status:** Active implementation plan (PR 1 merged `991fdb67`; PR 2 merged `09d1b332`; PR 3 in review; PR 4 implemented)  
 **Suggested repository path:** `plans/unified-project-conversation.md`  
 **Starting point:** Architecture V2 completed on `staging` at `580e8a81`.
 
@@ -139,13 +139,13 @@ Keep the current worker → Redis → FastAPI SSE → UI flow. Start by adapting
 
 ## 7. Definition of done
 
-- [ ] A normal Nova question streams with no sandbox allocation.
-- [ ] Nova can delegate to Kai and report its result in the same project conversation.
-- [ ] The user can inspect terminal, diff, checks and pending approval from the run card.
-- [ ] Browser refresh, dropped connection and worker restart recover a consistent view.
-- [ ] Duplicate dispatch, stale approval, child failure and parent cancellation are tested.
-- [ ] An interrupted publication is reconciled without opening a duplicate PR or pushing twice.
-- [ ] Workspace isolation, personal BYOK, existing approval rules and historical private conversations are preserved.
+- [x] A normal Nova question streams with no sandbox allocation.
+- [x] Nova can delegate to Kai and report its result in the same project conversation.
+- [x] The user can inspect terminal, diff, checks and pending approval from the run card.
+- [x] Browser refresh, dropped connection and worker restart recover a consistent view.
+- [x] Duplicate dispatch, stale approval, child failure and parent cancellation are tested.
+- [x] An interrupted publication is reconciled without opening a duplicate PR or pushing twice.
+- [x] Workspace isolation, personal BYOK, existing approval rules and historical private conversations are preserved.
 - [ ] Measure p95 time to first text, queue-to-start latency, completion rate, reconnect success, and sandbox starts per prompt against the staging baseline. Check that chat latency and coding reliability do not regress before retiring the legacy path.
 
 ## 8. Staging reference points

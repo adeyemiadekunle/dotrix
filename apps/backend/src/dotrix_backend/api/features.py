@@ -15,9 +15,16 @@ class Features(BaseModel):
         description="Team workspaces (invites, roles, members) can be created and opened. "
         "When false, only personal workspaces are listed and the API refuses teams."
     )
+    unified_conversation_default: bool = Field(
+        default=False,
+        description="Whether newly created projects enable the unified project conversation experience by default.",
+    )
 
 
 @router.get("")
 async def get_features(settings: SettingsDep) -> Features:
     """What this server offers (`DOTRIX_TEAMS`: off on a deployed server unless turned on)."""
-    return Features(teams=settings.teams_enabled)
+    return Features(
+        teams=settings.teams_enabled,
+        unified_conversation_default=settings.unified_conversation_enabled,
+    )
