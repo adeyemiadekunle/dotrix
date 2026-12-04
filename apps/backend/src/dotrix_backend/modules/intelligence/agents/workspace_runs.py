@@ -81,9 +81,11 @@ def read_only(spec: AgentSpec) -> AgentSpec:
     return spec.model_copy(update={"tools": [t for t in spec.tools if t not in WRITE_TOOLS], "pipeline": None})
 
 
-def read_only_specialist(spec: AgentSpec) -> AgentSpec:
+def read_only_specialist(
+    spec: AgentSpec, *, base: Callable[[AgentSpec], AgentSpec] = read_only,
+) -> AgentSpec:
     """Retain authorized project reads while removing all project-changing tools."""
-    restricted = read_only(spec)
+    restricted = base(spec)
     restricted.tools.extend(
         tool for tool in ("code.read", "graph.read")
         if tool in spec.tools and spec.can(tool) and tool not in restricted.tools

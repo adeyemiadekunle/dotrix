@@ -206,7 +206,8 @@ async def test_fx_mutating_specialist_child_approvals_and_role_attribution(fx, m
         assert root["status"] == "waiting_children" and root["chat_runtime"] == "fx"
         [child] = (await fx.client.get(f"{fx.base}/runs/{root['id']}/tasks", headers=fx.headers)).json()
         assert child["status"] == "awaiting_approval"
-        [approval] = child["approvals"]
+        child_detail = (await fx.client.get(f"{fx.base}/runs/{child['id']}", headers=fx.headers)).json()
+        [approval] = child_detail["approvals"]
         assert approval["tool"] == "write_file" and approval["agent"] == "documentation"
 
         decided = await fx.client.post(f"{fx.base}/runs/{child['id']}/decisions", headers=fx.headers, json={
@@ -279,14 +280,19 @@ async def test_fx_direct_specialist_and_checkpoint_steer(fx, monkeypatch):
             })
         return ("text", f"Followed steer: {tools_seen[-1]['content']}")
 
+    created = await fx.client.post(f"{fx.proj_base}/automations", headers=fx.headers, json={
+        "name": "Research check", "agent": "research",
+        "instructions": "Research caching options", "schedule_hour": 0,
+    })
+    assert created.status_code == 201, created.text
+    auto_id = created.json()["id"]
+
     with chat_server(respond) as url:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
-        asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
-            "message": "Research caching options", "agent": "research",
-        })
-        assert asked.status_code == 202, asked.text
-        run = asked.json()
-        assert run["chat_runtime"] == "fx" and run["status"] == "awaiting_approval"
+        ran = await fx.client.post(f"{fx.proj_base}/automations/{auto_id}/run", headers=fx.headers)
+        assert ran.status_code == 200, ran.text
+        run = (await fx.client.get(f"{fx.base}/runs/{ran.json()['last_run_id']}", headers=fx.headers)).json()
+        assert run["chat_runtime"] == "fx" and run["agent"] == "research" and run["status"] == "awaiting_approval"
         [approval] = run["approvals"]
         assert approval["tool"] == "checkpoint" and approval["agent"] == "research"
 
@@ -301,15 +307,20 @@ async def test_fx_direct_specialist_and_checkpoint_steer(fx, monkeypatch):
         saved_approval = await session.get(AgentApproval, uuid.UUID(approval["id"]))
         assert saved_approval is not None
 
-    # Direct specialist conversation with no work mode (`agent="product"`, `work_mode=None`).
+    # Direct specialist run with no work mode (`agent="product"`, `work_mode=None`).
+    prod_created = await fx.client.post(f"{fx.proj_base}/automations", headers=fx.headers, json={
+        "name": "Product summary", "agent": "product",
+        "instructions": "Draft spec summary", "schedule_hour": 0,
+    })
+    assert prod_created.status_code == 201, prod_created.text
+    prod_auto_id = prod_created.json()["id"]
     with chat_server(lambda _req: ("text", "Product overview ready.")) as prod_url:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", prod_url)
-        prod = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
-            "message": "Draft spec summary", "agent": "product",
-        })
-    assert prod.status_code == 202, prod.text
-    assert prod.json()["chat_runtime"] == "fx" and prod.json()["status"] == "completed"
-    assert "Product overview ready." in prod.json()["reply"]
+        prod_ran = await fx.client.post(f"{fx.proj_base}/automations/{prod_auto_id}/run", headers=fx.headers)
+    assert prod_ran.status_code == 200, prod_ran.text
+    prod = (await fx.client.get(f"{fx.base}/runs/{prod_ran.json()['last_run_id']}", headers=fx.headers)).json()
+    assert prod["chat_runtime"] == "fx" and prod["agent"] == "product" and prod["status"] == "completed"
+    assert "Product overview ready." in prod["reply"]
 
 
 async def test_fx_pipeline_persists_outputs_before_approval_handoff(fx, monkeypatch):
@@ -325,14 +336,19 @@ async def test_fx_pipeline_persists_outputs_before_approval_handoff(fx, monkeypa
             })
         return ("text", "Spec recorded and written.")
 
+    created = await fx.client.post(f"{fx.proj_base}/automations", headers=fx.headers, json={
+        "name": "Spec writer", "agent": "product",
+        "instructions": "Spec and write requirements/feature.md", "schedule_hour": 0, "unattended": False,
+    })
+    assert created.status_code == 201, created.text
+    auto_id = created.json()["id"]
+
     with chat_server(respond) as url:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
-        asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
-            "message": "Spec and write requirements/feature.md", "agent": "product",
-        })
-        assert asked.status_code == 202, asked.text
-        paused = asked.json()
-        assert paused["chat_runtime"] == "fx" and paused["status"] == "awaiting_approval"
+        ran = await fx.client.post(f"{fx.proj_base}/automations/{auto_id}/run", headers=fx.headers)
+        assert ran.status_code == 200, ran.text
+        paused = (await fx.client.get(f"{fx.base}/runs/{ran.json()['last_run_id']}", headers=fx.headers)).json()
+        assert paused["chat_runtime"] == "fx" and paused["agent"] == "product" and paused["status"] == "awaiting_approval"
         assert len(paused["outputs"]) == 1 and paused["outputs"][0]["kind"] == "spec"
         [approval] = paused["approvals"]
         assert approval["tool"] == "write_file" and approval["agent"] == "product"

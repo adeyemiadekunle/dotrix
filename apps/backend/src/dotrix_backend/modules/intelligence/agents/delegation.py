@@ -188,7 +188,8 @@ class DelegationService:
             from .fx_pilot import fx_supports_model
             from .model_routing import specialist_model
 
-            scripted = hasattr(self.runner.model_factory, "__self__")
+            model_factory = getattr(self.runner, "model_factory", None)
+            scripted = model_factory is None or hasattr(model_factory, "__self__")
             keys = (
                 (await run_keys(session, self.runner.secrets, workspace_id, parent.requested_by_id)).keys
                 if parent.chat_runtime is ChatRuntime.FX and not scripted and parent.requested_by_id is not None

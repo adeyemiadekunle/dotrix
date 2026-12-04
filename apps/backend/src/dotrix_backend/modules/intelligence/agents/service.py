@@ -258,7 +258,8 @@ class AgentService:
             if runtime is None:
                 from .fx_pilot import fx_supports_model
 
-                scripted = hasattr(self.runner.model_factory, "__self__")
+                model_factory = getattr(self.runner, "model_factory", None)
+                scripted = model_factory is None or hasattr(model_factory, "__self__")
                 if not scripted and fx_supports_model(model, run_key.keys):
                     runtime = ChatRuntime.FX
                 else:

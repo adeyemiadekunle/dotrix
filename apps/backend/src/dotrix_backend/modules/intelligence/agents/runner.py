@@ -697,7 +697,7 @@ class AgentRunner:
                     # Cross-project read-only runs omit repository and graph tools because no
                     # single project is bound. A specialist child is bound to this project:
                     # retain only the read capabilities its original contract already grants.
-                    specs = [_read_only_specialist(spec) if child else read_only(spec) for spec in specs]
+                    specs = [_read_only_specialist(spec, base=read_only) if child else read_only(spec) for spec in specs]
                 if work_mode == "plan":
                     specs = [planning_spec(spec) for spec in specs]
                 policy = AgentPolicy(specs)
