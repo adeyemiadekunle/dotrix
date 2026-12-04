@@ -92,6 +92,36 @@ class RunCoordinator:
         return record_dispatch(session, run, payload, queue_name=queue_name)
 
     @staticmethod
+    async def adopt_queued_job(
+        session_factory: SessionFactory,
+        queue: RunQueue,
+        run_id: uuid.UUID,
+        kind: DispatchKind,
+        payload: dict[str, Any],
+    ) -> None:
+        """Move a pre-outbox Redis job onto the durable dispatch path."""
+        from .coding.runner import needs_worker
+
+        model = AgentRun if kind == "agent" else CodingRun
+        async with session_factory() as session:
+            # Old internal messages carry only the globally unique run ID. Resolve its
+            # workspace before locking the row and recording a scoped dispatch.
+            workspace_id = await session.scalar(select(model.workspace_id).where(model.id == run_id))
+            if workspace_id is None:
+                return
+            run = await session.scalar(
+                select(model).where(model.id == run_id, model.workspace_id == workspace_id).with_for_update()
+            )
+            if run is None or run.dispatch_generation or run.status.value != "queued":
+                return
+            if isinstance(run, CodingRun) and (run.stop_requested or not needs_worker(run)):
+                return
+            dispatch = RunCoordinator.prepare_dispatch(session, run, payload, queue_name=queue.queue_name)
+            dispatch_id = dispatch.id
+            await session.commit()
+        await RunCoordinator.kick_dispatch(session_factory, queue, workspace_id, dispatch_id)
+
+    @staticmethod
     async def kick_dispatch(
         session_factory: SessionFactory,
         queue: RunQueue,
