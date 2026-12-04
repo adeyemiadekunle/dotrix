@@ -503,3 +503,11 @@ async def test_spawn_coding_bounds_note_under_5000_chars_with_many_large_docs(mo
     assert res["deduplicated"] is False
     assert isinstance(captured["note"], str)
     assert len(captured["note"]) <= 5000
+
+
+@pytest.mark.parametrize("bad_branch", ["feature/foo..bar", "refs/heads/main.lock", "-leading-dash", "main."])
+def test_spawn_coding_rejects_invalid_branch_at_tool_boundary(bad_branch: str) -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="Use a valid Git branch name|String should match pattern"):
+        SpawnCoding(objective="Fix checkout test", base_branch=bad_branch)
