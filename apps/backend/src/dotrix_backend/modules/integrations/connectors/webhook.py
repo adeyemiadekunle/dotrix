@@ -189,7 +189,8 @@ async def _repositories(session: AsyncSession, payload: dict[str, Any]) -> str:
 
 async def _pull_request(session: AsyncSession, payload: dict[str, Any]) -> str:
     """A coding session's PR was merged, closed, or reopened: record it on the session's turns and
-    in its issue's log, and close idle sessions on merge/close so workers discard their sandboxes."""
+    in its issue's log, and release idle sessions' sandboxes to `idle` on merge/close so workers reclaim
+    them while keeping the session open for follow-ups on a fresh branch."""
     coding_runs = Base.metadata.tables["coding_runs"]
     coding_sessions = Base.metadata.tables["coding_sessions"]
     issue_events = Base.metadata.tables["issue_events"]
@@ -242,7 +243,7 @@ async def _pull_request(session: AsyncSession, payload: dict[str, Any]) -> str:
                 await session.execute(
                     update(coding_sessions)
                     .where(coding_sessions.c.id.in_(idle_ids), coding_sessions.c.state != "closed")
-                    .values(state="closed", closed_at=now)
+                    .values(state="idle", sandbox_handle=None, sandbox_slept_at=None)
                 )
     if latest.issue_id is not None:
         said = {"merged": "merged", "closed": "closed without merging", "open": "reopened"}[state]

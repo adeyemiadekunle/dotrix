@@ -436,7 +436,11 @@ async def test_pull_request_webhook_closes_idle_sessions_and_handles_standalone(
 
     assert res == "pull_request closed: 1 coding runs"
     sql = [str(s) for s in executed]
-    assert any("UPDATE coding_sessions" in q for q in sql) is expect_closed
+    update_sql = [q for q in sql if "UPDATE coding_sessions" in q]
+    assert bool(update_sql) is expect_closed
+    if expect_closed:
+        assert "sandbox_handle" in update_sql[0]
+        assert "closed_at" not in update_sql[0]
     assert any("INSERT INTO issue_events" in q for q in sql) is expect_issue_event
 
 
