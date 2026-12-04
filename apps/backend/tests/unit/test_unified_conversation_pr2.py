@@ -384,3 +384,57 @@ async def test_delegation_cancel_stops_spawned_coding_runs_and_discards_dispatch
     assert coding.error == "Stopped by user"
     assert dispatch.discarded_at is not None
     assert dispatch.last_error == "cancelled_by_parent"
+
+
+@pytest.mark.parametrize(
+    ("issue_id", "active_session", "expect_closed", "expect_issue_event"),
+    [
+        (uuid.uuid4(), False, True, True),
+        (None, False, True, False),
+        (uuid.uuid4(), True, False, True),
+    ],
+)
+async def test_pull_request_webhook_closes_idle_sessions_and_handles_standalone(
+    issue_id: uuid.UUID | None,
+    active_session: bool,
+    expect_closed: bool,
+    expect_issue_event: bool,
+) -> None:
+    from dotrix_backend.modules.integrations.connectors.webhook import _pull_request
+
+    ws_id, session_id = uuid.uuid4(), uuid.uuid4()
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        workspace_id=ws_id,
+        issue_id=issue_id,
+        session_id=session_id,
+        turn=1,
+        agent=CodingAgent.CODEX,
+    )
+
+    class _RunRows:
+        def all(self):
+            return [row]
+
+    executed: list[object] = []
+
+    async def fake_execute(stmt):
+        executed.append(stmt)
+        return _RunRows() if len(executed) == 1 else SimpleNamespace()
+
+    session = AsyncMock()
+    session.execute = fake_execute
+    session.scalars = AsyncMock(return_value=[session_id] if active_session else [])
+    session.commit = AsyncMock()
+
+    payload = {
+        "action": "closed",
+        "pull_request": {"number": 19, "merged": True},
+        "repository": {"id": 12345},
+    }
+    res = await _pull_request(session, payload)
+
+    assert res == "pull_request closed: 1 coding runs"
+    sql = [str(s) for s in executed]
+    assert any("UPDATE coding_sessions" in q for q in sql) is expect_closed
+    assert any("INSERT INTO issue_events" in q for q in sql) is expect_issue_event

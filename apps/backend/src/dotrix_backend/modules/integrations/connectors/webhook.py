@@ -189,8 +189,9 @@ async def _repositories(session: AsyncSession, payload: dict[str, Any]) -> str:
 
 async def _pull_request(session: AsyncSession, payload: dict[str, Any]) -> str:
     """A coding session's PR was merged, closed, or reopened: record it on the session's turns and
-    in its issue's log. The issue itself stays where it is: only a person closes it."""
+    in its issue's log, and close idle sessions on merge/close so workers discard their sandboxes."""
     coding_runs = Base.metadata.tables["coding_runs"]
+    coding_sessions = Base.metadata.tables["coding_sessions"]
     issue_events = Base.metadata.tables["issue_events"]
 
     action, pr = payload.get("action"), payload.get("pull_request") or {}
@@ -205,6 +206,7 @@ async def _pull_request(session: AsyncSession, payload: dict[str, Any]) -> str:
                 coding_runs.c.id,
                 coding_runs.c.workspace_id,
                 coding_runs.c.issue_id,
+                coding_runs.c.session_id,
                 coding_runs.c.turn,
                 coding_runs.c.agent,
             ).where(
@@ -222,19 +224,40 @@ async def _pull_request(session: AsyncSession, payload: dict[str, Any]) -> str:
     )
     latest = max(runs, key=lambda r: r.turn)
     now = datetime.now(UTC)
-    said = {"merged": "merged", "closed": "closed without merging", "open": "reopened"}[state]
-    await session.execute(
-        insert(issue_events).values(
-            id=uuid7(),
-            workspace_id=latest.workspace_id,
-            issue_id=latest.issue_id,
-            kind="updated",
-            author_agent=getattr(latest.agent, "value", latest.agent),
-            body=f"PR #{number} was {said} on GitHub",
-            changes={},
-            created_at=now,
-            reactions={},
+    if state in ("merged", "closed"):
+        session_ids = {r.session_id for r in runs if r.session_id is not None}
+        if session_ids:
+            active_ids = set(
+                await session.scalars(
+                    select(coding_runs.c.session_id).where(
+                        coding_runs.c.session_id.in_(session_ids),
+                        coding_runs.c.status.in_(
+                            ("awaiting_approval", "queued", "running", "recovery_required", "changes_ready")
+                        ),
+                    )
+                )
+            )
+            idle_ids = session_ids - active_ids
+            if idle_ids:
+                await session.execute(
+                    update(coding_sessions)
+                    .where(coding_sessions.c.id.in_(idle_ids), coding_sessions.c.state != "closed")
+                    .values(state="closed", closed_at=now)
+                )
+    if latest.issue_id is not None:
+        said = {"merged": "merged", "closed": "closed without merging", "open": "reopened"}[state]
+        await session.execute(
+            insert(issue_events).values(
+                id=uuid7(),
+                workspace_id=latest.workspace_id,
+                issue_id=latest.issue_id,
+                kind="updated",
+                author_agent=getattr(latest.agent, "value", latest.agent),
+                body=f"PR #{number} was {said} on GitHub",
+                changes={},
+                created_at=now,
+                reactions={},
+            )
         )
-    )
     await session.commit()
     return f"pull_request {action}: {len(runs)} coding runs"

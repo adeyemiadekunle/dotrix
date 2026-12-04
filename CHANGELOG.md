@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Fixed
+- Automatically close idle `coding_sessions` when GitHub `pull_request` webhooks record `merged` or `closed` (allowing the worker reaper to discard sandboxes promptly) and guard `issue_events` insertion for standalone repo-first PRs without an `issue_id` in `modules/integrations/connectors/webhook.py`.
 - Dev release: called build jobs get `contents: write`, and `.github/workflows/desktop.yml` builds again for production `release.yml` calls (`inputs.release_tag != ''`), fixing the `Dev release` startup failure.
 
 ### Changed
