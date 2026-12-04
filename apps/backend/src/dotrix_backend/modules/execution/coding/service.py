@@ -293,17 +293,20 @@ class CodingService:
         project, or why not. Its result is pushed by the platform, so the repo must be connected."""
         from .local import ONLINE
 
-        runner = await self.session.scalar(select(CodingRunner).where(
+        runners = list(await self.session.scalars(select(CodingRunner).where(
             CodingRunner.workspace_id == project.workspace_id, CodingRunner.user_id == user_id,
             CodingRunner.revoked_at.is_(None), CodingRunner.project_ids.contains([str(project.id)]),
-        ).order_by(CodingRunner.last_seen_at.desc()).limit(1)) if user_id else None
-        if runner is None:
+        ).order_by(CodingRunner.last_seen_at.desc()))) if user_id else []
+        if not runners:
             return None, f"Run `dotrix runner` in a checkout of {project.key} on your computer first"
-        if runner.last_seen_at <= datetime.now(UTC) - ONLINE:
-            return runner, f"{runner.name} is offline. Bring it online to run locally, or switch to Cloud."
-        if CodingAgent.FX.value not in (runner.tools or ()):
-            return runner, f"Update dotrix runner on {runner.name} to code with Kai's built-in runtime"
-        return runner, await self._publishable(project)
+        cutoff = datetime.now(UTC) - ONLINE
+        online = [r for r in runners if r.last_seen_at > cutoff]
+        if not online:
+            return runners[0], f"{runners[0].name} is offline. Bring it online to run locally, or switch to Cloud."
+        compatible = next((r for r in online if CodingAgent.FX.value in (r.tools or ())), None)
+        if compatible is None:
+            return online[0], f"Update dotrix runner on {online[0].name} to code with Kai's built-in runtime"
+        return compatible, await self._publishable(project)
 
     async def _publishable(self, project: Project) -> str | None:
         """Why the platform can't push to the project's repository (None: it can): what a local turn
