@@ -107,10 +107,12 @@ test("sample Chat and Codes use the shared lists and message presentation withou
   await page.getByRole("button", { name: "Add a GitHub account", exact: true }).click();
   await expect(page.getByText("Sign in to connect your GitHub account. Sample connections are read-only.", { exact: true })).toBeVisible();
   await page.goto("/w/dotrix/settings/my-models");
-  const engineCombo = page.getByRole("combobox", { name: "Kai's coding engine", exact: true });
-  await engineCombo.click();
-  await page.getByRole("option", { name: "Claude Code · Anthropic", exact: true }).click();
-  await expect(engineCombo).toContainText("Claude Code · Anthropic");
+  await expect(page.getByRole("heading", { name: "Your keys", exact: true })).toBeVisible();
+  const defaultModelCombo = page.getByRole("combobox", { name: "Your default model", exact: true });
+  await defaultModelCombo.click();
+  await page.getByRole("option", { name: "Claude Sonnet 5.5", exact: true }).click();
+  await expect(defaultModelCombo).toContainText("Claude Sonnet 5.5");
+  await expect(page.getByRole("combobox", { name: "Kai's coding engine", exact: true })).toHaveCount(0);
   await page.goto("/w/dotrix/settings/agents");
   await page.getByRole("button", { name: /^Nova Lead/ }).click();
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toBeVisible();
