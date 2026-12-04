@@ -2701,6 +2701,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Thread Runs
+         * @description All conversation and coding runs in a thread under one typed lifecycle summary, with active escalations.
+         */
+        get: operations["list_thread_runs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}": {
         parameters: {
             query?: never;
@@ -12708,6 +12728,81 @@ export interface components {
              */
             report: string;
         };
+        /** UnifiedConversationRunsRead */
+        UnifiedConversationRunsRead: {
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /** Runs */
+            runs: components["schemas"]["UnifiedRunSummary"][];
+            /** Active Escalations */
+            active_escalations: components["schemas"]["UnifiedRunSummary"][];
+        };
+        /** UnifiedRunSummary */
+        UnifiedRunSummary: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /** Parent Run Id */
+            parent_run_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Agent */
+            agent: string;
+            /**
+             * Executor Kind
+             * @enum {string}
+             */
+            executor_kind: "conversation" | "coding";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "waiting_for_approval" | "waiting_children" | "succeeded" | "failed" | "cancelled" | "recovery_required";
+            /** Raw Status */
+            raw_status: string;
+            /** Escalation */
+            escalation?: ("approval.required" | "ready_for_review" | "recovery_required" | "check.failed" | "question.asked") | null;
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /**
+             * Attempt
+             * @default 1
+             */
+            attempt: number;
+            /** Work Mode */
+            work_mode?: string | null;
+            /** Approval Mode */
+            approval_mode?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Issue Key */
+            issue_key?: string | null;
+            /** Pr Number */
+            pr_number?: number | null;
+            /** Pr Url */
+            pr_url?: string | null;
+            /** Pr State */
+            pr_state?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+        };
         /** UnreadFile */
         UnreadFile: {
             /** Path */
@@ -21386,6 +21481,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanRead"][];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_thread_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnifiedConversationRunsRead"];
                 };
             };
             /** @description Missing, invalid, or expired credentials */

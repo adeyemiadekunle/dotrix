@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 
 from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.openapi import errors
+from dotrix_backend.modules.execution.lifecycle import UnifiedConversationRunsRead
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubAppDep
 from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentRead
 from dotrix_backend.modules.intelligence.model_keys.deps import Connected, Personal
@@ -216,6 +217,16 @@ async def stream_run(run_id: uuid.UUID, access: Chatter, agents: Agents) -> Stre
 async def list_thread_plans(thread_id: uuid.UUID, access: Chatter, agents: Agents) -> list[PlanRead]:
     """A conversation's plan versions (saved in Plan mode), first to latest. Whoever sees the conversation."""
     return await agents.plans(access, thread_id)
+
+
+@router.get("/threads/{thread_id}/runs", responses=errors(404))
+async def list_thread_runs(
+    thread_id: uuid.UUID, access: Chatter, agents: Agents,
+) -> UnifiedConversationRunsRead:
+    """All conversation and coding runs in a thread under one typed lifecycle summary, with active escalations."""
+    from dotrix_backend.modules.execution.coordinator import RunCoordinator
+
+    return await RunCoordinator.list_conversation_runs(agents.session, access, thread_id)
 
 
 @router.patch("/threads/{thread_id}", responses=errors(422))

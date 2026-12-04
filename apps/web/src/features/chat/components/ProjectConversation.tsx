@@ -4,6 +4,7 @@ import {
   useChatRuntimeOptions,
   useModels,
   useSendMessage,
+  useThreadUnifiedRuns,
   useWorkspaceThreads,
   type AgentId,
   type ApprovalMode,
@@ -116,6 +117,18 @@ export function ProjectConversation({ p }: { p: Project }) {
     () => (activeThreadId ? projectSessions.filter((s) => s.thread_id === activeThreadId) : []),
     [projectSessions, activeThreadId],
   );
+  const linkedCodingActive = threadSessions.some(
+    (s) =>
+      ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status) ||
+      (s.status === "pr_opened" && s.pr_state === "open"),
+  );
+  const unifiedRuns = useThreadUnifiedRuns(
+    liveMode && p.unifiedConversation ? scope : undefined,
+    activeThreadId,
+    Boolean(liveMode && p.unifiedConversation && activeThreadId),
+    linkedCodingActive,
+  );
+  const activeEscalations = unifiedRuns.data?.active_escalations ?? [];
   const fallbackSessionId = threadSessions[0]?.session_id ?? projectSessions[0]?.session_id ?? null;
   const inspectedSession = p.unifiedConversation ? (projectSessions.find((s) => s.session_id === (urlCodingId || fallbackSessionId)) ?? null) : null;
   const panes = useMemo(
@@ -352,6 +365,11 @@ export function ProjectConversation({ p }: { p: Project }) {
         headerExtra={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {threadPicker}
+            {p.unifiedConversation && activeEscalations.length > 0 && (
+              <span className="pill" data-testid="unified-escalation-badge">
+                {activeEscalations.length === 1 ? "1 needs attention" : `${activeEscalations.length} need attention`}
+              </span>
+            )}
             <ActionButton className="btn btn-xs btn-ghost" onClick={() => openThread("new")}>
               <Ic n="plus" s={12} />
               New brief

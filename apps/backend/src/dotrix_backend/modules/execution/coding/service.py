@@ -19,7 +19,7 @@ from dotrix_backend.core.jobs import Jobs, QueuedJobs
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage, StorageUnavailable
 from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
+from dotrix_backend.modules.execution.service import RunDispatcher
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import User
@@ -954,7 +954,9 @@ class CodingService:
         if not needs_worker(run):
             return None  # a local turn: its runner claims it
         if isinstance(self.jobs, QueuedJobs):
-            return record_dispatch(session, run, {}, queue_name=self.jobs.queue_name)
+            from dotrix_backend.modules.execution.coordinator import RunCoordinator
+
+            return RunCoordinator.prepare_dispatch(session, run, {}, queue_name=self.jobs.queue_name)
         return None
 
     async def _send(self, run: CodingRun, dispatch: RunDispatch | None) -> None:
@@ -988,6 +990,9 @@ class CodingService:
         elif run.status is not CodingRunStatus.RUNNING:
             run.status, run.finished_at = CodingRunStatus.STOPPED, datetime.now(UTC)
             run.error = "Stopped before it started"
+        from dotrix_backend.modules.execution.coordinator import RunCoordinator
+
+        await RunCoordinator.discard_pending_dispatches(self.session, run, reason="stopped")
         self._audit(access.project, access, "coding.stop_requested", run)
         await self.session.commit()
         return self._read(run, access)

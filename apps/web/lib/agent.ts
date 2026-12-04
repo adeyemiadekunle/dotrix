@@ -159,6 +159,27 @@ export function useWorkspaceThreads(workspaceId: string | undefined, enabled = t
   });
 }
 
+/** Unified conversation + coding run summaries and active escalations for one project thread. */
+export function useThreadUnifiedRuns(scope: Scope | undefined, threadId: string | null, enabled = true, linkedCodingActive = false) {
+  return useQuery({
+    queryKey: scope && threadId ? [...agentKeys.thread(scope, threadId), "unified"] : ["agent", "unified", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/runs", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+    refetchInterval: (query) => {
+      const runs = query.state.data?.runs ?? [];
+      if (runs.some((r) => r.status === "queued" || r.status === "running" || r.status === "waiting_children")) return POLL_MS;
+      const openPr = runs.some((r) => r.executor_kind === "coding" && r.raw_status === "pr_opened" && r.pr_state === "open");
+      if ((query.state.data?.active_escalations.length ?? 0) > 0 || linkedCodingActive || openPr) return WAITING_POLL_MS;
+      return false;
+    },
+  });
+}
+
 function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Scope, vars: Vars) => Promise<Result>) {
   const queryClient = useQueryClient();
   return useMutation({
