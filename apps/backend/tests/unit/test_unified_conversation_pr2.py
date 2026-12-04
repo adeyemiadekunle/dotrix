@@ -438,3 +438,64 @@ async def test_pull_request_webhook_closes_idle_sessions_and_handles_standalone(
     sql = [str(s) for s in executed]
     assert any("UPDATE coding_sessions" in q for q in sql) is expect_closed
     assert any("INSERT INTO issue_events" in q for q in sql) is expect_issue_event
+
+
+async def test_spawn_coding_bounds_note_under_5000_chars_with_many_large_docs(monkeypatch: pytest.MonkeyPatch) -> None:
+    from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
+    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+
+    ws_id, proj_id, thread_id, run_id, user_id = (uuid.uuid4() for _ in range(5))
+    session = AsyncMock()
+    origin = SimpleNamespace(
+        id=run_id,
+        parent_run_id=None,
+        source="user",
+        work_mode=WorkMode.BUILD,
+        requested_by_id=user_id,
+        selected_plan_id=None,
+    )
+    session.scalar = AsyncMock(side_effect=[origin, None])
+    session.add = lambda *_args, **_kwargs: None
+    session.commit = AsyncMock()
+
+    monkeypatch.setattr(ProjectRepository, "get", AsyncMock(return_value=SimpleNamespace(id=proj_id, workspace_id=ws_id)))
+    monkeypatch.setattr(ProjectRepository, "can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr(MembershipRepository, "get", AsyncMock(return_value=SimpleNamespace(user_id=user_id, workspace_id=ws_id, role=Role.OWNER)))
+    monkeypatch.setattr(
+        KnowledgeRepository,
+        "get_file",
+        AsyncMock(return_value=SimpleNamespace(deleted=False, version=1, content=("<script>&\"" * 500))),
+    )
+
+    captured: dict[str, object] = {}
+
+    async def fake_start_standalone(_self, _access, data, **_kwargs):
+        captured["note"] = data.note
+        return SimpleNamespace(
+            id=uuid.uuid4(),
+            session_id=uuid.uuid4(),
+            issue_key="",
+            status=CodingRunStatus.AWAITING_APPROVAL,
+            escalation="approval.required",
+        )
+
+    monkeypatch.setattr(CodingService, "start_standalone", fake_start_standalone)
+
+    res = await spawn_coding(
+        _make_ctx(session, workspace_id=ws_id, project_id=proj_id, thread_id=thread_id, run_id=run_id, user_id=user_id),
+        SpawnCoding(
+            objective="X" * 1800,
+            context_refs=[
+                SpawnContextRef(kind="document", ref="/dotrix/doc1.md"),
+                SpawnContextRef(kind="document", ref="/dotrix/doc2.md"),
+                SpawnContextRef(kind="document", ref="/dotrix/doc3.md"),
+                SpawnContextRef(kind="document", ref="/dotrix/doc4.md"),
+            ],
+        ),
+        call_id="call-big",
+    )
+
+    assert res["deduplicated"] is False
+    assert isinstance(captured["note"], str)
+    assert len(captured["note"]) <= 5000
