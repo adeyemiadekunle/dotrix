@@ -21,11 +21,11 @@ LIVE = {"anthropic": ("DOTRIX_LIVE_ANTHROPIC_API_KEY", "anthropic:claude-haiku-5
 
 def _cases():
     for provider, (variable, model) in LIVE.items():
-        for runtime in ("deepagents", "fx"):
-            marks = [pytest.mark.skipif(not os.environ.get(variable), reason=f"Live model test: set {variable}")]
-            if runtime == "fx":
-                marks.append(pytest.mark.skipif(not _has_fx(), reason="Install the optional fx host"))
-            yield pytest.param(runtime, provider, model, id=f"{runtime}-{provider}", marks=marks)
+        marks = [
+            pytest.mark.skipif(not os.environ.get(variable), reason=f"Live model test: set {variable}"),
+            pytest.mark.skipif(not _has_fx(), reason="Install the optional fx host"),
+        ]
+        yield pytest.param("fx", provider, model, id=f"fx-{provider}", marks=marks)
 
 
 CASES = list(_cases())

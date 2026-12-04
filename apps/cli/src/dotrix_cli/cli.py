@@ -335,7 +335,7 @@ def chat(
         "and yours). Change it in the chat with /approvals NAME.",
     ),
     runtime: str | None = typer.Option(
-        None, "--runtime", help="The chat runtime for a new conversation: fx (the default) or deepagents."
+        None, "--runtime", help="The chat runtime for a new conversation (fx only; deepagents is retired)."
     ),
 ):
     """Interactive session. Any write pauses for your approval. That pause IS Action Mode.

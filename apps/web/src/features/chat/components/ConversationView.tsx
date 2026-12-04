@@ -19,7 +19,6 @@ import {
   useThreadPlans,
   wasStopped,
   type ApprovalMode,
-  type ChatRuntime,
   type Plan,
   type Run,
   type RunStreamState,
@@ -58,7 +57,6 @@ import {
   LimitNotice,
   Message,
   Pending,
-  Pick,
   PlanSteps,
   Queue,
   Reasoning,
@@ -283,8 +281,6 @@ export function ConversationComposer({
   setMode,
   approval,
   setApproval,
-  runtime,
-  setRuntime,
   onStop,
   stopDisabled = false,
   modeOptions = WORK_MODES,
@@ -307,8 +303,6 @@ export function ConversationComposer({
   setMode?: (m: WorkMode) => void;
   approval?: ApprovalMode;
   setApproval?: (m: ApprovalMode) => void;
-  runtime?: ChatRuntime;
-  setRuntime?: (runtime: ChatRuntime) => void;
   onStop?: () => void;
   stopDisabled?: boolean;
   modeOptions?: typeof WORK_MODES;
@@ -340,7 +334,6 @@ export function ConversationComposer({
     if (id.startsWith("mode:")) setMode?.(id.slice(5) as WorkMode);
     return "";
   };
-  const hasRuntimeRow = Boolean(runtime && (setRuntime || runtime === "fx"));
   const hasAgentChip = Boolean(agent !== "auto" && a && setAgent);
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
@@ -447,33 +440,6 @@ export function ConversationComposer({
                   {choices.length === 0 && (
                     <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>
                   )}
-                  {hasRuntimeRow && (
-                    <>
-                      <div className="composer-menu-sep" />
-                      {setRuntime ? (
-                        <div className="composer-menu-row">
-                          <span className="composer-menu-row-label">Runtime</span>
-                          <Pick
-                            plain
-                            value={runtime!}
-                            onChange={(v) => setRuntime(v as ChatRuntime)}
-                            options={[
-                              ["deepagents", "Standard"],
-                              ["fx", "fx"],
-                            ]}
-                            label="Chat runtime"
-                          />
-                        </div>
-                      ) : (
-                        runtime === "fx" && (
-                          <div className="composer-menu-row">
-                            <span className="composer-menu-row-label">Runtime</span>
-                            <span data-tip="This conversation runs on fx">fx</span>
-                          </div>
-                        )
-                      )}
-                    </>
-                  )}
                   {hasAgentChip && a && setAgent && (
                     <>
                       <div className="composer-menu-sep" />
@@ -509,11 +475,6 @@ export function ConversationComposer({
                   <span>{APPROVAL_MODES.find(([v]) => v === approval)?.[1] ?? approval}</span>
                 </span>
               ))}
-            {runtime === "fx" && (
-              <span className="cmp-status-badge mono" aria-label="Runtime: fx" data-tip="Chat runtime">
-                fx
-              </span>
-            )}
           </div>
         }
         sendActions={<ComposerModel model={model} models={models} onChange={setModel} empty={setModel ? "No models connected" : "Model not recorded"} />}
@@ -562,8 +523,6 @@ export function ConversationView({
   const runs = (projectId ? own.data : cross.data) ?? [];
   const last = runs.at(-1);
   const lastUser = runs.filter((run) => run.source === "user").at(-1);
-  const fxRun = projectId ? own.data?.filter((run) => run.source === "user").at(-1) : undefined;
-  const fxPreview = fxRun?.chat_runtime === "fx";
   const delegated = useConversationTasks(scope, runs);
   const working = runs.find((run) => isActive(run) && run.status !== "waiting_dependency");
   const active = Boolean(working);
@@ -768,7 +727,6 @@ export function ConversationView({
                 mode={projectId ? mode : undefined}
                 setMode={projectId ? setMode : undefined}
                 modeOptions={WORK_MODES}
-                runtime={fxPreview ? "fx" : undefined}
                 approval={projectId ? approval : undefined}
                 setApproval={projectId ? setApproval : undefined}
                 onStop={active ? halt : undefined}

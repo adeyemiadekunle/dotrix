@@ -34,7 +34,7 @@ OnThinking = Callable[[str], None]  # more of the model's thinking, as it comes
 # Chat's work modes and approval modes (the platform's names), and the chat runtimes.
 WORK_MODES = ("discuss", "plan", "build", "review")
 APPROVAL_MODES = ("manual", "accept_edits", "auto")
-RUNTIMES = ("deepagents", "fx")
+RUNTIMES = ("fx",)
 
 
 @dataclass

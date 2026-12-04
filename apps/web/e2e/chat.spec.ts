@@ -56,10 +56,9 @@ async function pickMode(page: Page, name: "Discuss" | "Plan" | "Build" | "Review
   await page.keyboard.press("Escape");
 }
 
-test("fx works in every mode", async ({ page }) => {
+test("project chat has no runtime selector and runs in every mode", async ({ page }) => {
   await signUp(page);
   await addProject(page, "Kumove", "KUM");
-  await page.route("**/v1/workspaces/*/projects/*/agent/runtime-options", (route) => route.fulfill({ json: { fx_available: true, fx_providers: ["openai"] } }));
   await page.route("**/v1/workspaces/*/models", (route) =>
     route.fulfill({
       json: [
@@ -70,23 +69,18 @@ test("fx works in every mode", async ({ page }) => {
   );
   await openChat(page, "?project=KUM");
   await page.getByRole("button", { name: /^(Chat options|Project and mode|Mode)$/ }).click();
-  await expect(page.getByRole("combobox", { name: "Chat runtime", exact: true })).toBeVisible();
-  await pickMode(page, "Plan");
-  await page.getByRole("button", { name: /^(Chat options|Project and mode|Mode)$/ }).click();
-  await page.getByRole("combobox", { name: "Chat runtime", exact: true }).click();
-  await page.getByRole("option", { name: "fx", exact: true }).click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Plan", exact: true })).toHaveAttribute("aria-pressed", "true"); // the mode you picked stays
+  await expect(page.getByRole("combobox", { name: "Chat runtime", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await pickMode(page, "Plan");
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toBeVisible();
-  await expect(page.getByText(/Nova runs on fx, in every mode/)).toHaveCount(0);
-  await expect(page.getByText(/can't involve specialists here/)).toHaveCount(0);
   await pickMode(page, "Build");
   await page.route("**/v1/workspaces/*/projects/*/agent/runs", (route) => route.fulfill({ status: 422, json: { detail: "Test only" } }));
   const submitted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/agent/runs"));
   await page.getByLabel("Message", { exact: true }).fill("What is in the project?");
   await page.getByLabel("Message", { exact: true }).press("Enter");
   const body = (await submitted).postDataJSON();
-  expect(body).toMatchObject({ chat_runtime: "fx", model: "openai:test", work_mode: "build", agent: "auto" });
+  expect(body).toMatchObject({ model: "anthropic:test", work_mode: "build", agent: "auto" });
+  expect(body.chat_runtime ?? null).toBeNull();
 });
 
 test("the agents answer, and a change waits for approval before it happens", async ({ page }) => {

@@ -13,7 +13,6 @@ vi.mock("@/lib/agent", () => ({
     { id: "review", label: "Review" },
   ],
   modelName: (id: string) => id,
-  useChatRuntimeOptions: () => ({ data: { fx_available: false, fx_providers: [] } }),
   useModels: () => ({ data: [] }),
   useSendMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useWorkspaceThreads: () => ({

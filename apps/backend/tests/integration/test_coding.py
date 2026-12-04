@@ -2366,13 +2366,11 @@ async def first_pr_coding(db_client, github, nova_pilot_world, outbox, storage, 
 
 
 @pytest.mark.parametrize("account", ["personal", "organisation"])
-@pytest.mark.parametrize("runtime", ["deepagents", "fx"])
+@pytest.mark.parametrize("runtime", ["fx"])
 async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation(
     db_client: AsyncClient, db_session, first_pr_coding, github, agent_script,
     tmp_path: Path, monkeypatch, account, runtime,
 ) -> None:
-    from contextlib import nullcontext
-
     from apps.backend.tests.integration.test_fx_changes import _has_fx, scripted_model
     from dotrix_backend.modules.intelligence.agents import fx_pilot
     from dotrix_backend.modules.intelligence.agents.coding_outcomes import sync_coding_outcomes
@@ -2433,9 +2431,8 @@ async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation
     async def ask(tool, args, mode, message, thread=None):
         if runtime == "deepagents":
             agent_script.say(tool_call(tool, **args), "Saved; waits for your next instruction.")
-        with scripted_model(tool, args) if runtime == "fx" else nullcontext() as endpoint:
-            if endpoint:
-                monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "anthropic", endpoint)
+        with scripted_model(tool, args) as endpoint:
+            monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "anthropic", endpoint)
             response = await db_client.post(f"{base}/agent/runs", headers=ada.headers,
                 json={"message": message, "work_mode": mode, "chat_runtime": runtime, "thread_id": thread})
         assert response.status_code == 202 and response.json()["status"] == "completed", response.text
@@ -2468,9 +2465,8 @@ async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation
     assert any("unittest discover" in event["text"] for event in waiting["events"] if event["kind"] == "tool")
     assert any("Ran 1 test" in event["text"] and "OK" in event["text"] for event in waiting["events"] if event["kind"] == "output")
     outcome_requests = []
-    with scripted_model("coding_evidence", {}, requests=outcome_requests) if runtime == "fx" else nullcontext() as endpoint:
-        if endpoint:
-            monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "anthropic", endpoint)
+    with scripted_model("coding_evidence", {}, requests=outcome_requests) as endpoint:
+        monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "anthropic", endpoint)
         done = await _approve(db_client, base, waiting, ada.headers)
         await sync_coding_outcomes(app.state.runner)  # repeat callback must not duplicate the outcome
     assert done["status"] == "pr_opened" and done["pr_url"] and done["review_run_id"], done
