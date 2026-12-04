@@ -1,11 +1,10 @@
 """Coding runs (step 5c): asked for, approved, run in a sandbox, pushed to a new branch, and
 opened as a PR. GitHub's API is faked (conftest.FakeGitHub), the repo is a local git repo, and the
-"sandbox" is the local one with a scripted Claude Code (or OpenCode) in place of the real CLI."""
+"sandbox" is the local one with a scripted fx ACP driver in place of the real CLI."""
 import asyncio
 import base64
 import dataclasses
 import json
-import re
 import shlex
 import subprocess
 import uuid
@@ -48,11 +47,15 @@ def _git(root: Path, *args: str) -> str:
 
 
 class ScriptedClaude:
-    """Stands in for `claude -p`: makes `edits` in the repo and prints stream-json events."""
+    """Stands in for `node /opt/dotrix/fx-acp.mjs`: makes `edits` in the repo and prints fx events."""
 
     def __init__(self) -> None:
         self.edits: dict[str, str | bytes] = {}
         self.result = "Added refunds to the payment provider and a test; pytest passes."
+        self.input_tokens: int = 1000
+        self.output_tokens: int = 200
+        self.error: str | None = None
+        self.stop_reason: str = "end_turn"
         self.briefs: list[str] = []
         self.argv: list[str] = []
         self.env: dict[str, str] = {}
@@ -60,52 +63,34 @@ class ScriptedClaude:
         self.check_events: list[dict] = []
 
     def lines(self) -> list[str]:
-        events: list[dict[str, Any]] = [{"type": "system", "subtype": "init", "model": "claude-test"}]
+        count = max(len(self.edits), 1)
+        events: list[dict[str, Any]] = [{"type": "started", "model": "fx-test", "resumed": False}]
         for path in self.edits:
-            events.append({"type": "assistant", "message": {"id": f"m-{path}", "content": [
-                {"type": "text", "text": f"Editing {path}"},
-                {"type": "tool_use", "name": "Edit", "input": {"file_path": f"/sandbox/repo/{path}"}},
-            ], "usage": {"input_tokens": 1000, "output_tokens": 200}}})
+            events.append({"type": "text", "text": f"Editing {path}"})
+            events.append({"type": "tool", "id": f"t-{path}", "name": "edit_file",
+                           "input": {"path": f"/sandbox/repo/{path}"}})
         events.extend(self.check_events)
-        events.append({"type": "result", "subtype": "success", "result": self.result, "total_cost_usd": 0.12,
-                       "usage": {"input_tokens": 1000 * len(self.edits), "output_tokens": 200 * len(self.edits)}})
+        if self.error:
+            events.append({"type": "done", "stopReason": "end_turn", "usage": {
+                "inputTokens": self.input_tokens * count, "outputTokens": self.output_tokens * count}})
+            events.append({"type": "error", "message": self.error})
+        elif self.stop_reason != "end_turn":
+            events.append({"type": "done", "stopReason": self.stop_reason, "usage": {
+                "inputTokens": self.input_tokens * count, "outputTokens": self.output_tokens * count}})
+        else:
+            events.append({"type": "done", "stopReason": "end_turn", "final": self.result, "usage": {
+                "inputTokens": self.input_tokens * count, "outputTokens": self.output_tokens * count}})
         return [json.dumps(e) + "\n" for e in events]
 
 
-class ScriptedOpenCode(ScriptedClaude):
-    """Stands in for `opencode run --format json`: the same edits, as OpenCode 2's events. Its last
-    step has no `step_finish` (as in the real one); `session export` gives it, with the cost."""
-
-    error: str | None = None
-    input_tokens: int = 1000
-
-    def lines(self) -> list[str]:
-        def event(kind: str, **part: Any) -> dict[str, Any]:
-            return {"type": kind, "sessionID": "ses_x", "part": {"sessionID": "ses_x", **part}}
-        tokens = {"input": self.input_tokens, "output": 200, "reasoning": 0, "cache": {"read": 0, "write": 0}}
-        events: list[dict[str, Any]] = []
-        for path in self.edits:
-            events += [event("step_start", messageID=f"m-{path}"), event("text", messageID=f"m-{path}", text=f"Editing {path}"),
-                       event("tool_use", messageID=f"m-{path}", tool="edit",
-                             state={"status": "completed", "input": {"path": f"/sandbox/repo/{path}"}}),
-                       event("step_finish", messageID=f"m-{path}", reason="tool-calls", tokens=tokens)]
-        events += [event("step_start", messageID="m-last"), event("text", messageID="m-last", text=self.result)]
-        if self.error:  # e.g. the provider refused mid-turn
-            events.append({"type": "error", "sessionID": "ses_x", "error": {"type": "provider.auth", "message": self.error}})
-        return [json.dumps(e) + "\n" for e in events]
-
-    def totals(self) -> str:
-        last = {"input": 500, "output": 50, "reasoning": 0, "cache": {"read": 0, "write": 0}}
-        steps = [{"id": f"m-{path}"} for path in self.edits] + [{"id": "m-last", "tokens": last}]
-        return json.dumps({"cost": 0.2, "turn": steps}) + "\n"
-
-
-def _claude(argv: list[str]) -> list[str] | None:
-    """Claude Code's own arguments in a command, after the settings `env` puts before it (tools.CLAUDE_ENV)."""
-    if argv[:1] == ["claude"]:
+def _fx(argv: list[str]) -> list[str] | None:
+    """fx driver's own arguments in a command, after any `env -- VAR=val ...` wrapper."""
+    if argv[:1] == ["env"] and "--" in argv:
+        argv = argv[argv.index("--") + 1:]
+        while argv and "=" in argv[0] and not argv[0].startswith("-"):
+            argv = argv[1:]
+    if len(argv) >= 2 and argv[0] == "node" and argv[1].endswith("fx-acp.mjs"):
         return argv
-    if argv[:1] == ["env"] and "claude" in argv:
-        return argv[argv.index("claude"):]
     return None
 
 
@@ -120,11 +105,7 @@ class ScriptedSession(LocalSession):
             argv = argv[3:]
         if argv[:2] == ["sh", "-c"] and len(argv) > 6 and argv[4] == "/opt/dotrix/mcp-check.mjs":
             argv = argv[6:]  # MCP startup wrapper has a separate real-engine regression test
-        if isinstance(self.agent, ScriptedOpenCode) and argv[:2] == ["sh", "-c"] and "node -e" in argv[2]:
-            return ExecResult(code=0, stdout=self.agent.totals(), stderr="")  # its totals after the turn
-        if _claude(argv) is None and not (argv[0] == "env" and "opencode" in argv) and not (
-            argv[0] == "node" and argv[1].endswith("fx-acp.mjs")
-        ):
+        if _fx(argv) is None:
             return await super().exec(argv, stdin=stdin, on_line=on_line, timeout=timeout, cancel=cancel)
         self.agent.argv, self.agent.env = argv, dict(self.env)
         self.agent.briefs.append((stdin or b"").decode())
@@ -136,10 +117,9 @@ class ScriptedSession(LocalSession):
             checked = await super().exec(command, timeout=timeout, cancel=cancel)
             ref = f"check-{index}"
             self.agent.check_events.extend([
-                {"type": "assistant", "message": {"content": [{"type": "tool_use", "id": ref,
-                    "name": "Bash", "input": {"command": shlex.join(command)}}]}},
-                {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": ref,
-                    "content": checked.stdout + checked.stderr, "is_error": checked.code != 0}]}},
+                {"type": "tool", "id": ref, "name": "shell", "input": {"command": shlex.join(command)}},
+                {"type": "tool_result", "id": ref, "status": "failed" if checked.code != 0 else "completed",
+                 "output": checked.stdout + checked.stderr},
             ])
             assert checked.code == 0, checked.stderr
         for line in self.agent.lines():
@@ -199,14 +179,14 @@ async def _save_key(client: AsyncClient, headers, provider: str, key: str) -> No
 
 @pytest.fixture
 async def coding(db_client: AsyncClient, github, github_world, origin: Path, claude: ScriptedClaude, request, signup):
-    """Ada (owner) and Cat (member); KUN connected to kunemi/api; coding on, with Claude Code."""
+    """Ada (owner) and Cat (member); KUN connected to kunemi/api; coding on, with fx."""
     app = db_client._transport.app  # type: ignore[attr-defined]
     settings = app.state.settings
     client = app.dependency_overrides[get_github_app]()
     app.state.runner.github = client
     github.branch_heads = _heads(origin)
     settings.coding_sandbox = "local"
-    settings.coding_agent = "claude-code"
+    settings.coding_agent = "fx"
     settings.encryption_key = SecretStr(Fernet.generate_key().decode())
     app.state.secrets = app.state.runner.secrets = Secrets.from_settings(settings)
     settings.github_app_id, settings.github_app_slug = "4242", "dotrix-test"
@@ -254,15 +234,12 @@ async def test_an_approved_run_opens_a_pr_on_a_new_branch(
     })).json()
 
     availability = (await db_client.get(f"{base}/coding", headers=cat.headers)).json()
-    expected = {"available": True, "agent": "claude-code", "sandbox": "local", "reason": None,
+    expected = {"available": True, "agent": "fx", "sandbox": "local", "reason": None,
                 "local_available": False, "local_runner": None,
                 "local_reason": "Run `dotrix runner` in a checkout of KUN on your computer first"}
     assert {name: availability[name] for name in expected} == expected
-    assert availability["default_tool"] == "claude-code" and availability["local_tools"] == []
-    assert {tool["agent"]: tool["available"] for tool in availability["tools"]} == {
-        "claude-code": True, "codex": False, "opencode": True, "fx": True,  # fx: Anthropic's OpenAI-compatible endpoint
-        "antigravity": False,
-    }
+    assert availability["default_tool"] == "fx" and availability["local_tools"] == []
+    assert {tool["agent"]: tool["available"] for tool in availability["tools"]} == {"fx": True}
     # Members can use Codes on issues assigned to them.
     assert (await db_client.post(f"{base}/coding/issues/{story['key']}/runs", json={},
                                  headers=cat.headers)).status_code == 403
@@ -271,7 +248,7 @@ async def test_an_approved_run_opens_a_pr_on_a_new_branch(
                                    json={"note": "Keep it small."})
     assert started.status_code == 201, started.text
     run = started.json()
-    assert run["status"] == "awaiting_approval" and run["agent"] == "claude-code" and run["can_decide"]
+    assert run["status"] == "awaiting_approval" and run["agent"] == "fx" and run["can_decide"]
     assert "Acceptance: refund() returns the amount." in run["brief"] and "Keep it small." in run["brief"]
     assert "Refund within a week of purchase." in run["brief"]  # the requirement it implements, as data
     again = await db_client.post(f"{base}/coding/issues/{story['key']}/runs", json={}, headers=ada.headers)
@@ -307,7 +284,7 @@ async def test_an_approved_run_opens_a_pr_on_a_new_branch(
     assert run["pr_number"] == 1 and run["pr_url"] == "https://github.com/kunemi/api/pull/1"
     assert run["branch"].startswith(f"dotrix/{story['key'].lower()}-refund-a-payment-")
     assert {f["path"] for f in run["files_changed"]} == {"src/payments.py", "tests/test_refund.py"}
-    assert run["summary"].startswith("Added refunds") and run["input_tokens"] == 2000 and run["cost_usd"] == 0.12
+    assert run["summary"].startswith("Added refunds") and run["input_tokens"] == 2000
     assert "Edited src/payments.py" in [e["text"] for e in run["events"]]
 
     # The branch is on the remote with the agent's change; the default branch is untouched.
@@ -325,8 +302,9 @@ async def test_an_approved_run_opens_a_pr_on_a_new_branch(
     assert github.reviews and github.reviews[0]["event"] == "COMMENT"
     assert set(claude.env) == {"PATH", "HOME", "LANG", "ANTHROPIC_API_KEY"}
     assert claude.env["ANTHROPIC_API_KEY"] == "test-anthropic-personal-key-" + str(ada.id)
-    assert _claude(claude.argv)[:4] == ["claude", "-p", "--setting-sources", ""]
-    assert "--dangerously-skip-permissions" not in claude.argv and "--bare" not in claude.argv
+    fx_argv = _fx(claude.argv)
+    assert fx_argv is not None and fx_argv[:2] == ["node", "/opt/dotrix/fx-acp.mjs"]
+    assert "--base-url" in fx_argv and "https://api.anthropic.com/v1" in fx_argv
 
     # The human assignee keeps the issue, with the PR linked for review.
     issue = (await db_client.get(f"{base}/issues/{story['key']}", headers=ada.headers)).json()
@@ -346,7 +324,7 @@ async def test_an_approved_run_opens_a_pr_on_a_new_branch(
 
     # Ada hears how her turn ended, with its session to open; Cat, who didn't ask, doesn't.
     [ended] = (await db_client.get(f"{ws}/notifications", params={"kind": "coding"}, headers=ada.headers)).json()
-    assert ended["title"] == f"Kai's turn on {story['key']} is on PR #1" and ended["actor_agent"] == "claude-code"
+    assert ended["title"] == f"Kai's turn on {story['key']} is on PR #1" and ended["actor_agent"] == "fx"
     assert ended["coding_session_id"] == run["session_id"] and ended["issue_key"] == story["key"]
     assert (await db_client.get(f"{ws}/notifications", params={"kind": "coding"}, headers=cat.headers)).json() == []
 
@@ -484,7 +462,7 @@ async def test_a_running_agent_is_stopped_and_nothing_is_pushed(
         return pressed.is_set()
 
     async def slow_exec(self, argv, *, stdin=None, on_line=None, timeout, cancel=None):
-        if _claude(argv) is None:
+        if _fx(argv) is None:
             return await LocalSession.exec(self, argv, stdin=stdin, on_line=on_line, timeout=timeout, cancel=cancel)
         pressed.set()
         assert cancel is not None
@@ -704,32 +682,22 @@ class ShootingSandbox(ScriptedSandbox):
         return ShootingSession(session.root, session.env, self.agent)
 
 
-@pytest.mark.parametrize("coding_engine", ["claude-code", "opencode"])
 async def test_the_agent_s_screenshots_are_kept_and_shown(
-    db_client: AsyncClient, coding, claude: ScriptedClaude, agent_script, storage, coding_engine
+    db_client: AsyncClient, coding, claude: ScriptedClaude, agent_script, storage
 ) -> None:
     ada, cat, ws, kun, _, _ = coding
     app = db_client._transport.app  # type: ignore[attr-defined]
-    data = {}
-    script = claude
-    if coding_engine == "opencode":
-        app.state.settings.coding_opencode_model = "openai:gpt-5.5"
-        await _save_key(db_client, ada.headers, "openai", "test-opencode-openai-personal-key")
-        script = ScriptedOpenCode()
-        data = {"agent": coding_engine, "model": "openai:gpt-5.5"}
     jobs = app.state.jobs
-    jobs.ctx = dataclasses.replace(jobs.ctx, coding=dataclasses.replace(jobs.ctx.coding, sandbox=ShootingSandbox(script), storage=storage))
+    jobs.ctx = dataclasses.replace(jobs.ctx, coding=dataclasses.replace(jobs.ctx.coding, sandbox=ShootingSandbox(claude), storage=storage))
     base = f"{ws}/projects/{kun['id']}"
     issue = (await db_client.post(f"{base}/issues", headers=ada.headers, json={"title": "Add a Subtract button"})).json()
-    run = (await db_client.post(f"{base}/coding/issues/{issue['key']}/runs", json=data, headers=ada.headers)).json()
-    script.edits = {"src/payments.py": "class PaymentProvider:\n    def subtract(self): ...\n"}
+    run = (await db_client.post(f"{base}/coding/issues/{issue['key']}/runs", json={}, headers=ada.headers)).json()
+    claude.edits = {"src/payments.py": "class PaymentProvider:\n    def subtract(self): ...\n"}
     agent_script.say("Looks right.")
     run = await _approve(db_client, base, run, ada.headers)
     assert run["status"] == "pr_opened", run.get("error")
-    if coding_engine == "opencode":
-        config = json.loads(next(arg.partition("=")[2] for arg in script.argv if arg.startswith("OPENCODE_CONFIG_CONTENT=")))
-        assert config["mcp"]["browser"]["type"] == "local"
-        assert "headless browser" in script.briefs[-1]
+    assert "browser" in json.loads(claude.argv[claude.argv.index("--mcp-config") + 1])["mcpServers"]
+    assert "headless browser" in claude.briefs[-1]
     # Images only, whatever the name says, and each once; listed on the run, served to whoever's session it is.
     assert run["screenshots"] == [{"index": 0, "name": "page-subtract.png", "size": len(PNG), "content_type": "image/png"}]
     assert any(e["text"] == "Kept 1 screenshot from the browser" for e in run["events"])
@@ -749,8 +717,8 @@ async def test_every_event_is_kept_and_read_a_page_at_a_time(
     issue = (await db_client.post(f"{base}/issues", headers=ada.headers, json={"title": "Tidy payments"})).json()
     run = (await db_client.post(f"{base}/coding/issues/{issue['key']}/runs", json={}, headers=ada.headers)).json()
     claude.edits = {"src/payments.py": "# tidy\n"}
-    steps = [json.dumps({"type": "assistant", "message": {"id": f"s{i}", "content": [
-        {"type": "tool_use", "name": "Bash", "input": {"command": f"step {i}"}}]}}) + "\n" for i in range(350)]
+    steps = [json.dumps({"type": "tool", "id": f"s{i}", "name": "shell", "input": {"command": f"step {i}"}}) + "\n"
+             for i in range(350)]
     scripted = claude.lines
     claude.lines = lambda: [*scripted()[:1], *steps, *scripted()[1:]]  # type: ignore[method-assign]
     agent_script.say("Fine.")
@@ -772,12 +740,12 @@ async def test_every_event_is_kept_and_read_a_page_at_a_time(
 
 
 class TranscriptSession(ScriptedSession):
-    """Claude Code keeps its conversation under ~/.claude: this one writes a transcript there, and
-    notes whether one was already there when a turn started (a warm sandbox, or one restored)."""
+    """fx keeps its conversation under ~/.fx: this one writes a transcript there, and notes whether one
+    was already there when a turn started (a warm sandbox, or one restored)."""
 
     async def exec(self, argv, *, stdin=None, on_line=None, timeout, cancel=None) -> ExecResult:
-        if _claude(argv) is not None:
-            transcript = Path(self.env["HOME"]) / ".claude" / "projects" / "-repo" / "conversation.jsonl"
+        if _fx(argv) is not None:
+            transcript = Path(self.env["HOME"]) / ".fx" / "sessions" / "conversation.jsonl"
             self.agent.found_transcript.append(transcript.read_text() if transcript.exists() else None)
             transcript.parent.mkdir(parents=True, exist_ok=True)
             transcript.write_text((transcript.read_text() if transcript.exists() else "") + f"turn {len(self.agent.found_transcript)}\n")
@@ -794,7 +762,7 @@ class TranscriptSandbox(ScriptedSandbox):
 async def test_a_session_keeps_its_sandbox_and_resumes_its_conversation(
     db_client: AsyncClient, coding, github, claude: ScriptedClaude, agent_script, storage
 ) -> None:
-    """Phase B: a follow-up runs in the sandbox the last turn left (warm), resuming Claude Code's
+    """Phase B: a follow-up runs in the sandbox the last turn left (warm), resuming fx's
     conversation; after a restart a fresh sandbox gets the saved transcript and still resumes; closing
     the session drops the sandbox and the transcript."""
 
@@ -817,7 +785,8 @@ async def test_a_session_keeps_its_sandbox_and_resumes_its_conversation(
     first = await _approve(db_client, base, first, ada.headers)
     assert first["status"] == "pr_opened" and sandbox.opened == 1
     session_id = first["session_id"]
-    conversation = claude.argvs[0][claude.argvs[0].index("--session-id") + 1]
+    conversation = claude.argvs[0][claude.argvs[0].index("--session") + 1]
+    assert "--resume" not in claude.argvs[0]
     [listed] = (await db_client.get(f"{ws}/coding/sessions", headers=ada.headers)).json()
     assert listed["state"] == "warm" and worker.pool.sessions() == [uuid.UUID(session_id)]
     assert any(k.endswith(f"/sessions/{session_id}/transcript") for k in storage.objects)
@@ -828,7 +797,7 @@ async def test_a_session_keeps_its_sandbox_and_resumes_its_conversation(
     second = (await db_client.post(turns, json={"message": "Only positive amounts"}, headers=ada.headers)).json()
     second = await _approve(db_client, base, second, ada.headers)
     assert second["status"] == "pr_opened" and sandbox.opened == 1
-    assert claude.argvs[1][claude.argvs[1].index("--resume") + 1] == conversation
+    assert claude.argvs[1][claude.argvs[1].index("--session") + 1] == conversation and "--resume" in claude.argvs[1]
     assert claude.found_transcript[1] == "turn 1\n"  # the warm sandbox still had it
     assert any("kept from the last turn" in e["text"] and "continuing the session" in e["text"] for e in second["events"])
     assert second["files_changed"] == [{"path": "src/refunds.py", "added": 1, "removed": 0}]  # only this turn's change
@@ -840,7 +809,7 @@ async def test_a_session_keeps_its_sandbox_and_resumes_its_conversation(
     third = await _approve(db_client, base, third, ada.headers)
     assert third["status"] == "pr_opened" and sandbox.opened == 2
     assert claude.found_transcript[2] == "turn 1\nturn 2\n"  # restored from storage
-    assert claude.argvs[2][claude.argvs[2].index("--resume") + 1] == conversation
+    assert claude.argvs[2][claude.argvs[2].index("--session") + 1] == conversation and "--resume" in claude.argvs[2]
 
     # Closing it by hand: its sandbox goes; its transcript, branch, and PR stay.
     assert (await db_client.post(f"{base}/coding/sessions/{session_id}/close", headers=ada.headers)).status_code == 204
@@ -965,67 +934,67 @@ async def test_a_fresh_sandbox_is_closed_when_restoring_the_transcript_fails(
     assert closes == [1]
 
 
-async def test_opencode_codes_on_the_model_the_server_names(
+async def test_fx_codes_on_the_model_the_server_names(
     db_client: AsyncClient, coding, github, origin: Path, agent_script
 ) -> None:
     ada, _, ws, kun, _, sandbox = coding
     settings = db_client._transport.app.state.settings  # type: ignore[attr-defined]
-    settings.coding_agent, settings.coding_opencode_model = "opencode", "openai:gpt-5.5"
-    await _save_key(db_client, ada.headers, "openai", "test-opencode-openai-personal-key")
-    opencode = sandbox.agent = ScriptedOpenCode()
-    opencode.edits = {"src/refunds.py": "def refund(amount):\n    return amount\n"}
-    opencode.result = "Added refund()."
+    settings.coding_agent, settings.coding_fx_model = "fx", "openai:gpt-5.5"
+    await _save_key(db_client, ada.headers, "openai", "test-fx-openai-personal-key")
+    fx = sandbox.agent = ScriptedClaude()
+    fx.edits = {"src/refunds.py": "def refund(amount):\n    return amount\n"}
+    fx.result = "Added refund()."
     agent_script.say("Fine.")
     base = f"{ws}/projects/{kun['id']}"
     task = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Refunds"}, headers=ada.headers)).json()
 
-    assert (await db_client.get(f"{base}/coding", headers=ada.headers)).json()["agent"] == "opencode"
+    assert (await db_client.get(f"{base}/coding", headers=ada.headers)).json()["agent"] == "fx"
     run = (await db_client.post(f"{base}/coding/issues/{task['key']}/runs", json={}, headers=ada.headers)).json()
-    assert run["agent"] == "opencode" and run["model"] == "openai:gpt-5.5"
+    assert run["agent"] == "fx" and run["model"] == "openai:gpt-5.5"
     run = await _approve(db_client, base, run, ada.headers)
     assert run["status"] == "pr_opened", run
     assert run["summary"] == "Added refund()." and "Edited src/refunds.py" in [e["text"] for e in run["events"]]
-    # The step its events left out, from the session's totals; the cost is the session's.
-    assert (run["input_tokens"], run["output_tokens"], run["cost_usd"]) == (1500, 250, 0.2)
-    # Its own config, the provider's model, our session id; only the provider's key in its environment.
-    assert opencode.argv[0] == "env" and opencode.argv[opencode.argv.index("opencode"):-1] == [
-        "opencode", "run", "--standalone", "--format", "json", "--auto", "-m", "openai/gpt-5.5", "-s"]
-    assert re.fullmatch(r"ses_[0-9a-f]{32}", opencode.argv[-1])  # the session's own id: made, then continued
-    assert "OPENCODE_DISABLE_PROJECT_CONFIG=1" in opencode.argv
-    assert set(opencode.env) == {"PATH", "HOME", "LANG", "OPENAI_API_KEY"}
-    assert opencode.env["OPENAI_API_KEY"] == "test-opencode-openai-personal-key"
+    assert (run["input_tokens"], run["output_tokens"]) == (1000, 200)
+    assert fx.argv[:7] == [
+        "node", "/opt/dotrix/fx-acp.mjs", "--base-url", "https://api.openai.com/v1", "--key-env", "OPENAI_API_KEY", "--model",
+    ]
+    assert fx.argv[7] == "gpt-5.5" and "--session" in fx.argv
+    assert set(fx.env) == {"PATH", "HOME", "LANG", "OPENAI_API_KEY"}
+    assert fx.env["OPENAI_API_KEY"] == "test-fx-openai-personal-key"
     # Codes puts the Team issue in review without changing its assignment.
     issue = (await db_client.get(f"{base}/issues/{task['key']}", headers=ada.headers)).json()
     assert issue["status"] == "review" and issue["assignee_agent"] is None
     [pr] = github.pulls
-    assert "Written by Kai in a dotrix coding run" in pr["body"] and "opencode" not in pr["body"].lower()
+    assert "Written by Kai in a dotrix coding run" in pr["body"] and "fx" not in pr["body"].lower()
 
 
-async def _opencode_turn(db_client: AsyncClient, coding, *, input_tokens: int = 1000, error: str | None = None) -> dict:
+async def _fx_turn(
+    db_client: AsyncClient, coding, *, input_tokens: int = 1000, output_tokens: int = 200, error: str | None = None
+) -> dict:
     ada, _, ws, kun, _, sandbox = coding
     settings = db_client._transport.app.state.settings  # type: ignore[attr-defined]
-    settings.coding_agent, settings.coding_opencode_model = "opencode", "anthropic:claude-haiku-5-5"
-    opencode = sandbox.agent = ScriptedOpenCode()
-    opencode.input_tokens = input_tokens
-    opencode.edits, opencode.error = {"src/refunds.py": "def refund(amount):\n    return amount\n"}, error
+    settings.coding_agent, settings.coding_fx_model = "fx", "anthropic:claude-haiku-5-5"
+    fx = sandbox.agent = ScriptedClaude()
+    fx.input_tokens, fx.output_tokens = input_tokens, output_tokens
+    fx.edits, fx.error = {"src/refunds.py": "def refund(amount):\n    return amount\n"}, error
     base = f"{ws}/projects/{kun['id']}"
     task = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Refunds"}, headers=ada.headers)).json()
     run = (await db_client.post(f"{base}/coding/issues/{task['key']}/runs", json={}, headers=ada.headers)).json()
     return await _approve(db_client, base, run, ada.headers)
 
 
-async def test_opencode_records_large_byok_usage_without_a_platform_cap(db_client: AsyncClient, coding, github, agent_script) -> None:
+async def test_fx_records_large_byok_usage_without_a_platform_cap(db_client: AsyncClient, coding, github, agent_script) -> None:
     agent_script.say("Fine.")
-    run = await _opencode_turn(db_client, coding, input_tokens=4_000_000)
+    run = await _fx_turn(db_client, coding, input_tokens=4_000_000, output_tokens=750)
     assert run["status"] == "pr_opened", run
     assert run["input_tokens"] + run["output_tokens"] == 4_000_750 and run["pr_number"] is not None
     assert len(github.pulls) == 1
 
 
-async def test_a_failed_opencode_turn_keeps_its_usage(db_client: AsyncClient, coding, github) -> None:
-    run = await _opencode_turn(db_client, coding, error="invalid x-api-key")
+async def test_a_failed_fx_turn_keeps_its_usage(db_client: AsyncClient, coding, github) -> None:
+    run = await _fx_turn(db_client, coding, input_tokens=1500, output_tokens=250, error="invalid x-api-key")
     assert run["status"] == "failed" and "invalid x-api-key" in (run["error"] or ""), run
-    assert (run["input_tokens"], run["output_tokens"], run["cost_usd"]) == (1500, 250, 0.2) and github.pulls == []
+    assert (run["input_tokens"], run["output_tokens"]) == (1500, 250) and github.pulls == []
 
 
 async def test_coding_uses_only_the_requesters_own_key(db_client: AsyncClient, coding, claude: ScriptedClaude, agent_script) -> None:
@@ -1071,22 +1040,26 @@ async def test_tool_choice_personal_default_and_session_tool_are_kept(db_client:
     await _save_key(db_client, ada.headers, "openai", "test-openai-personal-provider-key")
     await _save_key(db_client, ada.headers, "xai", "test-xai-personal-provider-key")
     base = f"{ws}/projects/{kun['id']}"
-    await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "claude-code"}, headers=ada.headers)
+    for retired in ("claude-code", "codex", "opencode", "antigravity"):
+        assert (await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": retired}, headers=ada.headers)).status_code == 422
+    assert (await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "fx"}, headers=ada.headers)).status_code == 200
     available = (await db_client.get(f"{base}/coding", headers=ada.headers)).json()
-    assert available["default_tool"] == "claude-code"
-    assert {t["agent"] for t in available["tools"] if t["available"]} == {"claude-code", "codex", "opencode", "fx"}
+    assert available["default_tool"] == "fx"
+    assert {t["agent"] for t in available["tools"] if t["available"]} == {"fx"}
     task = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Tool choice"}, headers=ada.headers)).json()
+    rejected = await db_client.post(f"{base}/coding/issues/{task['key']}/runs",
+                                    json={"agent": "opencode", "model": "xai:grok-4.7"}, headers=ada.headers)
+    assert rejected.status_code == 422
     first = await db_client.post(f"{base}/coding/issues/{task['key']}/runs",
-                                 json={"agent": "opencode", "model": "xai:grok-4.7"}, headers=ada.headers)
+                                 json={"agent": "fx", "model": "xai:grok-4.7"}, headers=ada.headers)
     assert first.status_code == 201, first.text
     run = first.json()
-    assert (run["agent"], run["model"]) == ("opencode", "xai:grok-4.7")
+    assert (run["agent"], run["model"]) == ("fx", "xai:grok-4.7")
     await db_client.post(f"{base}/coding/runs/{run['id']}/decision", json={"decision": "reject"}, headers=ada.headers)
-    await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "codex"}, headers=ada.headers)
     follow = await db_client.post(f"{base}/coding/sessions/{run['session_id']}/turns",
                                   json={"message": "Try this approach instead"}, headers=ada.headers)
     assert follow.status_code == 201, follow.text
-    assert (follow.json()["agent"], follow.json()["model"]) == ("opencode", "xai:grok-4.7")
+    assert (follow.json()["agent"], follow.json()["model"]) == ("fx", "xai:grok-4.7")
 
 
 async def test_fx_is_offered_and_keeps_its_model(db_client: AsyncClient, coding) -> None:
@@ -1120,7 +1093,7 @@ async def test_a_new_session_codes_on_your_model_and_the_engine_follows_it(db_cl
     available = (await db_client.get(f"{base}/coding", headers=ada.headers)).json()
     grok = next(m for m in available["models"] if m.startswith("xai:"))
     gpt = next(m for m in available["models"] if m.startswith("openai:"))
-    gemini = next(m for m in available["models"] if m.startswith("google_genai:"))
+    assert not any(m.startswith("google_genai:") for m in available["models"])
     saved = await db_client.put("/v1/me/models", json={"default_model": grok}, headers=ada.headers)
     assert saved.status_code == 200, saved.text
     assert (await db_client.get(f"{base}/coding", headers=ada.headers)).json()["default_model"] == grok
@@ -1131,18 +1104,13 @@ async def test_a_new_session_codes_on_your_model_and_the_engine_follows_it(db_cl
         assert made.status_code == 201, made.text
         return made.json()
 
-    run = await start({})  # nothing picked: your default model, and the engine that runs it (fx by default)
+    run = await start({})  # nothing picked: your default model, on fx
     assert (run["agent"], run["model"]) == ("fx", grok)
     run = await start({"model": gpt})
     assert (run["agent"], run["model"]) == ("fx", gpt)
-    run = await start({"model": gemini})
-    assert (run["agent"], run["model"]) == ("opencode", gemini)
-    await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "opencode"}, headers=ada.headers)
-    run = await start({"model": gpt})  # your preferred engine, where it can run the model
-    assert (run["agent"], run["model"]) == ("opencode", gpt)
-    await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "codex"}, headers=ada.headers)
-    run = await start({"model": gpt})
-    assert (run["agent"], run["model"]) == ("codex", gpt)
+    gemini_issue = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "g"}, headers=ada.headers)).json()
+    assert (await db_client.post(f"{base}/coding/issues/{gemini_issue['key']}/runs",
+                                 json={"model": "google_genai:gemini-3.8-flash"}, headers=ada.headers)).status_code == 422
     refused = await db_client.post(f"{base}/coding/issues/{(await db_client.post(f'{base}/issues', json={'type': 'task', 'title': 'x'}, headers=ada.headers)).json()['key']}/runs",
                                    json={"model": "openai:not-a-catalogue-model"}, headers=ada.headers)
     assert refused.status_code == 422  # not one of your models
@@ -1226,12 +1194,12 @@ async def test_kai_s_workers_are_tuned_per_workspace_and_project_and_pinned_by_t
     kept = await db_session.scalar(select(CodingRun.workers_snapshot).where(CodingRun.id == uuid.UUID(follow["id"])))
     assert kept == pinned
 
-    # Codex gives its helpers no model or level of their own.
+    # Retired coding engines are rejected at admission.
     await db_client.put(f"{ws}/coding/workers", json={"workers": {"explorer": {"model": "openai:gpt-5.4-mini"}}}, headers=ada.headers)
     other = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Codex"}, headers=ada.headers)).json()
-    codex = (await db_client.post(f"{base}/coding/issues/{other['key']}/runs", json={"model": "openai:gpt-5.5", "agent": "codex"},
-                                  headers=ada.headers)).json()
-    assert await db_session.scalar(select(CodingRun.workers_snapshot).where(CodingRun.id == uuid.UUID(codex["id"]))) is None
+    codex = await db_client.post(f"{base}/coding/issues/{other['key']}/runs", json={"model": "openai:gpt-5.5", "agent": "codex"},
+                                 headers=ada.headers)
+    assert codex.status_code == 422
     # /triage in Code: the turn's brief hands the request to that worker; a Plan turn has none that runs commands.
     asked = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Flaky"}, headers=ada.headers)).json()
     triage = await db_client.post(f"{base}/coding/issues/{asked['key']}/runs", json={"helper": "triage"}, headers=ada.headers)
@@ -1250,12 +1218,13 @@ async def test_approval_needs_the_recorded_tools_key_even_if_another_tool_is_ava
     await _save_key(db_client, ada.headers, "openai", "test-openai-personal-provider-key")
     base = f"{ws}/projects/{kun['id']}"
     task = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Recorded provider"}, headers=ada.headers)).json()
-    request = await db_client.post(f"{base}/coding/issues/{task['key']}/runs", json={"agent": "codex"}, headers=ada.headers)
+    request = await db_client.post(f"{base}/coding/issues/{task['key']}/runs",
+                                   json={"agent": "fx", "model": "openai:gpt-5.5"}, headers=ada.headers)
     assert request.status_code == 201, request.text
     await db_client.delete("/v1/me/model-keys/openai", headers=ada.headers)
     result = await db_client.post(f"{base}/coding/runs/{request.json()['id']}/decision",
                                   json={"decision": "approve"}, headers=ada.headers)
-    assert result.status_code == 409 and "provider key" in result.text and "codex" not in result.text.lower()
+    assert result.status_code == 409 and "provider key" in result.text and "fx" not in result.text.lower()
 
 
 def _heads(origin: Path):
@@ -1928,6 +1897,7 @@ def _local_runner(db_client: AsyncClient, coding, checkout: Path, tmp_path: Path
 
     ada, _, ws, kun, _, _ = coding
     kw.setdefault("isolation", "none")  # never a Docker sandbox the machine running the tests happens to have
+    kw.setdefault("tool", "fx")
     return LocalRunner(_RunnerApi(db_client, ada.headers), checkout, ws.split("/")[-1], kun["id"], command=command,
                        worktrees=tmp_path / "worktrees", name="ada-laptop", echo=lambda _: None, **kw)
 
@@ -1938,19 +1908,21 @@ async def test_a_runner_with_docker_sandboxes_registers_as_isolated(
     from dotrix_cli.runner import Sbx
 
     ada, _, ws, kun, _, _ = coding
-    runner = _local_runner(db_client, coding, checkout, tmp_path, "true", isolation="sbx", sbx=Sbx("/usr/local/bin/sbx"))
+    runner = _local_runner(
+        db_client, coding, checkout, tmp_path, "true", tool="claude-code", isolation="sbx", sbx=Sbx("/usr/local/bin/sbx")
+    )
     registered = await runner.register()
     assert registered["isolation"] == "sbx"
     listed = (await db_client.get(f"{ws}/coding/runners", headers=ada.headers)).json()
     assert [r["isolation"] for r in listed] == ["sbx"]
 
 
-@pytest.mark.parametrize("coding_tool", ["codex", "fx"])
+@pytest.mark.parametrize("coding_tool", ["fx"])
 @pytest.mark.parametrize("valid_setup", [True, False])
 async def test_native_local_runners_keep_approval_and_clean_private_profiles(
     db_client, coding, github, checkout, tmp_path, monkeypatch, coding_tool, valid_setup,
 ):
-    """The real local launchers and API loop, with protocol-speaking CLIs instead of model calls."""
+    """The real local launchers and API loop, with protocol-speaking CLI instead of model calls."""
     import os
 
     ada, _, ws, kun, _, _ = coding
@@ -1965,40 +1937,30 @@ async def test_native_local_runners_keep_approval_and_clean_private_profiles(
     script.write_text(f'''#!/usr/bin/env python3
 import json, os, sys
 from pathlib import Path
-tool={coding_tool!r}
 valid={valid_setup!r}
 if '--version' in sys.argv:
- print('codex-cli 0.169.0' if tool=='codex' else '0.0.16');sys.exit(0)
+ print('0.0.16');sys.exit(0)
 def reply(i, result): print(json.dumps({{"jsonrpc":"2.0","id":i,"result":result}}),flush=True)
 def edit():
  p=Path('src/refunds.py');p.parent.mkdir(parents=True,exist_ok=True);p.write_text('def refund(a): return a\\n')
-if tool=='codex':
- if 'list' in sys.argv:
-  print('[]' if valid else 'invalid configuration');sys.exit(0)
- sys.stdin.read();edit()
- for e in [{{"type":"item.completed","item":{{"id":"edit","type":"file_change","changes":[{{"path":"src/refunds.py"}}]}}}},
-           {{"type":"item.completed","item":{{"id":"reply","type":"agent_message","text":"Local edit complete."}}}},
-           {{"type":"turn.completed","usage":{{"input_tokens":100,"output_tokens":20}}}}]: print(json.dumps(e),flush=True)
-else:
- Path({str(pointer)!r}).write_text(os.environ['HOME'])
- if 'permissions' in sys.argv:
-  settings=json.loads((Path(os.environ['HOME'])/'.fx/settings.json').read_text())
-  print(json.dumps({{"mode":"ask","rules":[{{"permission":k,"pattern":"*","action":v}} for k,v in settings['permission'].items()] if valid else []}}));sys.exit(0)
- for line in sys.stdin:
-  m=json.loads(line);method=m.get('method');i=m.get('id')
-  if method=='initialize': reply(i,{{"protocolVersion":1}})
-  elif method=='session/new': reply(i,{{"sessionId":"local-test"}})
-  elif method=='session/set_mode': reply(i,{{}})
-  elif method=='session/prompt':
-   edit()
-   print(json.dumps({{"jsonrpc":"2.0","method":"session/update","params":{{"update":{{"sessionUpdate":"agent_message_chunk","content":{{"type":"text","text":"Local edit complete."}}}}}}}}),flush=True)
-   reply(i,{{"stopReason":"end_turn","usage":{{"inputTokens":100,"outputTokens":20}}}})
+Path({str(pointer)!r}).write_text(os.environ['HOME'])
+if 'permissions' in sys.argv:
+ settings=json.loads((Path(os.environ['HOME'])/'.fx/settings.json').read_text())
+ print(json.dumps({{"mode":"ask","rules":[{{"permission":k,"pattern":"*","action":v}} for k,v in settings['permission'].items()] if valid else []}}));sys.exit(0)
+for line in sys.stdin:
+ m=json.loads(line);method=m.get('method');i=m.get('id')
+ if method=='initialize': reply(i,{{"protocolVersion":1}})
+ elif method=='session/new': reply(i,{{"sessionId":"local-test"}})
+ elif method=='session/set_mode': reply(i,{{}})
+ elif method=='session/prompt':
+  edit()
+  print(json.dumps({{"jsonrpc":"2.0","method":"session/update","params":{{"update":{{"sessionUpdate":"agent_message_chunk","content":{{"type":"text","text":"Local edit complete."}}}}}}}}),flush=True)
+  reply(i,{{"stopReason":"end_turn","usage":{{"inputTokens":100,"outputTokens":20}}}})
 ''')
     script.chmod(0o700)
     monkeypatch.setenv("PATH", str(binaries) + os.pathsep + os.environ["PATH"])
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("FX_HOME", str(home / ".fx"))
-    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
     monkeypatch.delenv("DOTRIX_BROWSER_MCP_URL", raising=False)
     monkeypatch.delenv("DOTRIX_BROWSER_MCP_TOKEN", raising=False)
     runner = _local_runner(db_client, coding, checkout, tmp_path, None, tool=coding_tool)
@@ -2009,18 +1971,17 @@ else:
     await db_client.post(f"{base}/coding/runs/{run['id']}/decision", json={"decision": "approve"}, headers=ada.headers)
     assert await runner.once()
     ready = (await db_client.get(f"{base}/coding/runs/{run['id']}", headers=ada.headers)).json()
-    assert ready["status"] == ("changes_ready" if valid_setup and coding_tool != "fx" else "failed"), ready
+    assert ready["status"] == "failed", ready
     assert ready["agent"] == coding_tool and github.pulls == []
     assert not (checkout / "src/refunds.py").exists()
     assert runner._coding_in == set()  # each turn cleans up what it held (its profile, its Browser pane config)
-    if coding_tool == "fx":
-        assert not pointer.exists()  # Unsafe native runtime never starts.
-        # This legacy fixture has neither the supported runtime nor a matching
-        # API-key profile. Hosts with namespaces reach profile validation first.
-        assert any(reason in ready["error"] for reason in (
-            "requires OS sandbox isolation", "requires Linux Bubblewrap", "Could not start isolated",
-            "Couldn't prepare the local model profile"))
-        assert (home / ".fx/settings.json").read_text() == original
+    assert not pointer.exists()  # Unsafe native runtime never starts.
+    # This fixture has neither the supported runtime nor a matching
+    # API-key profile. Hosts with namespaces reach profile validation first.
+    assert any(reason in ready["error"] for reason in (
+        "requires OS sandbox isolation", "requires Linux Bubblewrap", "Could not start isolated",
+        "Couldn't prepare the local model profile"))
+    assert (home / ".fx/settings.json").read_text() == original
 
 
 async def test_a_local_turn_codes_on_the_persons_computer_and_the_platform_pushes_it(
@@ -2250,15 +2211,10 @@ async def test_a_turns_files_diff_and_command_output_are_kept_for_the_panels(
                     "tests/test_refund.py": "def test_refund():\n    assert True\n"}
     scripted = claude.lines
     command = [  # it ran the tests: the command, then its output (failed, then passed)
-        json.dumps({"type": "assistant", "message": {"id": "m-run", "content": [
-            {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "pytest -q"}},
-            {"type": "tool_use", "id": "toolu_2", "name": "Read", "input": {"file_path": "/sandbox/repo/src/payments.py"}},
-        ]}}) + "\n",
-        json.dumps({"type": "user", "message": {"content": [
-            {"type": "tool_result", "tool_use_id": "toolu_2", "content": "class PaymentProvider: ..."},
-            {"type": "tool_result", "tool_use_id": "toolu_1", "is_error": True,
-             "content": [{"type": "text", "text": "1 failed in 0.02s"}]},
-        ]}}) + "\n",
+        json.dumps({"type": "tool", "id": "toolu_1", "name": "shell", "input": {"command": "pytest -q"}}) + "\n",
+        json.dumps({"type": "tool", "id": "toolu_2", "name": "read_file", "input": {"path": "/sandbox/repo/src/payments.py"}}) + "\n",
+        json.dumps({"type": "tool_result", "id": "toolu_2", "status": "completed", "output": "class PaymentProvider: ..."}) + "\n",
+        json.dumps({"type": "tool_result", "id": "toolu_1", "status": "failed", "output": "1 failed in 0.02s"}) + "\n",
     ]
     claude.lines = lambda: [*scripted()[:-1], *command, scripted()[-1]]  # type: ignore[method-assign]
     task = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Refunds"}, headers=ada.headers)).json()
@@ -2380,7 +2336,7 @@ async def first_pr_coding(db_client, github, nova_pilot_world, outbox, storage, 
     settings = old_app.state.settings
     github_client = old_app.dependency_overrides[get_github_app]()
     settings.coding_sandbox = "local"
-    settings.coding_agent = "claude-code"
+    settings.coding_agent = "fx"
     settings.encryption_key = SecretStr(Fernet.generate_key().decode())
     settings.github_app_id, settings.github_app_slug = "4242", "dotrix-test"
     settings.github_app_private_key = SecretStr(github_client.private_key)

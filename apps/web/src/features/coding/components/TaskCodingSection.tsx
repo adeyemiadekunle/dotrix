@@ -43,7 +43,7 @@ export function CodingSection({ t }: { t: Task }) {
       go("codes", {}, { search: new URLSearchParams({ new: "1", issue: t.key }).toString() });
       return;
     }
-    if (!startCoding(t, "opencode")) return;
+    if (!startCoding(t, "fx")) return;
     toast(`${CODING_AGENT.name} will start once someone approves`, { action: "Open Code", onAction: () => openInCoding("") });
   };
   const label: Record<string, [string, string]> = {

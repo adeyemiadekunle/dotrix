@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 from dotrix_execution.capabilities import (
-    LOCAL_ANTIGRAVITY_TERMINAL,
-    LOCAL_CODEX_TERMINAL,
     LOCAL_TERMINAL,
     capability_instructions,
     describe_capabilities,
@@ -33,8 +31,6 @@ def instructions(capabilities, snapshot) -> str:
 
 
 __all__ = [
-    "LOCAL_ANTIGRAVITY_TERMINAL",
-    "LOCAL_CODEX_TERMINAL",
     "LOCAL_TERMINAL",
     "describe",
     "instructions",

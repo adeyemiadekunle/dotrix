@@ -21,10 +21,7 @@ from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.execution.coding.models import CodingAgent
 from dotrix_backend.modules.execution.coding.tools import (
     FX_PROVIDERS,
-    OPENCODE_PROVIDERS,
-    TOOLS,
     Fx,
-    OpenCode,
     Usage,
     choose_agent,
     fx_models,
@@ -47,9 +44,11 @@ def test_fx_is_the_default_choice_for_supported_providers() -> None:
     on = _settings(coding_fx_model="openai:gpt-6.1")
     assert "openai:gpt-6.1" in fx_models(on, {"openai"})
     assert choose_agent(on, {"openai"}) is CodingAgent.FX
-    assert choose_agent(on, {"openai"}, preferred="codex") is CodingAgent.CODEX
+    assert choose_agent(on, {"openai"}, preferred="codex") is CodingAgent.FX
     assert choose_agent(on, {"openai"}, preferred="fx") is CodingAgent.FX
     assert choose_agent(_settings(coding_agent="fx", coding_fx_model="openai:gpt-6.1"), {"openai"}) is CodingAgent.FX
+    assert tool_for(CodingAgent.CODEX, "openai:gpt-6.1", on) is None
+    assert models_for(on, CodingAgent.CLAUDE_CODE, {"anthropic"}) == []
 
 
 def test_fx_runs_on_openai_compatible_providers_only() -> None:
@@ -525,9 +524,7 @@ def test_sigint_cancels_the_turn_and_it_still_ends_with_done(fake_fx) -> None:
 ENGINES = ("claude", "codex", "opencode", "fx")
 
 
-@pytest.mark.parametrize("tool", [
-    TOOLS[CodingAgent.CLAUDE_CODE], TOOLS[CodingAgent.CODEX], OpenCode(OPENCODE_PROVIDERS["openai"]), Fx(FX_PROVIDERS["openai"]),
-], ids=lambda tool: tool.name)
+@pytest.mark.parametrize("tool", [Fx(FX_PROVIDERS["openai"])], ids=lambda tool: tool.name)
 def test_what_people_read_never_names_the_engine(tool) -> None:
     """Steps and failures reach Codes; the engine is only on the run, in the audit log, and in logs."""
     starts = [  # each engine's first event, and a failure without its own message
@@ -681,9 +678,10 @@ def test_the_contract_is_the_end_of_the_brief_and_splits_off_whole() -> None:
 
 
 def test_only_an_engine_that_takes_a_profile_gets_one_and_older_sessions_keep_their_brief() -> None:
+    from types import SimpleNamespace
+
     from dotrix_backend.modules.execution.coding.brief import kai_contract
     from dotrix_backend.modules.execution.coding.runner import _profile
-    from dotrix_backend.modules.execution.coding.tools import ClaudeCode
 
     brief = "# Coding task\n\n" + kai_contract("You are Kai.")
     fx = Fx(FX_PROVIDERS["openai"])
@@ -692,7 +690,7 @@ def test_only_an_engine_that_takes_a_profile_gets_one_and_older_sessions_keep_th
     assert base64.b64decode(args[1]).decode() == kai_contract("You are Kai.").strip()
     assert _profile(fx, brief, resumed=True, pinned="a" * 64)[1][-2:] == ["--profile-digest", "a" * 64]
     assert _profile(fx, brief, resumed=True, pinned=None) == (brief, [])  # started before profiles
-    assert _profile(ClaudeCode(), brief, resumed=False, pinned=None) == (brief, [])
+    assert _profile(SimpleNamespace(takes_profile=False), brief, resumed=False, pinned=None) == (brief, [])
 
 
 @pytest.mark.skipif(not os.environ.get("DOTRIX_TEST_FX"), reason="Set DOTRIX_TEST_FX to the Kai runtime's fx")

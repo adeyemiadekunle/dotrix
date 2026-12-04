@@ -25,7 +25,6 @@ import {
   myAgents,
   myCodeMode,
   myCodeModeSaved,
-  myCodingToolSaved,
   myDefaultModelSaved,
   myKeyRemoved,
   myKeySaved,
@@ -666,17 +665,14 @@ export function CodeModeSettings() {
 
 export function MyModels() {
   const [demoModel, setDemoModel] = useState<string | null>(null);
-  const [demoTool, setDemoTool] = useState<"codex" | "claude-code" | "opencode" | "fx" | "antigravity" | null>("codex");
   const demo = {
     keys: DEMO_KEYS.map((k) => ({ ...k, connected: false, last4: null, limit_reached_at: null })),
     default_model: demoModel,
-    default_coding_tool: demoTool,
     models: DEMO_MODELS,
   };
   const loaded = useApi<{
     keys: KeyLook[];
     default_model?: string | null;
-    default_coding_tool?: "codex" | "claude-code" | "opencode" | "fx" | "antigravity" | null;
     models: string[];
   }>(myModels);
   const data = isLive() ? loaded : { ...loaded, data: demo };
@@ -717,32 +713,6 @@ export function MyModels() {
             }}
             aria-label="Your default model"
             options={[{ value: "", label: "Each project's model" }, ...d.models.map((m) => ({ value: m, label: m.split(":")[1] ?? m }))]}
-          />
-        </SRow>
-      </div>
-      <div className="sblock">
-        <h2>Kai&apos;s coding engine</h2>
-        <SRow t="Preferred engine">
-          <SelectField
-            style={{ width: "auto", minWidth: 220, maxWidth: "100%" }}
-            aria-label="Kai's coding engine"
-            value={d.default_coding_tool ?? ""}
-            onValueChange={(value) => {
-              const tool = value as "codex" | "claude-code" | "opencode" | "fx" | "antigravity" | "";
-              if (isLive()) void save(myCodingToolSaved(tool || null), "Coding engine saved");
-              else {
-                setDemoTool(tool || null);
-                toast("Coding engine saved");
-              }
-            }}
-            options={[
-              { value: "", label: "Auto · follows the model" },
-              { value: "codex", label: "Codex · OpenAI" },
-              { value: "claude-code", label: "Claude Code · Anthropic" },
-              { value: "opencode", label: "OpenCode · any connected provider" },
-              { value: "fx", label: "fx · OpenAI-compatible providers" },
-              { value: "antigravity", label: "Antigravity · Google" },
-            ]}
           />
         </SRow>
       </div>

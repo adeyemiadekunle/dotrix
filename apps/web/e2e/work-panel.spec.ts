@@ -528,7 +528,7 @@ for (const width of [390, 1440]) {
               default_model: "openai:gpt-5.4",
               local_available: true,
               local_runner: "Your computer",
-              local_tools: ["codex"],
+              local_tools: ["fx"],
             },
           }),
         );

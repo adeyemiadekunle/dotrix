@@ -1,33 +1,14 @@
 # syntax=docker/dockerfile:1
-# The image coding runs use in OpenShell (DOTRIX_CODING_IMAGE): Claude Code, Codex, OpenCode, fx, git, and
-# common toolchains so the agent can run a project's tests. Add what your projects need.
+# The image coding runs use in OpenShell (DOTRIX_CODING_IMAGE): Kai runtime (fx), git, ripgrep,
+# Playwright MCP browser, and common toolchains so Kai can run a project's tests.
 #
-#   docker build -t dotrix-coding:latest infra/coding
+#   docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest infra/coding
 #
 # No credentials are baked in: the model key is attached per run as an OpenShell provider, and
 # the agent never gets a GitHub token (the worker clones and pushes outside the sandbox).
 # The full Debian image already has git, curl, Python 3, and a C toolchain.
 FROM node:22-bookworm
 
-# The CLIs, installed globally; their binaries are what the provider profiles allow to reach
-# the model APIs (see policies/dotrix-claude-code.yaml and policies/dotrix-codex.yaml). Pinned like OpenCode and fx, because
-# modules/coding/tools.py reads their headless events and passes their flags. Claude Code 2.1.323 and Codex
-# 0.169.0 (2026-11-13) gave the same parsed steps, output, usage and resume as the versions run on real
-# models (Claude Code 2.1.296 on Claude Haiku 5.5; Codex 0.166.0 on GPT-5.5, 2026-10-31), against a scripted
-# model API with Kai's own commands. Codex 0.166.0 applied a repository's own .codex/config.toml; 0.169.0
-# doesn't. Raise a version only after checking its events and flags the same way.
-ARG CLAUDE_CODE_VERSION=2.1.323
-ARG CODEX_VERSION=0.169.0
-RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION} \
-  && claude --version && codex --version
-
-# OpenCode 2 (DOTRIX_CODING_AGENT=opencode): any provider's model. Pinned, because its headless events
-# and session export are what modules/coding/tools.py reads (checked on 2.1.4, and 2.3.0 against the same
-# scripted model API, 2026-11-13: same steps, usage and resume); its profiles are dotrix-opencode-*.yaml.
-ARG OPENCODE_VERSION=2.3.0
-RUN npm install -g @opencode/cli@${OPENCODE_VERSION} && opencode --version
-# ripgrep on PATH: OpenCode's glob and grep otherwise download it from GitHub at their first use, which
-# the sandbox refuses, and the failed download takes the rest of the turn down with it (seen with GPT-5.5).
 RUN apt-get update && apt-get install -y --no-install-recommends ripgrep && rm -rf /var/lib/apt/lists/* && rg --version
 
 # fx (DOTRIX_CODING_FX=true): Kai on an OpenAI-compatible provider, driven over ACP by fx-acp.mjs. It is the

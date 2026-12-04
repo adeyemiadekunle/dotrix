@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 
 from dotrix_execution.contracts import SandboxKind, SandboxProvider, SandboxSpec
-from dotrix_execution.engines import Fx, OpenCodeProvider
+from dotrix_execution.engines import Fx, FxProvider
 from dotrix_execution.providers import (
     CloudflareSandboxError,
     CloudflareSandboxProvider,
@@ -23,10 +23,10 @@ from dotrix_execution.providers import (
     key_injection,
 )
 
-_ANTHROPIC = OpenCodeProvider(
+_ANTHROPIC = FxProvider(
     "anthropic", "anthropic", "Anthropic", "ANTHROPIC_API_KEY", "api.anthropic.com", "anthropic_api_key"
 )
-_OPENAI = OpenCodeProvider("openai", "openai", "OpenAI", "OPENAI_API_KEY", "api.openai.com", "openai_api_key")
+_OPENAI = FxProvider("openai", "openai", "OpenAI", "OPENAI_API_KEY", "api.openai.com", "openai_api_key")
 
 
 def _settings(**overrides) -> SimpleNamespace:

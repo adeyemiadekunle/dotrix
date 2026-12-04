@@ -293,7 +293,7 @@ async def test_a_local_turns_heartbeat_carries_the_message_kai_is_writing(db_cli
     base, run = await _asked(db_client, queued)
     async with _ctx(db_client).session_factory() as session:
         runner = CodingRunner(id=uuid.uuid4(), workspace_id=uuid.UUID(ws.rsplit("/", 1)[-1]), user_id=uuid.UUID(ada.id),
-                              name="laptop", tools=["claude-code"], project_ids=[run["project_id"]],
+                              name="laptop", tools=["fx"], project_ids=[run["project_id"]],
                               created_at=datetime.now(UTC), last_seen_at=datetime.now(UTC))
         session.add(runner)
         await session.commit()
@@ -324,7 +324,7 @@ async def test_a_queued_message_after_a_local_turn_is_the_next_turn_on_the_same_
     base, run = await _asked(db_client, queued)  # Claude Code: queueing needs nothing of the engine
     async with _ctx(db_client).session_factory() as session:  # the computer that coded the turn
         runner = CodingRunner(id=uuid.uuid4(), workspace_id=uuid.UUID(ws.rsplit("/", 1)[-1]), user_id=uuid.UUID(ada.id),
-                              name="laptop", tools=["claude-code"], project_ids=[run["project_id"]],
+                              name="laptop", tools=["fx"], project_ids=[run["project_id"]],
                               created_at=datetime.now(UTC), last_seen_at=datetime.now(UTC))
         session.add(runner)
         await session.commit()

@@ -99,7 +99,7 @@ async def test_chat_resource_reads_stay_inside_the_authorized_snapshot():
     assert "authorized catalog" in await read("other", "references/check.md")
 
 
-@pytest.mark.parametrize("agent", ["claude-code", "codex", "opencode", "fx"])
+@pytest.mark.parametrize("agent", ["fx"])
 @pytest.mark.parametrize("mode", ["plan", "build"])
 def test_cloud_browser_capabilities_match_engine_support_and_mode(agent, mode):
     from dotrix_backend.core.settings import Settings
@@ -117,7 +117,7 @@ def test_plan_capabilities_report_unavailable_writes_and_browser():
     from dotrix_backend.modules.execution.coding.capabilities import describe, instructions
     from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
 
-    run = SimpleNamespace(agent=CodingAgent.CLAUDE_CODE, model="anthropic:claude-haiku-5-5",
+    run = SimpleNamespace(agent=CodingAgent.FX, model="anthropic:claude-haiku-5-5",
                           location=CodingLocation.CLOUD, work_mode="plan")
     capabilities = describe(run, Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-skills-and-capabilities"))
     state = {item["id"]: item["available"] for item in capabilities}
@@ -154,10 +154,9 @@ def test_skill_resources_reject_unsafe_paths(path):
         skill_resources(f"Resources: {path}")
 
 
-@pytest.mark.parametrize("agent", ["claude-code", "codex", "opencode", "fx"])
+@pytest.mark.parametrize("agent", ["fx"])
 def test_local_terminal_says_it_depends_on_the_computers_sandbox(agent):
-    """The platform can't see a computer's sandbox before its runner starts the turn: only Codex brings
-    its own everywhere, so the others aren't promised a terminal (seen on a Mac, where fx is refused)."""
+    """The platform can't see a computer's sandbox before its runner starts the turn, so local fx isn't promised a terminal."""
     from dotrix_backend.core.settings import Settings
     from dotrix_backend.modules.execution.coding.capabilities import describe
     from dotrix_backend.modules.execution.coding.models import CodingAgent, CodingLocation
@@ -165,7 +164,7 @@ def test_local_terminal_says_it_depends_on_the_computers_sandbox(agent):
     run = SimpleNamespace(agent=CodingAgent(agent), model="openai:gpt-5.5", location=CodingLocation.LOCAL, work_mode="build")
     settings = Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-local-terminal")
     terminal = next(item for item in describe(run, settings) if item["id"] == "terminal")
-    assert terminal["available"] is (agent == "codex")
+    assert not terminal["available"]
     assert "sandbox" in terminal["reason"]
 
 

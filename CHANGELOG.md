@@ -9,6 +9,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ## [Unreleased]
 
+### Changed
+- Retired the legacy coding engine adapters (`claude-code`, `codex`, `opencode`, and `antigravity` / `agy`) in favor of running Kai coding exclusively on Kai runtime (`fx`) across `packages/execution`, `apps/backend`, `infra/coding/Dockerfile`, and Web Settings (`AgentsSettings`), removing the legacy adapter modules, personal default coding engine selector, and non-`fx` CLI installs from the coding image while rejecting retired engines at admission and preserving historical `coding_runs`/`coding_sessions`/`issues`/`audit_events` database compatibility (Retirement PR A1).
+
 ### Fixed
 - Release idle `coding_sessions`' sandboxes (`state="idle"`, clearing `sandbox_handle` and `sandbox_slept_at` while keeping the session open for follow-ups) when GitHub `pull_request` webhooks record `merged` or `closed`, and guard `issue_events` insertion for standalone repo-first PRs without an `issue_id` in `modules/integrations/connectors/webhook.py`.
 - Dev release: called build jobs get `contents: write`, and `.github/workflows/desktop.yml` builds again for production `release.yml` calls (`inputs.release_tag != ''`), fixing the `Dev release` startup failure.

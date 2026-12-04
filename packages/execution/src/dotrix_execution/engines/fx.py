@@ -5,6 +5,7 @@ import base64
 import json
 import re
 import uuid
+from dataclasses import dataclass
 from typing import Any
 
 from ..contracts import CodingEngineKind
@@ -22,7 +23,22 @@ from .base import (
     output_step,
 )
 from .mcp import BROWSER_SERVER, coding_mcp
-from .opencode import EFFORT_NAMES, OPENCODE_EFFORT, OpenCodeProvider
+
+EFFORT_NAMES = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+@dataclass(frozen=True)
+class FxProvider:
+    """Provider descriptor for Kai runtime (`fx`) adapters."""
+
+    name: str
+    slug: str
+    label: str
+    key_env: str
+    api_host: str
+    setting: str
+    base_url: str | None = None
+
 
 FX_EFFORT: dict[str, Any] = {
     "anthropic": lambda level: {"output_config": {"effort": level}},
@@ -48,14 +64,9 @@ BACKGROUND_STATES = frozenset({"running", "done", "failed", "stopped", "ended"})
 
 
 def takes_effort(agent: CodingEngineKind | str, provider: str) -> bool:
-    """Whether this engine can send an effort level to this provider's models."""
+    """Whether Kai can send an effort level to this provider's models."""
     key = CodingEngineKind(agent) if str(agent) in set(CodingEngineKind) else None
-    return {
-        CodingEngineKind.CLAUDE_CODE: provider == "anthropic",
-        CodingEngineKind.CODEX: provider == "openai",
-        CodingEngineKind.OPENCODE: provider in OPENCODE_EFFORT,
-        CodingEngineKind.FX: provider in FX_EFFORT,
-    }.get(key, False)
+    return key is CodingEngineKind.FX and provider in FX_EFFORT
 
 
 def _describe_fx_tool(name: str, title: str, args: dict[str, Any]) -> str | None:
@@ -100,7 +111,7 @@ class Fx:
 
     def __init__(
         self,
-        provider: OpenCodeProvider,
+        provider: FxProvider,
         driver: str = "/opt/dotrix/fx-acp.mjs",
         endpoint: str | None = None,
     ) -> None:
@@ -108,7 +119,7 @@ class Fx:
         self.driver = driver
         self.provider = provider.name
         self.key_env, self.api_host = provider.key_env, provider.api_host
-        self.provider_type = f"dotrix-fx-{provider.opencode}"
+        self.provider_type = f"dotrix-fx-{provider.slug}"
         self.endpoint = endpoint
 
     def _base_url(self) -> str:

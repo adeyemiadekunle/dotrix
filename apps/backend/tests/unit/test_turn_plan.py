@@ -5,19 +5,15 @@ import json
 from pathlib import Path
 
 from dotrix_backend.modules.execution.coding.tools import (
-    OPENCODE_PROVIDERS,
-    Antigravity,
-    ClaudeCode,
-    Codex,
+    FX_PROVIDERS,
     Fx,
-    OpenCode,
     Usage,
 )
 from dotrix_cli.runner import Outcome, parse_line
 
 
 def test_cloud_drivers_emit_normalized_plan_steps() -> None:
-    provider = OPENCODE_PROVIDERS["openai"]
+    provider = FX_PROVIDERS["openai"]
     # fx ACP plan event
     fx_parsed = Fx(provider).parse(
         json.dumps({"type": "plan", "entries": [
@@ -31,78 +27,6 @@ def test_cloud_drivers_emit_normalized_plan_steps() -> None:
     assert json.loads(fx_parsed.steps[0].text) == [
         {"title": "Inspect API", "status": "completed"},
         {"title": "Add tests", "status": "in_progress"},
-    ]
-
-    # Claude Code TodoWrite tool_use
-    claude_parsed = ClaudeCode().parse(
-        json.dumps({
-            "type": "assistant",
-            "message": {"content": [{
-                "type": "tool_use",
-                "id": "tu-1",
-                "name": "TodoWrite",
-                "input": {"todos": [{"content": "Fix bug", "status": "pending"}]},
-            }]},
-        }),
-        Usage(),
-    )
-    assert len(claude_parsed.steps) == 1
-    assert claude_parsed.steps[0].kind == "plan"
-    assert json.loads(claude_parsed.steps[0].text) == [{"title": "Fix bug", "status": "pending"}]
-
-    # Codex todo_list item
-    codex_parsed = Codex().parse(
-        json.dumps({
-            "type": "item.updated",
-            "item": {"type": "todo_list", "items": [
-                {"text": "Read file", "completed": True},
-                {"text": "Write test", "completed": False},
-            ]},
-        }),
-        Usage(),
-    )
-    assert len(codex_parsed.steps) == 1
-    assert codex_parsed.steps[0].kind == "plan"
-    assert json.loads(codex_parsed.steps[0].text) == [
-        {"title": "Read file", "status": "completed"},
-        {"title": "Write test", "status": "pending"},
-    ]
-
-    # OpenCode todowrite tool_use
-    oc_parsed = OpenCode(provider).parse(
-        json.dumps({
-            "type": "tool_use",
-            "part": {"tool": "todowrite", "state": {"input": {"todos": [{"content": "Ship it", "status": "done"}]}}},
-        }),
-        Usage(),
-    )
-    assert len(oc_parsed.steps) == 1
-    assert oc_parsed.steps[0].kind == "plan"
-    assert json.loads(oc_parsed.steps[0].text) == [{"title": "Ship it", "status": "completed"}]
-
-    # Antigravity update_steps tool_info
-    agy_parsed = Antigravity().parse(
-        json.dumps({
-            "event": "step_update",
-            "step_update": {
-                "step_index": 3,
-                "tool_info": {
-                    "id": "agy-1",
-                    "name": "update_steps",
-                    "parameters": {"steps": [
-                        {"title": "Check config", "status": "done"},
-                        {"title": "Write fix", "status": "in_progress"},
-                    ]},
-                },
-            },
-        }),
-        Usage(),
-    )
-    assert len(agy_parsed.steps) == 1
-    assert agy_parsed.steps[0].kind == "plan"
-    assert json.loads(agy_parsed.steps[0].text) == [
-        {"title": "Check config", "status": "completed"},
-        {"title": "Write fix", "status": "in_progress"},
     ]
 
 

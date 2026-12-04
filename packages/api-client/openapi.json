@@ -32056,7 +32056,7 @@
           "antigravity"
         ],
         "title": "CodingAgent",
-        "description": "The coding tools we wrap; which one runs follows the model key the server has."
+        "description": "The coding engine identifiers; new sessions use Kai's built-in runtime (`fx`), while\nretired enum values remain readable for historical runs and audit logs."
       },
       "CodingAvailability": {
         "properties": {
@@ -32073,7 +32073,7 @@
                 "type": "null"
               }
             ],
-            "description": "Your compatible default tool: Codex with OpenAI, Claude Code with Anthropic, or OpenCode with another connected provider"
+            "description": "Kai's active coding engine (`fx`) when a compatible personal model provider key is connected"
           },
           "sandbox": {
             "anyOf": [
@@ -34975,13 +34975,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "claude-code",
-                  "codex",
-                  "opencode",
-                  "fx",
-                  "antigravity"
-                ]
+                "const": "fx"
               },
               {
                 "type": "null"
@@ -39596,13 +39590,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "claude-code",
-                  "codex",
-                  "opencode",
-                  "fx",
-                  "antigravity"
-                ]
+                "const": "fx"
               },
               {
                 "type": "null"
