@@ -15,7 +15,7 @@ def main() -> None:
         from . import fx_bridge
 
         if sys.argv[2:] == ["--version"]:  # the release smoke check: the bridge is reachable in this build
-            print(json.dumps({"bridge": True, "fx": fx_bridge.KAI_FX_VERSION, "claude": fx_bridge.CLAUDE_CODE_VERSION}))
+            print(json.dumps({"bridge": True, "fx": fx_bridge.KAI_FX_VERSION}))
             return
         del sys.argv[1]  # fx_bridge reads its channel, profile, and binary from sys.argv[1:]
         fx_bridge.main()

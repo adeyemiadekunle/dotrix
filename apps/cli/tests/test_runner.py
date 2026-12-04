@@ -8,104 +8,89 @@ import json
 import os
 from pathlib import Path
 
+import pytest
+
 from dotrix_cli.runner import BROWSER_TOKEN_ENV, LocalRunner, Outcome, Tool, parse_line
 
 
-def test_unrelated_host_credentials_do_not_reach_a_tool_process(monkeypatch) -> None:
+def test_unrelated_host_credentials_do_not_reach_a_tool_process(monkeypatch, tmp_path: Path) -> None:
     import os
     import subprocess
     import sys
 
     from dotrix_cli.runner import _env
 
+    (tmp_path / ".fx").mkdir()
+    (tmp_path / ".fx" / "settings.json").write_text(json.dumps({
+        "provider": "custom",
+        "providers": {"custom": {"auth": {"type": "bearer", "env": "MY_FX_KEY"}}},
+    }))
+    monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("DOTRIX_TOKEN", "synthetic-platform-token")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "synthetic-cloud-secret")
     monkeypatch.setenv("GITHUB_TOKEN", "synthetic-github-token")
     monkeypatch.setenv("NPM_TOKEN", "synthetic-registry-token")
-    monkeypatch.setenv("ALL_PROXY", "http://proxy.test:8080")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-unrelated-key")
     monkeypatch.setenv("NODE_OPTIONS", "--require /untrusted-hook.js")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-tool-key")
+    monkeypatch.setenv("MY_FX_KEY", "synthetic-tool-key")
     command = (
         "import json, os; print(json.dumps({k: os.environ.get(k) for k in "
-        "['DOTRIX_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'NPM_TOKEN', 'ALL_PROXY', 'NODE_OPTIONS', 'ANTHROPIC_API_KEY']}))"
+        "['DOTRIX_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'GITHUB_TOKEN', 'NPM_TOKEN', 'ANTHROPIC_API_KEY', 'NODE_OPTIONS', 'MY_FX_KEY']}))"
     )
     result = subprocess.run([sys.executable, "-c", command], env=_env(), capture_output=True, text=True, check=True)
     values = json.loads(result.stdout)
-    assert values.pop("ANTHROPIC_API_KEY") == "synthetic-tool-key"
+    assert values.pop("MY_FX_KEY") == "synthetic-tool-key"
     assert all(value is None for value in values.values())
     assert _env()["PATH"] == os.environ["PATH"]
 
 
-def test_provider_keys_and_settings_are_scoped_to_the_selected_tool() -> None:
+def test_provider_keys_and_settings_are_scoped_to_fx(tmp_path: Path) -> None:
     from dotrix_cli.toolenv import tool_environment
 
+    home = tmp_path / "home"
+    (home / ".fx").mkdir(parents=True)
+    (home / ".fx" / "settings.json").write_text(json.dumps({
+        "provider": "custom",
+        "providers": {"custom": {"auth": {"type": "bearer", "env": "MY_FX_KEY"}}},
+    }))
     environ = {
-        "Path": "tool-bin", "SystemRoot": "windows", "HOME": "home", "XDG_CONFIG_HOME": "config",
-        "ANTHROPIC_API_KEY": "anthropic-key", "CLAUDE_CODE_OAUTH_TOKEN": "claude-login",
-        "OPENAI_API_KEY": "openai-key", "OPENAI_BASE_URL": "https://provider/100%",
-        "CODEX_API_KEY": "codex-key", "CODEX_HOME": "codex-auth",
-        "OPENCODE_CONFIG": "opencode.json", "GOOGLE_API_KEY": "google-key", "GOOGLE_GEMINI_BASE_URL": "https://google/",
-        "ANTHROPIC_UNRELATED_SECRET": "not-a-tool-setting", "OPENAI_UNRELATED_SECRET": "also-unrelated",
+        "Path": "tool-bin", "SystemRoot": "windows", "HOME": str(home), "XDG_CONFIG_HOME": "config",
+        "MY_FX_KEY": "fx-key",
+        "ANTHROPIC_API_KEY": "anthropic-key", "OPENAI_API_KEY": "openai-key",
         "ELECTRON_RUN_AS_NODE": "parent-only", "PYTHONPATH": "host-only",
     }
-    claude = tool_environment("claude-code", environ)
-    assert set(claude) == {"Path", "SystemRoot", "HOME", "XDG_CONFIG_HOME", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"}
-    opencode = tool_environment("opencode", environ)
-    assert set(opencode) == {
-        "Path", "SystemRoot", "HOME", "XDG_CONFIG_HOME", "ANTHROPIC_API_KEY", "OPENAI_API_KEY",
-        "OPENAI_BASE_URL", "OPENCODE_CONFIG", "GOOGLE_API_KEY", "GOOGLE_GEMINI_BASE_URL",
-    }
-    assert set(tool_environment("codex", environ)) == {
-        "Path", "SystemRoot", "HOME", "XDG_CONFIG_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_HOME",
-    }
+    fx_env = tool_environment("fx", environ)
+    assert set(fx_env) == {"Path", "SystemRoot", "HOME", "XDG_CONFIG_HOME", "MY_FX_KEY"}
+    with pytest.raises(ValueError, match="Unsupported local coding tool"):
+        tool_environment("claude-code", environ)
 
 
-def test_claude_codes_stream_becomes_events_and_a_summary() -> None:
+def test_fx_stream_becomes_events_and_a_summary() -> None:
     out = Outcome()
-    parse_line(json.dumps({"type": "assistant", "message": {"content": [
-        {"type": "text", "text": "Adding refund()"},
-        {"type": "tool_use", "name": "Edit", "input": {"file_path": "src/pay.py"}},
-        {"type": "tool_use", "name": "Bash", "input": {"command": "pytest -q"}},
-    ]}}), out)
-    parse_line(json.dumps({"type": "result", "subtype": "success", "result": "Done; tests pass.",
-                           "total_cost_usd": 0.03, "usage": {"input_tokens": 120, "output_tokens": 40}}), out)
+    parse_line(json.dumps({"type": "text", "text": "Adding refund()"}), out)
+    parse_line(json.dumps({"type": "tool", "name": "edit_file", "input": {"path": "src/pay.py"}}), out)
+    parse_line(json.dumps({"type": "tool", "name": "shell", "input": {"command": "pytest -q"}}), out)
+    parse_line(json.dumps({"type": "done", "final": "Done; tests pass.",
+                           "usage": {"inputTokens": 120, "outputTokens": 40}}), out)
     parse_line("plain text from a wrapper\n", out)
     assert [(e["kind"], e["text"]) for e in out.events] == [
         ("text", "Adding refund()"), ("tool", "Edited src/pay.py"), ("tool", "Ran pytest -q"),
         ("text", "plain text from a wrapper"),
     ]
-    assert out.summary == "Done; tests pass." and out.usage == {"input_tokens": 120, "output_tokens": 40, "cost_usd": 0.03}
+    assert out.summary == "Done; tests pass." and out.usage == {"input_tokens": 120, "output_tokens": 40}
 
 
-def test_opencode_events_and_errors() -> None:
+def test_fx_errors_become_error_events() -> None:
     out = Outcome()
-    parse_line(json.dumps({"type": "tool_use", "part": {"tool": "edit", "state": {"input": {"path": "a.py"}}}}), out)
-    parse_line(json.dumps({"type": "text", "part": {"text": "Changed a.py"}}), out)
+    parse_line(json.dumps({"type": "tool", "name": "edit_file", "input": {"path": "a.py"}}), out)
+    parse_line(json.dumps({"type": "text", "text": "Changed a.py"}), out)
     parse_line(json.dumps({"type": "error", "error": {"message": "provider refused"}}), out)
     assert [e["text"] for e in out.events] == ["Edited a.py", "Changed a.py", "provider refused"]
     assert out.summary == "Changed a.py"
 
 
-def test_claude_code_edits_files_and_runs_no_commands() -> None:
-    """Nothing isolates a local turn, so the tool only reads, searches and edits files in its worktree:
-    no Bash (acceptEdits alone would still auto-approve rm, mv and cp), and none of the repository's own
-    hooks, permission rules, MCP servers, CLAUDE.md, skills or agents. Its subagents are held to the same file tools
-    (`--tools` caps them, checked on Claude Code 2.1.323): Kai's workers that read, and its general-purpose one."""
-    claude = Tool.named("claude-code").argv
-    assert claude[-2:] == ["--permission-mode", "acceptEdits"] and "--allowedTools" not in claude
-    tools = claude[claude.index("--tools") + 1].split(",")
-    assert sorted(tools) == ["Agent", "Edit", "Glob", "Grep", "Read", "Write"]
-    assert claude[claude.index("--setting-sources") + 1] == "user"
-    assert "--strict-mcp-config" in claude and "--mcp-config" not in claude and "--disable-slash-commands" in claude
-    assert "--safe-mode" not in claude  # it would leave out Kai's workers (`--agents`) too
-    workers = json.loads(claude[claude.index("--agents") + 1])
-    assert set(workers) == {"explorer", "reviewer"} and all(set(w["tools"]) <= set(tools) for w in workers.values())
-    assert Tool.named("opencode").argv[:2] == ["opencode", "run"]
-
-
-def test_claude_code_with_the_desktop_apps_browser_gets_only_its_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The desktop app hands its runner the Browser pane's MCP server (this computer only, behind a token). Claude
-    Code then gets the file tools and that server's, still no commands and none of the repository's configuration."""
+def test_fx_with_the_desktop_apps_browser_gets_only_its_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The desktop app hands its runner the Browser pane's MCP server (this computer only, behind a token)."""
     from dotrix_cli.runner import browser_tools, describe, write_browser_config
 
     assert browser_tools({}) is None
@@ -122,67 +107,13 @@ def test_claude_code_with_the_desktop_apps_browser_gets_only_its_tools(tmp_path:
     if os.name != "nt":
         assert config.stat().st_mode & 0o077 == 0  # the token is this person's only
 
-    claude = Tool.named("claude-code", browser=config).argv
-    assert sorted(claude[claude.index("--tools") + 1].split(",")) == ["Agent", "Edit", "Glob", "Grep", "Read", "Write"]
-    assert claude[claude.index("--mcp-config") + 1] == str(config) and "secret" not in " ".join(claude)
-    assert claude[claude.index("--allowedTools") + 1] == "mcp__browser"
-    assert "--strict-mcp-config" in claude and claude[claude.index("--setting-sources") + 1] == "user"
-    # Safe mode would switch the pane's server off: the repository's skills and commands are left out another way.
-    assert "--safe-mode" not in claude and "--disable-slash-commands" in claude
-    assert "--dangerously-skip-permissions" not in claude
-    # In a sandbox the pane isn't offered: the microVM can't reach this computer's server.
-    assert "--mcp-config" not in Tool.named("claude-code", isolated=True).argv
+    argv = Tool.named("fx", browser=config, profile=tmp_path).argv
+    assert argv[argv.index("--browser-config") + 1] == str(config) and "secret" not in " ".join(argv)
+    assert argv[argv.index("--profile") + 1] == str(tmp_path)
 
     assert describe("mcp__browser__browser_navigate", {"url": "http://localhost:3000/x"}) == "Opened http://localhost:3000/x in the browser"
     assert describe("mcp__browser__browser_click", {"ref": 4}) == "Clicked in the browser"
     assert describe("mcp__browser__app_start", {}) == "Started the app on this computer"
-
-
-def test_opencode_on_a_turn_nothing_isolates_runs_no_commands() -> None:
-    """Checked against OpenCode 2.3.0 with a scripted model: a shell call is refused even when the person's own
-    config allows it on an agent, and `fetch` inside `execute` is refused with `webfetch`."""
-    from dotrix_cli.runner import opencode_settings
-
-    argv = Tool.named("opencode").argv
-    assert argv[:2] == ["opencode", "run"] and "--standalone" in argv and "--auto" in argv
-    assert argv[argv.index("--agent") + 1] == "build"
-    assert Tool.named("opencode", isolated=True).argv == ["opencode", "run", "--format", "json"]
-
-    mine = json.dumps({"model": "nvidia/x", "permission": {"bash": "allow", "edit": "allow"},
-                       "agent": {"build": {"permission": {"bash": {"*": "allow"}}, "model": "nvidia/y"}},
-                       "mcp": {"mine": {"type": "remote", "url": "https://example.test/mcp"}}})
-    env = opencode_settings({"OPENCODE_CONFIG_CONTENT": mine})
-    assert env["OPENCODE_DISABLE_PROJECT_CONFIG"] == "1" and env["OPENCODE_DISABLE_AUTOUPDATE"] == "1"
-    config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
-    denied = ("bash", "webfetch", "websearch", "question", "skill")
-    assert all(config["permission"][tool] == "deny" for tool in denied) and config["permission"]["edit"] == "allow"
-    assert all(config["agent"]["build"]["permission"][tool] == "deny" for tool in denied)
-    # Subagents: only Kai's workers that read (checked on 2.3.0: `general` is refused, `explorer` gets read, glob and
-    # grep), under both of its names for them.
-    helpers = {"*": "deny", "explorer": "allow", "reviewer": "allow"}
-    for rules in (config["permission"], config["agent"]["build"]["permission"]):
-        assert rules["subagent"] == rules["task"] == helpers
-    assert set(config["agents"]) == {"explorer", "reviewer"}
-    explorer = config["agents"]["explorer"]["permissions"]
-    assert explorer[0] == {"action": "*", "resource": "*", "effect": "deny"}
-    assert [r["action"] for r in explorer if r["effect"] == "allow"] == ["read", "glob", "grep"]
-    assert {"bash", "webfetch", "subagent", "skill"} <= {r["action"] for r in explorer if r["effect"] == "deny"}
-    assert config["agent"]["build"]["model"] == "nvidia/y" and config["model"] == "nvidia/x"  # the person's own kept
-    assert "browser" not in config["mcp"] and config["mcp"]["mine"]["url"] == "https://example.test/mcp"
-
-    with_pane = json.loads(opencode_settings({}, ("http://127.0.0.1:4411/mcp", "secret"))["OPENCODE_CONFIG_CONTENT"])
-    assert with_pane["mcp"]["browser"] == {"type": "remote", "url": "http://127.0.0.1:4411/mcp", "headers": {"Authorization": "Bearer secret"}}
-    assert json.loads(opencode_settings({"OPENCODE_CONFIG_CONTENT": "not json"})["OPENCODE_CONFIG_CONTENT"])["permission"]["bash"] == "deny"
-
-    from dotrix_cli.runner import describe
-    assert describe("execute", {"code": 'return await tools.browser["browser_snapshot"]({})'}) == "Used the browser"
-    assert describe("execute", {"code": "return 1 + 1"}) == "Ran a script"
-
-
-def test_claude_code_in_a_sandbox_still_ignores_the_repositorys_configuration() -> None:
-    claude = Tool.named("claude-code", isolated=True).argv
-    assert "--dangerously-skip-permissions" in claude and "--tools" not in claude  # it may run commands in the VM
-    assert claude[claude.index("--setting-sources") + 1] == "user" and "--strict-mcp-config" in claude
 
 
 def test_an_older_tool_refusing_an_option_says_to_update_it() -> None:
@@ -192,14 +123,13 @@ def test_an_older_tool_refusing_an_option_says_to_update_it() -> None:
     assert not _unknown_option("Invalid API key · Please run /login")
 
 
-
 async def test_output_lines_of_any_length_are_read() -> None:
     import asyncio
 
     from dotrix_cli.runner import MAX_LINE, read_lines
 
     stream = asyncio.StreamReader()  # its default limit is 64 KiB: `readline` would fail on these
-    huge = json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "x" * 200_000}]}})
+    huge = json.dumps({"type": "text", "text": "x" * 200_000})
     stream.feed_data(huge.encode() + b"\n" + b"y" * (MAX_LINE + 10) + b"\nafter\nlast without an end")
     stream.feed_eof()
     lines: list[str] = []
@@ -226,7 +156,7 @@ async def test_a_turn_for_another_project_is_never_coded_here(tmp_path: Path) ->
     runner = LocalRunner(api=Api(), repo=tmp_path, workspace_id="w", project_id="mine", runner_id="r1")
     await runner.work({"run_id": "run-1", "project_id": "theirs", "lease_token": 1, "lease_seconds": 120,
                        "issue_key": "MOB-1", "turn": 1, "title": "x", "base_branch": "main", "branch": None,
-                       "tool": "claude-code", "brief": "x"})
+                       "tool": "fx", "brief": "x"})
     [(path, body)] = posted
     assert path.endswith("/runs/run-1/result") and body["outcome"] == "failed" and "another project" in body["error"]
 
@@ -256,20 +186,26 @@ async def test_what_the_agent_does_reaches_the_platform_within_seconds(tmp_path:
             calls.append((time.monotonic() - started, path.rsplit("/", 1)[-1], body or {}))
             return {"stop": False}
 
+    home = tmp_path / "home"
+    (home / ".fx").mkdir(parents=True)
+    (home / ".fx" / "settings.json").write_text(json.dumps({
+        "provider": "custom",
+        "providers": {"custom": {"auth": {"type": "bearer", "env": "MY_FX_KEY"}}},
+    }))
+    monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("DOTRIX_TEST_SECRET", "synthetic-host-secret")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-selected-tool-key")
+    monkeypatch.setenv("MY_FX_KEY", "synthetic-selected-tool-key")
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-other-tool-key")
     script = ("import json, os, time; assert 'DOTRIX_TEST_SECRET' not in os.environ; "
-              "assert os.environ['ANTHROPIC_API_KEY'] == 'synthetic-selected-tool-key'; "
+              "assert os.environ['MY_FX_KEY'] == 'synthetic-selected-tool-key'; "
               "assert 'OPENAI_API_KEY' not in os.environ; "
-              "print(json.dumps({'type': 'assistant', 'message': {'content': "
-              "[{'type': 'text', 'text': 'Looking at a.txt'}]}}), flush=True); time.sleep(4)")
+              "print(json.dumps({'type': 'text', 'text': 'Looking at a.txt'}), flush=True); time.sleep(4)")
     runner = LocalRunner(api=Api(), repo=checkout, workspace_id="w", project_id="p", runner_id="r1",
                          command=f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}",
                          worktrees=tmp_path / "trees", echo=lambda _: None, notify=notified.append)
     await runner.work({"run_id": "run-000001", "session_id": "session-1", "project_id": "p", "lease_token": 1, "lease_seconds": 120,
                        "issue_key": "KUN-1", "turn": 1, "title": "x", "base_branch": "main", "branch": None,
-                       "tool": "claude-code", "brief": "x"})
+                       "tool": "fx", "brief": "x"})
     beats = [(at, body) for at, kind, body in calls if kind == "heartbeat"]
     sent = next(at for at, body in beats if any(e["text"] == "Looking at a.txt" for e in body["events"]))
     result = next(at for at, kind, _ in calls if kind == "result")
@@ -304,49 +240,27 @@ async def test_a_tool_that_fails_before_changing_anything_is_shown_as_failed(tmp
                 results.append(body)
             return {"stop": False}
 
-    script = "import sys; sys.stderr.write('claude: not signed in\\n'); sys.exit(3)"
+    script = "import sys; sys.stderr.write('fx: not signed in\\n'); sys.exit(3)"
     runner = LocalRunner(api=Api(), repo=checkout, workspace_id="w", project_id="p", runner_id="r1",
                          command=f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}",
                          worktrees=tmp_path / "trees", echo=said.append)
     await runner.work({"run_id": "run-000002", "project_id": "p", "lease_token": 1, "lease_seconds": 120,
                        "issue_key": "KUN-2", "turn": 1, "title": "x", "base_branch": "main", "branch": None,
-                       "tool": "claude-code", "brief": "x"})
+                       "tool": "fx", "brief": "x"})
     [result] = results
     assert result["outcome"] == "failed" and "not signed in" in result["error"]
-    assert said[-1] == "  Failed: claude: not signed in"
+    assert said[-1] == "  Failed: fx: not signed in"
 
 
 def test_tool_calls_read_as_a_cloud_turns_do_so_the_terminal_panel_lists_them(tmp_path: Path) -> None:
     """The app's Terminal panel lists a turn's `Ran …` events (web/src/core/kaiWork.ts), and paths
     are shown from the worktree's root, as for a cloud turn (backend coding/tools.py)."""
     out = Outcome(root=tmp_path)
-    parse_line(json.dumps({"type": "assistant", "message": {"content": [
-        {"type": "tool_use", "name": "Bash", "input": {"command": "pnpm   test\n  --run"}},
-        {"type": "tool_use", "name": "Write", "input": {"file_path": str(tmp_path / "src" / "new.ts")}},
-        {"type": "tool_use", "name": "Read", "input": {"file_path": "/etc/hosts"}},
-        {"type": "tool_use", "name": "TodoWrite", "input": {}},
-    ]}}), out)
-    parse_line(json.dumps({"type": "tool_use", "part": {"tool": "shell", "state": {"input": {"command": "pytest"}}}}), out)
-    assert [e["text"] for e in out.events] == ["Ran pnpm test --run", "Wrote src/new.ts", "Read /etc/hosts", "Ran pytest"]
-
-
-def test_a_commands_output_is_kept_with_it_for_the_terminal_panel() -> None:
-    out = Outcome()
-    parse_line(json.dumps({"type": "assistant", "message": {"content": [
-        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "pytest -q"}},
-        {"type": "tool_use", "id": "t2", "name": "Read", "input": {"file_path": "a.py"}},
-    ]}}), out)
-    parse_line(json.dumps({"type": "user", "message": {"content": [
-        {"type": "tool_result", "tool_use_id": "t2", "content": "secret file contents"},
-        {"type": "tool_result", "tool_use_id": "t1", "content": [{"type": "text", "text": "x" * 20_000 + "\n1 passed"}]},
-    ]}}), out)
-    parse_line(json.dumps({"type": "tool_use", "part": {"tool": "shell", "callID": "c9", "state": {
-        "status": "completed", "input": {"command": "ls"}, "output": "a.py\n", "metadata": {"exit": 2}}}}), out)
-    ran, read, output, ls, ls_out = out.events
-    assert ran == {"kind": "tool", "text": "Ran pytest -q", "ref": "t1"} and "ref" not in read
-    assert output["kind"] == "output" and output["ref"] == "t1" and output["text"].endswith("1 passed")
-    assert len(output["text"]) < 8_100 and "characters left out" in output["text"]  # its end kept, not the file read
-    assert ls["ref"] == ls_out["ref"] == "c9" and ls_out == {"kind": "output-error", "text": "a.py", "ref": "c9"}
+    parse_line(json.dumps({"type": "tool", "name": "shell", "input": {"command": "pnpm   test\n  --run"}}), out)
+    parse_line(json.dumps({"type": "tool", "name": "write_file", "input": {"path": str(tmp_path / "src" / "new.ts")}}), out)
+    parse_line(json.dumps({"type": "tool", "name": "read_file", "input": {"path": "/etc/hosts"}}), out)
+    parse_line(json.dumps({"type": "tool", "name": "update_steps", "input": {}}), out)
+    assert [e["text"] for e in out.events] == ["Ran pnpm test --run", "Wrote src/new.ts", "Read /etc/hosts"]
 
 
 async def test_stopping_the_runner_stops_the_tool_it_started(tmp_path: Path) -> None:
@@ -379,7 +293,7 @@ async def test_stopping_the_runner_stops_the_tool_it_started(tmp_path: Path) -> 
                          worktrees=tmp_path / "trees", echo=lambda _: None)
     work = asyncio.create_task(runner.work({
         "run_id": "run-000001", "project_id": "p", "lease_token": 1, "lease_seconds": 120, "issue_key": "KUN-1",
-        "turn": 1, "title": "x", "base_branch": "main", "branch": None, "tool": "claude-code", "brief": "x"}))
+        "turn": 1, "title": "x", "base_branch": "main", "branch": None, "tool": "fx", "brief": "x"}))
     for _ in range(100):
         if pid_file.exists() and pid_file.read_text():
             break
@@ -471,12 +385,11 @@ def _tool(script: str) -> str:
 
 
 _RUN = {"run_id": "run-000003", "project_id": "p", "lease_token": 1, "lease_seconds": 120, "issue_key": "KUN-3",
-        "turn": 1, "title": "x", "base_branch": "main", "branch": None, "tool": "claude-code", "brief": "x"}
+        "turn": 1, "title": "x", "base_branch": "main", "branch": None, "tool": "fx", "brief": "x"}
 
 
 def _steps(count: int) -> str:
-    return (f"import json\nfor i in range({count}):\n print(json.dumps({{'type': 'assistant', 'message': "
-            "{'content': [{'type': 'text', 'text': f'step {i}'}]}}), flush=True)\n")
+    return f"import json\nfor i in range({count}):\n print(json.dumps({{'type': 'text', 'text': f'step {{i}}'}}), flush=True)\n"
 
 
 def _texts(calls: list[tuple[str, dict]]) -> list[str]:
@@ -505,11 +418,15 @@ async def test_failed_native_turn_does_not_publish_its_partial_edits(tmp_path, m
 
     script = ('import json,sys; open("a.txt", "w").write("partial"); '
               'print(json.dumps({"type":"error","message":"Local policy was not loaded"})); sys.exit(1)')
-    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("codex", [sys.executable, "-c", script]))
+    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
     monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     runner = LocalRunner(api=Api(), repo=_checkout(tmp_path, {"a.txt": b"original"}), workspace_id="w",
-                         project_id="p", runner_id="r1", tool="codex", isolation="none", worktrees=tmp_path / "trees", echo=lambda _: None)
-    await runner.work({**_RUN, "tool": "codex"})
+                         project_id="p", runner_id="r1", tool="fx", isolation="none", worktrees=tmp_path / "trees", echo=lambda _: None)
+    await runner.work({**_RUN, "tool": "fx"})
     [result] = results
     assert result["outcome"] == "failed" and result["error"] == "Local policy was not loaded"
     assert not result.get("patch") and not result.get("patch_b64")
@@ -622,9 +539,6 @@ async def _serve_until(runner, stop, monkeypatch, done) -> None:
         await asyncio.sleep(0.01)
     stop.set()
     await asyncio.wait_for(task, 2)
-
-
-import pytest  # noqa: E402
 
 
 @pytest.mark.parametrize("status", [0, 503, 429])
@@ -952,9 +866,13 @@ def _parallel_runner(tmp_path: Path, monkeypatch, parallel: int, sessions: int):
         "seen = len([n for n in os.listdir(log) if n.endswith('.start')])\n"
         "open(os.path.join(log, me + '.end'), 'w').write(str(seen))\n"  # how many turns had started by its end
     )
-    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("codex", [sys.executable, "-c", script]))
+    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
     monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
-    waiting = [{**_RUN, "run_id": f"run-00000{i}", "issue_key": f"KUN-{i}", "tool": "codex", "managed_worktree": True,
+    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
+    waiting = [{**_RUN, "run_id": f"run-00000{i}", "issue_key": f"KUN-{i}", "tool": "fx", "managed_worktree": True,
                 "session_id": str(uuid_module.uuid4())} for i in range(sessions)]
     results: dict[str, dict] = {}
     done = asyncio.Event()
@@ -970,7 +888,7 @@ def _parallel_runner(tmp_path: Path, monkeypatch, parallel: int, sessions: int):
             return {"stop": False}
 
     runner = LocalRunner(api=Api(), repo=_checkout(tmp_path, {"a.txt": b"original\n"}), workspace_id="w",
-                         project_id="p", runner_id="r1", tool="codex", isolation="none", worktrees=tmp_path / "trees",
+                         project_id="p", runner_id="r1", tool="fx", isolation="none", worktrees=tmp_path / "trees",
                          echo=lambda _: None, parallel=parallel)
     return runner, results, done, log
 
@@ -1013,11 +931,15 @@ async def test_stopping_the_runner_stops_every_turn_in_progress(tmp_path, monkey
     started.mkdir()
     script = (f"import os, time; open(os.path.join({str(started)!r}, os.path.basename(os.getcwd())), 'w').close(); "
               "time.sleep(60)")
-    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("codex", [sys.executable, "-c", script]))
+    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
     monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     import uuid as uuid_module
 
-    waiting = [{**_RUN, "run_id": f"run-00000{i}", "tool": "codex", "managed_worktree": True,
+    waiting = [{**_RUN, "run_id": f"run-00000{i}", "tool": "fx", "managed_worktree": True,
                 "session_id": str(uuid_module.uuid4())} for i in range(2)]
 
     class Api:
@@ -1027,7 +949,7 @@ async def test_stopping_the_runner_stops_every_turn_in_progress(tmp_path, monkey
             return {"stop": False}
 
     runner = LocalRunner(api=Api(), repo=_checkout(tmp_path, {"a.txt": b"a\n"}), workspace_id="w", project_id="p",
-                         runner_id="r1", tool="codex", isolation="none", worktrees=tmp_path / "trees",
+                         runner_id="r1", tool="fx", isolation="none", worktrees=tmp_path / "trees",
                          echo=lambda _: None, parallel=2)
     task = asyncio.create_task(runner.serve(poll_seconds=0.01))
     for _ in range(400):
@@ -1072,11 +994,15 @@ async def test_a_sessions_next_turn_waits_for_its_last_to_end_and_clean_up(tmp_p
         "os.remove(busy)\n"
         "open(os.path.join(log, f'turn-{len(os.listdir(log))}-overlap-{overlap}'), 'w').close()\n"
     )
-    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("codex", [sys.executable, "-c", script]))
+    monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
     monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     session = str(uuid_module.uuid4())
     # The platform hands out the follow-up as soon as the first turn's result is in, before it has cleaned up.
-    waiting = [{**_RUN, "run_id": f"run-00000{turn}", "turn": turn, "tool": "codex", "managed_worktree": True,
+    waiting = [{**_RUN, "run_id": f"run-00000{turn}", "turn": turn, "tool": "fx", "managed_worktree": True,
                 "session_id": session} for turn in (1, 2)]
     results: dict[str, dict] = {}
     done = asyncio.Event()
@@ -1092,101 +1018,12 @@ async def test_a_sessions_next_turn_waits_for_its_last_to_end_and_clean_up(tmp_p
             return {"stop": False}
 
     runner = LocalRunner(api=Api(), repo=_checkout(tmp_path, {"a.txt": b"a\n"}), workspace_id="w", project_id="p",
-                         runner_id="r1", tool="codex", isolation="none", worktrees=tmp_path / "trees",
+                         runner_id="r1", tool="fx", isolation="none", worktrees=tmp_path / "trees",
                          echo=lambda _: None, parallel=2)
     await _serve_all(runner, done)
     assert [body["outcome"] for body in results.values()] == ["no_changes", "no_changes"], results
     assert not any("overlap-True" in path.name for path in log.iterdir())
     assert runner._by_session == {}
-
-
-def test_kai_s_helpers_show_in_a_local_turn_as_steps() -> None:
-    """Claude Code's and Codex's subagents, as they printed them against a scripted model (Claude Code 2.1.323, Codex
-    0.169.0): when one starts and ends is a step (any platform takes it); what one does is named for it, and its
-    words are its report's, not Kai's. Every model call counts, the helper's too."""
-    from dotrix_cli.runner import Outcome, parse_line
-
-    out = Outcome()
-    for event in [
-        {"type": "assistant", "parent_tool_use_id": None, "message": {"id": "msg_1", "content": [
-            {"type": "tool_use", "id": "toolu_1", "name": "Agent",
-             "input": {"subagent_type": "explorer", "description": "find the answer", "prompt": "What is it?"}}],
-            "usage": {"input_tokens": 10, "output_tokens": 1}}},
-        {"type": "system", "subtype": "task_started", "task_id": "ae4ac377", "task_type": "local_agent",
-         "subagent_type": "explorer", "description": "find the answer"},
-        {"type": "assistant", "parent_tool_use_id": "toolu_1", "message": {"id": "msg_2", "content": [
-            {"type": "tool_use", "id": "toolu_2", "name": "Grep", "input": {"pattern": "answer"}},
-            {"type": "text", "text": "HELPER-REPORT: 42"}], "usage": {"input_tokens": 10, "output_tokens": 1}}},
-        {"type": "system", "subtype": "task_notification", "task_id": "ae4ac377", "status": "completed"},
-        {"type": "result", "subtype": "success", "result": "Async agent launched", "total_cost_usd": 0.1,
-         "usage": {"input_tokens": 10, "output_tokens": 1}},
-        {"type": "assistant", "parent_tool_use_id": None, "message": {"id": "msg_3", "content": [
-            {"type": "text", "text": "It is 42."}], "usage": {"input_tokens": 10, "output_tokens": 1}}},
-        {"type": "result", "subtype": "success", "result": "It is 42.", "total_cost_usd": 0.2,
-         "usage": {"input_tokens": 10, "output_tokens": 1}},
-        {"type": "item.completed", "item": {"id": "item_1", "type": "collab_tool_call", "tool": "spawn_agent",
-         "receiver_thread_ids": ["thread-1"], "prompt": "Run the tests", "agents_states": {"thread-1": {"status": "pending_init"}}}},
-        {"type": "item.completed", "item": {"id": "item_2", "type": "collab_tool_call", "tool": "wait",
-         "receiver_thread_ids": ["thread-1"], "agents_states": {"thread-1": {"status": "errored", "message": "boom"}}}},
-        {"type": "item.completed", "item": {"id": "item_3", "type": "collab_tool_call", "tool": "close_agent",
-         "receiver_thread_ids": ["thread-1"], "agents_states": {"thread-1": {"status": "shutdown"}}}},
-    ]:
-        parse_line(json.dumps(event), out)
-    assert [(e["kind"], e["text"]) for e in out.events] == [
-        ("tool", "Asked explorer to find the answer"),
-        ("step", "Started a helper: explorer: find the answer"),
-        ("tool", "Searched for answer (explorer)"),
-        ("step", "A helper finished: explorer: find the answer"),
-        ("text", "It is 42."),
-        ("tool", "Asked a helper to Run the tests"),
-        ("step", "Started a helper: Run the tests"),
-        ("step", "A helper failed: Run the tests"),  # closing it after isn't news
-    ]
-    assert out.summary == "It is 42." and out.usage == {"input_tokens": 30, "output_tokens": 3, "cost_usd": 0.2}
-
-
-def test_codex_on_this_computer_keeps_its_helpers_capped_in_its_sandbox() -> None:
-    argv = Tool.named("codex", native=True).argv
-    assert "features.multi_agent=false" not in argv and "features.multi_agent_v2=false" in argv
-    assert "agents.max_threads=3" in argv and "agents.max_depth=1" in argv
-    # Its share of the runner's helpers, beside other turns: the driver passes it on.
-    assert "agents.max_threads=1" in Tool.named("codex", native=True, helpers=1).argv
-    driver = Tool.named("codex", helpers=2).argv
-    assert driver[driver.index("--helpers") + 1] == "2"
-    assert argv[argv.index("--sandbox") + 1] == "workspace-write"  # which every helper inherits
-
-
-def test_kai_s_helpers_are_listed_as_background_tasks_when_the_platform_takes_them() -> None:
-    """A platform that says `helper_events` in its claim lists a local turn's helpers as a cloud turn's: Codes shows
-    each with the turn's background tasks. OpenCode's own events never say a helper ended (it waits for them before
-    it exits), so one still open when the tool exits ended with the turn."""
-    from dotrix_cli.runner import Outcome, helpers_left, parse_line
-
-    out = Outcome(helper_events=True)
-    for event in [
-        {"type": "system", "subtype": "task_started", "task_id": "ae4ac377", "task_type": "local_agent",
-         "subagent_type": "explorer", "description": "find the answer"},
-        {"type": "system", "subtype": "task_notification", "task_id": "ae4ac377", "status": "completed"},
-        {"type": "tool_use", "part": {"tool": "subagent", "state": {"status": "completed",
-         "input": {"agent": "reviewer", "description": "review the change"},
-         "metadata": {"metadata": {"sessionID": "ses_child", "status": "running"}}}}},
-    ]:
-        parse_line(json.dumps(event), out)
-    helpers_left(out)
-    helpers_left(out)  # once only
-    assert [(e["kind"], e["text"], e.get("ref")) for e in out.events] == [
-        ("background-running", "explorer: find the answer", "worker:ae4ac377"),
-        ("background-done", "explorer: find the answer", "worker:ae4ac377"),
-        ("tool", "Asked reviewer to review the change", None),
-        ("background-running", "reviewer: review the change", "worker:ses_child"),
-        ("background-ended", "reviewer: review the change", "worker:ses_child"),
-    ]
-    # An older platform takes none of those kinds: the same helper is a step there.
-    older = Outcome()
-    parse_line(json.dumps({"type": "system", "subtype": "task_started", "task_id": "t", "task_type": "local_agent",
-                           "subagent_type": "explorer", "description": "x"}), older)
-    helpers_left(older)
-    assert [e["kind"] for e in older.events] == ["step", "step"]
 
 
 def test_a_runner_codes_as_many_turns_at_once_as_this_computer_s_memory_holds() -> None:
@@ -1219,25 +1056,13 @@ async def test_turns_side_by_side_share_the_runner_s_helpers(tmp_path, monkeypat
 
 
 def test_the_message_being_written_is_kept_live_until_it_is_whole() -> None:
-    """fx's local driver (`delta`) and Claude Code's partial messages: what Kai has written so far, for the
-    heartbeat to send; a whole message (an event) empties it. A helper's words are never Kai's."""
+    """fx's local driver (`delta`): what Kai has written so far, for the heartbeat to send; a whole message clears it."""
     out = Outcome()
     parse_line(json.dumps({"type": "delta", "text": "Look"}), out)
     parse_line(json.dumps({"type": "delta", "text": "ing"}), out)
     assert out.live == "Looking" and out.events == []
     parse_line(json.dumps({"type": "text", "text": "Looking now."}), out)  # fx's whole message
     assert out.live == "" and out.events[-1] == {"kind": "text", "text": "Looking now."}
-
-    def partial(text: str, parent: str | None = None) -> str:
-        return json.dumps({"type": "stream_event", "parent_tool_use_id": parent,
-                           "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}})
-
-    parse_line(partial("Fixing "), out)
-    parse_line(partial("a helper's words", parent="toolu_1"), out)
-    parse_line(partial("it"), out)
-    assert out.live == "Fixing it"
-    parse_line(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Fixing it."}]}}), out)
-    assert out.live == ""
 
 
 async def test_the_message_kai_is_writing_goes_out_while_it_is_written(tmp_path: Path, monkeypatch) -> None:
@@ -1265,13 +1090,11 @@ async def test_the_message_kai_is_writing_goes_out_while_it_is_written(tmp_path:
                 beats.append((time.monotonic() - started, body or {}))
             return {"stop": False}
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "synthetic-selected-tool-key")
     script = (
         "import json, time\n"
-        "def piece(t): print(json.dumps({'type': 'stream_event', 'event': {'type': 'content_block_delta', "
-        "'delta': {'type': 'text_delta', 'text': t}}}), flush=True)\n"
+        "def piece(t): print(json.dumps({'type': 'delta', 'text': t}), flush=True)\n"
         "piece('Looking '); time.sleep(0.8); piece('at a.txt'); time.sleep(0.8)\n"
-        "print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Looking at a.txt'}]}}), flush=True)\n"
+        "print(json.dumps({'type': 'text', 'text': 'Looking at a.txt'}), flush=True)\n"
         "time.sleep(1.5)\n"
     )
     runner = LocalRunner(api=Api(), repo=checkout, workspace_id="w", project_id="p", runner_id="r1",
@@ -1279,7 +1102,7 @@ async def test_the_message_kai_is_writing_goes_out_while_it_is_written(tmp_path:
                          worktrees=tmp_path / "trees", echo=lambda _: None)
     await runner.work({"run_id": "run-000002", "session_id": "session-2", "project_id": "p", "lease_token": 1, "lease_seconds": 120,
                        "issue_key": "KUN-2", "turn": 1, "title": "x", "base_branch": "main", "branch": None,
-                       "tool": "claude-code", "brief": "x"})
+                       "tool": "fx", "brief": "x"})
     live = [(at, body["live"]) for at, body in beats if "live" in body]
     assert [text for _, text in live] == ["Looking ", "Looking at a.txt", ""], beats
     # Each piece went out well before the next one came (0.8 s apart), not at the next events' beat.

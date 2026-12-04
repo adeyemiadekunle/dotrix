@@ -77,36 +77,6 @@ def local_fx(
     raise typer.Exit(asyncio.run(run(profile, browser_config, steer_dir)))
 
 
-@app.command("_local-claude", hidden=True)
-def local_claude(browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False),
-                 model: str | None = typer.Option(None, "--model")) -> None:
-    """Internal entry point also bundled by the standalone desktop CLI."""
-    import asyncio
-
-    from .claude_local import run
-
-    raise typer.Exit(asyncio.run(run(browser_config, model)))
-
-
-@app.command("_local-codex", hidden=True)
-def local_codex(browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False)) -> None:
-    """Internal entry point also bundled by the standalone desktop CLI."""
-    from .codex_local import run
-
-    raise typer.Exit(run(browser_config))
-
-
-@app.command("_local-antigravity", hidden=True)
-def local_antigravity(
-    browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False),
-    model: str | None = typer.Option(None, "--model"),
-) -> None:
-    """Internal entry point also bundled by the standalone desktop CLI."""
-    from .agy_local import run
-
-    raise typer.Exit(run(browser_config, model))
-
-
 task_app = typer.Typer(help="Create, list, and update tasks on the project board.")
 calendar_app = typer.Typer(help="Calendar views derived from task due/scheduled dates.")
 handoff_app = typer.Typer(help="Hand-off instructions for coding agents (Claude Code, Codex).")
@@ -591,7 +561,7 @@ class _AsyncApi:
 @app.command("runner")
 def runner_command(
     project: str = ProjectOpt,
-    tool: str = typer.Option(None, "--tool", help="claude-code, opencode, codex, fx or antigravity (default: the first found here)"),
+    tool: str = typer.Option(None, "--tool", help="Local coding runtime (`fx`)"),
     command: str = typer.Option(None, "--command", help="Any other command instead: the brief on stdin, its output as events"),
     once: bool = typer.Option(False, "--once", help="Code at most one waiting turn, then exit"),
     poll: float = typer.Option(5.0, "--poll", help="Seconds between asks for a turn"),
@@ -606,14 +576,11 @@ def runner_command(
     isolation: str = typer.Option(
         "auto",
         "--isolation",
-        help="auto: in a Docker sandbox when `sbx` is installed (it may run commands there), else a worktree only "
-        "(native sandbox commands where supported, otherwise edits only); sbx: require it; none: never use sbx",
+        help="auto or none (native fx isolation is used automatically)",
     ),
 ):
-    """Code your local turns on this computer: each in a worktree of this checkout, in a Docker sandbox
-    when `sbx` is installed (its key from your own `sbx secret` store), else with the coding tool signed
-    in here (never a key or token from the platform). The platform pushes what's accepted.
-    Start a local turn with `dotrix code KEY`, or "On my computer" in the web app."""
+    """Code your local turns on this computer with Kai's built-in fx runtime in isolated worktrees.
+    The platform pushes what's accepted. Start a local turn with `dotrix code KEY`, or "On my computer" in the web app."""
     import asyncio
 
     from .runner import LocalRunner, default_parallel
@@ -625,18 +592,16 @@ def runner_command(
             typer.echo(text)
 
     config, state, client = _linked(project)
-    runner = LocalRunner(
-        _AsyncApi(client), Path(config.root_dir), state.workspace_id, state.project_id, tool=tool, command=command,
-        isolation=isolation.strip().lower(), echo=say, parallel=parallel or default_parallel(),
-        notify=_json_line if as_json else (lambda event: None), **({"name": name} if name else {}), **({"worktrees": worktrees} if worktrees else {}),
-    )
     try:
+        runner = LocalRunner(
+            _AsyncApi(client), Path(config.root_dir), state.workspace_id, state.project_id, tool=tool, command=command,
+            isolation=isolation.strip().lower(), echo=say, parallel=parallel or default_parallel(),
+            notify=_json_line if as_json else (lambda event: None), **({"name": name} if name else {}), **({"worktrees": worktrees} if worktrees else {}),
+        )
         registered = asyncio.run(runner.register())
-    except (PlatformError, RuntimeError) as exc:
+    except (PlatformError, RuntimeError, ValueError) as exc:
         _fail(str(exc))
-    how = ("each in a Docker sandbox of its own (it may run commands there)" if registered.get("isolation") == "sbx"
-           else "each in a worktree of its own (commands require a supported native sandbox; "
-                "other tools edit files only)")
+    how = "each in a worktree of its own with native fx sandbox isolation"
     say(f"{registered['name']}: coding {state.project_key} turns with {', '.join(registered['tools'])}, {how}")
     try:
         if once:
@@ -657,7 +622,7 @@ def remote_command(
     project: str = ProjectOpt,
     issue: str | None = typer.Option(None, "--issue", help="Link the new local session to a board issue key (e.g. KUN-12)"),
     session: str | None = typer.Option(None, "--session", help="Attach to an existing session by id prefix or issue key"),
-    tool: str | None = typer.Option(None, "--tool", help="claude-code, opencode, codex, fx or antigravity (default: the first found here)"),
+    tool: str | None = typer.Option(None, "--tool", help="Local coding runtime (`fx`)"),
     approvals: str | None = typer.Option(None, "--approvals", help="Approval mode: manual, accept-edits or auto"),
     branch: str | None = typer.Option(None, "--branch", help="Base branch for a new standalone session"),
     open_browser: bool = typer.Option(False, "--open", help="Open the live web session URL in your browser"),
@@ -668,7 +633,7 @@ def remote_command(
     name: str | None = typer.Option(None, "--name", help="This computer's name on the platform"),
     worktrees: Path | None = typer.Option(None, "--worktrees", help="Where turns' worktrees go (default: ~/.dotrix/worktrees)"),
     as_json: bool = typer.Option(False, "--json", help="Emit one JSON line per event"),
-    isolation: str = typer.Option("auto", "--isolation", help="auto, sbx, or none"),
+    isolation: str = typer.Option("auto", "--isolation", help="auto or none (native fx isolation)"),
 ):
     """Bridge local coding sessions to Dotrix Web so you can watch, steer, and follow up from any browser."""
     import asyncio

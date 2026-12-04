@@ -1,4 +1,4 @@
-"""Shared OS process boundary for fx and Claude Code. The host owns model/browser access.
+"""Shared OS process boundary for local fx coding. The host owns model/browser access.
 
 - Linux: Bubblewrap (`bwrap`) with user/network/PID/mount namespaces and a Unix-socket relay.
 - macOS: Seatbelt (`sandbox-exec`) denying default filesystem/network access outside the
@@ -30,11 +30,11 @@ import httpx
 
 from . import bundled, fx_wsl, network_allow, win_sandbox
 from .frozen_entry import BRIDGE_COMMAND
-from .fx_bridge import CLAUDE_CODE_VERSION, KAI_FX_VERSION
+from .fx_bridge import KAI_FX_VERSION
 from .web_mcp import ResearchMcp
 
 FRAME_LIMIT = 24 * 1024 * 1024
-SAFE_HEADERS = {'accept', 'content-type', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id', 'anthropic-version', 'anthropic-beta'}
+SAFE_HEADERS = {'accept', 'content-type', 'mcp-session-id', 'mcp-protocol-version', 'last-event-id'}
 
 
 # /etc/alternatives: Debian's update-alternatives links (/usr/bin/python3 may be one), which dangle without it.
@@ -61,7 +61,7 @@ def bridge_argv(helper: Path) -> list[str]:
 
 def bwrap_argv(*, system_dirs: tuple[str, ...] | None, relay: str, passwd: str, group: str, root: str, profile: str,
                binary: str, helper: str, git: str | None, git_pointer: str | None, worktree_git_is_dir: bool,
-               anthropic: bool, cert_dirs: tuple[str, ...] = (), bwrap: str = 'bwrap') -> list[str]:
+               cert_dirs: tuple[str, ...] = (), bwrap: str = 'bwrap') -> list[str]:
     """The Bubblewrap command for one native turn, in the paths of the Linux that runs it. `git` is the private
     metadata folder; a native worktree's .git points outside the worktree, so neither the source checkout nor its
     remotes, hooks or credentials are exposed: the runtime gets its own index. `git_pointer` is a file naming that
@@ -74,13 +74,12 @@ def bwrap_argv(*, system_dirs: tuple[str, ...] | None, relay: str, passwd: str, 
         elif git_pointer is not None:
             git_mounts += ['--ro-bind', git_pointer, f'{root}/.git']
     certs = [arg for name in cert_dirs for arg in ('--ro-bind', name, name)]
-    argv = [bwrap, *filesystem_args(system_dirs), *certs, '--ro-bind', relay, '/opt/dotrix/relay.sock',
+    return [bwrap, *filesystem_args(system_dirs), *certs, '--ro-bind', relay, '/opt/dotrix/relay.sock',
         '--ro-bind', passwd, '/etc/passwd', '--ro-bind', group, '/etc/group',
         '--bind', root, root, '--bind', profile, profile, *git_mounts,
         '--ro-bind', f'{profile}/auth-source.json', f'{profile}/auth-source.json',
         '--ro-bind', binary, '/opt/dotrix/fx', '--ro-bind', helper, '/opt/dotrix/bridge.py',
         '--remount-ro', '/', '--chdir', root, '--', '/usr/bin/python3', '/opt/dotrix/bridge.py', '/opt/dotrix/relay.sock', profile, '/opt/dotrix/fx']
-    return [*argv, 'claude'] if anthropic else argv
 
 
 def sandbox_env(home: str, port: int | None, network: bool = False) -> dict[str, str]:
@@ -277,7 +276,6 @@ class Relay:
         key: str,
         model: str,
         browser: dict | None,
-        protocol: str = 'openai',
         *,
         pipe_fds: tuple[int, int] | None = None,
         research: ResearchMcp | None = None,
@@ -290,7 +288,6 @@ class Relay:
         self.network = network
         self.tunnels: dict[int, asyncio.Queue] = {}
         self.lock = asyncio.Lock()
-        self.protocol = protocol
         self.work: set[asyncio.Task] = set()
 
     async def send(self, value):
@@ -434,13 +431,7 @@ class Relay:
                     data = base64.b64encode(json.dumps(content).encode()).decode()
                     await self.send({'id': identity, 'data': data})
                 return
-            if self.protocol == 'anthropic' and request['path'] in ('/model/v1/messages', '/model/v1/messages?beta=true',
-                    '/model/v1/messages/count_tokens', '/model/v1/messages/count_tokens?beta=true') and request['method'] == 'POST':
-                if json.loads(body).get('model') != self.model:
-                    raise ValueError('Model changed')
-                target = self.model_url.rstrip('/') + request['path'].removeprefix('/model')
-                headers['x-api-key'] = self.key
-            elif self.protocol == 'openai' and request['path'] == '/model/chat/completions' and request['method'] == 'POST':
+            if request['path'] == '/model/chat/completions' and request['method'] == 'POST':
                 if json.loads(body).get('model') != self.model:
                     raise ValueError('Model changed')
                 target = self.model_url.rstrip('/') + '/chat/completions'
@@ -502,7 +493,7 @@ def _validate_browser(browser: dict | None) -> None:
 @asynccontextmanager
 async def _launch_linux(
     profile: Path, binary: str, root: Path, browser: dict | None,
-    target: str, key: str, model: str, expected_version: str, anthropic: bool,
+    target: str, key: str, model: str, expected_version: str,
     research: ResearchMcp | None = None, port: int | None = None, network: tuple = (),
 ):
     temporary = tempfile.TemporaryDirectory(prefix='dotrix-fx-relay-')
@@ -527,7 +518,7 @@ async def _launch_linux(
             pointer.write_text('gitdir: /opt/dotrix/repo.git\n')
     argv = bwrap_argv(system_dirs=None, relay=address, passwd=str(passwd), group=str(group), root=str(root),
         profile=str(profile), binary=binary, helper=str(helper), git=str(metadata) if metadata else None,
-        git_pointer=str(pointer) if pointer else None, worktree_git_is_dir=(root / '.git').is_dir(), anthropic=anthropic,
+        git_pointer=str(pointer) if pointer else None, worktree_git_is_dir=(root / '.git').is_dir(),
         cert_dirs=tuple(name for name in CERT_DIRS if Path(name).is_dir()) if network else (),
         bwrap=_linux_bwrap() or 'bwrap')
     env = sandbox_env(str(profile), port, bool(network))
@@ -539,8 +530,7 @@ async def _launch_linux(
         parent, _ = await asyncio.wait_for(asyncio.get_running_loop().sock_accept(listener), 10)
         listener.close()
         parent.setblocking(False)
-        relay = Relay(parent, target, key, model, browser, protocol='anthropic' if anthropic else 'openai', research=research,
-                      network=network)
+        relay = Relay(parent, target, key, model, browser, research=research, network=network)
         task = asyncio.create_task(relay.run())
         line = await asyncio.wait_for(process.stdout.readline(), 20)
         ready = json.loads(line)
@@ -565,7 +555,7 @@ async def _launch_linux(
 @asynccontextmanager
 async def _launch_macos(
     profile: Path, binary: str, root: Path, browser: dict | None,
-    target: str, key: str, model: str, expected_version: str, anthropic: bool,
+    target: str, key: str, model: str, expected_version: str,
     research: ResearchMcp | None = None, port: int | None = None, network: tuple = (),
 ):
     temporary = tempfile.TemporaryDirectory(prefix='dotrix-fx-relay-')
@@ -615,8 +605,6 @@ async def _launch_macos(
         '/usr/bin/sandbox-exec', '-f', str(sbpl_path),
         *bridge_argv(helper), str(address), str(profile), str(binary_path),
     ]
-    if anthropic:
-        argv.append('claude')
     process = None
     try:
         process = await asyncio.create_subprocess_exec(
@@ -627,8 +615,7 @@ async def _launch_macos(
         parent, _ = await asyncio.wait_for(asyncio.get_running_loop().sock_accept(listener), 10)
         listener.close()
         parent.setblocking(False)
-        relay = Relay(parent, target, key, model, browser, protocol='anthropic' if anthropic else 'openai', research=research,
-                      network=network)
+        relay = Relay(parent, target, key, model, browser, research=research, network=network)
         task = asyncio.create_task(relay.run())
         line = await asyncio.wait_for(process.stdout.readline(), 20)
         ready = json.loads(line)
@@ -653,7 +640,7 @@ async def _launch_macos(
 @asynccontextmanager
 async def _launch_windows(
     profile: Path, binary: str, root: Path, browser: dict | None,
-    target: str, key: str, model: str, expected_version: str, anthropic: bool,
+    target: str, key: str, model: str, expected_version: str,
     research: ResearchMcp | None = None, port: int | None = None, network: tuple = (),
 ):
     temporary = tempfile.TemporaryDirectory(prefix='dotrix-fx-relay-')
@@ -702,11 +689,9 @@ async def _launch_windows(
             root=root,
             temp_dir=temp_path,
             env=env,
-            extra_args=['claude'] if anthropic else None,
         )
         relay = Relay(
             None, target, key, model, browser,
-            protocol='anthropic' if anthropic else 'openai',
             pipe_fds=(process.relay_read_fd, process.relay_write_fd), research=research, network=network,
         )
         task = asyncio.create_task(relay.run())
@@ -730,20 +715,20 @@ async def _launch_windows(
 
 
 @asynccontextmanager
-async def launch(profile: Path, binary: str, root: Path, browser: dict | None, *, anthropic: tuple[str, str, str] | None = None,
+async def launch(profile: Path, binary: str, root: Path, browser: dict | None, *,
                  research_enabled: bool = False, port: int | None = None):
     """Start the sandboxed helper. Yields the process, the bridge's port, and the worktree's path as the engine sees
     it (in WSL, its `/mnt/...` path). `port` asks its local bridge for the port an earlier turn used, so a resumed
     session's connection is unchanged (fx refuses a resume when its base_url differs). On Windows, fx runs in WSL
     (fx_wsl) and `binary` is unused: the distribution's own fx runs."""
-    wsl = sys.platform == 'win32' and not anthropic
-    if not (fx_available() if not anthropic else available()):
+    wsl = sys.platform == 'win32'
+    if not fx_available():
         raise ValueError(fx_refusal() if wsl else (
             'Native isolation is unavailable: Linux Bubblewrap, macOS Seatbelt (sandbox-exec), '
             'or Windows AppContainer is required'
         ))
-    target, key, model = anthropic if anthropic else connection(profile, dict(os.environ))
-    expected_version = CLAUDE_CODE_VERSION if anthropic else KAI_FX_VERSION
+    target, key, model = connection(profile, dict(os.environ))
+    expected_version = KAI_FX_VERSION
     _validate_browser(browser)
     # Hosts the sandbox's commands may reach through the relay; none unless the person lists them (network_allow).
     network = network_allow.from_environment()
@@ -768,7 +753,7 @@ async def launch(profile: Path, binary: str, root: Path, browser: dict | None, *
         raise ValueError('Native isolation is unavailable on this operating system')
     research = ResearchMcp(endpoint) if research_enabled else None
     try:
-        async with launcher(profile, binary, root, browser, target, key, model, expected_version, bool(anthropic), research, port=port,
+        async with launcher(profile, binary, root, browser, target, key, model, expected_version, research, port=port,
                             network=network) as (process, bridge_port):
             yield process, bridge_port, str(root)
     finally:
