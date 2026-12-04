@@ -14,7 +14,7 @@ import { useCodingSessions } from "@/lib/coding";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { SelectField } from "@dotrix/ui/components/select";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { defaultApproval } from "../../../core/can";
 import { Ic } from "../../../core/icons";
@@ -64,13 +64,20 @@ export function ProjectConversation({ p }: { p: Project }) {
 
   const urlThread = search.get("thread");
   const isNewDraft = urlThread === "new";
-  const activeThreadId = liveMode
-    ? isNewDraft
-      ? null
-      : (urlThread ?? projectThreads[0]?.thread_id ?? null)
-    : isNewDraft
-      ? null
-      : (urlThread ?? demoThreads[0]?.id ?? null);
+  const defaultThreadId = liveMode ? (projectThreads[0]?.thread_id ?? null) : (demoThreads[0]?.id ?? null);
+  const [pinnedSelection, setPinnedSelection] = useState<{ projectId: string; threadId: string } | null>(null);
+  const pinnedThreadId = pinnedSelection?.projectId === p.id ? pinnedSelection.threadId : null;
+  const validPinnedThreadId =
+    pinnedThreadId && (liveMode ? projectThreads.some((t) => t.thread_id === pinnedThreadId) : demoThreads.some((t) => t.id === pinnedThreadId))
+      ? pinnedThreadId
+      : null;
+
+  useEffect(() => {
+    if (urlThread || validPinnedThreadId || !defaultThreadId) return;
+    setPinnedSelection({ projectId: p.id, threadId: defaultThreadId });
+  }, [p.id, urlThread, validPinnedThreadId, defaultThreadId]);
+
+  const activeThreadId = isNewDraft ? null : (urlThread ?? validPinnedThreadId ?? defaultThreadId);
 
   const codingSessionsData = useCodingSessions(ws, liveMode).data;
   const projectSessions = useMemo(
@@ -98,6 +105,7 @@ export function ProjectConversation({ p }: { p: Project }) {
   const send = useSendMessage(scope);
 
   const openThread = (threadId: string) => {
+    setPinnedSelection(threadId === "new" ? null : { projectId: p.id, threadId });
     go("project", { id: p.key, tab: "conversation" }, { search: `thread=${threadId}` });
   };
 
