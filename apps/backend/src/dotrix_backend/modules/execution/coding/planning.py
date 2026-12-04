@@ -8,6 +8,18 @@ from __future__ import annotations
 
 import json
 import re
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from .models import CodingRun
+
+EscalationKind = Literal[
+    "approval.required",
+    "ready_for_review",
+    "recovery_required",
+    "check.failed",
+    "question.asked",
+]
 
 # Sent as Python source through argv, not a file the agent can replace before enforcement.
 READ_ONLY_EXEC = r'''
@@ -107,3 +119,21 @@ def questions_in(summary: str | None) -> list[str]:
         return []
     lines = [line.strip().lstrip("-*0123456789.) ").strip() for line in found[-1].splitlines()]
     return [line[:500] for line in lines if line][:5]
+
+
+def escalation_for(run: CodingRun, *, questions: list[str] | None = None) -> EscalationKind | None:
+    """Typed escalation state for a coding turn so project timelines and Inbox handle blockers uniformly."""
+    from .models import ACTIVE, CodingRunStatus
+
+    if run.status is CodingRunStatus.AWAITING_APPROVAL:
+        return "approval.required"
+    if run.status is CodingRunStatus.CHANGES_READY:
+        return "ready_for_review"
+    if run.status is CodingRunStatus.RECOVERY_REQUIRED:
+        return "recovery_required"
+    if run.status is CodingRunStatus.FAILED or run.ci_state == "failed":
+        return "check.failed"
+    found_questions = questions if questions is not None else (questions_in(run.summary) if run.status not in ACTIVE and run.work_mode != "plan" else [])
+    if found_questions:
+        return "question.asked"
+    return None

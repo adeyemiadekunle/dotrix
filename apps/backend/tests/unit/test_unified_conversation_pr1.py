@@ -156,7 +156,7 @@ async def test_thread_linked_coding_runs_bind_origin_run_id(monkeypatch: pytest.
     monkeypatch.setattr(service, "_settle", AsyncMock(side_effect=lambda _access, run: run))
     monkeypatch.setattr(ProjectRepository, "get", AsyncMock(return_value=project))
 
-    session.scalar = AsyncMock(side_effect=[project, None, None])
+    session.scalar = AsyncMock(side_effect=[None, None])
 
     await service.start(access, "UNI-1", CodingRunCreate(thread_id=thread_id, note="Fix test"))
     await service.start_standalone(access, StandaloneCodingCreate(thread_id=thread_id, note="Fix standalone"))

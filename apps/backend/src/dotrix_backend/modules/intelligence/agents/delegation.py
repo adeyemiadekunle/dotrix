@@ -17,6 +17,7 @@ from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden
 from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
@@ -390,17 +391,30 @@ class DelegationService:
                 for approval in approvals:
                     approval.status, approval.reason = ApprovalStatus.REJECTED, reason
                 await add_event(session, run, RunEventKind.STATUS, {"status": "cancelled"})
-            coding_runs = await session.scalars(select(CodingRun).where(
+            coding_runs = list(await session.scalars(select(CodingRun).where(
                 CodingRun.workspace_id == workspace_id, CodingRun.origin_run_id.in_([run.id for run in runs]),
                 CodingRun.status.in_([CodingRunStatus.AWAITING_APPROVAL, CodingRunStatus.QUEUED, CodingRunStatus.RUNNING])
-            ).with_for_update())
+            ).with_for_update()))
+            stopped_coding_ids: list[uuid.UUID] = []
             for coding in coding_runs:
                 coding.stop_requested = True
                 if coding.status is not CodingRunStatus.RUNNING:
                     coding.status, coding.error, coding.finished_at = CodingRunStatus.STOPPED, reason, now
+                    stopped_coding_ids.append(coding.id)
                 AuditLog(session).record(workspace_id=workspace_id, project_id=coding.project_id,
-                    action="coding.stop_requested", target=coding.issue_key, actor_type=AuthorType.SYSTEM,
+                    action="coding.stop_requested", target=coding.issue_key or str(coding.session_id),
+                    actor_type=AuthorType.SYSTEM,
                     instructed_by_id=coding.requested_by_id, details={"origin_run_id": str(parent_id)})
+            if stopped_coding_ids:
+                dispatches = await session.scalars(select(RunDispatch).where(
+                    RunDispatch.workspace_id == workspace_id,
+                    RunDispatch.coding_run_id.in_(stopped_coding_ids),
+                    RunDispatch.accepted_at.is_(None),
+                    RunDispatch.discarded_at.is_(None),
+                ).with_for_update())
+                for dispatch in dispatches:
+                    dispatch.discarded_at = now
+                    dispatch.last_error = "cancelled_by_parent"
             await session.commit()
         await asyncio.gather(*(self.runner.stop(run_id, reason) for run_id in ids))
         await self._wake_specialist_waiters(workspace_id, released_sessions, exclude=parent_id)

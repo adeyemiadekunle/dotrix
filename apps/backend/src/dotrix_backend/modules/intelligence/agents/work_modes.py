@@ -16,9 +16,9 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from langchain_core.tools import StructuredTool
+from langchain_core.tools import InjectedToolCallId, StructuredTool, tool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -91,11 +91,42 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             description="Save the plan as the conversation's next version (the person builds from it).",
         )]
     if mode is WorkMode.BUILD and ctx.settings is not None:
-        return [StructuredTool.from_function(
-            coroutine=lambda **kw: _start_coding(ctx, StartCoding(**kw)), name="start_coding", args_schema=StartCoding,
-            description="Ask Kai, the coding agent, to code an issue: a coding run that waits for a person's approval, "
-                        "or starts at once when the conversation runs in Auto.",
-        )]
+        from .spawn import SpawnCoding
+        from .spawn import spawn_coding as run_spawn_coding
+
+        @tool("spawn_coding", args_schema=SpawnCoding)
+        async def spawn_coding_tool(
+            agent: str = "kai",
+            objective: str = "",
+            issue_key: str | None = None,
+            base_branch: str | None = None,
+            context_refs: list[Any] | None = None,
+            idempotency_key: str | None = None,
+            tool_call_id: Annotated[str | None, InjectedToolCallId] = None,
+        ) -> dict[str, Any]:
+            """Spawn Kai to carry out an approved coding objective (standalone or on an issue).
+
+            Prefer this when briefing Kai with validated context references (`issue` or `/dotrix/` `document`)
+            or starting repo-first work without pre-creating an issue. Waits for Inbox approval unless Auto.
+            """
+            ask = SpawnCoding(
+                agent=agent,  # type: ignore[arg-type]
+                objective=objective,
+                issue_key=issue_key,
+                base_branch=base_branch,
+                context_refs=context_refs or [],
+                idempotency_key=idempotency_key,
+            )
+            return await run_spawn_coding(ctx, ask, call_id=tool_call_id)
+
+        return [
+            StructuredTool.from_function(
+                coroutine=lambda **kw: _start_coding(ctx, StartCoding(**kw)), name="start_coding", args_schema=StartCoding,
+                description="Ask Kai, the coding agent, to code an issue: a coding run that waits for a person's approval, "
+                            "or starts at once when the conversation runs in Auto.",
+            ),
+            spawn_coding_tool,
+        ]
     if mode is WorkMode.REVIEW:
         async def coding_evidence() -> dict[str, Any]:
             """This conversation's coding runs, latest first: status, branch, PR, files changed, what Kai

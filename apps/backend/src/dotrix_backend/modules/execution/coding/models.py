@@ -124,6 +124,8 @@ class CodingRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     thread_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True)
     origin_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_runs.id"))
     plan_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("conversation_plans.id", ondelete="SET NULL"))
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    spawn_context_refs: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB)
     origin: Mapped[CodingOrigin] = mapped_column(
         str_enum(CodingOrigin, 16), default=CodingOrigin.START, server_default=CodingOrigin.START.value
     )

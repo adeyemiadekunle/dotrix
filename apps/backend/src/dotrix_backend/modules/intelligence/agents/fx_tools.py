@@ -40,7 +40,7 @@ from .unattended import Unattended
 CUT_OFF = ("Cut off: this change was interrupted before its result was saved, so it may or may not have gone "
            "through. Check the project before trying again, and tell the person.")
 _KNOWLEDGE_TOOLS = ("write_file", "edit_file")
-_MODE_TOOLS = {"save_plan", "start_coding"}
+_MODE_TOOLS = {"save_plan", "start_coding", "spawn_coding"}
 
 
 def call_key(execution_id: str, tool: str, args: dict) -> str:
