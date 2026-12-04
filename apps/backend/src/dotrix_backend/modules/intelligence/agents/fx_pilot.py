@@ -165,6 +165,7 @@ class _Connection:
     model: str
     base_url: str
     api_key: str = field(repr=False)
+    digest_url: str | None = None
 
 
 def _connection(model: str, keys: dict[str, str], *, e2e_models: bool = False) -> _Connection:
@@ -172,7 +173,13 @@ def _connection(model: str, keys: dict[str, str], *, e2e_models: bool = False) -
     if separator and provider == "e2e":
         if not e2e_models:
             raise ModelUnavailable("Test models need DOTRIX_E2E_MODELS=true (end-to-end tests only)")
-        return _Connection(name or "rules", ensure_e2e_fx_endpoint(), "e2e-test-key")
+        resolved = name or "rules"
+        return _Connection(
+            resolved,
+            ensure_e2e_fx_endpoint(),
+            "e2e-test-key",
+            digest_url=f"https://e2e.dotrix.invalid/{resolved}",
+        )
     url = _FX_ENDPOINTS.get(provider)
     if not separator or not name or not url:
         raise ModelUnavailable("The fx read-only pilot requires an OpenAI-compatible personal model provider")
@@ -705,7 +712,7 @@ async def _turn(
 
     config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
     identity = RuntimeIdentity("fx", _DURABLE_VERSION if durable else _VERSION, fx_configuration_digest(
-        config, model=connection.model, base_url=connection.base_url,
+        config, model=connection.model, base_url=connection.digest_url or connection.base_url,
     ))
 
     async def authorize(capability: str | None = None) -> None:
@@ -878,7 +885,7 @@ async def _workspace_turn(
 
     config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
     identity = RuntimeIdentity("fx", _VERSION, fx_configuration_digest(
-        config, model=connection.model, base_url=connection.base_url,
+        config, model=connection.model, base_url=connection.digest_url or connection.base_url,
     ))
     expected_project_ids = tuple(project.id for project in projects)
 

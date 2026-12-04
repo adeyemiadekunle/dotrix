@@ -42,6 +42,7 @@ def test_fx_pilot_e2e_model_requires_flag_and_decides_deterministically():
 
     conn = _connection("e2e:rules", {}, e2e_models=True)
     assert conn.model == "rules" and conn.base_url.startswith("http://127.0.0.1:")
+    assert conn.digest_url == "https://e2e.dotrix.invalid/rules"
 
     assert decide_e2e_response({"messages": [{"role": "user", "content": "Hello Nova"}]}) == (
         "text",
