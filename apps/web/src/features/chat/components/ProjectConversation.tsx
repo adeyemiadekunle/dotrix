@@ -4,6 +4,7 @@ import {
   useChatRuntimeOptions,
   useModels,
   useSendMessage,
+  useThreadUnifiedRuns,
   useWorkspaceThreads,
   type AgentId,
   type ApprovalMode,
@@ -99,6 +100,12 @@ export function ProjectConversation({ p }: { p: Project }) {
   }, [p.id, urlThread, validPinnedThreadId, defaultThreadId]);
 
   const activeThreadId = isNewDraft ? null : (urlThread ?? validPinnedThreadId ?? defaultThreadId);
+  const unifiedRuns = useThreadUnifiedRuns(
+    liveMode && p.unifiedConversation ? scope : undefined,
+    activeThreadId,
+    Boolean(liveMode && p.unifiedConversation && activeThreadId),
+  );
+  const activeEscalations = unifiedRuns.data?.active_escalations ?? [];
 
   const codingSessionsData = useCodingSessions(ws, liveMode).data;
   const projectSessions = useMemo(
@@ -352,6 +359,11 @@ export function ProjectConversation({ p }: { p: Project }) {
         headerExtra={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {threadPicker}
+            {p.unifiedConversation && activeEscalations.length > 0 && (
+              <span className="pill" data-testid="unified-escalation-badge">
+                {activeEscalations.length === 1 ? "1 needs attention" : `${activeEscalations.length} need attention`}
+              </span>
+            )}
             <ActionButton className="btn btn-xs btn-ghost" onClick={() => openThread("new")}>
               <Ic n="plus" s={12} />
               New brief

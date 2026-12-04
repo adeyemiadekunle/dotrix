@@ -42,13 +42,8 @@ from .modules.execution.coding.inputs import deliver_for_job
 from .modules.execution.coding.models import CodingRun
 from .modules.execution.coding.recovery import recover_uncertain_runs
 from .modules.execution.coding.runner import build_coding_worker, needs_worker
-from .modules.execution.service import (
-    RunDispatcher,
-    expire_agent_leases,
-    expire_coding_leases,
-    load_operation,
-    record_dispatch,
-)
+from .modules.execution.coordinator import RunCoordinator
+from .modules.execution.service import load_operation
 from .modules.intelligence.agents.checkpoints import open_checkpointer
 from .modules.intelligence.agents.llm import settings_model_factory
 from .modules.intelligence.agents.queue import RunQueue
@@ -186,8 +181,7 @@ async def dispatch_runs(ctx: dict[str, Any]) -> None:
     from .modules.intelligence.agents.coding_outcomes import sweep_team
     await sweep_team(runner)
     queue = RunQueue(ctx["redis"])
-    await expire_agent_leases(runner.session_factory, queue_name=queue.queue_name)
-    await RunDispatcher(runner.session_factory, queue).sweep()
+    await RunCoordinator.reconcile_agent_tick(runner.session_factory, queue, operations=ctx.get("operations"))
     # Messages people sent coding sessions while Kai worked, whose turn ended (here or on another worker).
     await deliver_for_job(ctx["jobs"])
 
@@ -197,13 +191,12 @@ async def reconcile_coding_runs(ctx: dict[str, Any]) -> None:
     out), then settle each from what GitHub shows, once; the rest wait for a person's Recover."""
     runner: AgentRunner = ctx["runner"]
     queue = RunQueue(ctx["redis"])
-    await RunDispatcher(runner.session_factory, queue).reconcile_coding()
-    await expire_coding_leases(runner.session_factory)
+    await RunCoordinator.reconcile_coding_tick(runner.session_factory, queue, operations=ctx.get("operations"))
     coding = ctx["jobs"].coding
     if coding is not None and coding.app is not None:
         async def requeue(session: AsyncSession, run: CodingRun) -> None:
             if needs_worker(run):  # a local turn waits for its runner to claim it again
-                record_dispatch(session, run, {}, queue_name=queue.queue_name)  # the dispatch sweep publishes it
+                RunCoordinator.prepare_dispatch(session, run, {}, queue_name=queue.queue_name)  # the dispatch sweep publishes it
 
         await recover_uncertain_runs(runner.session_factory, coding.app, coding.settings, requeue)
 

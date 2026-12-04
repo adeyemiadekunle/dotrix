@@ -42,7 +42,6 @@ from dotrix_backend.modules.execution.service import (
     DispatchOperation,
     RunDispatcher,
     accept_operation,
-    record_dispatch,
 )
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import User
@@ -452,7 +451,9 @@ class AgentRunner:
             if run.dispatch_generation:
                 raise Conflict("Continue this run with worker execution enabled")
             return None
-        return record_dispatch(session, run, payload, queue_name=outbox.queue_name)
+        from dotrix_backend.modules.execution.coordinator import RunCoordinator
+
+        return RunCoordinator.prepare_dispatch(session, run, payload, queue_name=outbox.queue_name)
 
     async def start(
         self, run_id: uuid.UUID, message: str, *, dispatch: RunDispatch | None = None,
