@@ -117,7 +117,11 @@ export function ProjectConversation({ p }: { p: Project }) {
     () => (activeThreadId ? projectSessions.filter((s) => s.thread_id === activeThreadId) : []),
     [projectSessions, activeThreadId],
   );
-  const linkedCodingActive = threadSessions.some((s) => ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status));
+  const linkedCodingActive = threadSessions.some(
+    (s) =>
+      ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status) ||
+      (s.status === "pr_opened" && s.pr_state === "open"),
+  );
   const unifiedRuns = useThreadUnifiedRuns(
     liveMode && p.unifiedConversation ? scope : undefined,
     activeThreadId,

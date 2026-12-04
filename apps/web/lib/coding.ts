@@ -319,11 +319,12 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
           if ((messages.get(turn.id) ?? count) < count || turn.status !== "running") setLive(turn.id, "");
           messages.set(turn.id, count);
         }
-        // A turn moved on: the lists that show its status follow.
-        const now = turns.map((turn) => `${turn.id}:${turn.status}`).join();
+        // A turn moved on (or its CI/PR check state changed): the lists that show its status follow.
+        const now = turns.map((turn) => `${turn.id}:${turn.status}:${turn.ci_state ?? ""}:${turn.pr_state ?? ""}`).join();
         if (statuses && statuses !== now) {
           void queryClient.invalidateQueries({ queryKey: ["coding-sessions"] });
           void queryClient.invalidateQueries({ queryKey: ["coding-runs", scope.projectId] });
+          void queryClient.invalidateQueries({ queryKey: ["agent", scope.projectId] });
           void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         }
         statuses = now;

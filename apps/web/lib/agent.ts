@@ -173,7 +173,8 @@ export function useThreadUnifiedRuns(scope: Scope | undefined, threadId: string 
     refetchInterval: (query) => {
       const runs = query.state.data?.runs ?? [];
       if (runs.some((r) => r.status === "queued" || r.status === "running" || r.status === "waiting_children")) return POLL_MS;
-      if ((query.state.data?.active_escalations.length ?? 0) > 0 || linkedCodingActive) return WAITING_POLL_MS;
+      const openPr = runs.some((r) => r.executor_kind === "coding" && r.raw_status === "pr_opened" && r.pr_state === "open");
+      if ((query.state.data?.active_escalations.length ?? 0) > 0 || linkedCodingActive || openPr) return WAITING_POLL_MS;
       return false;
     },
   });
