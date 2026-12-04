@@ -43,7 +43,7 @@ from dotrix_engine.permissions import DOCS, REVIEWER
 from dotrix_engine.web.note import note_path, render_note
 
 from .events import events_after
-from .llm import ModelNotAvailable
+from .llm import ModelNotAvailable, is_platform_model_factory
 from .models import (
     ACTIVE_STATUSES,
     AgentApproval,
@@ -219,8 +219,7 @@ class AgentService:
         run_key = await run_keys(
             self.session, self.runner.secrets, project.workspace_id, member.user_id
         )
-        model_factory = getattr(self.runner, "model_factory", None)
-        scripted = model_factory is None or hasattr(model_factory, "__self__")
+        scripted = not is_platform_model_factory(self.runner)
         e2e_models = bool(getattr(getattr(self.runner, "settings", None), "e2e_models", False))
         if data.thread_id is not None:
             await self.session.scalar(select(Project).where(

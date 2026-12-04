@@ -32,6 +32,7 @@ from dotrix_backend.modules.workspace.workspaces.repository import MembershipRep
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult, SpecialistTask
 
 from .events import add_event
+from .llm import is_platform_model_factory
 from .models import (
     AgentApproval,
     AgentRun,
@@ -188,8 +189,7 @@ class DelegationService:
             from .fx_pilot import fx_supports_model
             from .model_routing import specialist_model
 
-            model_factory = getattr(self.runner, "model_factory", None)
-            scripted = model_factory is None or hasattr(model_factory, "__self__")
+            scripted = not is_platform_model_factory(self.runner)
             e2e_models = bool(getattr(settings, "e2e_models", False))
             keys = (
                 (await run_keys(session, self.runner.secrets, workspace_id, parent.requested_by_id)).keys

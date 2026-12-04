@@ -40,7 +40,7 @@ from dotrix_engine.contracts import AgentSpec
 
 from .board_tools import BoardContext, build_board_tools
 from .events import events_after
-from .llm import ModelNotAvailable
+from .llm import ModelNotAvailable, is_platform_model_factory
 from .models import ACTIVE_STATUSES, AgentRun, ChatRuntime, RunKind, RunStatus
 from .schemas import (
     AgentRunRead,
@@ -253,8 +253,7 @@ class WorkspaceRunService:
     async def create(
         self, member: Membership, data: WorkspaceRunCreate, *, default_model: str, available: list[str]
     ) -> AgentRunRead:
-        model_factory = getattr(self.runner, "model_factory", None)
-        scripted = model_factory is None or hasattr(model_factory, "__self__")
+        scripted = not is_platform_model_factory(self.runner)
         e2e_models = bool(getattr(getattr(self.runner, "settings", None), "e2e_models", False))
         if data.thread_id is not None:
             first = await self._first(member, data.thread_id)

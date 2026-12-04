@@ -5,6 +5,7 @@ from dotrix_backend.modules.intelligence.agents.llm import (
     GeminiWithBuiltinTools,
     ModelUnavailable,
     build_chat_model,
+    is_platform_model_factory,
     settings_model_factory,
 )
 from dotrix_backend.modules.workspace.projects.models import Project
@@ -101,3 +102,21 @@ def test_e2e_models_need_the_flag_and_never_run_in_production() -> None:
             DOTRIX_SENDLY_API_KEY="sk_test_not_a_real_key",
             e2e_models=True,
         )
+
+
+def test_is_platform_model_factory_distinguishes_production_factory_from_test_stubs() -> None:
+    from types import SimpleNamespace
+
+    class _Stub:
+        def factory(self, *_args, **_kwargs):
+            return None
+
+    def plain(*_args, **_kwargs):
+        return None
+
+    assert is_platform_model_factory(SimpleNamespace(model_factory=settings_model_factory(settings()))) is True
+    assert is_platform_model_factory(SimpleNamespace(model_factory=None)) is False
+    assert is_platform_model_factory(SimpleNamespace()) is False
+    assert is_platform_model_factory(SimpleNamespace(model_factory=lambda *_a, **_k: None)) is False
+    assert is_platform_model_factory(SimpleNamespace(model_factory=plain)) is False
+    assert is_platform_model_factory(SimpleNamespace(model_factory=_Stub().factory)) is False

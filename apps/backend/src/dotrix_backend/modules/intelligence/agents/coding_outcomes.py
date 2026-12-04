@@ -17,6 +17,7 @@ from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
 
 from .delegation import TERMINAL, DelegationService
+from .llm import is_platform_model_factory
 from .models import ACTIVE_STATUSES, AgentRun, ChatRuntime, RunKind, RunStatus, WorkMode
 
 FINAL_CODING = (CodingRunStatus.PR_OPENED, CodingRunStatus.NO_CHANGES, CodingRunStatus.FAILED,
@@ -92,8 +93,7 @@ async def sync_coding_outcomes(runner):
             )
             session.add(root)
             if coding.status is CodingRunStatus.PR_OPENED and coding.files_changed:
-                model_factory = getattr(runner, "model_factory", None)
-                scripted = model_factory is None or hasattr(model_factory, "__self__")
+                scripted = not is_platform_model_factory(runner)
                 e2e_models = bool(getattr(getattr(runner, "settings", None), "e2e_models", False))
                 reviewer_runtime = ChatRuntime.DEEPAGENTS
                 review_model: str | None = None

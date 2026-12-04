@@ -152,7 +152,13 @@ def settings_model_factory(settings: Settings) -> ModelFactory:
             )
         return build_chat_model(model, key, thinking=thinking)
 
+    factory._dotrix_platform_factory = True  # type: ignore[attr-defined]
     return factory
+
+
+def is_platform_model_factory(runner: Any) -> bool:
+    """Whether `runner` uses the production `settings_model_factory` rather than a scripted test stub."""
+    return bool(getattr(getattr(runner, "model_factory", None), "_dotrix_platform_factory", False))
 
 
 # -- a provider refusing for its limits ------------------------------------------------------

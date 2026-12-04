@@ -30,6 +30,7 @@ from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
 from dotrix_backend.modules.intelligence.agents import fx_pilot
+from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
 from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
@@ -93,8 +94,8 @@ def chat_server(respond):
 
 
 @pytest.fixture
-async def fx(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script):  # noqa: F811
-    """Inline test app with a plain function `model_factory` so service.py auto-routes to fx."""
+async def fx(nova_pilot_world, db_client, outbox, storage, checkouts):  # noqa: F811
+    """Inline test app with production `settings_model_factory` so service.py auto-routes to fx."""
     existing, sessions, secrets = nova_pilot_world
     settings = db_client._transport.app.state.settings.model_copy(
         update={"default_model": "openai:test-model", "models": ["openai:test-model", "google_genai:gemini-3.8-flash"]},
@@ -105,11 +106,8 @@ async def fx(nova_pilot_world, db_client, outbox, storage, checkouts, agent_scri
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
 
-    def plain_factory(*args, **kwargs):
-        return agent_script.factory(*args, **kwargs)
-
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=plain_factory,
+        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=settings_model_factory(settings),
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
