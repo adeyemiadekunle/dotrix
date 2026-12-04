@@ -80,10 +80,7 @@ test("a missing provider preserves workspace navigation and requires a key for a
   await page.goto(`/w/${slug}/settings/my-models`);
   await expect(page.getByText("xAI (Grok)", { exact: true })).toBeVisible();
   await expect(page.getByText(fakeKey, { exact: true })).toHaveCount(0);
-  await pickSelect(page, page.getByLabel("Kai's coding engine"), /OpenCode/);
-  await expect(page.getByText("Coding engine saved")).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel("Kai's coding engine")).toHaveAttribute("data-value", "opencode");
+  await expect(page.getByLabel("Kai's coding engine")).toHaveCount(0);
 });
 
 test("every user connects a personal key without shared-key controls", async ({ page }) => {
@@ -161,14 +158,14 @@ test("a new coding session picks a model, starting from your default, and leaves
     route.fulfill({
       json: {
         available: true,
-        agent: "codex",
-        default_tool: "codex",
+        agent: "fx",
+        default_tool: "fx",
         sandbox: "docker-cloud",
         reason: null,
         local_available: false,
         local_tools: [],
         tools: [],
-        models: ["openai:gpt-5.5", "xai:grok-4.7", "google_genai:gemini-3.8-flash"],
+        models: ["openai:gpt-5.5", "xai:grok-4.7"],
         default_model: "openai:gpt-5.5",
       },
     }),

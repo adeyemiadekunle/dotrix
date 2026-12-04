@@ -183,7 +183,7 @@ def build_world(db_client: AsyncClient, signup, create_team, add_member, agent_s
         # The owner's computer that codes their local turns.
         runner = CodingRunner(
             id=uuid.uuid4(), workspace_id=uuid.UUID(team["id"]), user_id=uuid.UUID(owner.id), name="laptop",
-            tools=["claude-code"], isolation="none", project_ids=[project["id"]],
+            tools=["fx"], isolation="none", project_ids=[project["id"]],
             created_at=datetime.now(UTC), last_seen_at=datetime.now(UTC),
         )
         db_session.add(runner)

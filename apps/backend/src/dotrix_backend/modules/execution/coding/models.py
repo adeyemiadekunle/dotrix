@@ -40,19 +40,28 @@ CODING_AGENT_NAME = "Kai"
 
 
 class CodingAgent(enum.StrEnum):
-    """The coding tools we wrap; which one runs follows the model key the server has."""
+    """The coding engine identifiers; new sessions use Kai's built-in runtime (`fx`), while
+    retired enum values remain readable for historical runs and audit logs."""
 
     CLAUDE_CODE = "claude-code"
     CODEX = "codex"
-    OPENCODE = "opencode"  # any provider's model (`DOTRIX_CODING_OPENCODE_MODEL`)
-    FX = "fx"  # an OpenAI-compatible provider's model, its default `DOTRIX_CODING_FX_MODEL`
-    ANTIGRAVITY = "antigravity"  # Google Antigravity CLI (`agy`)
+    OPENCODE = "opencode"
+    FX = "fx"  # Kai's built-in coding runtime
+    ANTIGRAVITY = "antigravity"
 
     @property
     def assignee(self) -> AgentAssignee:
-        """Who an issue shows as working on it: Kai, the built-in coding agent, whichever engine
-        codes (issues once given to `claude-code` or `codex` by name keep them)."""
+        """Who an issue shows as working on it: Kai, the built-in coding agent."""
         return AgentAssignee.CODING_AGENT
+
+
+ACTIVE_CODING_AGENTS: tuple[CodingAgent, ...] = (CodingAgent.FX,)
+RETIRED_CODING_AGENTS: frozenset[CodingAgent] = frozenset({
+    CodingAgent.CLAUDE_CODE,
+    CodingAgent.CODEX,
+    CodingAgent.OPENCODE,
+    CodingAgent.ANTIGRAVITY,
+})
 
 
 class CodingRunStatus(enum.StrEnum):

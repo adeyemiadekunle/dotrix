@@ -1,7 +1,6 @@
-"""Headless coding engine adapters extracted from backend orchestration."""
+"""Headless coding engine adapter exports (`Kai` runtime via `fx`)."""
 from __future__ import annotations
 
-from .antigravity import Antigravity, _describe_antigravity_tool
 from .base import (
     _HELPER_ENDS,
     _PLAN_STATUS_MAP,
@@ -24,10 +23,9 @@ from .base import (
     _tool_result_text,
     output_step,
 )
-from .claude_code import CLAUDE_ENV, CLAUDE_TOOLS, ClaudeCode, _claude_helper, _describe_claude_tool
-from .codex import Codex, codex_helpers
 from .fx import (
     BACKGROUND_STATES,
+    EFFORT_NAMES,
     FX_DATA,
     FX_DEFAULT_ENDPOINTS,
     FX_EFFORT,
@@ -36,6 +34,7 @@ from .fx import (
     FX_STOPS,
     STEER_STATES,
     Fx,
+    FxProvider,
     _describe_fx_tool,
     takes_effort,
 )
@@ -50,19 +49,6 @@ from .mcp import (
     browser_mcp,
     coding_mcp,
 )
-from .opencode import (
-    _OPENCODE_TOTALS,
-    EFFORT_NAMES,
-    OPENCODE_DATA,
-    OPENCODE_DENIED,
-    OPENCODE_EFFORT,
-    OpenCode,
-    OpenCodeProvider,
-    _describe_opencode_tool,
-    _opencode_helper,
-    _tokens,
-    opencode_session,
-)
 
 __all__ = [
     "AGENT_BROWSER_MCP",
@@ -71,8 +57,6 @@ __all__ = [
     "BROWSER_OUTPUT",
     "BROWSER_RULE",
     "BROWSER_SERVER",
-    "CLAUDE_ENV",
-    "CLAUDE_TOOLS",
     "CODING_AGENT_NAME",
     "EFFORT_NAMES",
     "FX_DATA",
@@ -84,45 +68,29 @@ __all__ = [
     "MAX_OUTPUT",
     "MAX_STEP",
     "MCP_CHECK",
-    "OPENCODE_DATA",
-    "OPENCODE_DENIED",
-    "OPENCODE_EFFORT",
     "RESEARCH_MCP",
     "STEER_STATES",
-    "Antigravity",
-    "ClaudeCode",
-    "Codex",
     "CodingTool",
     "Fx",
-    "OpenCode",
-    "OpenCodeProvider",
+    "FxProvider",
     "Parsed",
     "Step",
     "Usage",
     "_HELPER_ENDS",
     "_NoUsageCommand",
-    "_OPENCODE_TOTALS",
     "_PLAN_STATUS_MAP",
     "_asked",
     "_bare",
-    "_claude_helper",
     "_clip",
     "_denied_step",
-    "_describe_antigravity_tool",
     "_describe_browser",
-    "_describe_claude_tool",
     "_describe_fx_tool",
-    "_describe_opencode_tool",
     "_json",
-    "_opencode_helper",
     "_plan_step",
     "_relative",
-    "_tokens",
     "_tool_result_text",
     "browser_mcp",
-    "codex_helpers",
     "coding_mcp",
-    "opencode_session",
     "output_step",
     "takes_effort",
 ]

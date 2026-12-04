@@ -90,13 +90,9 @@ def merged(workspace: Workspace | None, project: Project | None) -> dict[str, di
 
 
 def takes(agent: CodingAgent, provider: str) -> tuple[bool, bool]:
-    """(a worker's model, a worker's effort level): what this engine can give its workers on this provider."""
+    """(a worker's model, a worker's effort level): what Kai can give its workers on this provider."""
     if agent is CodingAgent.FX:
         return True, provider in FX_EFFORT
-    if agent is CodingAgent.CLAUDE_CODE:
-        return True, provider == "anthropic"
-    if agent is CodingAgent.OPENCODE:
-        return True, False
     return False, False
 
 
@@ -128,14 +124,13 @@ async def pin(
 def helper_note(name: str, agent: CodingAgent) -> str:
     """The brief's ask when a person starts a turn with one of Kai's workers (`/explore`, `/test`, `/triage`,
     `/review` in Code): Kai hands the request to that worker and reports what it found."""
+    _ = agent
     worker = next(w for w in WORKERS if w["name"] == name)
-    how = (f"start a helper of your own with these instructions, since your tools don't name it: {worker['prompt']}"
-           if agent is CodingAgent.CODEX else
-           "start it as that worker (by its profile where your tool asks for one), never as a general helper")
     return (f"## The person asked for your {name} worker\n"
-            f"Hand this request to your {name} worker ({worker['description']}): {how}. Give it what it needs, "
-            "check its report, then reply with what it found. Do only what the worker does; change nothing it "
-            "wouldn't.")
+            f"Hand this request to your {name} worker ({worker['description']}): "
+            "start it as that worker (by its profile where your tool asks for one), never as a general helper. "
+            "Give it what it needs, check its report, then reply with what it found. Do only what the worker "
+            "does; change nothing it wouldn't.")
 
 
 class CodingWorkers:

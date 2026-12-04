@@ -65,7 +65,9 @@ from .brief import build_brief, with_task
 from .inputs import accepts_steering, queue_plan_tasks
 from .models import (
     ACTIVE,
+    ACTIVE_CODING_AGENTS,
     CODING_AGENT_NAME,
+    RETIRED_CODING_AGENTS,
     WAITING,
     CodingAgent,
     CodingLocation,
@@ -203,17 +205,21 @@ class CodingService:
         agent: CodingAgent | None = None, model: str | None = None, fixed: bool = False,
     ) -> tuple[CodingAgent, str | None]:
         user = await self.session.get(User, user_id)
-        preferred = user.default_coding_tool if user else None
+        if agent in RETIRED_CODING_AGENTS:
+            if fixed:
+                raise CodingUnavailable("This session used a retired coding engine; start a new session to continue with Kai")
+            raise Unprocessable("Only Kai's built-in coding runtime is supported for new sessions")
         if location is CodingLocation.LOCAL:
             runner, reason = await self.local_availability(project, user_id)
-            if reason or not runner or not runner.tools:
-                raise CodingUnavailable(reason or "No coding tool is installed on your computer")
-            selected = agent or (CodingAgent(preferred) if preferred in runner.tools else CodingAgent(runner.tools[0]))
-            if selected.value not in runner.tools:
-                raise CodingUnavailable("The coding tool you picked isn't installed on your computer")
+            active_tools = [t for t in (runner.tools if runner else []) if t == CodingAgent.FX.value]
+            if reason or not runner or not active_tools:
+                raise CodingUnavailable(reason or "Update dotrix runner to code with Kai's built-in runtime")
+            selected = agent or CodingAgent.FX
+            if selected is not CodingAgent.FX:
+                raise Unprocessable("Only Kai's built-in coding runtime is supported for new sessions")
             return selected, model if fixed else None
         keys = await self._keys(project, user_id)
-        # A new session codes on the model picked, else the person's default model; the engine follows it.
+        # A new session codes on the model picked, else the person's default model.
         if agent is None and not fixed:
             choices = kai_models(self.settings, set(keys))
             default = user.default_model if user else None
@@ -221,9 +227,9 @@ class CodingService:
             if wanted is not None:
                 if wanted not in choices:
                     raise Unprocessable("Choose one of your models (Account → Your models)")
-                agent, model = engine_for(self.settings, wanted, set(keys), preferred), wanted
+                agent, model = engine_for(self.settings, wanted, set(keys)), wanted
         selected = agent or choose_agent(
-            self.settings, set(keys), preferred=preferred, preferred_model=user.default_model if user else None,
+            self.settings, set(keys), preferred_model=user.default_model if user else None,
         )
         if selected is None:
             raise CodingUnavailable("Connect a model provider in Account → Your models before coding")
@@ -234,8 +240,6 @@ class CodingService:
             if model not in models_for(self.settings, selected, set(keys)):
                 raise Unprocessable("Choose an available provider:model")
         tool = tool_for(selected, chosen, self.settings)
-        if selected is CodingAgent.ANTIGRAVITY and not self.settings.coding_antigravity_cloud_enabled:
-            raise CodingUnavailable("This coding engine is available for local coding; cloud coding requires an image with it installed")
         if tool is None or not run_key(tool, self.settings, keys):
             raise CodingUnavailable(f"Connect a compatible provider key in Account → Your models to code with {CODING_AGENT_NAME}")
         return selected, chosen
@@ -245,10 +249,9 @@ class CodingService:
         keys = await self._keys(project, user_id)
         providers = set(keys)
         user = await self.session.get(User, user_id) if user_id else None
-        agent = choose_agent(self.settings, providers, preferred=user.default_coding_tool if user else None,
-                             preferred_model=user.default_model if user else None)
+        agent = choose_agent(self.settings, providers, preferred_model=user.default_model if user else None)
         tools = []
-        for candidate in CodingAgent:
+        for candidate in ACTIVE_CODING_AGENTS:
             model = model_for(self.settings, candidate, providers, preferred_model=user.default_model if user else None)
             tool = tool_for(candidate, model, self.settings)
             usable = tool is not None and bool(run_key(tool, self.settings, keys))
@@ -274,18 +277,17 @@ class CodingService:
         if default_model is None and agent is not None:
             fallback = model_for(self.settings, agent, providers, preferred_model=user.default_model if user else None)
             default_model = fallback if fallback in models else next(iter(models), None)
-        preferred = user.default_coding_tool if user else None
         found = {
             model: effort for model, effort in
             (await PersonalKeys(self.session, self.secrets).efforts(user_id, models) if user_id else {}).items()
-            if (engine := engine_for(self.settings, model, providers, preferred)) and takes_effort(engine, model.partition(":")[0])
+            if (engine := engine_for(self.settings, model, providers)) and takes_effort(engine, model.partition(":")[0])
         }
         return CodingAvailability(available=reason is None, agent=agent, sandbox=sandbox, reason=reason,
                                   models=models, default_model=default_model,
                                   efforts={model: effort_read(effort) for model, effort in found.items()},
                                   local_available=local_reason is None, local_runner=runner.name if runner else None,
                                   local_reason=local_reason, tools=tools, default_tool=agent,
-                                  local_tools=[CodingAgent(t) for t in runner.tools] if runner else [])
+                                  local_tools=[CodingAgent.FX] if runner and CodingAgent.FX.value in runner.tools else [])
 
     async def local_availability(self, project: Project, user_id: uuid.UUID | None) -> tuple[CodingRunner | None, str | None]:
         """Whether `user_id` can code here on their own computer: an online runner serving this

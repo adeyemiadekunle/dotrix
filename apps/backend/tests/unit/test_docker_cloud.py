@@ -17,7 +17,7 @@ from dotrix_backend.core.settings import Settings
 from dotrix_backend.modules.execution.coding import docker_cloud
 from dotrix_backend.modules.execution.coding.docker_cloud import DockerCloudSandbox, size_for
 from dotrix_backend.modules.execution.coding.sandbox import SandboxError, build_sandbox
-from dotrix_backend.modules.execution.coding.tools import ClaudeCode
+from dotrix_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx
 from dotrix_execution.providers import docker_cloud as exec_docker_cloud
 
 IMAGE = "docker.io/acme/dotrix-coding:0.1.0"
@@ -240,7 +240,7 @@ async def test_a_sandbox_holds_the_repo_reaches_only_the_model_api_and_streams_c
     fake.program = program
     sandbox = _sandbox(fake)
     run_id = uuid.uuid4()
-    session = await sandbox.open(run_id, repo, ClaudeCode(), KEY)
+    session = await sandbox.open(run_id, repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     [body] = fake.created
     assert body["imageRef"] == IMAGE and body["resources"] == {"cpus": 2, "memoryMib": 4096}
     assert body["networkPolicies"] == [{"mode": "denyAll", "allowNetworks": ["api.anthropic.com"]}]
@@ -293,7 +293,7 @@ async def test_a_line_without_its_newline_is_held_only_up_to_the_limit(
         proc.out = [("stdout", b"first\n"), *[("stdout", b"x" * 8)] * 50, ("stdout", b"xx\nnext\n")]
 
     fake.program = program
-    session = await _sandbox(fake).open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+    session = await _sandbox(fake).open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     lines: list[str] = []
 
     async def on_line(line: str) -> None:
@@ -310,7 +310,7 @@ async def test_a_host_docker_serves_itself_gets_its_token_and_without_a_secret_o
     fake: FakeDockerCloud, repo: Path,
 ) -> None:
     fake.managed = {"api.anthropic.com"}
-    session = await _sandbox(fake).open(uuid.uuid4(), repo, ClaudeCode(), KEY, allow=["registry.npmjs.org"])
+    session = await _sandbox(fake).open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY, allow=["registry.npmjs.org"])
     [secret] = fake.secrets.values()
     assert secret["serviceType"] == "anthropic" and secret["token"] == {"value": KEY}
     assert fake.created[-1]["networkPolicies"][0]["allowNetworks"] == ["api.anthropic.com", "registry.npmjs.org"]
@@ -319,9 +319,9 @@ async def test_a_host_docker_serves_itself_gets_its_token_and_without_a_secret_o
     # No secret at all: the key may go in each process's environment only while nothing else is reachable.
     fake.refuse_secrets = True
     with pytest.raises(SandboxError, match="network policy"):
-        await _sandbox(fake).open(uuid.uuid4(), repo, ClaudeCode(), KEY, allow=["registry.npmjs.org"])
+        await _sandbox(fake).open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY, allow=["registry.npmjs.org"])
     assert len(fake.created) == 1  # refused before a sandbox was made
-    session = await _sandbox(fake).open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+    session = await _sandbox(fake).open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     await session.exec(["claude", "-p"], timeout=60)
     assert fake.procs[-1].env["ANTHROPIC_API_KEY"] == KEY and "storedSecrets" not in fake.created[-1]["features"]
     await session.close()
@@ -329,7 +329,7 @@ async def test_a_host_docker_serves_itself_gets_its_token_and_without_a_secret_o
 
 async def test_a_sandbox_sleeps_between_turns_and_wakes_with_its_files(fake: FakeDockerCloud, repo: Path) -> None:
     sandbox = _sandbox(fake)
-    session = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+    session = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     handle = sandbox.handle(session)
     assert handle == {"kind": "docker-cloud", "sandbox": "sbx-1", "secret": "secrets/sec-1",
                       "placeholder": "sk-ant-api03-PLACEHOLDER", "host_secrets": [], "host_env": {}}
@@ -337,20 +337,20 @@ async def test_a_sandbox_sleeps_between_turns_and_wakes_with_its_files(fake: Fak
     await sandbox.sleep(session)
     assert fake.sandboxes["sbx-1"]["status"] == "stopped" and fake.stops == 1 and not fake.deleted
 
-    woken = await sandbox.wake(handle, ClaudeCode(), KEY)
+    woken = await sandbox.wake(handle, Fx(FX_PROVIDERS["anthropic"]), KEY)
     assert woken is not None and fake.starts == 1 and fake.sandboxes["sbx-1"]["status"] == "running"
     await woken.exec(["git", "status"], timeout=60)  # the same sandbox, its files as they were
     assert fake.procs[-1].env["ANTHROPIC_API_KEY"] == "sk-ant-api03-PLACEHOLDER"
     await sandbox.discard(handle)
     assert "sbx-1" not in fake.sandboxes and fake.secrets_deleted == ["sec-1"]
-    assert await sandbox.wake(handle, ClaudeCode(), KEY) is None  # gone
+    assert await sandbox.wake(handle, Fx(FX_PROVIDERS["anthropic"]), KEY) is None  # gone
 
 
 async def test_the_sweep_deletes_leftovers_only(fake: FakeDockerCloud, repo: Path) -> None:
     sandbox = _sandbox(fake)
-    kept = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY)
-    left = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY)
-    running = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+    kept = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
+    left = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
+    running = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     await sandbox.sleep(kept)
     await sandbox.sleep(left)
     fake.sandboxes["other"] = {"status": "stopped", "displayName": "someone-elses", "createdAt": "2026-10-01T00:00:00Z"}
@@ -361,7 +361,7 @@ async def test_the_sweep_deletes_leftovers_only(fake: FakeDockerCloud, repo: Pat
 
 
 async def test_blocked_hosts_are_reported(fake: FakeDockerCloud, repo: Path) -> None:
-    session = await _sandbox(fake).open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+    session = await _sandbox(fake).open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     fake.blocked = [
         {"resource": "registry.npmjs.org:443", "decision": "blocked", "count": "3"},
         {"resource": "api.anthropic.com:443", "decision": "allowed", "count": "40"},
@@ -375,7 +375,7 @@ async def test_stop_interrupts_then_kills_and_the_time_limit_kills(
     fake: FakeDockerCloud, repo: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sandbox = _sandbox(fake)
-    session = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+    session = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
 
     def obedient(proc: Proc) -> None:
         proc.code, proc.exits_on_int = None, 130
@@ -403,7 +403,7 @@ async def test_stop_interrupts_then_kills_and_the_time_limit_kills(
 async def test_rate_limits_are_waited_out_and_a_refused_token_is_renewed(fake: FakeDockerCloud, repo: Path) -> None:
     fake.rate_limited, fake.reject_token_once = 2, True
     sandbox = _sandbox(fake)
-    session = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+    session = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     assert len(fake.created) == 1 and len(fake.secrets) == 1  # each retried, not repeated
     assert fake.tokens == 2  # the refused token exchanged again once
     await session.close()
@@ -422,7 +422,7 @@ async def test_a_sandbox_that_fails_to_start_is_deleted_and_says_why(fake: FakeD
 
     sandbox = DockerCloudSandbox(_settings(), transport=httpx.MockTransport(failing))
     with pytest.raises(SandboxError, match="image not found"):
-        await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY)
+        await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY)
     assert fake.deleted == [("e-sbx-1", "true")] and fake.secrets_deleted == ["sec-1"]  # nothing left behind
 
 
@@ -434,7 +434,7 @@ async def test_host_secrets_are_docker_secrets_injected_into_their_hosts_request
     sandbox = _sandbox(fake)
     npm = HostSecret("NPM_TOKEN", "registry.npmjs.org", 443, "Authorization", "Bearer ", "npm-real-value", 1)
     api = HostSecret("TEST_API", "api.example.com", 8443, "X-Api-Key", "", "api-real-value", 3)
-    session = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY,
+    session = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY,
                                  allow=["registry.npmjs.org", "api.example.com:8443"], secrets=[npm, api])
     [body] = fake.created
     assert body["features"]["storedSecrets"] == {"secrets": ["secrets/sec-1", "secrets/sec-2", "secrets/sec-3"]}
@@ -459,7 +459,7 @@ async def test_host_secrets_need_docker_secret_injection(fake: FakeDockerCloud, 
 
     sandbox = _sandbox(fake, docker_cloud_key_injection=False)
     with pytest.raises(SandboxError, match="secret injection"):
-        await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY, secrets=[
+        await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY, secrets=[
             HostSecret("NPM_TOKEN", "registry.npmjs.org", 443, "Authorization", "Bearer ", "v", 1)])
     assert fake.created == [] and fake.secrets == {}
 
@@ -472,7 +472,7 @@ async def test_a_setup_only_secret_is_deleted_and_its_placeholder_gone_before_ka
     sandbox = _sandbox(fake)
     setup = HostSecret("PYPI_TOKEN", "pypi.org", 443, "Authorization", "Bearer ", "pypi-value", 1, "setup")
     kept = HostSecret("NPM_TOKEN", "registry.npmjs.org", 443, "Authorization", "Bearer ", "npm-value", 1)
-    session = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY, allow=["pypi.org", "registry.npmjs.org"],
+    session = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY, allow=["pypi.org", "registry.npmjs.org"],
                                  secrets=[setup, kept])
     await session.exec(["true"], timeout=60)
     assert "PYPI_TOKEN" in fake.procs[-1].env
@@ -488,7 +488,7 @@ async def test_a_setup_only_secret_that_wont_delete_raises(fake: FakeDockerCloud
 
     sandbox = _sandbox(fake)
     setup = HostSecret("PYPI_TOKEN", "pypi.org", 443, "Authorization", "Bearer ", "v", 1, "setup")
-    session = await sandbox.open(uuid.uuid4(), repo, ClaudeCode(), KEY, allow=["pypi.org"], secrets=[setup])
+    session = await sandbox.open(uuid.uuid4(), repo, Fx(FX_PROVIDERS["anthropic"]), KEY, allow=["pypi.org"], secrets=[setup])
     real = fake.handle
 
     def stubborn(request: httpx.Request) -> httpx.Response:

@@ -33,8 +33,7 @@ class CodingToolOption(BaseModel):
 class CodingAvailability(BaseModel):
     available: bool
     agent: CodingAgent | None = Field(
-        description="Your compatible default tool: Codex with OpenAI, Claude Code with Anthropic, "
-        "or OpenCode with another connected provider"
+        description="Kai's active coding engine (`fx`) when a compatible personal model provider key is connected"
     )
     sandbox: str | None = Field(description="`docker`, `docker-cloud`, `openshell`, or `local` (development, no isolation)")
     reason: str | None = Field(description="Why not, when it isn't available")

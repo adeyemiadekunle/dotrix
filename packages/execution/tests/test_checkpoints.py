@@ -95,36 +95,27 @@ def test_capabilities_cover_local_cloud_and_plan_mode() -> None:
     cloud = {
         c["id"]: c
         for c in describe_capabilities(
-            agent="claude-code", location="cloud", work_mode="edit", browser_supported=True, coding_sandbox="docker-cloud",
+            agent="fx", location="cloud", work_mode="edit", browser_supported=True, coding_sandbox="docker-cloud",
         )
     }
     assert cloud["browser"]["available"] is True
     assert cloud["repository.write"]["available"] is True
 
-    codex_local = {
+    cloud_plan = {
         c["id"]: c
         for c in describe_capabilities(
-            agent="codex", location="local", work_mode="plan", browser_supported=True, coding_sandbox="local",
+            agent="fx", location="cloud", work_mode="plan", browser_supported=True, coding_sandbox="docker-cloud",
         )
     }
-    assert codex_local["terminal"]["available"] is True
-    assert codex_local["repository.write"]["available"] is False
-    assert codex_local["browser"]["available"] is False
+    assert cloud_plan["terminal"]["available"] is True
+    assert cloud_plan["repository.write"]["available"] is False
+    assert cloud_plan["browser"]["available"] is False
 
-    agy_local = {
-        c["id"]: c
-        for c in describe_capabilities(
-            agent="antigravity", location="local", work_mode="edit", browser_supported=False, coding_sandbox="local",
-        )
-    }
-    assert agy_local["terminal"]["available"] is True
-    assert "local terminal sandbox" in agy_local["terminal"]["reason"]
-
-    other_local = describe_capabilities(
+    fx_local = describe_capabilities(
         agent="fx", location="local", work_mode="edit", browser_supported=False, coding_sandbox="local",
     )
     rendered = capability_instructions(
-        other_local,
+        fx_local,
         {"deploy": {"content": "Description: Deploy.\nRun deploy.", "sha256": "abc", "requires": ["browser"]}},
     )
     assert "requires unavailable tools: browser" in rendered

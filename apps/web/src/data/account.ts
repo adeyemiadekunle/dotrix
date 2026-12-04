@@ -55,9 +55,6 @@ export function useApi<T>(load: () => Promise<T>, deps: unknown[] = []): { data:
 
 /* ---------- your account ---------- */
 
-export const myCodingToolSaved = (tool: Schemas["DefaultCodingToolSave"]["default_coding_tool"]) =>
-  send(api.PUT("/v1/me/coding-tool", { body: { default_coding_tool: tool } }), MODELS);
-
 export const myCodeMode = () => unwrap(api.GET("/v1/me/code-mode"));
 export const myCodeModeSaved = (enabled: boolean) => send(api.PUT("/v1/me/code-mode", { body: { enabled } }), NOTHING);
 

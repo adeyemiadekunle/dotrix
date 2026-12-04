@@ -52,11 +52,11 @@ class PersonalModelsRead(BaseModel):
     efforts: dict[str, ModelEffortRead] = Field(default_factory=dict, description=(
         "The effort levels of each model that has any, from its provider's models API for your key where it "
         "publishes them, else from its documentation. A model left out takes no effort level"))
-    default_coding_tool: Literal["claude-code", "codex", "opencode", "fx", "antigravity"] | None = None
+    default_coding_tool: Literal["fx"] | None = None
 
 
 class DefaultCodingToolSave(BaseModel):
-    default_coding_tool: Literal["claude-code", "codex", "opencode", "fx", "antigravity"] | None = None
+    default_coding_tool: Literal["fx"] | None = None
 
 
 class CodeModeSave(BaseModel):

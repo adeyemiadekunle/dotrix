@@ -1,7 +1,7 @@
 import json
 
 from dotrix_backend.core.model_prices import cost_of
-from dotrix_backend.modules.execution.coding.tools import FX_PROVIDERS, Codex, Fx, Usage
+from dotrix_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx, Usage
 
 
 def test_a_turn_is_priced_by_its_fresh_cached_and_written_tokens() -> None:
@@ -19,11 +19,7 @@ def test_a_model_without_a_price_gets_no_cost_and_settings_can_add_one() -> None
                    overrides={"openai:gpt-6.1-sol": [2, 0.2, 2, 8]}) == 2.0
 
 
-def test_codex_and_fx_report_their_cached_tokens() -> None:
-    codex = Usage()
-    Codex().parse(json.dumps({"type": "turn.completed", "usage": {
-        "input_tokens": 30_000, "cached_input_tokens": 20_000, "output_tokens": 500}}), codex)
-    assert (codex.input_tokens, codex.cached_input_tokens, codex.output_tokens, codex.cost_usd) == (30_000, 20_000, 500, None)
+def test_fx_reports_its_cached_tokens() -> None:
     fx = Usage()
     Fx(FX_PROVIDERS["anthropic"]).parse(json.dumps({"type": "done", "stopReason": "end_turn", "usage": {
         "inputTokens": 10_000, "cacheReadTokens": 20_000, "cacheWriteTokens": 10_000, "outputTokens": 1_000}}), fx)

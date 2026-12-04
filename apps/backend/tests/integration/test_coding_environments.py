@@ -221,7 +221,7 @@ async def test_a_later_resolution_survives_local_intermediate_turns(db_client, c
     assert second.status_code == 201, second.text
     identity = "sha256:" + "c" * 64
     await _set_run(db_client, second.json()["id"], status=CodingRunStatus.NO_CHANGES, environment_image_id=identity)
-    runner = _local_runner(db_client, coding, checkout, tmp_path, "true", tool="claude-code")
+    runner = _local_runner(db_client, coding, checkout, tmp_path, "true", tool="fx")
     await runner.register()
     local = await db_client.post(path, headers=ada.headers, json={"message": "Check locally", "location": "local"})
     assert local.status_code == 201, local.text

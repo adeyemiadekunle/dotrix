@@ -4,14 +4,11 @@ from __future__ import annotations
 from typing import Any
 
 from dotrix_engine.skills import describe_skill
-from dotrix_execution.contracts import CodingEngineKind
 
 LOCAL_TERMINAL = (
-    "On your computer, only inside a sandbox there: Docker Sandboxes, or Linux namespaces "
-    "for fx and Claude Code. Without one, file edits only"
+    "On your computer, only inside a sandboxed Kai workspace (Bubblewrap, Seatbelt, or AppContainer). "
+    "Without one, file edits only"
 )
-LOCAL_CODEX_TERMINAL = "In Codex's own workspace sandbox on your computer, with network access off"
-LOCAL_ANTIGRAVITY_TERMINAL = "In the local terminal sandbox on your computer"
 
 
 def _terminal_capability(
@@ -20,11 +17,8 @@ def _terminal_capability(
     agent: str,
     planning: bool,
 ) -> tuple[bool, str | None]:
+    _ = agent
     if location == "local":
-        if agent == CodingEngineKind.CODEX:
-            return True, LOCAL_CODEX_TERMINAL
-        if agent == CodingEngineKind.ANTIGRAVITY:
-            return True, LOCAL_ANTIGRAVITY_TERMINAL
         return False, LOCAL_TERMINAL
     return True, "Read-only filesystem restrictions apply in Plan mode" if planning else None
 

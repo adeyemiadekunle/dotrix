@@ -1,9 +1,9 @@
-"""Live coding on real models: one of Kai's turns on each engine (Claude Code, Codex, OpenCode, fx) and
-provider (Anthropic, OpenAI, NVIDIA), in a real sandbox, from the issue to the PR.
-Each runs only when its provider's key is given (DOTRIX_LIVE_ANTHROPIC_API_KEY, DOTRIX_LIVE_OPENAI_API_KEY, DOTRIX_LIVE_NVIDIA_API_KEY)
-and a sandbox is: DOTRIX_LIVE_CODING_SANDBOX=openshell (a gateway selected for the `openshell` CLI, the coding image
-and the provider profiles imported; infra/coding/README.md) or docker-cloud (DOTRIX_DOCKER_CLOUD_ID, DOTRIX_DOCKER_CLOUD_PAT
-and DOTRIX_LIVE_CODING_IMAGE, a registry reference). Each makes paid calls."""
+"""Live coding on real models: one of Kai's turns on fx and provider (Anthropic, OpenAI, NVIDIA), in a real sandbox,
+from the issue to the PR. Each runs only when its provider's key is given (DOTRIX_LIVE_ANTHROPIC_API_KEY,
+DOTRIX_LIVE_OPENAI_API_KEY, DOTRIX_LIVE_NVIDIA_API_KEY) and a sandbox is: DOTRIX_LIVE_CODING_SANDBOX=openshell
+(a gateway selected for the `openshell` CLI, the coding image and the provider profiles imported; infra/coding/README.md)
+or docker-cloud (DOTRIX_DOCKER_CLOUD_ID, DOTRIX_DOCKER_CLOUD_PAT and DOTRIX_LIVE_CODING_IMAGE, a registry reference).
+Each makes paid calls."""
 import dataclasses
 import json
 import os
@@ -28,13 +28,8 @@ IMAGE = os.environ.get("DOTRIX_LIVE_CODING_IMAGE", "dotrix-coding:latest")
 KEYS = {"anthropic": "DOTRIX_LIVE_ANTHROPIC_API_KEY", "openai": "DOTRIX_LIVE_OPENAI_API_KEY",
         "nvidia": "DOTRIX_LIVE_NVIDIA_API_KEY"}
 ENGINES = [
-    ("claude-code", "anthropic:claude-haiku-5-5"),
-    ("codex", "openai:gpt-5.5"),
-    ("opencode", "anthropic:claude-haiku-5-5"),
-    ("opencode", "openai:gpt-5.5"),
     ("fx", "anthropic:claude-haiku-5-5"),
     ("fx", "openai:gpt-5.5"),
-    ("opencode", "nvidia:nvidia/nemotron-3-ultra-550b-a55b"),
     ("fx", "nvidia:nvidia/nemotron-3-ultra-550b-a55b"),
 ]
 

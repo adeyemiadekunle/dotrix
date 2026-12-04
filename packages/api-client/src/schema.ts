@@ -7277,7 +7277,8 @@ export interface components {
         };
         /**
          * CodingAgent
-         * @description The coding tools we wrap; which one runs follows the model key the server has.
+         * @description The coding engine identifiers; new sessions use Kai's built-in runtime (`fx`), while
+         *     retired enum values remain readable for historical runs and audit logs.
          * @enum {string}
          */
         CodingAgent: "claude-code" | "codex" | "opencode" | "fx" | "antigravity";
@@ -7285,7 +7286,7 @@ export interface components {
         CodingAvailability: {
             /** Available */
             available: boolean;
-            /** @description Your compatible default tool: Codex with OpenAI, Claude Code with Anthropic, or OpenCode with another connected provider */
+            /** @description Kai's active coding engine (`fx`) when a compatible personal model provider key is connected */
             agent: components["schemas"]["CodingAgent"] | null;
             /**
              * Sandbox
@@ -8576,7 +8577,7 @@ export interface components {
         /** DefaultCodingToolSave */
         DefaultCodingToolSave: {
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
+            default_coding_tool?: "fx" | null;
         };
         /** DefaultModelSave */
         DefaultModelSave: {
@@ -10546,7 +10547,7 @@ export interface components {
                 [key: string]: components["schemas"]["ModelEffortRead"];
             };
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
+            default_coding_tool?: "fx" | null;
         };
         /**
          * PlanRead

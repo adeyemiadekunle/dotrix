@@ -105,9 +105,10 @@ async def test_shared_endpoints_and_server_credentials_cannot_unlock_a_user(worl
 
 async def test_default_coding_tool_is_private(world, db_client) -> None:
     _, ada, cat, _, _ = await world()
-    saved = await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "opencode"}, headers=cat.headers)
-    assert saved.status_code == 200 and saved.json()["default_coding_tool"] == "opencode"
+    saved = await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "fx"}, headers=cat.headers)
+    assert saved.status_code == 200 and saved.json()["default_coding_tool"] == "fx"
     assert (await db_client.get("/v1/me/models", headers=ada.headers)).json()["default_coding_tool"] is None
+    assert (await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "opencode"}, headers=cat.headers)).status_code == 422
     assert (await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": "shell"}, headers=cat.headers)).status_code == 422
     assert (await db_client.put("/v1/me/coding-tool", json={"default_coding_tool": None}, headers=cat.headers)).json()["default_coding_tool"] is None
 
