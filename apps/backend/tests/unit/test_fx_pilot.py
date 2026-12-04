@@ -111,3 +111,47 @@ def test_a_later_artifact_upgrades_only_the_bindings_it_was_shown_to_resume(monk
     assert "libfx-0.0.17-test-chat-3" not in later  # its own version is current, not earlier
     # Without 0.0.16 in its list, a 0.0.16 binding is not upgraded: it fails closed for a compatible reader.
     assert not any(name.startswith("libfx-0.0.16") for name in fx_pilot._earlier_bindings("0.0.18-test"))
+
+
+@pytest.mark.parametrize("model,keys,expected", [
+    ("openai:gpt-5", {"openai": "key"}, True),
+    ("anthropic:claude-haiku-5-5", {"anthropic": "key"}, True),
+    ("nvidia:llama-3.3-70b", {"nvidia": "nvapi-key"}, True),
+    ("openai:gpt-5", {"anthropic": "key"}, False),
+    ("openai:", {"openai": "key"}, False),
+    ("google_genai:gemini-3.8-flash", {"google_genai": "key"}, False),
+    (None, {"openai": "key"}, False),
+])
+def test_fx_supports_model_checks_provider_and_key(model, keys, expected):
+    from dotrix_backend.modules.intelligence.agents.fx_pilot import fx_supports_model
+
+    assert fx_supports_model(model, keys) is expected
+
+
+def test_fx_change_tools_allows_non_pm_specialist_and_rejects_mismatch():
+    import uuid
+
+    from dotrix_backend.core.crypto import Secrets
+    from dotrix_backend.modules.intelligence.agents.fx_tools import fx_change_tools
+    from dotrix_backend.modules.intelligence.agents.runtime_tools import RuntimeRunScope
+    from dotrix_backend.modules.intelligence.agents.unattended import Unattended
+    from dotrix_engine.builtins import builtin
+    from dotrix_engine.contracts import AgentPolicy
+
+    docs = builtin("documentation")
+    product = builtin("product")
+    policy = AgentPolicy([docs, product])
+    unattended = Unattended(policy, {}, {}, 0)
+    scope = RuntimeRunScope(uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), "documentation", 1, "sess-1")
+
+    async def noop():
+        return None
+
+    tools = fx_change_tools(None, Secrets(None), scope=scope, spec=docs, policy=policy,  # type: ignore[arg-type]
+                            unattended=unattended, work_mode=None, mode_context=None, authorize=noop)
+    names = {t.name for t in tools}
+    assert {"write_file", "edit_file"} <= names
+
+    with pytest.raises(ValueError, match="admitted run"):
+        fx_change_tools(None, Secrets(None), scope=scope, spec=product, policy=policy,  # type: ignore[arg-type]
+                        unattended=unattended, work_mode=None, mode_context=None, authorize=noop)

@@ -183,13 +183,29 @@ class DelegationService:
                               and parent.source == "user" and parent.automation_id is None
                               and parent.kind.value == "chat")
             sessions: dict[str, uuid.UUID] = {}
+            from dotrix_backend.modules.intelligence.model_keys.service import run_keys
+
+            from .fx_pilot import fx_supports_model
             from .model_routing import specialist_model
+
+            model_factory = getattr(self.runner, "model_factory", None)
+            scripted = model_factory is None or hasattr(model_factory, "__self__")
+            keys = (
+                (await run_keys(session, self.runner.secrets, workspace_id, parent.requested_by_id)).keys
+                if parent.chat_runtime is ChatRuntime.FX and not scripted and parent.requested_by_id is not None
+                else {}
+            )
 
             for task in batch.tasks:
                 preference = preferences.get(task.agent)
                 # Pin the model when the task is created. Later changes to project or personal
                 # settings must not silently reroute an already queued or recovered task.
                 chosen_model = specialist_model(project, parent, task, specs[task.agent], preference)
+                child_runtime = (
+                    ChatRuntime.FX
+                    if parent.chat_runtime is ChatRuntime.FX and not scripted and fx_supports_model(chosen_model, keys)
+                    else ChatRuntime.DEEPAGENTS
+                )
                 if continuity and not task.changes_project and task.agent not in sessions:
                     sessions[task.agent] = await bind_specialist(session, parent, task.agent)
                 session.add(AgentRun(
@@ -202,7 +218,8 @@ class DelegationService:
                     specialist_session_id=sessions.get(task.agent) if not task.changes_project else None,
                     message=f"{task.brief}\n\nExpected result: {task.expected_result}", agent=task.agent,
                     work_mode=parent.work_mode, approval_mode=parent.approval_mode,
-                    conversation_model=parent.conversation_model, model=chosen_model, requested_by_id=parent.requested_by_id,
+                    conversation_model=parent.conversation_model, chat_runtime=child_runtime, model=chosen_model,
+                    requested_by_id=parent.requested_by_id,
                     automation_id=parent.automation_id, created_at=now, updated_at=now,
                 ))
             verify_lease()

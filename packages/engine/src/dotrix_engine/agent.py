@@ -169,6 +169,9 @@ Your reply goes back to Nova, the project manager, not to a person. Answer with 
 answer first, then the key points, each with the path and section it comes from, and any
 changes you propose. Don't paste whole documents back; quote only the lines that matter."""
 
+# Notice that child specialist runs share this exact findings prompt with fx_pilot.
+FINDINGS_GUIDE = _FINDINGS_GUIDE
+
 # Nova decides what a message needs before any tool: a general question gets an answer, not a
 # search of the project's documents. Shared with the fx runtime (fx_pilot.py).
 DECIDE_GUIDE = """## Think first, then decide what this message needs
@@ -216,6 +219,7 @@ start, what to return). They can't ask anyone else. For work that needs the whol
 Work in few steps: every step re-sends everything so far. Ask for all the files, sections,
 and issues you need in one turn, and answer as soon as you can.
 """
+LEAD_GUIDE = _LEAD_GUIDE
 
 _CONTEXT_GUIDE = """## Using the project context
 The project context below is built fresh for this run: every document with a one-line

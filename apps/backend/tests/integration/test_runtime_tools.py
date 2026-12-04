@@ -1026,9 +1026,9 @@ async def test_fx_nova_pilot_requires_a_personal_key_and_supported_run(nova_pilo
     with pytest.raises(ModelUnavailable, match="personal key"):
         await fx_pilot.run_fx_nova_pilot(sessions, workspace_id=run.workspace_id, run_id=run.id, token=1, secrets=secrets)
     async with sessions() as session:
-        await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(work_mode=None))
+        await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(mode="unknown.mode"))
         await session.commit()
-    with pytest.raises(Conflict, match="work mode"):
+    with pytest.raises(Conflict, match="Unknown pipeline mode"):
         await fx_pilot.run_fx_nova_pilot(sessions, workspace_id=run.workspace_id, run_id=run.id, token=1, secrets=secrets)
     async with sessions() as session:
         assert await session.scalar(select(AgentRuntimeBinding.id).where(AgentRuntimeBinding.run_id == run.id)) is None

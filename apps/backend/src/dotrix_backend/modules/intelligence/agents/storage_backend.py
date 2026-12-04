@@ -17,8 +17,9 @@ the same ones its StateBackend uses, so behaviour matches its other backends.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
-from contextlib import AbstractAsyncContextManager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractAsyncContextManager, contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from deepagents.backends.protocol import (
@@ -60,7 +61,22 @@ from .unattended import Unattended, audit_action
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 
+_CURRENT_ROLE: ContextVar[str | None] = ContextVar("current_agent_role", default=None)
+
+
+@contextmanager
+def agent_role(role: str) -> Iterator[None]:
+    """Bind the active agent handle for backends and board tools outside LangGraph."""
+    token = _CURRENT_ROLE.set(role)
+    try:
+        yield
+    finally:
+        _CURRENT_ROLE.reset(token)
+
+
 def current_agent_role() -> str:
+    if (role := _CURRENT_ROLE.get()) is not None:
+        return role
     try:
         metadata = get_config().get("metadata") or {}
     except RuntimeError:  # not inside a graph run

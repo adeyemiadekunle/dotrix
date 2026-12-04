@@ -20,7 +20,7 @@ from dotrix_backend.core.errors import Conflict, Forbidden, Unprocessable
 from dotrix_engine.runtimes.contracts import RuntimeJournalSnapshot, validate_session
 
 from .models import AgentRun, AgentRuntimeBinding, AgentRuntimeCheckpoint, AgentRuntimeJournal
-from .runtime_sessions import RuntimeIdentity, admit_runtime_run
+from .runtime_sessions import RuntimeIdentity, admit_runtime_run, admit_workspace_runtime_run
 from .storage_backend import SessionFactory
 
 MAX_RECORD_BYTES = 2 * 1024 * 1024
@@ -65,16 +65,20 @@ def _decrypt(secrets: Secrets, encrypted: str, size: int) -> bytes:
 
 class RuntimeJournal:
     def __init__(self, sessions: SessionFactory, secrets: Secrets, *, workspace_id: uuid.UUID, run_id: uuid.UUID,
-                 token: int, session_id: str, identity: RuntimeIdentity):
+                 token: int, session_id: str, identity: RuntimeIdentity, workspace_scope: bool = False):
         if identity.runtime != "fx":
             raise ValueError("This journal is for fx sessions")
         validate_session(session_id, "journal")
         self.sessions, self.secrets = sessions, secrets
         self.workspace_id, self.run_id, self.token = workspace_id, run_id, token
         self.session_id, self.identity = session_id, identity
+        self.workspace_scope = workspace_scope
 
     async def _binding(self, session: AsyncSession) -> tuple[AgentRun, AgentRuntimeBinding]:
-        run = await admit_runtime_run(session, self.workspace_id, self.run_id, self.token)
+        if self.workspace_scope:
+            run, _ = await admit_workspace_runtime_run(session, self.workspace_id, self.run_id, self.token)
+        else:
+            run = await admit_runtime_run(session, self.workspace_id, self.run_id, self.token)
         binding = await session.scalar(select(AgentRuntimeBinding).where(
             AgentRuntimeBinding.workspace_id == self.workspace_id, AgentRuntimeBinding.run_id == self.run_id,
         ).with_for_update())

@@ -107,21 +107,42 @@ from .streams import RunStreams, Stream, Streams, text_of, thinking_of
 from .unattended import Unattended, accepting, changes_today, effective_specs, team_admin_approval
 from .usage import TokenBudgetExceeded, TokenUsage, merge_breakdown
 from .work_modes import ModeContext, codes, lead_tools
-from .workspace_runs import WORKSPACE_GUIDE, build_workspace_pack, build_workspace_tools, read_only
+from .workspace_runs import (
+    WORKSPACE_GUIDE,
+    build_workspace_pack,
+    build_workspace_tools,
+    read_only,
+)
+from .workspace_runs import (
+    read_only_specialist as _read_only_specialist,
+)
 
 CHECKPOINT_TOOL = "checkpoint"  # the engine's checkpoint tool (dotrix_engine.pipelines)
 
 logger = logging.getLogger(__name__)
 
 
-def _read_only_specialist(spec: AgentSpec) -> AgentSpec:
-    """Retain authorized project reads while removing all project-changing tools."""
-    restricted = read_only(spec)
-    restricted.tools.extend(
-        tool for tool in ("code.read", "graph.read")
-        if tool in spec.tools and spec.can(tool) and tool not in restricted.tools
-    )
-    return restricted
+def _fx_event_handler(recording: RecordingStream):
+    fx_writing = [False]  # "Writing the reply" said since the last other activity
+
+    async def fx_event(event: Any) -> None:
+        if event.type == "text_delta":
+            if event.text and not fx_writing[0]:
+                await recording.activity(WRITING)
+                fx_writing[0] = True
+            await recording.publish(event.text)
+        elif event.type == "reasoning_delta":
+            await recording.think(event.text)
+        elif event.type == "tool_start" and event.tool:
+            if label := activity_label(event.tool, None):
+                await recording.activity(label)
+                fx_writing[0] = False
+        elif event.type == "tool_end" and event.tool:
+            if label := result_label(event.tool, None):
+                await recording.activity(label)
+                fx_writing[0] = False
+
+    return fx_event
 
 
 # The attempt this task is running (its lease token); a newer attempt fences it off.
@@ -401,6 +422,16 @@ class AgentRunner:
         Settings without it (none, or a partial stand-in) mean off, never a failed run."""
         return bool(getattr(self.settings, "agent_scripts_enabled", False))
 
+    def _repo_mode_tools(
+        self, workspace_id: uuid.UUID, project_id: uuid.UUID, run_id: uuid.UUID, code_tools: list | None,
+    ) -> list[Any]:
+        root = self.checkouts.path(workspace_id, project_id) if self.checkouts is not None else None
+        tools = list(repo_tools(RepoContext(self.session_factory, workspace_id, project_id, run_id, root)))
+        if root is not None and not any(getattr(t, "__name__", "") == "repo_dependencies" for t in code_tools or []):
+            # The dependency tools usually come with the code tools; without them, the inventory's checkout.
+            tools.extend(dependency_tools(self.session_factory, workspace_id, project_id, root))
+        return tools
+
     async def _code(
         self, workspace_id: uuid.UUID, project_id: uuid.UUID, context: str
     ) -> tuple[list | None, str]:
@@ -666,7 +697,7 @@ class AgentRunner:
                     # Cross-project read-only runs omit repository and graph tools because no
                     # single project is bound. A specialist child is bound to this project:
                     # retain only the read capabilities its original contract already grants.
-                    specs = [_read_only_specialist(spec) if child else read_only(spec) for spec in specs]
+                    specs = [_read_only_specialist(spec, base=read_only) if child else read_only(spec) for spec in specs]
                 if work_mode == "plan":
                     specs = [planning_spec(spec) for spec in specs]
                 policy = AgentPolicy(specs)
@@ -676,6 +707,37 @@ class AgentRunner:
                     accepted=accepted, instructor_id=run.requested_by_id, mode=approval.value if approval else None,
                 )
                 prior_web = (run.usage or {}).get("web")
+
+            specialist_history_prefix: str | None = None
+            if child and has_specialist_history:
+                # A checkpoint can already contain private history. Validate its binding,
+                # requester and policy for every attempt before reading or resuming it.
+                try:
+                    previous = await specialist_history(
+                        self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
+                    )
+                except Exception as exc:
+                    # A result submitted before a pause can itself contain that history. Do not
+                    # return it to the parent if this attempt cannot validate the snapshot.
+                    logger.warning("agent run %s: specialist history validation failed", run_id, exc_info=True)
+                    await self._fail(
+                        run_id, getattr(exc, "detail", None) or "The specialist history could not be validated",
+                        usage, discard_specialist_result=True,
+                    )
+                    return
+                history_validation_pending = False
+                if payload["kind"] == "start" and previous:
+                    specialist_history_prefix = previous
+            if child and has_specialist_dependencies:
+                async with self.session_factory() as session:
+                    task = await session.get(AgentRun, run_id)
+                    allowed = task is not None and await specialist_result_visible(session, task)
+                if not allowed:
+                    await self._fail(
+                        run_id, "A required specialist result is no longer available under the current permissions",
+                        usage, discard_specialist_result=True,
+                    )
+                    return
 
             if fx_preview:
                 from .fx_pilot import run_fx_nova_pilot
@@ -688,45 +750,40 @@ class AgentRunner:
                 # (if one is set) before each step, not before each model call.
                 if usage.budget is not None and usage.used >= usage.budget:
                     raise TokenBudgetExceeded(usage.used, usage.budget)
+                speaker = lead or PM_ROLE
+                briefing = kind is RunKind.BRIEFING
                 recording = await self._record(run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child)
                 if payload["kind"] == "delegation_ready":
                     await recording.activity(WEIGHING_SPECIALISTS)
-                fx_writing = [False]  # "Writing the reply" said since the last other activity
-
-                async def fx_event(event):
-                    if event.type == "text_delta":
-                        if event.text and not fx_writing[0]:
-                            await recording.activity(WRITING)
-                            fx_writing[0] = True
-                        await recording.publish(event.text)
-                    elif event.type == "reasoning_delta":
-                        await recording.think(event.text)
-                    elif event.type == "tool_start" and event.tool:
-                        if label := activity_label(event.tool, None):
-                            await recording.activity(label)
-                            fx_writing[0] = False
-                    elif event.type == "tool_end" and event.tool:
-                        if label := result_label(event.tool, None):
-                            await recording.activity(label)
-                            fx_writing[0] = False
-
-                if self.web is not None:
+                if not briefing and self.web is not None:
                     run_web = await self.web.for_run(self.session_factory, workspace_id=workspace_id,
                         project_id=project_id, run_id=run_id, prior=prior_web)
                     usage.web = run_web.usage
-                fx_code_tools, fx_code_context = await self._code(workspace_id, project_id, "")
+                fx_code_tools, fx_code_context = (None, "") if briefing else await self._code(workspace_id, project_id, "")
+                extra_tools = self._repo_mode_tools(workspace_id, project_id, run_id, fx_code_tools) if mode == REPO_MODE else None
+
+                async def save_fx_output(schema: str, items: list[dict[str, Any]]) -> None:
+                    await self._save_outputs(run_id, speaker, [(schema, items)])
+
                 turn = await run_fx_nova_pilot(
                     self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
-                    secrets=self.secrets, embedder=self.embedder, on_event=fx_event,
-                    delegation=DelegationService(self) if durable else None,
+                    secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
+                    delegation=DelegationService(self) if durable and not child and not briefing else None,
                     code_tools=fx_code_tools, code_context=fx_code_context,
                     web_tools=run_web.tools if run_web is not None else None,
-                    effective=(policy.spec(PM_ROLE), policy, unattended),
-                    scripts=scripts_enabled, script_calls=_script_activity(lambda: recording),
-                    mode_context=ModeContext(
+                    effective=(policy.spec(speaker), policy, unattended),
+                    scripts=scripts_enabled and not child and kind is RunKind.CHAT,
+                    script_calls=_script_activity(lambda: recording),
+                    mode_context=None if (child or briefing) else ModeContext(
                         self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
                         approval=approval, jobs=self.jobs, github=self.github,
                     ),
+                    extra_tools=extra_tools,
+                    result_sink=save_fx_output,  # type: ignore[arg-type]
+                    stage_sink=usage.enter_stage,
+                    checkpoints=approval is not ApprovalMode.AUTO,
+                    specialist_history_prefix=specialist_history_prefix,
+                    specialist_results=specialist_results,
                 )
                 reported = turn.usage or {}
                 if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
@@ -734,10 +791,10 @@ class AgentRunner:
                     usage.output_tokens = int(reported.get("output_tokens", 0))
                     usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
                     await recording.flush()
-                    await self._finish(run_id, {"messages": []}, usage, fx_usage_fields=list(reported))
+                    await self._finish(run_id, {"messages": []}, usage, speaker=speaker, fx_usage_fields=list(reported))
                     return
                 if turn.handoff:
-                    if not durable:
+                    if not durable or child or briefing:
                         raise Conflict("This fx turn cannot delegate")
                     await recording.flush()
                     await DelegationService(self).wait(workspace_id, run_id, token, {"fx": turn.handoff},
@@ -747,8 +804,11 @@ class AgentRunner:
                 usage.output_tokens = int(reported.get("output_tokens", 0))
                 usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
                 await recording.flush()
-                await self._finish(run_id, {"messages": [AIMessage(content=turn.text)]}, usage,
-                                   fx_usage_fields=list(reported))
+                await self._finish(
+                    run_id, {"messages": [AIMessage(content=turn.text)]}, usage, speaker=speaker,
+                    specialist_result=specialist_results[-1] if specialist_results else None,
+                    fx_usage_fields=list(reported),
+                )
                 return
 
             assert choice is not None
@@ -812,11 +872,7 @@ class AgentRunner:
                 ))
                 context += "\n\nReturn the task's result with submit_specialist_result before your final summary."
             if mode == REPO_MODE:  # explaining the repository: its inventory, to read and to cite
-                root = self.checkouts.path(workspace_id, project_id) if self.checkouts is not None else None
-                mode_tools = [*mode_tools, *repo_tools(RepoContext(self.session_factory, workspace_id, project_id, run_id, root))]
-                if root is not None and not any(getattr(t, "__name__", "") == "repo_dependencies" for t in code_tools or []):
-                    # The dependency tools usually come with the code tools; without them, the inventory's checkout.
-                    mode_tools = [*mode_tools, *dependency_tools(self.session_factory, workspace_id, project_id, root)]
+                mode_tools = [*mode_tools, *self._repo_mode_tools(workspace_id, project_id, run_id, code_tools)]
             if self.web is not None:
                 run_web = await self.web.for_run(
                     self.session_factory, workspace_id=workspace_id, project_id=project_id, run_id=run_id,
@@ -904,30 +960,9 @@ class AgentRunner:
                 graph_input = Command(resume=payload["interrupts"])
             elif read_only_run and not child and payload["kind"] == "start":
                 graph_input = {"messages": [SystemMessage(payload["message"])]}
-            if child and has_specialist_history:
-                # A checkpoint can already contain private history. Validate its binding,
-                # requester and policy for every attempt before reading or resuming it.
-                try:
-                    previous = await specialist_history(self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token)
-                except Exception as exc:
-                    # A result submitted before a pause can itself contain that history. Do not
-                    # return it to the parent if this attempt cannot validate the snapshot.
-                    logger.warning("agent run %s: specialist history validation failed", run_id, exc_info=True)
-                    await self._fail(run_id, getattr(exc, "detail", None) or "The specialist history could not be validated",
-                                     usage, discard_specialist_result=True)
-                    return
-                history_validation_pending = False
-                if payload["kind"] == "start" and previous:
-                    expected_message = f"{previous}\n\nCurrent task:\n{payload['message']}"
-                    graph_input = {"messages": [{"role": "user", "content": expected_message}]}
-            if child and has_specialist_dependencies:
-                async with self.session_factory() as session:
-                    task = await session.get(AgentRun, run_id)
-                    allowed = task is not None and await specialist_result_visible(session, task)
-                if not allowed:
-                    await self._fail(run_id, "A required specialist result is no longer available under the current permissions",
-                                     usage, discard_specialist_result=True)
-                    return
+            if specialist_history_prefix:
+                expected_message = f"{specialist_history_prefix}\n\nCurrent task:\n{payload['message']}"
+                graph_input = {"messages": [{"role": "user", "content": expected_message}]}
             stream = recording = await self._record(
                 run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child,
             )
@@ -1083,16 +1118,59 @@ class AgentRunner:
                 await session.commit()
                 executing = True
                 holder = self._hold_lease(run_id, token)
-                workspace_rules = await WorkspaceRules(session).texts(run.workspace_id)
-                rules = layered({h: t for h, t in workspace_rules.items() if h in ("base", *resolved)}, {})
-                context = await build_workspace_pack(session, projects, visible)
+                fx_preview = run.chat_runtime is ChatRuntime.FX
                 workspace_id, thread_id, instructed_by = run.workspace_id, run.thread_id, member.user_id
                 lead = run.agent
-                stand_in = SimpleNamespace(model=run.conversation_model, specialist_model=None)
-                keys = (await run_keys(session, self.secrets, run.workspace_id, run.requested_by_id)).keys
-                choice = self.model_factory(stand_in, run.conversation_model, keys=keys)  # type: ignore[arg-type]
-                names = ", ".join(p.key for p in projects) or "no particular project"
+                if fx_preview:
+                    rules, context, choice, names = {}, "", None, ""
+                else:
+                    workspace_rules = await WorkspaceRules(session).texts(run.workspace_id)
+                    rules = layered({h: t for h, t in workspace_rules.items() if h in ("base", *resolved)}, {})
+                    context = await build_workspace_pack(session, projects, visible)
+                    stand_in = SimpleNamespace(model=run.conversation_model, specialist_model=None)
+                    keys = (await run_keys(session, self.secrets, run.workspace_id, run.requested_by_id)).keys
+                    choice = self.model_factory(stand_in, run.conversation_model, keys=keys)  # type: ignore[arg-type]
+                    names = ", ".join(p.key for p in projects) or "no particular project"
 
+            if fx_preview:
+                from .fx_pilot import run_fx_workspace_turn
+
+                if payload["kind"] not in ("start", "resume", "continue"):
+                    raise Conflict("This fx workspace turn cannot use that continuation")
+                if usage.budget is not None and usage.used >= usage.budget:
+                    raise TokenBudgetExceeded(usage.used, usage.budget)
+                recording = await self._record(run_id, workspace_id, token, payload, observe_nova=True)
+                turn = await run_fx_workspace_turn(
+                    self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
+                    secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
+                )
+                reported = turn.usage or {}
+                usage.input_tokens = int(reported.get("input_tokens", 0))
+                usage.output_tokens = int(reported.get("output_tokens", 0))
+                usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
+                await recording.flush()
+                speaker = lead or PM_ROLE
+                async with self.session_factory() as session:
+                    run = await session.get(AgentRun, run_id, with_for_update=True)
+                    assert run is not None
+                    if _fenced_off(run):
+                        return
+                    tokens = _add_tokens(run, usage)
+                    fields = list(reported)
+                    run.usage = {**(run.usage or {}), "fx_usage_fields": fields}
+                    tokens = {name: value for name, value in tokens.items() if name in fields}
+                    run.reply, run.status = turn.text, RunStatus.COMPLETED
+                    run.updated_at = run.finished_at = _now()
+                    await add_event(session, run, RunEventKind.STATUS, {"status": "completed", "pending": 0})
+                    AuditLog(session).record(
+                        workspace_id=run.workspace_id, action="agent_run.completed", target=str(run.id),
+                        actor_type=AuthorType.AGENT, agent=speaker, instructed_by_id=run.requested_by_id,
+                        details=tokens,
+                    )
+                    await session.commit()
+                return
+
+            assert choice is not None
             backend = CompositeBackend(default=StateBackend(), routes={
                 f"/dotrix/{p.key}/": PlatformKnowledgeBackend(
                     self.session_factory, workspace_id=workspace_id, project_id=p.id, instructed_by_id=instructed_by,
