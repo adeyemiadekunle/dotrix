@@ -177,7 +177,7 @@ class RunCoordinator:
             )
         )
 
-        visible_children: list[AgentRun] = []
+        child_summaries: list[UnifiedRunSummary] = []
         if root_runs:
             root_ids = [r.id for r in root_runs]
             children = list(
@@ -190,8 +190,8 @@ class RunCoordinator:
                 )
             )
             for child in children:
-                if await specialist_result_visible(session, child):
-                    visible_children.append(child)
+                visible = await specialist_result_visible(session, child)
+                child_summaries.append(summarize_agent_run(child, redacted=not visible))
 
         coding_runs = list(
             await session.scalars(
@@ -209,7 +209,7 @@ class RunCoordinator:
 
         summaries: list[UnifiedRunSummary] = [
             *(summarize_agent_run(r) for r in root_runs),
-            *(summarize_agent_run(c) for c in visible_children),
+            *child_summaries,
             *(summarize_coding_run(cr, viewer_id=viewer.user_id) for cr in coding_runs),
         ]
         summaries.sort(key=lambda item: (item.created_at, str(item.run_id)))
@@ -228,10 +228,15 @@ class RunCoordinator:
             if latest.escalation is not None:
                 escalation_ids.add(latest.run_id)
 
-        # Include the latest root conversation run if it ended with an escalation (e.g. check.failed).
+        # Include the latest root conversation run (and any escalated specialist children under it).
         root_summaries = [s for s in summaries if s.executor_kind == "conversation" and s.parent_run_id is None]
-        if root_summaries and root_summaries[-1].escalation is not None:
-            escalation_ids.add(root_summaries[-1].run_id)
+        if root_summaries:
+            latest_root = root_summaries[-1]
+            if latest_root.escalation is not None:
+                escalation_ids.add(latest_root.run_id)
+            for item in summaries:
+                if item.parent_run_id == latest_root.run_id and item.escalation is not None:
+                    escalation_ids.add(item.run_id)
 
         active_escalations = [item for item in summaries if item.run_id in escalation_ids]
 

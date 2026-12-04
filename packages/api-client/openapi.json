@@ -44740,6 +44740,11 @@
             ],
             "title": "Escalation"
           },
+          "redacted": {
+            "type": "boolean",
+            "title": "Redacted",
+            "default": false
+          },
           "attempt": {
             "type": "integer",
             "title": "Attempt",

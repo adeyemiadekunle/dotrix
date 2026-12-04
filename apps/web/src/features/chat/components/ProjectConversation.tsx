@@ -100,12 +100,6 @@ export function ProjectConversation({ p }: { p: Project }) {
   }, [p.id, urlThread, validPinnedThreadId, defaultThreadId]);
 
   const activeThreadId = isNewDraft ? null : (urlThread ?? validPinnedThreadId ?? defaultThreadId);
-  const unifiedRuns = useThreadUnifiedRuns(
-    liveMode && p.unifiedConversation ? scope : undefined,
-    activeThreadId,
-    Boolean(liveMode && p.unifiedConversation && activeThreadId),
-  );
-  const activeEscalations = unifiedRuns.data?.active_escalations ?? [];
 
   const codingSessionsData = useCodingSessions(ws, liveMode).data;
   const projectSessions = useMemo(
@@ -123,6 +117,14 @@ export function ProjectConversation({ p }: { p: Project }) {
     () => (activeThreadId ? projectSessions.filter((s) => s.thread_id === activeThreadId) : []),
     [projectSessions, activeThreadId],
   );
+  const linkedCodingActive = threadSessions.some((s) => ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status));
+  const unifiedRuns = useThreadUnifiedRuns(
+    liveMode && p.unifiedConversation ? scope : undefined,
+    activeThreadId,
+    Boolean(liveMode && p.unifiedConversation && activeThreadId),
+    linkedCodingActive,
+  );
+  const activeEscalations = unifiedRuns.data?.active_escalations ?? [];
   const fallbackSessionId = threadSessions[0]?.session_id ?? projectSessions[0]?.session_id ?? null;
   const inspectedSession = p.unifiedConversation ? (projectSessions.find((s) => s.session_id === (urlCodingId || fallbackSessionId)) ?? null) : null;
   const panes = useMemo(

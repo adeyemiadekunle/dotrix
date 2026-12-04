@@ -160,7 +160,7 @@ export function useWorkspaceThreads(workspaceId: string | undefined, enabled = t
 }
 
 /** Unified conversation + coding run summaries and active escalations for one project thread. */
-export function useThreadUnifiedRuns(scope: Scope | undefined, threadId: string | null, enabled = true) {
+export function useThreadUnifiedRuns(scope: Scope | undefined, threadId: string | null, enabled = true, linkedCodingActive = false) {
   return useQuery({
     queryKey: scope && threadId ? [...agentKeys.thread(scope, threadId), "unified"] : ["agent", "unified", "none"],
     queryFn: () =>
@@ -173,7 +173,8 @@ export function useThreadUnifiedRuns(scope: Scope | undefined, threadId: string 
     refetchInterval: (query) => {
       const runs = query.state.data?.runs ?? [];
       if (runs.some((r) => r.status === "queued" || r.status === "running" || r.status === "waiting_children")) return POLL_MS;
-      return (query.state.data?.active_escalations.length ?? 0) > 0 ? WAITING_POLL_MS : false;
+      if ((query.state.data?.active_escalations.length ?? 0) > 0 || linkedCodingActive) return WAITING_POLL_MS;
+      return false;
     },
   });
 }

@@ -392,3 +392,64 @@ async def test_list_conversation_runs_unifies_runs_and_enforces_privacy() -> Non
     private_session.scalars = AsyncMock(side_effect=[[], []])
     with pytest.raises(NotFound):
         await list_thread_runs(thread_id, access, SimpleNamespace(session=private_session))
+
+
+async def test_list_conversation_runs_preserves_redacted_specialist_status_and_escalation() -> None:
+    ws_id, proj_id, thread_id, owner_id = (uuid.uuid4() for _ in range(4))
+    t0 = _now()
+    root = _agent_run(
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        requested_by_id=owner_id,
+        status=RunStatus.WAITING_CHILDREN,
+        created_at=t0,
+    )
+    hidden_done = _agent_run(
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=uuid.uuid4(),
+        parent_run_id=root.id,
+        requested_by_id=owner_id,
+        agent="researcher",
+        status=RunStatus.COMPLETED,
+        created_at=t0 + timedelta(seconds=1),
+    )
+    hidden_done.title = "Secret specialist findings"
+    hidden_approval = _agent_run(
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=uuid.uuid4(),
+        parent_run_id=root.id,
+        requested_by_id=owner_id,
+        agent="architect",
+        status=RunStatus.AWAITING_APPROVAL,
+        created_at=t0 + timedelta(seconds=2),
+    )
+
+    session = AsyncMock()
+    session.scalars = AsyncMock(side_effect=[[root], [hidden_done, hidden_approval], []])
+    access = SimpleNamespace(
+        project=SimpleNamespace(id=proj_id, workspace_id=ws_id),
+        member=SimpleNamespace(user_id=owner_id, role=Role.OWNER),
+    )
+
+    with patch(
+        "dotrix_backend.modules.execution.coordinator.specialist_result_visible",
+        new=AsyncMock(return_value=False),
+    ):
+        result = await list_thread_runs(thread_id, access, SimpleNamespace(session=session))
+
+    by_id = {r.run_id: r for r in result.runs}
+    assert hidden_done.id in by_id
+    assert by_id[hidden_done.id].redacted is True
+    assert by_id[hidden_done.id].title is None
+    assert by_id[hidden_done.id].status == "failed"
+    assert by_id[hidden_done.id].raw_status == "blocked"
+    assert by_id[hidden_done.id].escalation == "check.failed"
+
+    assert hidden_approval.id in by_id
+    assert by_id[hidden_approval.id].redacted is True
+    assert by_id[hidden_approval.id].status == "waiting_for_approval"
+    assert by_id[hidden_approval.id].escalation == "approval.required"
+    assert {e.run_id for e in result.active_escalations} == {hidden_done.id, hidden_approval.id}

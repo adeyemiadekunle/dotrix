@@ -57,6 +57,7 @@ class UnifiedRunSummary(BaseModel):
     status: UnifiedRunState
     raw_status: str
     escalation: EscalationKind | None = None
+    redacted: bool = False
     attempt: int = 1
     work_mode: str | None = None
     approval_mode: str | None = None
@@ -131,20 +132,29 @@ def _attempt_for(run: AgentRun | CodingRun) -> int:
     return max(run.lease_token or 0, run.dispatch_generation or 0, 1)
 
 
-def summarize_agent_run(run: AgentRun) -> UnifiedRunSummary:
+def summarize_agent_run(run: AgentRun, *, redacted: bool = False) -> UnifiedRunSummary:
+    if redacted and run.status is RunStatus.COMPLETED:
+        status: UnifiedRunState = "failed"
+        raw_status = RunStatus.BLOCKED.value
+        escalation: EscalationKind | None = "check.failed"
+    else:
+        status = agent_state(run.status)
+        raw_status = run.status.value
+        escalation = agent_escalation(run)
     return UnifiedRunSummary(
         run_id=run.id,
         conversation_id=run.thread_id,
         parent_run_id=run.parent_run_id,
         agent=run.agent or "nova",
         executor_kind="conversation",
-        status=agent_state(run.status),
-        raw_status=run.status.value,
-        escalation=agent_escalation(run),
+        status=status,
+        raw_status=raw_status,
+        escalation=escalation,
+        redacted=redacted,
         attempt=_attempt_for(run),
         work_mode=run.work_mode.value if run.work_mode is not None else None,
         approval_mode=run.approval_mode,
-        title=run.title,
+        title=None if redacted else run.title,
         created_at=run.created_at,
         updated_at=run.updated_at,
         finished_at=run.finished_at,

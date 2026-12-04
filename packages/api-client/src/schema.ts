@@ -12770,6 +12770,11 @@ export interface components {
             /** Escalation */
             escalation?: ("approval.required" | "ready_for_review" | "recovery_required" | "check.failed" | "question.asked") | null;
             /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /**
              * Attempt
              * @default 1
              */

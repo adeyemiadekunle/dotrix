@@ -81,6 +81,7 @@ function useCodingMutation<T, R = CodingRun>(scope: Scope | undefined, issueKey:
       void queryClient.invalidateQueries({ queryKey: ["coding-sessions"] });
       void queryClient.invalidateQueries({ queryKey: ["coding-session", scope?.projectId] });
       void queryClient.invalidateQueries({ queryKey: ["coding-run", scope?.projectId] });
+      if (scope) void queryClient.invalidateQueries({ queryKey: ["agent", scope.projectId] });
       void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       // Approving assigns the issue to the coding tool and moves it to in progress.
       if (scope) for (const queryKey of issueQueriesOf(scope)) void queryClient.invalidateQueries({ queryKey });
