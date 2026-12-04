@@ -13,7 +13,6 @@ import contextvars
 import difflib
 import logging
 import uuid
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -99,8 +98,7 @@ from .models import (
     RunStatus,
 )
 from .queue import RunQueue
-from .runtime_tools import document_reads
-from .scripts import SCRIPT_GUIDE, OnCall, script_tool
+from .scripts import OnCall
 from .specialist_sessions import seal_history, specialist_history, specialist_result_visible
 from .storage_backend import PlatformKnowledgeBackend, SessionFactory
 from .streams import RunStreams, Stream, Streams, text_of, thinking_of
@@ -773,7 +771,7 @@ class AgentRunner:
                     web_tools=run_web.tools if run_web is not None else None,
                     effective=(policy.spec(speaker), policy, unattended),
                     scripts=scripts_enabled and not child and kind is RunKind.CHAT,
-                    script_calls=_script_activity(lambda: recording),
+                    script_calls=_script_activity(recording),
                     mode_context=None if (child or briefing) else ModeContext(
                         self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
                         approval=approval, jobs=self.jobs, github=self.github,
@@ -894,19 +892,6 @@ class AgentRunner:
                 ),
                 *build_graph_tools(board_context),
             ]
-            # Code mode for the lead of a conversation (agents/scripts.py): several reads in one sandboxed step,
-            # over the same read tools the team has, as the lead's contract allows. Its calls are reported to the
-            # run's activity once it is recording.
-            script_guide = ""
-            script_recording: list = []  # the run's recording, once it starts (below)
-            lead_spec = policy.spec(lead or PM_ROLE)
-            if (not child and kind is RunKind.CHAT and lead_spec is not None and scripts_enabled
-                    and (script := script_tool(
-                        [*document_reads(knowledge_backend), *read_tools, *knowledge, *(code_tools or [])],
-                        can=lead_spec.can, on_call=_script_activity(lambda: script_recording[0] if script_recording else None),
-                    )) is not None):
-                mode_tools = [*mode_tools, script]
-                script_guide = SCRIPT_GUIDE
             agent = build_team(
                 name,
                 description,
@@ -922,7 +907,7 @@ class AgentRunner:
                 subagent_task_tools=pm_write_tools,
                 agents=specs,
                 models=lambda name: self.model_factory(project, name, keys=keys).model,
-                board_instructions=board_instructions(project_key) + KNOWLEDGE_TOOLS_GUIDE + GRAPH_TOOLS_GUIDE + script_guide,
+                board_instructions=board_instructions(project_key) + KNOWLEDGE_TOOLS_GUIDE + GRAPH_TOOLS_GUIDE,
                 context=context,
                 knowledge_tools=knowledge,
                 code_tools=code_tools,
@@ -967,7 +952,6 @@ class AgentRunner:
             stream = recording = await self._record(
                 run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child,
             )
-            script_recording.append(recording)
             if payload["kind"] == "delegation_ready":
                 await stream.activity(WEIGHING_SPECIALISTS)
             result = None
@@ -1716,13 +1700,11 @@ def _activities(update: dict, calls: dict[str, tuple[str, Any]] | None = None) -
     return labels
 
 
-def _script_activity(recording: Callable[[], Any]) -> OnCall:
-    """What a script's tool calls show in the run's activity: the same labels as ordinary tool calls.
-    `recording` is looked up at each call (DeepAgents builds its tools before it starts recording)."""
+def _script_activity(recording: RecordingStream) -> OnCall:
+    """Report a script's tool calls with the same activity labels as ordinary calls."""
     async def on_call(name: str, args: dict[str, Any]) -> None:
-        current = recording()
-        if current is not None and (label := activity_label(name, args)):
-            await current.activity(label)
+        if label := activity_label(name, args):
+            await recording.activity(label)
     return on_call
 
 

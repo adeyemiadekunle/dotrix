@@ -9,8 +9,8 @@ What it may do is what the run may already do, and no more:
 - Only read tools cross into a script (`READ_CAPABILITIES`): documents, search, the board, the graph and the
   code, each already filtered by the agent's contract. Changes stay ordinary tool calls, so every write still
   goes through approvals and the audit log one at a time.
-- Each call is the very tool the run was given: on fx, a `RuntimeTool` that rechecks the binding, the person's
-  access, the contract and the lease before and after the call; on DeepAgents, the same builders' functions.
+- Each call uses the run's `RuntimeTool`, which rechecks the binding, the person's access, the contract
+  and the lease before and after the call.
 - A refusal that means the run no longer owns the work, or the person no longer has the access (`Conflict`,
   `Forbidden`), ends the whole script and is raised to the runtime as that tool's failure: code can't catch it
   and carry on.
@@ -30,7 +30,6 @@ from datetime import date, datetime
 from enum import Enum
 from typing import Any
 
-from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 
 from dotrix_backend.core.errors import Conflict, Forbidden
@@ -226,15 +225,14 @@ class ScriptArgs(BaseModel):
     code: str = Field(description="The script: a subset of Python. Its last expression is returned.")
 
 
-def _readable(name: str, capability: str | None, can: Callable[[str], bool]) -> bool:
-    return capability in READ_CAPABILITIES and can(capability) and name != SCRIPT_TOOL
-
-
 def script_runtime_tool(read_tools: list[RuntimeTool], *, on_call: OnCall | None = None) -> RuntimeTool | None:
     """`run_script` for an fx turn, over the turn's own read tools (each one rechecks the binding, access, contract
     and lease around its call). None when there is nothing it could read."""
-    readable = [tool for tool in read_tools
-                if not tool.writes and tool.execute_scoped is not None and _readable(tool.name, tool_id(tool), lambda _: True)]
+    readable = [
+        tool for tool in read_tools
+        if not tool.writes and tool.execute_scoped is not None
+        and tool.name != SCRIPT_TOOL and tool_id(tool) in READ_CAPABILITIES
+    ]
     if not readable:
         return None
     listed = [ScriptFunctionSpec(tool.name, tool.description, tool.input_schema, _unused) for tool in readable]
@@ -255,29 +253,6 @@ def script_runtime_tool(read_tools: list[RuntimeTool], *, on_call: OnCall | None
 
     return RuntimeTool(SCRIPT_TOOL, describe(listed), ScriptArgs.model_json_schema(), execute_scoped=execute,
                        idempotent=True, writes=False)
-
-
-def script_tool(functions: list, *, can: Callable[[str], bool], on_call: OnCall | None = None) -> StructuredTool | None:
-    """`run_script` for DeepAgents, over the same read tools the agent was given (`functions`: plain coroutines or
-    LangChain tools), keeping only reads its contract allows (`can`). None when there is nothing it could read."""
-    tools: dict[str, StructuredTool] = {}
-    for fn in functions:
-        tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
-        if _readable(tool.name, tool_id(tool), can):
-            tools.setdefault(tool.name, tool)
-    if not tools:
-        return None
-    specs = {name: ScriptFunctionSpec(name, tool.description, tool.args_schema.model_json_schema(), tool.ainvoke)
-             for name, tool in tools.items()}
-
-    async def run(code: str) -> str:
-        try:
-            return await run_script(code, specs, on_call=on_call)
-        except ScriptAborted as exc:
-            raise (exc.__cause__ or exc) from None
-
-    return StructuredTool.from_function(coroutine=run, name=SCRIPT_TOOL, description=describe(list(specs.values())),
-                                        args_schema=ScriptArgs)
 
 
 async def _unused(_: dict[str, Any]) -> Any:  # a listed function's call, for its description only
