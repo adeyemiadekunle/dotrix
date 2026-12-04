@@ -33,6 +33,7 @@ from dotrix_backend.modules.knowledge.search.embeddings import Embedder
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_engine.agent import DECIDE_GUIDE, FINDINGS_GUIDE, LEAD_GUIDE, briefing_system_prompt
 from dotrix_engine.builtins import introduce, role_instructions
+from dotrix_engine.catalog import tool_id
 from dotrix_engine.contracts import PM_HANDLE, AgentPolicy, AgentSpec
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
 from dotrix_engine.outputs import (
@@ -574,7 +575,10 @@ async def _turn(
         tools = scoped_project_tools(sessions, scope=scope, spec=spec, embedder=embedder,
                                      code_tools=code_tools, web_tools=web_tools)
         for fn in extra_tools or ():
-            tools.append(_wrap_read_tool(fn, lambda: authorize(), idempotent=True))
+            cap = tool_id(fn) or "code.read"
+            if not spec.can(cap):
+                continue
+            tools.append(_wrap_read_tool(fn, lambda _cap=cap: authorize(_cap), idempotent=True))
         if pipeline and stage_sink is not None:
             tools.append(_wrap_read_tool(
                 stage_tool(pipeline, lambda _pipeline, name, h=handle: stage_sink(h, name)),
@@ -695,9 +699,9 @@ async def _turn(
         config, model=connection.model, base_url=connection.base_url,
     ))
 
-    async def authorize() -> None:
+    async def authorize(capability: str | None = None) -> None:
         verified = await get_runtime_session(sessions, workspace_id=workspace_id, run_id=run_id,
-                                             token=token, identity=identity)
+                                             token=token, identity=identity, capability=capability)
         if verified != scope:
             raise Forbidden("This runtime session is not bound to the run")
 

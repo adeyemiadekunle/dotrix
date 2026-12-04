@@ -47,7 +47,10 @@ class RuntimeIdentity:
             raise ValueError("Invalid runtime identity")
 
 
-async def admit_runtime_run(session: AsyncSession, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int) -> AgentRun:
+async def admit_runtime_run(
+    session: AsyncSession, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
+    *, capability: str | None = None,
+) -> AgentRun:
     """Validate a run and hold its row lock until the caller's transaction ends."""
     # The lock serializes binding with lease changes and another attempt binding this run.
     run = await session.scalar(select(AgentRun).where(
@@ -64,8 +67,11 @@ async def admit_runtime_run(session: AsyncSession, workspace_id: uuid.UUID, run_
             or not await projects.can_see(project, run.requested_by_id)):
         raise Forbidden("The person who asked no longer sees this project")
     resolved = await AgentDefinitionRepository(session).resolve(workspace_id, run.project_id)
-    if not any(item.spec.handle == (run.agent or PM_HANDLE) for item in resolved):
+    current = next((item.spec for item in resolved if item.spec.handle == (run.agent or PM_HANDLE)), None)
+    if current is None:
         raise Forbidden("The run's agent is no longer available")
+    if capability is not None and not current.can(capability):
+        raise Forbidden("The agent no longer has this tool")
     # Policy lookups may have consumed the remaining lease while the row was locked.
     if run.lease_expires_at <= datetime.now(UTC):
         raise Conflict("The run no longer owns this work")
@@ -239,12 +245,15 @@ async def _get_session(
 
 async def get_runtime_session(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
-    identity: RuntimeIdentity,
+    identity: RuntimeIdentity, capability: str | None = None,
 ) -> RuntimeRunScope:
     """Find an existing binding for a new lease; this does not resume the runtime itself."""
+    async def admit(session: AsyncSession, ws_id: uuid.UUID, r_id: uuid.UUID, tok: int) -> AgentRun:
+        return await admit_runtime_run(session, ws_id, r_id, tok, capability=capability)
+
     return await _get_session(
         sessions, workspace_id=workspace_id, run_id=run_id, token=token, identity=identity,
-        admit=admit_runtime_run, make_scope=_scope,
+        admit=admit, make_scope=_scope,
     )
 
 
