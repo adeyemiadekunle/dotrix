@@ -38,10 +38,28 @@ async def test_local_availability_rejects_offline_runner() -> None:
 
 
 @pytest.mark.asyncio
+async def test_local_availability_rejects_runner_without_fx() -> None:
+    project = SimpleNamespace(id=uuid.uuid4(), workspace_id=uuid.uuid4(), key="APP")
+    legacy_runner = SimpleNamespace(
+        name="MacBook-Pro",
+        tools=["codex"],
+        last_seen_at=datetime.now(UTC) - timedelta(seconds=10),
+    )
+    svc = _make_service(legacy_runner)
+
+    runner, reason = await svc.local_availability(project, uuid.uuid4())  # type: ignore[arg-type]
+
+    assert runner is legacy_runner
+    assert reason is not None
+    assert "Update dotrix runner" in reason
+
+
+@pytest.mark.asyncio
 async def test_local_availability_accepts_online_runner() -> None:
     project = SimpleNamespace(id=uuid.uuid4(), workspace_id=uuid.uuid4(), key="APP")
     live_runner = SimpleNamespace(
         name="MacBook-Pro",
+        tools=["fx"],
         last_seen_at=datetime.now(UTC) - timedelta(seconds=10),
     )
     svc = _make_service(live_runner)

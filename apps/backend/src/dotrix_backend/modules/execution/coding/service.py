@@ -211,8 +211,7 @@ class CodingService:
             raise Unprocessable("Only Kai's built-in coding runtime is supported for new sessions")
         if location is CodingLocation.LOCAL:
             runner, reason = await self.local_availability(project, user_id)
-            active_tools = [t for t in (runner.tools if runner else []) if t == CodingAgent.FX.value]
-            if reason or not runner or not active_tools:
+            if reason or not runner:
                 raise CodingUnavailable(reason or "Update dotrix runner to code with Kai's built-in runtime")
             selected = agent or CodingAgent.FX
             if selected is not CodingAgent.FX:
@@ -302,6 +301,8 @@ class CodingService:
             return None, f"Run `dotrix runner` in a checkout of {project.key} on your computer first"
         if runner.last_seen_at <= datetime.now(UTC) - ONLINE:
             return runner, f"{runner.name} is offline. Bring it online to run locally, or switch to Cloud."
+        if CodingAgent.FX.value not in (runner.tools or ()):
+            return runner, f"Update dotrix runner on {runner.name} to code with Kai's built-in runtime"
         return runner, await self._publishable(project)
 
     async def _publishable(self, project: Project) -> str | None:
