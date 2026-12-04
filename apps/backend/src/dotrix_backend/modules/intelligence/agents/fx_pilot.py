@@ -455,7 +455,11 @@ async def _turn(
         assert project is not None
         resolved = await AgentDefinitionRepository(session).resolve(workspace_id, run.project_id)
         specs = [item.spec for item in resolved]
-        preferences = await preferences_for(session, workspace_id, run.requested_by_id)
+        preferences = (
+            await preferences_for(session, workspace_id, run.requested_by_id)
+            if run.automation_id is None and run.requested_by_id is not None
+            else {}
+        )
         if preferences:
             person = await session.get(User, run.requested_by_id)
             specs = with_preferences(specs, preferences, person.display_name if person else "the person")
@@ -802,7 +806,11 @@ async def _workspace_turn(
         handle = run.agent or PM_HANDLE
         resolved = await AgentDefinitionRepository(session).resolve(workspace_id)
         specs = [item.spec for item in resolved]
-        preferences = await preferences_for(session, workspace_id, run.requested_by_id)
+        preferences = (
+            await preferences_for(session, workspace_id, run.requested_by_id)
+            if run.automation_id is None and run.requested_by_id is not None
+            else {}
+        )
         if preferences:
             person = await session.get(User, run.requested_by_id)
             specs = with_preferences(specs, preferences, person.display_name if person else "the person")
@@ -843,16 +851,16 @@ async def _workspace_turn(
         if spec.can("knowledge.read"):
             tools.extend(_workspace_doc_tools(
                 sessions, workspace_id=workspace_id, projects=projects, instructed_by_id=instructed_by,
-                authorize=lambda: authorize(),
+                authorize=lambda: authorize("knowledge.read"),
             ))
         read_tools, search_tools = build_workspace_tools(
             sessions, workspace_id=workspace_id, projects=projects, instructed_by_id=instructed_by,
             embedder=embedder,
         )
         if spec.can("board.read"):
-            tools.extend(_wrap_read_tool(fn, lambda: authorize(), idempotent=True) for fn in read_tools)
+            tools.extend(_wrap_read_tool(fn, lambda: authorize("board.read"), idempotent=True) for fn in read_tools)
         if spec.can("knowledge.search"):
-            tools.extend(_wrap_read_tool(fn, lambda: authorize(), idempotent=True) for fn in search_tools)
+            tools.extend(_wrap_read_tool(fn, lambda: authorize("knowledge.search"), idempotent=True) for fn in search_tools)
 
     config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
     identity = RuntimeIdentity("fx", _VERSION, fx_configuration_digest(
@@ -860,9 +868,10 @@ async def _workspace_turn(
     ))
     expected_project_ids = tuple(project.id for project in projects)
 
-    async def authorize() -> None:
+    async def authorize(capability: str | None = None) -> None:
         verified = await get_workspace_runtime_session(
-            sessions, workspace_id=workspace_id, run_id=run_id, token=token, identity=identity,
+            sessions, workspace_id=workspace_id, run_id=run_id, token=token,
+            identity=identity, capability=capability,
         )
         if (verified.workspace_id != workspace_id or verified.run_id != run_id
                 or verified.project_ids != expected_project_ids or verified.session_id != session_id

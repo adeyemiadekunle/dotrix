@@ -347,6 +347,29 @@ async def test_fx_pipeline_persists_outputs_before_approval_handoff(fx, monkeypa
     assert len(done["outputs"]) == 1 and done["outputs"][0]["items"][0]["data"]["summary"] == "Feature spec ready"
 
 
+async def test_fx_automation_runs_on_fx_and_excludes_personal_preferences(fx, monkeypatch):
+    created = await fx.client.post(f"{fx.proj_base}/automations", headers=fx.headers, json={
+        "name": "Daily doc check", "agent": "auto",
+        "instructions": "Summarize recent docs", "schedule_hour": 0,
+    })
+    assert created.status_code == 201, created.text
+    auto_id = created.json()["id"]
+    seen_prompts: list[str] = []
+
+    def respond(request: dict[str, Any]):
+        seen_prompts.append(_sys_prompt(request))
+        return ("text", "Automation complete.")
+
+    with chat_server(respond) as url:
+        monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
+        ran = await fx.client.post(f"{fx.proj_base}/automations/{auto_id}/run", headers=fx.headers)
+    assert ran.status_code == 200, ran.text
+    run_id = ran.json()["last_run_id"]
+    run = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
+    assert run["chat_runtime"] == "fx" and run["status"] == "completed"
+    assert seen_prompts and "Use concise numbered answers." not in seen_prompts[0]
+
+
 async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_revocation(fx, monkeypatch):
     second_project = (await fx.client.post(
         f"{fx.ws_base}/projects", headers=fx.headers, json={"key": "FXS", "name": "Second"},

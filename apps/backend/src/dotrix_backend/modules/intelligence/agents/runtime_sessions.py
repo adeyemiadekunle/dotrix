@@ -87,8 +87,9 @@ class WorkspaceRuntimeScope:
 
 async def admit_workspace_runtime_run(
     session: AsyncSession, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
+    *, capability: str | None = None,
 ) -> tuple[AgentRun, list[Project]]:
-    """Validate a workspace-level run and every project in its scope, holding its row lock."""
+    """Validate a workspace-level run, its project visibility, and optionally its active capability."""
     run = await session.scalar(select(AgentRun).where(
         AgentRun.workspace_id == workspace_id, AgentRun.id == run_id,
     ).with_for_update())
@@ -107,8 +108,11 @@ async def admit_workspace_runtime_run(
     if any(project_id not in by_id for project_id in wanted):
         raise Forbidden("You can no longer see every project in this conversation")
     resolved = await AgentDefinitionRepository(session).resolve(workspace_id)
-    if not any(item.spec.handle == (run.agent or PM_HANDLE) for item in resolved):
+    current = next((item.spec for item in resolved if item.spec.handle == (run.agent or PM_HANDLE)), None)
+    if current is None:
         raise Forbidden("The run's agent is no longer available")
+    if capability is not None and not current.can(capability):
+        raise Forbidden("The agent no longer has this tool")
     if run.lease_expires_at <= datetime.now(UTC):
         raise Conflict("The run no longer owns this work")
     return run, [by_id[project_id] for project_id in wanted]
@@ -246,11 +250,11 @@ async def get_runtime_session(
 
 async def get_workspace_runtime_session(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
-    identity: RuntimeIdentity,
+    identity: RuntimeIdentity, capability: str | None = None,
 ) -> WorkspaceRuntimeScope:
-    """Find an existing workspace runtime binding for a new lease after rechecking project visibility."""
+    """Find an existing workspace runtime binding after rechecking project visibility and optional capability."""
     async def admit(session: AsyncSession, ws_id: uuid.UUID, r_id: uuid.UUID, tok: int) -> AgentRun:
-        return (await admit_workspace_runtime_run(session, ws_id, r_id, tok))[0]
+        return (await admit_workspace_runtime_run(session, ws_id, r_id, tok, capability=capability))[0]
 
     return await _get_session(
         sessions, workspace_id=workspace_id, run_id=run_id, token=token, identity=identity,
