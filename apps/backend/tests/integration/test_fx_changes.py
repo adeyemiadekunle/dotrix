@@ -553,12 +553,10 @@ async def test_explicit_deepagents_chat_runtime_is_rejected_for_new_interactive_
     """Explicit `chat_runtime='deepagents'` is rejected for new interactive project conversations while
     auto-routed supported personal-key runs start and continue on `fx`."""
     from apps.backend.tests.integration.test_runtime_tools import model_server
+    from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
 
     async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
-        def factory(*args, **kwargs):
-            return agent_script.factory(*args, **kwargs)
-
-        monkeypatch.setattr(fx.runner, "model_factory", factory)
+        monkeypatch.setattr(fx.runner, "model_factory", settings_model_factory(fx.runner.settings))
         with model_server() as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             started = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={

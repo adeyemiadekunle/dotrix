@@ -226,6 +226,11 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install the fx runtime's host
+        # The Kai runtime (@kunemi-group/kai) is on GitHub Packages: KAI_PACKAGES_TOKEN holds a token with read:packages.
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
+        run: npm ci --prefix packages/engine/src/dotrix_engine/runtimes/fx_host
       - run: pnpm --filter @dotrix/api-client build
       - name: Install the browser
         # --with-deps adds fonts with apt; when Ubuntu's mirror can't be reached that fails the job before any

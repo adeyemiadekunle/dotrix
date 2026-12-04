@@ -43,7 +43,7 @@ from dotrix_engine.permissions import DOCS, REVIEWER
 from dotrix_engine.web.note import note_path, render_note
 
 from .events import events_after
-from .llm import ModelNotAvailable
+from .llm import ModelNotAvailable, is_platform_model_factory
 from .models import (
     ACTIVE_STATUSES,
     AgentApproval,
@@ -219,6 +219,8 @@ class AgentService:
         run_key = await run_keys(
             self.session, self.runner.secrets, project.workspace_id, member.user_id
         )
+        scripted = not is_platform_model_factory(self.runner)
+        e2e_models = bool(getattr(getattr(self.runner, "settings", None), "e2e_models", False))
         if data.thread_id is not None:
             await self.session.scalar(select(Project).where(
                 Project.workspace_id == project.workspace_id, Project.id == project.id,
@@ -233,6 +235,10 @@ class AgentService:
             runtime = await self._thread_runtime(project.workspace_id, project.id, data.thread_id, member.user_id)
             if data.chat_runtime is not None and data.chat_runtime is not runtime:
                 raise RuntimeLocked("A conversation keeps the runtime it started with; start a new one to change it")
+            if not scripted and runtime is ChatRuntime.DEEPAGENTS:
+                raise Unprocessable(
+                    "This conversation used the retired DeepAgents runtime; start a new conversation to continue on Kai runtime"
+                )
             if data.model is not None and data.model != (model or project.model):
                 raise ModelLocked(
                     "A conversation keeps the model it started with; start a new conversation to use another"
@@ -256,14 +262,7 @@ class AgentService:
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
             if runtime is None:
-                from .fx_pilot import fx_supports_model
-
-                model_factory = getattr(self.runner, "model_factory", None)
-                scripted = model_factory is None or hasattr(model_factory, "__self__")
-                if not scripted and fx_supports_model(model, run_key.keys):
-                    runtime = ChatRuntime.FX
-                else:
-                    runtime = ChatRuntime.DEEPAGENTS
+                runtime = ChatRuntime.DEEPAGENTS if scripted else ChatRuntime.FX
         selected_plan = None
         if data.plan_id is not None and (data.work_mode is not WorkMode.BUILD or data.thread_id is None):
             raise Unprocessable("A selected plan requires Build mode and its existing conversation")
@@ -281,7 +280,7 @@ class AgentService:
         if runtime is ChatRuntime.FX:
             from .fx_pilot import validate_fx_pilot_model
 
-            validate_fx_pilot_model(model, keys)
+            validate_fx_pilot_model(model, keys, e2e_models=e2e_models)
         else:
             self.runner.model_factory(project, model, keys=keys)  # fail fast (503) if the model can't run
         now = _now()

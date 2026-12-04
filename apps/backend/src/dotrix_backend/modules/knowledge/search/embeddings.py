@@ -6,8 +6,11 @@ model or its key, search still works on keywords alone.
 from __future__ import annotations
 
 import logging
-from typing import Any, Protocol
+from typing import Protocol
 
+import httpx
+
+from dotrix_backend.core.model_providers import OWN_ENDPOINTS
 from dotrix_backend.core.settings import Settings
 
 from .models import EMBEDDING_DIMENSIONS
@@ -16,6 +19,9 @@ logger = logging.getLogger(__name__)
 
 # Roughly four characters per token: for usage logs (the providers don't report it here).
 CHARS_PER_TOKEN = 4
+_GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta"
+_GEMINI_BATCH_LIMIT = 100
+_EMBEDDING_TIMEOUT = httpx.Timeout(30.0)
 
 
 class Embedder(Protocol):
@@ -27,20 +33,104 @@ class Embedder(Protocol):
     async def embed_query(self, text: str) -> list[float]: ...
 
 
-class LangchainEmbedder:
-    """A langchain embeddings model for documents, and one set up for queries (Gemini ranks
-    better when told which is which)."""
+class OpenAIHttpEmbedder:
+    """OpenAI embeddings over HTTP without LangChain dependencies."""
 
-    def __init__(self, model: str, documents: Any, queries: Any, min_similarity: float) -> None:
+    def __init__(
+        self,
+        model: str,
+        model_name: str,
+        api_key: str,
+        min_similarity: float,
+        *,
+        base_url: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self.model = model
         self.min_similarity = min_similarity
-        self._documents, self._queries = documents, queries
+        self._model_name = model_name
+        self._api_key = api_key
+        self._base_url = (base_url or OWN_ENDPOINTS["openai"]).rstrip("/")
+        self._transport = transport
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        return await self._documents.aembed_documents(texts)
+        if not texts:
+            return []
+        async with httpx.AsyncClient(timeout=_EMBEDDING_TIMEOUT, transport=self._transport) as client:
+            response = await client.post(
+                f"{self._base_url}/embeddings",
+                headers={"Authorization": f"Bearer {self._api_key}"},
+                json={"model": self._model_name, "input": texts, "dimensions": EMBEDDING_DIMENSIONS},
+            )
+            response.raise_for_status()
+        items = sorted(response.json()["data"], key=lambda item: item["index"])
+        return [list(item["embedding"]) for item in items]
 
     async def embed_query(self, text: str) -> list[float]:
-        return await self._queries.aembed_query(text)
+        return (await self.embed_documents([text]))[0]
+
+
+class GeminiHttpEmbedder:
+    """Google Gemini embeddings over the v1beta REST API (`x-goog-api-key` header only)."""
+
+    def __init__(
+        self,
+        model: str,
+        model_name: str,
+        api_key: str,
+        min_similarity: float,
+        *,
+        base_url: str = _GEMINI_ENDPOINT,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.model = model
+        self.min_similarity = min_similarity
+        self._model_id = model_name.removeprefix("models/")
+        self._api_key = api_key
+        self._base_url = base_url.rstrip("/")
+        self._transport = transport
+
+    async def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        vectors: list[list[float]] = []
+        headers = {"x-goog-api-key": self._api_key}
+        async with httpx.AsyncClient(timeout=_EMBEDDING_TIMEOUT, transport=self._transport) as client:
+            for start in range(0, len(texts), _GEMINI_BATCH_LIMIT):
+                batch = texts[start : start + _GEMINI_BATCH_LIMIT]
+                response = await client.post(
+                    f"{self._base_url}/models/{self._model_id}:batchEmbedContents",
+                    headers=headers,
+                    json={
+                        "requests": [
+                            {
+                                "model": f"models/{self._model_id}",
+                                "content": {"parts": [{"text": text}]},
+                                "taskType": "RETRIEVAL_DOCUMENT",
+                                "outputDimensionality": EMBEDDING_DIMENSIONS,
+                            }
+                            for text in batch
+                        ]
+                    },
+                )
+                response.raise_for_status()
+                vectors.extend(list(item["values"]) for item in response.json()["embeddings"])
+        return vectors
+
+    async def embed_query(self, text: str) -> list[float]:
+        async with httpx.AsyncClient(timeout=_EMBEDDING_TIMEOUT, transport=self._transport) as client:
+            response = await client.post(
+                f"{self._base_url}/models/{self._model_id}:embedContent",
+                headers={"x-goog-api-key": self._api_key},
+                json={
+                    "model": f"models/{self._model_id}",
+                    "content": {"parts": [{"text": text}]},
+                    "taskType": "RETRIEVAL_QUERY",
+                    "outputDimensionality": EMBEDDING_DIMENSIONS,
+                },
+            )
+            response.raise_for_status()
+        return list(response.json()["embedding"]["values"])
 
 
 def build_embedder(settings: Settings, keys: dict[str, str] | None = None) -> Embedder | None:
@@ -54,29 +144,12 @@ def build_embedder(settings: Settings, keys: dict[str, str] | None = None) -> Em
         if not key:
             logger.debug("search: no personal key for %s; searching by keywords only", spec)
             return None
-        from langchain_google_genai import GoogleGenerativeAIEmbeddings
-
-        def gemini(task: str) -> Any:
-            return GoogleGenerativeAIEmbeddings(
-                model=name,
-                google_api_key=key,
-                task_type=task,
-                output_dimensionality=EMBEDDING_DIMENSIONS,
-            )
-
-        return LangchainEmbedder(
-            spec, gemini("RETRIEVAL_DOCUMENT"), gemini("RETRIEVAL_QUERY"), settings.embedding_min_similarity
-        )
+        return GeminiHttpEmbedder(spec, name, key, settings.embedding_min_similarity)
     if provider == "openai":
         key = (keys or {}).get("openai")
         if not key:
             logger.debug("search: no personal key for %s; searching by keywords only", spec)
             return None
-        from langchain_openai import OpenAIEmbeddings
-
-        from dotrix_backend.core.model_providers import OWN_ENDPOINTS
-
-        model = OpenAIEmbeddings(model=name, api_key=key, base_url=OWN_ENDPOINTS["openai"], dimensions=EMBEDDING_DIMENSIONS)
-        return LangchainEmbedder(spec, model, model, settings.embedding_min_similarity)
+        return OpenAIHttpEmbedder(spec, name, key, settings.embedding_min_similarity)
     logger.warning("search: embedding model %r isn't supported (google_genai or openai); keywords only", spec)
     return None

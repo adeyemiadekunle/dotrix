@@ -784,6 +784,7 @@ class AgentRunner:
                     checkpoints=approval is not ApprovalMode.AUTO,
                     specialist_history_prefix=specialist_history_prefix,
                     specialist_results=specialist_results,
+                    e2e_models=bool(getattr(self.settings, "e2e_models", False)),
                 )
                 reported = turn.usage or {}
                 if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
@@ -1143,6 +1144,7 @@ class AgentRunner:
                 turn = await run_fx_workspace_turn(
                     self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
                     secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
+                    e2e_models=bool(getattr(self.settings, "e2e_models", False)),
                 )
                 reported = turn.usage or {}
                 usage.input_tokens = int(reported.get("input_tokens", 0))

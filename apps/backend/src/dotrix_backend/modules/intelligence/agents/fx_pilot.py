@@ -63,6 +63,7 @@ from .board_tools import board_instructions
 from .chat_inputs import accepted, steering
 from .context import build_context_pack
 from .delegation import DelegationService
+from .e2e_fx import ensure_e2e_fx_endpoint
 from .graph_tools import GRAPH_TOOLS_GUIDE
 from .guidance import project_rules
 from .knowledge_tools import KNOWLEDGE_TOOLS_GUIDE
@@ -100,12 +101,13 @@ from .workspace_runs import (
     read_only_specialist,
 )
 
-# These are fixed platform endpoints, not URLs supplied by a model or browser. Anthropic's is its
-# OpenAI-compatible endpoint (checked with libfx 0.0.16 on Claude Haiku 5.5, 2026-10-30: tools, follow-ups,
-# steering, and a journal reopened and retried by a fresh host). Google's needs its own check first.
+# These are fixed platform endpoints, not URLs supplied by a model or browser. Anthropic and Google use
+# their official OpenAI-compatible Chat Completions endpoints (Anthropic checked with libfx 0.0.16 on
+# Claude Haiku 5.5, 2026-10-30; Google Gemini OpenAI-compatible live check tracked separately).
 _FX_ENDPOINTS = {
     "openai": "https://api.openai.com/v1",
     "anthropic": "https://api.anthropic.com/v1",
+    "google_genai": "https://generativelanguage.googleapis.com/v1beta/openai",
     **{name: provider.base_url for name, provider in PROVIDERS.items() if provider.base_url},
 }
 # A run is bound to the libfx artifact the host pins (runtimes/fx.py LIBFX_ARTIFACTS); a run bound to
@@ -163,10 +165,21 @@ class _Connection:
     model: str
     base_url: str
     api_key: str = field(repr=False)
+    digest_url: str | None = None
 
 
-def _connection(model: str, keys: dict[str, str]) -> _Connection:
+def _connection(model: str, keys: dict[str, str], *, e2e_models: bool = False) -> _Connection:
     provider, separator, name = model.partition(":")
+    if separator and provider == "e2e":
+        if not e2e_models:
+            raise ModelUnavailable("Test models need DOTRIX_E2E_MODELS=true (end-to-end tests only)")
+        resolved = name or "rules"
+        return _Connection(
+            resolved,
+            ensure_e2e_fx_endpoint(),
+            "e2e-test-key",
+            digest_url=f"https://e2e.dotrix.invalid/{resolved}",
+        )
     url = _FX_ENDPOINTS.get(provider)
     if not separator or not name or not url:
         raise ModelUnavailable("The fx read-only pilot requires an OpenAI-compatible personal model provider")
@@ -214,15 +227,17 @@ def fx_pilot_providers() -> list[str]:
     return sorted(_FX_ENDPOINTS)
 
 
-def fx_supports_model(model: str | None, keys: dict[str, str]) -> bool:
+def fx_supports_model(model: str | None, keys: dict[str, str], *, e2e_models: bool = False) -> bool:
     """Whether `model` uses an fx-compatible provider that has a configured personal key."""
     provider, separator, name = (model or "").partition(":")
+    if e2e_models and separator and name and provider == "e2e":
+        return True
     return bool(separator and name and _FX_ENDPOINTS.get(provider) and keys.get(provider))
 
 
-def validate_fx_pilot_model(model: str, keys: dict[str, str]) -> None:
+def validate_fx_pilot_model(model: str, keys: dict[str, str], *, e2e_models: bool = False) -> None:
     """Reject an unsupported provider or missing personal key before a run is queued."""
-    _connection(model, keys)
+    _connection(model, keys, e2e_models=e2e_models)
 
 
 # Runs whose turn this process is working on. The lease fences other workers off; this stops a second
@@ -424,6 +439,7 @@ async def _turn(
     extra_tools: list | None = None, result_sink: ResultSink | None = None,
     stage_sink: StageSink | None = None, checkpoints: bool = True,
     specialist_history_prefix: str | None = None, specialist_results: list[dict[str, Any]] | None = None,
+    e2e_models: bool = False,
 ) -> TurnResult:
     """Run (or resume) one fx turn for an admitted project run."""
     session_id = f"fx-pilot-{uuid.uuid4().hex}"
@@ -470,7 +486,7 @@ async def _turn(
         elif coding_outcome or briefing:
             spec = read_only(spec)
         keys = (await run_keys(session, secrets, workspace_id, run.requested_by_id)).keys
-        connection = _connection(run.model, keys)
+        connection = _connection(run.model, keys, e2e_models=e2e_models)
         from .skill_snapshots import for_role, pin
 
         skill_snapshot = await pin(session, run, secrets)
@@ -696,7 +712,7 @@ async def _turn(
 
     config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
     identity = RuntimeIdentity("fx", _DURABLE_VERSION if durable else _VERSION, fx_configuration_digest(
-        config, model=connection.model, base_url=connection.base_url,
+        config, model=connection.model, base_url=connection.digest_url or connection.base_url,
     ))
 
     async def authorize(capability: str | None = None) -> None:
@@ -791,6 +807,7 @@ def _workspace_doc_tools(
 async def _workspace_turn(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
     secrets: Secrets, embedder: Embedder | None = None, on_event: EventHandler | None = None,
+    e2e_models: bool = False,
 ) -> TurnResult:
     """Run (or resume) one read-only fx turn for an admitted workspace cross-project run."""
     session_id = f"fx-workspace-{uuid.uuid4().hex}"
@@ -820,7 +837,7 @@ async def _workspace_turn(
             specs = with_preferences(specs, preferences, person.display_name if person else "the person")
         spec = read_only(next(item for item in specs if item.handle == handle))
         keys = (await run_keys(session, secrets, workspace_id, run.requested_by_id)).keys
-        connection = _connection(model, keys)
+        connection = _connection(model, keys, e2e_models=e2e_models)
 
         if existing is not None and existing.encrypted_context:
             snapshot = json.loads(secrets.decrypt(existing.encrypted_context))
@@ -868,7 +885,7 @@ async def _workspace_turn(
 
     config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
     identity = RuntimeIdentity("fx", _VERSION, fx_configuration_digest(
-        config, model=connection.model, base_url=connection.base_url,
+        config, model=connection.model, base_url=connection.digest_url or connection.base_url,
     ))
     expected_project_ids = tuple(project.id for project in projects)
 

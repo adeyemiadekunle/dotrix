@@ -32,6 +32,7 @@ from dotrix_backend.modules.workspace.workspaces.repository import MembershipRep
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult, SpecialistTask
 
 from .events import add_event
+from .llm import is_platform_model_factory
 from .models import (
     AgentApproval,
     AgentRun,
@@ -188,8 +189,8 @@ class DelegationService:
             from .fx_pilot import fx_supports_model
             from .model_routing import specialist_model
 
-            model_factory = getattr(self.runner, "model_factory", None)
-            scripted = model_factory is None or hasattr(model_factory, "__self__")
+            scripted = not is_platform_model_factory(self.runner)
+            e2e_models = bool(getattr(settings, "e2e_models", False))
             keys = (
                 (await run_keys(session, self.runner.secrets, workspace_id, parent.requested_by_id)).keys
                 if parent.chat_runtime is ChatRuntime.FX and not scripted and parent.requested_by_id is not None
@@ -203,7 +204,9 @@ class DelegationService:
                 chosen_model = specialist_model(project, parent, task, specs[task.agent], preference)
                 child_runtime = (
                     ChatRuntime.FX
-                    if parent.chat_runtime is ChatRuntime.FX and not scripted and fx_supports_model(chosen_model, keys)
+                    if parent.chat_runtime is ChatRuntime.FX and not scripted and fx_supports_model(
+                        chosen_model, keys, e2e_models=e2e_models,
+                    )
                     else ChatRuntime.DEEPAGENTS
                 )
                 if continuity and not task.changes_project and task.agent not in sessions:
