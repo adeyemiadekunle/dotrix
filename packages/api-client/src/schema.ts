@@ -7733,6 +7733,11 @@ export interface components {
              * @description Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read
              */
             helper?: ("explorer" | "tester" | "triage" | "reviewer") | null;
+            /**
+             * Thread Id
+             * @description Optional conversation thread in this project to link this coding session to
+             */
+            thread_id?: string | null;
         };
         /** CodingRunRead */
         CodingRunRead: {
@@ -11009,6 +11014,12 @@ export interface components {
              */
             automatic_model_routing: boolean;
             /**
+             * Unified Conversation
+             * @description Unified project conversation workflow is enabled for this project.
+             * @default false
+             */
+            unified_conversation: boolean;
+            /**
              * Specialist Model
              * @description The specialists' and summaries' model; null means the project's model
              */
@@ -11125,6 +11136,11 @@ export interface components {
              * @description true archives it (out of the sidebar and Projects, kept as it is), false restores it
              */
             archived?: boolean | null;
+            /**
+             * Unified Conversation
+             * @description Enable the unified project Conversation tab with inline Kai coding run cards.
+             */
+            unified_conversation?: boolean | null;
         };
         /** PublicationDocumentRef */
         PublicationDocumentRef: {
@@ -12462,6 +12478,11 @@ export interface components {
              * @description Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read
              */
             helper?: ("explorer" | "tester" | "triage" | "reviewer") | null;
+            /**
+             * Thread Id
+             * @description Optional conversation thread in this project to link this coding session to
+             */
+            thread_id?: string | null;
             /**
              * Base Branch
              * @description Existing GitHub branch; defaults to the repository's default
@@ -22910,6 +22931,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                project_id?: string | null;
             };
             header?: never;
             path: {

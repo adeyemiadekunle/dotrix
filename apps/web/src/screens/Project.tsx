@@ -14,6 +14,7 @@ import { D, canSee, projByKey } from "../data/store";
 import { isLive, live } from "../data/live";
 import { useProjectTasks } from "../data/tasks";
 import type { Project as P } from "../data/types";
+import { ProjectConversation } from "../features/chat";
 import { LCOLS, ListView } from "../features/tasks";
 import { applyView, groupTasks, viewOf, ViewToolbar } from "../shell/viewEngine";
 import { AvStack, Empty, PIcon } from "../ui/helpers";
@@ -143,6 +144,7 @@ export function Project() {
       ) : (
         <GitHubIssueImport scope={isLive() && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined} projectKey={p.key} />
       );
+  else if (tab === "conversation") body = <ProjectConversation key={p.id} p={p} />;
   else if (tab === "overview") body = <ProjectOverview p={p} />;
   else if (tab === "knowledge")
     body = (
@@ -178,10 +180,12 @@ export function Project() {
           </button>
           <span className="sp" />
           <div className="row" style={{ gap: 4 }}>
-            <ActionButton className="btn btn-secondary btn-sm hide-m" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
-              <Ic n="message-square" s={13} />
-              Ask in Chat
-            </ActionButton>
+            {!p.unifiedConversation && (
+              <ActionButton className="btn btn-secondary btn-sm hide-m" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
+                <Ic n="message-square" s={13} />
+                Ask in Chat
+              </ActionButton>
+            )}
             {!personal() && (
               <>
                 <button className="row" onClick={() => share(p.id)} aria-label="Members" style={{ gap: 0 }}>
@@ -205,7 +209,7 @@ export function Project() {
           </div>
         </div>
         <nav className="tabs" aria-label="Project views">
-          {PTABS.map(([k, n, i]) => (
+          {(p.unifiedConversation ? ([["conversation", "Conversation", "message-square"], ...PTABS] as [string, string, string][]) : PTABS).map(([k, n, i]) => (
             <button
               key={k}
               aria-current={tab === k ? "page" : undefined}

@@ -1,14 +1,33 @@
 # Dotrix: One project conversation, one run model
 
-**Status:** Proposed implementation plan  
+**Status:** Active implementation plan (PR 1 in progress)  
 **Suggested repository path:** `plans/unified-project-conversation.md`  
-**Starting point:** Architecture reviewed on `staging` at `0998c57`. Recheck package paths on the implementation branch before opening the first PR.
+**Starting point:** Architecture V2 completed on `staging` at `580e8a81`.
 
 ## 1. Product decision
 
 Give every project **one primary conversation**. Nova remains the chief of staff: it answers questions, draws on project context, delegates work, and combines the results. Kai remains the coding specialist. Code becomes a run inside the conversation rather than a separate place users have to start from.
 
 A user should be able to ask Nova to fix a flaky test, see Kai's progress, inspect its terminal and diff, give any required approval, and read Nova's final summary without leaving the conversation. Advanced actions can still open a full-screen run detail view with a shareable link.
+
+### Management by exception
+
+Instead of managing multiple separate chats and polling tabs, the user works with **one project brief**, **autonomous child sessions underneath**, and **human attention reserved strictly for decisions and blockers**:
+
+| Capability | Existing foundation on `staging` | Unified rollout path |
+| --- | --- | --- |
+| **Brief once** | Multiple threads per project + separate `/codes` sidebar | **PR 1:** Project `Conversation` tab with an inline Kai coding run card (diff, terminal, files, approvals) replacing separate Chat/Code juggling. |
+| **Split into full child sessions** | `DelegationService` (`delegation.py`) DAG of specialist runs with `depends_on`; Kai isolated sessions with branch, diff, terminal, checkpoint | **PR 2 (`spawn`) → Post-PR 3 (Swarm):** Prove 1 child coding session first (`spawn`), then lift concurrency to N parallel child sessions (`SliceWorkspaceSpec`), each inspectable on demand. |
+| **Report back on blockers** | `sync_coding_outcomes` (`coding_outcomes.py`) routes `CHANGES_READY`, `RECOVERY_REQUIRED`, `PR_OPENED`, `FAILED`, and Juno reviews; Kai supports `awaiting_approval` and questions | **PR 2–3:** Unify blockers into one typed escalation contract (`approval.required`, `question.asked`, `check.failed`, `recovery_required`, `ready_for_review`) inline on the project conversation and in Inbox. |
+| **Step in only when needed** | Manual / Accept-edits / Auto modes, Inbox, and steering/queueing | **Quiet-by-default UX:** Fold routine progress into compact status badges on the project timeline; notify only on blockers or completed milestones. |
+
+#### Three design guardrails
+
+1. **One cheap checkpoint before fan-out ("Brief → Split → Go"):** When a brief is non-trivial, Nova proposes the thread split (`ConversationPlan`: scope, dependencies, acceptance criteria) for one-click launch before spinning up coding sandboxes, preventing wasted personal BYOK tokens on wrong assumptions.
+2. **Prevent parallel coding sessions from colliding on the same files:** Read/research/spec/review threads run freely in parallel. Parallel coding threads must either own disjoint file areas, stack via `depends_on`, or serialize overlapping writers so one brief never produces conflicting PRs.
+3. **Two depths of stepping in:**
+   - **Inline (90% of interventions):** Answer a question or click Approve/Reject directly on the blocker/run card inside the project conversation (or Inbox); the child session resumes immediately.
+   - **Full session (10% of interventions):** Open the child session view (`Open in Code`) to inspect full terminal output, repository tree, diffs, or steer Kai directly — then return to the project conversation.
 
 **Important boundary:** unify orchestration, not runtimes. Simple answers and planning do not need a sandbox. Kai and other code-capable specialists use the existing coding adapters when a task needs a checkout, shell, or build. A coding-only engine should not become a dependency of ordinary chat. Retire the **separate chat orchestration path**, not the ability to call an LLM and stream a conversational response.
 

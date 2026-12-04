@@ -32,4 +32,6 @@ export { SessionDetails, modeName } from "./components/SessionDetails";
 export { BUSY, ComposerModel, SAMPLE_COMPOSER_MODELS, SAMPLE_EFFORTS, STATUS, SessionRow, WhereItCodes, openCoding } from "./components/SessionShared";
 export { SharedCodingOutcomes } from "./components/SharedCodingOutcomes";
 export { SessionMenu } from "./components/SessionMenu";
+export { EmbeddedCodingRunCard } from "./components/EmbeddedCodingRunCard";
+export { InlineCodingLauncher } from "./components/InlineCodingLauncher";
 export { ChangeList, CommandList, FileTree, FilesEmpty } from "./components/TurnViews";

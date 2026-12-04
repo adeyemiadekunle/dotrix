@@ -86,6 +86,8 @@ class Project(UUIDPrimaryKeyMixin, TimestampMixin, WorkspaceScopedMixin, Base):
     specialist_model: Mapped[str | None] = mapped_column(String(100))
     # Opt-in host routing: protect architecture/review and project-changing work.
     automatic_model_routing: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Per-project opt-in for the unified project Conversation tab (hides separate project Chat button).
+    unified_conversation: Mapped[bool] = mapped_column(default=False, server_default="false")
     # This project's network policy (coding/network.py): the hosts its new coding sessions pin, within the
     # workspace's limit.
     sandbox_network: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))

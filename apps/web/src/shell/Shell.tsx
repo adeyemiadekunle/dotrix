@@ -336,8 +336,8 @@ function Sidebar() {
                   className={`sitem ${on ? "on" : ""}`}
                   role="link"
                   tabIndex={0}
-                  onClick={() => go("project", { id: p.key })}
-                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key })}
+                  onClick={() => go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
+                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     openPop(e.currentTarget, "ctx", { ctx: "project", id: p.id });
@@ -397,6 +397,7 @@ function Sidebar() {
                 <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
                   {(
                     [
+                      ...(p.unifiedConversation ? ([["conversation", "Conversation", "message-square"]] as const) : []),
                       ["board", "Board", "square-kanban"],
                       ["list", "List", "list"],
                       ["knowledge", "Knowledge", "book-open"],

@@ -332,6 +332,22 @@ class CodingService:
         run.plan_id = plan.id
         run.brief = with_task(run.brief, "## Selected implementation plan\n" + html.escape(json.dumps(snapshot, ensure_ascii=False)))
 
+    async def _verify_thread_access(self, access: ProjectAccess, thread_id: uuid.UUID) -> uuid.UUID:
+        from dotrix_backend.modules.intelligence.agents.models import AgentRun
+
+        found = await self.session.scalar(
+            select(AgentRun.id).where(
+                AgentRun.workspace_id == access.project.workspace_id,
+                AgentRun.project_id == access.project.id,
+                AgentRun.thread_id == thread_id,
+                AgentRun.requested_by_id == access.member.user_id,
+                AgentRun.parent_run_id.is_(None),
+            ).order_by(AgentRun.orchestration.desc(), AgentRun.created_at.desc()).limit(1)
+        )
+        if found is None:
+            raise NotFound("Conversation not found")
+        return found
+
     async def start(
         self, access: ProjectAccess, key: str, data: CodingRunCreate, *,
         thread_id: uuid.UUID | None = None, plan_id: uuid.UUID | None = None,
@@ -342,11 +358,17 @@ class CodingService:
         that conversation, and the plan version it builds from."""
         if data.work_mode == "plan" and data.location is CodingLocation.LOCAL:
             raise Unprocessable("Plan mode requires a platform sandbox with read-only enforcement")
-        if thread_id:
+        effective_thread_id = thread_id or data.thread_id
+        resolved_origin_run_id = origin_run_id
+        if thread_id is None and data.thread_id is not None:
+            verified_run_id = await self._verify_thread_access(access, data.thread_id)
+            if resolved_origin_run_id is None:
+                resolved_origin_run_id = verified_run_id
+        if effective_thread_id:
             await self.session.scalar(select(Project).where(Project.workspace_id == access.member.workspace_id,
                                                            Project.id == access.project.id).with_for_update())
             busy = await self.session.scalar(select(CodingRun.id).where(
-                CodingRun.workspace_id == access.member.workspace_id, CodingRun.thread_id == thread_id,
+                CodingRun.workspace_id == access.member.workspace_id, CodingRun.thread_id == effective_thread_id,
                 CodingRun.status.in_(ACTIVE)).limit(1))
             if busy:
                 raise CodingBusy("Kai already has an active turn in this conversation")
@@ -357,8 +379,8 @@ class CodingService:
                                  requested_agent=data.agent, requested_model=data.model, effort=data.effort)
         run.work_mode = data.work_mode
         self._ask_helper(run, data.helper)
-        run.thread_id, run.plan_id = thread_id, plan_id
-        run.origin_run_id = origin_run_id
+        run.thread_id, run.plan_id = effective_thread_id, plan_id
+        run.origin_run_id = resolved_origin_run_id
         await self._attach_plan(access, run, plan_id)
         return await self._settle(access, run)
 
@@ -366,6 +388,14 @@ class CodingService:
         if data.work_mode == "plan" and data.location is CodingLocation.LOCAL:
             raise Unprocessable("Plan mode requires a platform sandbox with read-only enforcement")
         await ProjectRepository(self.session).get(access.project.workspace_id, access.project.id, for_update=True)
+        resolved_origin_run_id: uuid.UUID | None = None
+        if data.thread_id is not None:
+            resolved_origin_run_id = await self._verify_thread_access(access, data.thread_id)
+            busy = await self.session.scalar(select(CodingRun.id).where(
+                CodingRun.workspace_id == access.member.workspace_id, CodingRun.thread_id == data.thread_id,
+                CodingRun.status.in_(ACTIVE)).limit(1))
+            if busy:
+                raise CodingBusy("Kai already has an active turn in this conversation")
         await self._require_location(access.project, access.member.user_id, data.location)
         source_sha = await self._require_base(access.project, data.base_branch)
         note = data.note.strip()
@@ -376,6 +406,8 @@ class CodingService:
             base_branch=data.base_branch, source_sha=source_sha,
         )
         run.work_mode = data.work_mode
+        run.thread_id = data.thread_id
+        run.origin_run_id = resolved_origin_run_id
         self._ask_helper(run, data.helper)
         return await self._settle(access, run)
 

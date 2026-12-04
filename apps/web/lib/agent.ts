@@ -144,11 +144,16 @@ export function useThread(scope: Scope | undefined, threadId: string | null) {
   });
 }
 
-/** Every conversation in the workspace's projects you can see, most recently active first (Chat). */
-export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true) {
+/** Every conversation in the workspace's projects you can see (optionally scoped to one project), most recently active first. */
+export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true, projectId?: string) {
   return useQuery({
-    queryKey: ["threads", workspaceId],
-    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/threads", { params: { path: { workspace_id: workspaceId! } } })),
+    queryKey: projectId ? ["threads", workspaceId, projectId] : ["threads", workspaceId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/threads", {
+          params: { path: { workspace_id: workspaceId! }, query: projectId ? { project_id: projectId } : undefined },
+        }),
+      ),
     enabled: Boolean(workspaceId) && enabled,
     refetchInterval: 20_000,
   });

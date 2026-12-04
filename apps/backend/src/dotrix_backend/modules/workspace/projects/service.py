@@ -149,6 +149,14 @@ class ProjectService:
         if data.archived is not None and data.archived != (project.archived_at is not None):
             project.archived_at = datetime.now(UTC) if data.archived else None
             self._audit(actor, project, "project.archived" if data.archived else "project.restored")
+        if data.unified_conversation is not None and data.unified_conversation != project.unified_conversation:
+            project.unified_conversation = data.unified_conversation
+            self._audit(
+                actor,
+                project,
+                "project.unified_conversation_changed",
+                **{"from": not data.unified_conversation, "to": data.unified_conversation},
+            )
         if "repo_url" in data.model_fields_set and data.repo_url != project.repo_url:
             if data.repo_url and (
                 taken := [p for p in await self.projects.list(project.workspace_id, repo_url=data.repo_url)

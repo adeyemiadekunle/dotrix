@@ -72,6 +72,10 @@ class CodingRunCreate(BaseModel):
     helper: Literal["explorer", "tester", "triage", "reviewer"] | None = Field(default=None, description=(
         "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the "
         "request and reports what it found. A Plan turn takes only those that read"))
+    thread_id: uuid.UUID | None = Field(
+        default=None,
+        description="Optional conversation thread in this project to link this coding session to",
+    )
 
 
 class StandaloneCodingCreate(CodingRunCreate):
