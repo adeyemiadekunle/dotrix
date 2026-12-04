@@ -1,6 +1,6 @@
 # Dotrix: One project conversation, one run model
 
-**Status:** Active implementation plan (PR 1 under review; PR 2 implemented in branch)  
+**Status:** Active implementation plan (PR 1 merged `991fdb67`; PR 2 in progress)  
 **Suggested repository path:** `plans/unified-project-conversation.md`  
 **Starting point:** Architecture V2 completed on `staging` at `580e8a81`.
 
