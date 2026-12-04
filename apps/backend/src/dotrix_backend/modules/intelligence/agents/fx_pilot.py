@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import asyncio
 import html
+import inspect
 import json
 import uuid
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import and_, or_, select
@@ -64,7 +66,15 @@ from .graph_tools import GRAPH_TOOLS_GUIDE
 from .guidance import project_rules
 from .knowledge_tools import KNOWLEDGE_TOOLS_GUIDE
 from .llm import ModelUnavailable
-from .models import AgentRun, AgentRuntimeBinding, ChatInput, RunKind, RunStatus, WorkMode
+from .models import (
+    AgentRun,
+    AgentRuntimeBinding,
+    AgentRuntimeCall,
+    ChatInput,
+    RunKind,
+    RunStatus,
+    WorkMode,
+)
 from .runtime_journal import RuntimeJournal
 from .runtime_sessions import (
     RuntimeIdentity,
@@ -567,7 +577,59 @@ async def _turn(
                 lambda: authorize(), idempotent=True,
             ))
         if output and result_sink is not None:
-            tools.append(_wrap_read_tool(result_tool(output, result_sink), lambda: authorize(), idempotent=False))
+            from .fx_tools import CUT_OFF, call_key
+
+            captured: list[tuple[str, list[dict[str, Any]]]] = []
+            rt = result_tool(output, lambda s, items: captured.append((s, items)))
+
+            async def submit_output(arguments: dict, context: RuntimeToolContext) -> Any:
+                if context.session_id != session_id or not context.execution_id:
+                    raise Forbidden("This result submission has no bound runtime call")
+                await authorize()
+                captured.clear()
+                reply = await rt.ainvoke(arguments)
+                await authorize()
+                if not captured:
+                    return reply
+                key = call_key(context.execution_id, rt.name, arguments)
+                async with sessions() as claim_session:
+                    await admit_runtime_run(claim_session, workspace_id, run_id, token)
+                    existing_call = await claim_session.scalar(select(AgentRuntimeCall).where(
+                        AgentRuntimeCall.workspace_id == workspace_id,
+                        AgentRuntimeCall.run_id == run_id,
+                        AgentRuntimeCall.execution_id == key,
+                    ))
+                    if existing_call is not None:
+                        if existing_call.tool != rt.name:
+                            raise Forbidden("This runtime call was a different result submission")
+                        return (
+                            json.loads(secrets.decrypt(existing_call.encrypted_result))
+                            if existing_call.encrypted_result
+                            else {"error": CUT_OFF}
+                        )
+                    claim_session.add(AgentRuntimeCall(
+                        workspace_id=workspace_id, run_id=run_id, execution_id=key, tool=rt.name,
+                        started_at=datetime.now(UTC),
+                    ))
+                    await claim_session.commit()
+                for schema_name, items in captured:
+                    saved = result_sink(schema_name, items)
+                    if inspect.isawaitable(saved):
+                        await saved
+                async with sessions() as done_session:
+                    done_call = await done_session.scalar(select(AgentRuntimeCall).where(
+                        AgentRuntimeCall.workspace_id == workspace_id,
+                        AgentRuntimeCall.run_id == run_id,
+                        AgentRuntimeCall.execution_id == key,
+                    ).with_for_update())
+                    assert done_call is not None
+                    done_call.encrypted_result = secrets.encrypt(json.dumps(reply, default=str))
+                    done_call.finished_at = datetime.now(UTC)
+                    await done_session.commit()
+                return reply
+
+            tools.append(RuntimeTool(rt.name, rt.description, _tool_schema(rt),
+                                     idempotent=False, writes=False, execute_scoped=submit_output))
         if child:
             async def submit_specialist_result(**fields):
                 await authorize()

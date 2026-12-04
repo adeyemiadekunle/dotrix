@@ -96,7 +96,9 @@ def chat_server(respond):
 async def fx(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script):  # noqa: F811
     """Inline test app with a plain function `model_factory` so service.py auto-routes to fx."""
     existing, sessions, secrets = nova_pilot_world
-    settings = db_client._transport.app.state.settings
+    settings = db_client._transport.app.state.settings.model_copy(
+        update={"default_model": "openai:test-model", "models": ["openai:test-model"]},
+    )
     app = create_app(settings)
     app.state.sessionmaker, app.state.secrets, app.state.checkouts = sessions, secrets, checkouts
     app.dependency_overrides[get_email_sender] = lambda: outbox
@@ -260,12 +262,12 @@ async def test_fx_reviewer_pipeline_reports_stages_and_findings(fx, monkeypatch)
 
     with chat_server(respond) as url:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
-        res = await fx.client.post(f"{fx.proj_base}/issues/{key}/review", headers=fx.headers)
+        res = await fx.client.post(f"{fx.base}/issues/{key}/review", headers=fx.headers)
     assert res.status_code == 202, res.text
     run = res.json()
     assert run["chat_runtime"] == "fx" and run["status"] == "completed" and run["agent"] == "reviewer"
-    assert run["outputs"] and run["outputs"][0]["schema_name"] == "finding"
-    assert run["outputs"][0]["items"][0]["title"] == "Missing verification"
+    assert run["outputs"] and run["outputs"][0]["kind"] == "finding"
+    assert run["outputs"][0]["items"][0]["data"]["title"] == "Missing verification"
 
 
 async def test_fx_direct_specialist_and_checkpoint_steer(fx, monkeypatch):
@@ -310,6 +312,41 @@ async def test_fx_direct_specialist_and_checkpoint_steer(fx, monkeypatch):
     assert "Product overview ready." in prod.json()["reply"]
 
 
+async def test_fx_pipeline_persists_outputs_before_approval_handoff(fx, monkeypatch):
+    def respond(request: dict[str, Any]):
+        tools_seen = _tool_msgs(request)
+        if len(tools_seen) == 0:
+            return ("call", "submit_result", {"items": [{
+                "path": "requirements/feature.md", "summary": "Feature spec ready", "stories": [],
+            }]})
+        if len(tools_seen) == 1:
+            return ("call", "write_file", {
+                "file_path": "/dotrix/requirements/feature.md", "content": "# Feature\n\nSpec body.\n",
+            })
+        return ("text", "Spec recorded and written.")
+
+    with chat_server(respond) as url:
+        monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
+        asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+            "message": "Spec and write requirements/feature.md", "agent": "product",
+        })
+        assert asked.status_code == 202, asked.text
+        paused = asked.json()
+        assert paused["chat_runtime"] == "fx" and paused["status"] == "awaiting_approval"
+        assert len(paused["outputs"]) == 1 and paused["outputs"][0]["kind"] == "spec"
+        [approval] = paused["approvals"]
+        assert approval["tool"] == "write_file" and approval["agent"] == "product"
+
+        decided = await fx.client.post(f"{fx.base}/runs/{paused['id']}/decisions", headers=fx.headers, json={
+            "decisions": [{"approval_id": approval["id"], "decision": "approve"}],
+        })
+        assert decided.status_code == 200, decided.text
+
+    done = (await fx.client.get(f"{fx.base}/runs/{paused['id']}", headers=fx.headers)).json()
+    assert done["status"] == "completed"
+    assert len(done["outputs"]) == 1 and done["outputs"][0]["items"][0]["data"]["summary"] == "Feature spec ready"
+
+
 async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_revocation(fx, monkeypatch):
     second_project = (await fx.client.post(
         f"{fx.ws_base}/projects", headers=fx.headers, json={"key": "FXS", "name": "Second"},
@@ -335,7 +372,7 @@ async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_re
 
     with chat_server(respond) as url:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
-        res = await fx.client.post(f"{fx.ws_base}/agent/runs", headers=fx.headers, json={
+        res = await fx.client.post(f"{fx.ws_base}/conversations/runs", headers=fx.headers, json={
             "message": "Summarize both projects",
             "project_ids": [str(fx.existing.project_id), second_project["id"]],
         })
@@ -352,7 +389,7 @@ async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_re
         id=uuid7(), workspace_id=fx.existing.workspace_id, project_id=None,
         project_ids=[fx.existing.project_id], thread_id=uuid7(), kind=RunKind.CHAT,
         status=RunStatus.RUNNING, source="user", message="Check projects",
-        conversation_model=fx.existing.conversation_model, model=fx.existing.conversation_model,
+        conversation_model="openai:test-model", model="openai:test-model",
         chat_runtime=ChatRuntime.FX, requested_by_id=fx.existing.requested_by_id,
         lease_token=1, lease_expires_at=now + timedelta(minutes=5), created_at=now, updated_at=now,
     )

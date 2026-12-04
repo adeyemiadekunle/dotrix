@@ -761,6 +761,10 @@ class AgentRunner:
                     usage.web = run_web.usage
                 fx_code_tools, fx_code_context = (None, "") if briefing else await self._code(workspace_id, project_id, "")
                 extra_tools = self._repo_mode_tools(workspace_id, project_id, run_id, fx_code_tools) if mode == REPO_MODE else None
+
+                async def save_fx_output(schema: str, items: list[dict[str, Any]]) -> None:
+                    await self._save_outputs(run_id, speaker, [(schema, items)])
+
                 turn = await run_fx_nova_pilot(
                     self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
                     secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
@@ -775,7 +779,7 @@ class AgentRunner:
                         approval=approval, jobs=self.jobs, github=self.github,
                     ),
                     extra_tools=extra_tools,
-                    result_sink=lambda schema, items: results.append((schema, items)),
+                    result_sink=save_fx_output,  # type: ignore[arg-type]
                     stage_sink=usage.enter_stage,
                     checkpoints=approval is not ApprovalMode.AUTO,
                     specialist_history_prefix=specialist_history_prefix,
@@ -800,8 +804,6 @@ class AgentRunner:
                 usage.output_tokens = int(reported.get("output_tokens", 0))
                 usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
                 await recording.flush()
-                if results:
-                    await self._save_outputs(run_id, speaker, results)
                 await self._finish(
                     run_id, {"messages": [AIMessage(content=turn.text)]}, usage, speaker=speaker,
                     specialist_result=specialist_results[-1] if specialist_results else None,
