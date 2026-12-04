@@ -24,6 +24,10 @@ class OperationsSnapshot(BaseModel):
     email_permanent_failures_today: int = 0
     first_nova_event_samples_today: int = 0
     first_nova_event_mean_ms_today: float | None = None
+    run_dispatches_published_today: int = 0
+    conversation_leases_expired_today: int = 0
+    coding_leases_expired_today: int = 0
+    coding_runs_reconciled_today: int = 0
 
 
 class Operations:
@@ -74,6 +78,10 @@ class Operations:
                 first_nova_event_mean_ms_today=(
                     round(int(today.get(b"first_nova_event_total_ms", 0)) / samples, 1) if samples else None
                 ),
+                run_dispatches_published_today=int(today.get(b"run_dispatch_published", 0)),
+                conversation_leases_expired_today=int(today.get(b"run_conversation_lease_expired", 0)),
+                coding_leases_expired_today=int(today.get(b"run_coding_lease_expired", 0)),
+                coding_runs_reconciled_today=int(today.get(b"run_coding_reconciled", 0)),
             )
         return None
 

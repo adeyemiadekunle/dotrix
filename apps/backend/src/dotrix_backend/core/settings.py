@@ -81,6 +81,13 @@ class Settings(DatabaseSettings):
     # takes fewer model steps. Experimental: on in development and tests, off on a deployed server unless this is
     # set to true, until real runs show what it saves.
     agent_scripts: bool | None = None
+    # Unified project conversation default for newly created projects: on in staging, opt-in
+    # elsewhere unless explicitly set (`DOTRIX_UNIFIED_CONVERSATION_DEFAULT=true|false`).
+    # Disabling rolls back defaults without touching existing runs or history.
+    unified_conversation_default: bool | None = Field(
+        default=None,
+        validation_alias=AliasChoices("DOTRIX_UNIFIED_CONVERSATION_DEFAULT", "unified_conversation_default"),
+    )
 
     # Auth. The secret is required and never has a default.
     jwt_secret: SecretStr = Field(min_length=32)
@@ -367,6 +374,14 @@ class Settings(DatabaseSettings):
     @property
     def agent_scripts_enabled(self) -> bool:
         return self.agent_scripts if self.agent_scripts is not None else not self.is_deployed
+
+    @property
+    def unified_conversation_enabled(self) -> bool:
+        return (
+            self.env == "staging"
+            if self.unified_conversation_default is None
+            else self.unified_conversation_default
+        )
 
     @property
     def workspace_storage_limit_mb(self) -> int:

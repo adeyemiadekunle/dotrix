@@ -40,7 +40,6 @@ from dotrix_backend.db.base import Base
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import (
     DispatchOperation,
-    RunDispatcher,
     accept_operation,
 )
 from dotrix_backend.modules.governance.audit.service import AuditLog
@@ -496,7 +495,9 @@ class AgentRunner:
         if outbox is not None:
             if dispatch is None or dispatch.agent_run_id != run_id:
                 raise ValueError("Worker runs require dispatch intent committed with their state")
-            await RunDispatcher(self.session_factory, outbox).kick(dispatch.workspace_id, dispatch.id)
+            from dotrix_backend.modules.execution.coordinator import RunCoordinator
+
+            await RunCoordinator.kick_dispatch(self.session_factory, outbox, dispatch.workspace_id, dispatch.id)
             return
         if self.inline:
             await self.execute(run_id, payload)

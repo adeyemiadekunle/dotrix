@@ -6,6 +6,7 @@ and builds a single typed timeline/escalation feed for a project conversation.
 """
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -89,6 +90,28 @@ class RunCoordinator:
         """Record transactional dispatch intent for the run's sole owning executor."""
         _ = route_for_run(run)
         return record_dispatch(session, run, payload, queue_name=queue_name)
+
+    @staticmethod
+    async def kick_dispatch(
+        session_factory: SessionFactory,
+        queue: RunQueue,
+        workspace_id: uuid.UUID,
+        dispatch_id: uuid.UUID,
+    ) -> None:
+        """Best-effort immediate queue publication for a committed RunDispatch."""
+        await RunDispatcher(session_factory, queue).kick(workspace_id, dispatch_id)
+
+    @staticmethod
+    async def kick_many(
+        session_factory: SessionFactory,
+        queue: RunQueue,
+        dispatches: list[tuple[uuid.UUID, uuid.UUID]],
+    ) -> None:
+        """Best-effort concurrent publication for a batch of committed RunDispatch rows."""
+        if not dispatches:
+            return
+        dispatcher = RunDispatcher(session_factory, queue)
+        await asyncio.gather(*(dispatcher.kick(ws_id, dispatch_id) for ws_id, dispatch_id in dispatches))
 
     @staticmethod
     async def discard_pending_dispatches(

@@ -9006,6 +9006,12 @@ export interface components {
              * @description Team workspaces (invites, roles, members) can be created and opened. When false, only personal workspaces are listed and the API refuses teams.
              */
             teams: boolean;
+            /**
+             * Unified Conversation Default
+             * @description Whether newly created projects enable the unified project conversation experience by default.
+             * @default false
+             */
+            unified_conversation_default: boolean;
         };
         /**
          * FileEntry
@@ -10412,6 +10418,26 @@ export interface components {
             first_nova_event_samples_today: number;
             /** First Nova Event Mean Ms Today */
             first_nova_event_mean_ms_today?: number | null;
+            /**
+             * Run Dispatches Published Today
+             * @default 0
+             */
+            run_dispatches_published_today: number;
+            /**
+             * Conversation Leases Expired Today
+             * @default 0
+             */
+            conversation_leases_expired_today: number;
+            /**
+             * Coding Leases Expired Today
+             * @default 0
+             */
+            coding_leases_expired_today: number;
+            /**
+             * Coding Runs Reconciled Today
+             * @default 0
+             */
+            coding_runs_reconciled_today: number;
         };
         /** OutputItemUpdate */
         OutputItemUpdate: {

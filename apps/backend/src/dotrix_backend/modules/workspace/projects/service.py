@@ -75,7 +75,13 @@ class ProjectService:
         self.projects = ProjectRepository(session)
 
     async def create(
-        self, workspace_id: uuid.UUID, user: User, data: ProjectCreate, *, default_model: str
+        self,
+        workspace_id: uuid.UUID,
+        user: User,
+        data: ProjectCreate,
+        *,
+        default_model: str,
+        unified_conversation: bool = False,
     ) -> ProjectRead:
         """Create the project and its `.dotrix/` skeleton (agent rules included) in one go."""
         if await self.projects.key_exists(workspace_id, data.key):
@@ -95,6 +101,7 @@ class ProjectService:
             access=data.access,
             icon=data.icon,
             color=data.color,
+            unified_conversation=unified_conversation,
             created_by_id=user.id,
         )
         self.projects.add(project)

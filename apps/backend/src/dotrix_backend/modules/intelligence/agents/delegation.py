@@ -17,8 +17,8 @@ from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden
 from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.coordinator import RunCoordinator
 from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.execution.service import RunDispatcher, record_dispatch
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.intelligence.agent_definitions.preferences import preferences_for
@@ -296,7 +296,7 @@ class DelegationService:
                     await snapshot_history(session, parent, task)
                 task.status, task.updated_at = RunStatus.QUEUED, datetime.now(UTC)
                 payload = {"kind": "start", "message": task.message}
-                operation = record_dispatch(session, task, payload, queue_name=queue.queue_name) if queue else None
+                operation = RunCoordinator.prepare_dispatch(session, task, payload, queue_name=queue.queue_name) if queue else None
                 dispatches.append((task.id, payload, operation))
                 await add_event(session, parent, RunEventKind.TASK, {
                     "task_id": str(task.id), "agent": task.agent, "status": "queued", "key": task.task_key,
@@ -311,12 +311,11 @@ class DelegationService:
                         await _saved_result(session, task) for task in tasks])) + "\n</data>"
                     payload = {"kind": "start", "message": parent.message}
                 parent.waiting_interrupts = None
-                operation = record_dispatch(session, parent, payload, queue_name=queue.queue_name) if queue else None
+                operation = RunCoordinator.prepare_dispatch(session, parent, payload, queue_name=queue.queue_name) if queue else None
                 dispatches.append((parent.id, payload, operation))
             await session.commit()
         if queue:
-            dispatcher = RunDispatcher(self.sessions, queue)
-            await asyncio.gather(*(dispatcher.kick(workspace_id, op.id) for _, _, op in dispatches))
+            await RunCoordinator.kick_many(self.sessions, queue, [(workspace_id, op.id) for _, _, op in dispatches if op is not None])
         else:
             await asyncio.gather(*(self.runner._dispatch(run_id, payload) for run_id, payload, _ in dispatches))
 

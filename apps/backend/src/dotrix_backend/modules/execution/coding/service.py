@@ -19,7 +19,6 @@ from dotrix_backend.core.jobs import Jobs, QueuedJobs
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.core.storage import BlobStorage, StorageUnavailable
 from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.execution.service import RunDispatcher
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import User
@@ -968,9 +967,14 @@ class CodingService:
             # best-effort publication. The worker sweep recovers any missed wake-up.
             assert isinstance(self.jobs, QueuedJobs)
             if self.jobs.session_factory is not None:
-                await RunDispatcher(
-                    self.jobs.session_factory, RunQueue(self.jobs.redis, self.jobs.queue_name),
-                ).kick(dispatch.workspace_id, dispatch.id)
+                from dotrix_backend.modules.execution.coordinator import RunCoordinator
+
+                await RunCoordinator.kick_dispatch(
+                    self.jobs.session_factory,
+                    RunQueue(self.jobs.redis, self.jobs.queue_name),
+                    dispatch.workspace_id,
+                    dispatch.id,
+                )
         else:
             await self.jobs.enqueue("run_coding", run_id=str(run.id))
 
