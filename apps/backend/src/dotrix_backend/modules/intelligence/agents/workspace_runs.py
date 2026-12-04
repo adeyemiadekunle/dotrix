@@ -41,7 +41,7 @@ from dotrix_engine.contracts import AgentSpec
 from .board_tools import BoardContext, build_board_tools
 from .events import events_after
 from .llm import ModelNotAvailable
-from .models import ACTIVE_STATUSES, AgentRun, RunKind, RunStatus
+from .models import ACTIVE_STATUSES, AgentRun, ChatRuntime, RunKind, RunStatus
 from .schemas import (
     AgentRunRead,
     RunEventPage,
@@ -79,6 +79,16 @@ def _now() -> datetime:
 def read_only(spec: AgentSpec) -> AgentSpec:
     """The contract without anything that writes (or works on one project only)."""
     return spec.model_copy(update={"tools": [t for t in spec.tools if t not in WRITE_TOOLS], "pipeline": None})
+
+
+def read_only_specialist(spec: AgentSpec) -> AgentSpec:
+    """Retain authorized project reads while removing all project-changing tools."""
+    restricted = read_only(spec)
+    restricted.tools.extend(
+        tool for tool in ("code.read", "graph.read")
+        if tool in spec.tools and spec.can(tool) and tool not in restricted.tools
+    )
+    return restricted
 
 
 # -- context ---------------------------------------------------------------------------
@@ -253,14 +263,22 @@ class WorkspaceRunService:
             if data.model and data.model != first.conversation_model:
                 raise ScopeLocked("A conversation keeps the model it started with; start a new one for another")
             project_ids, model, thread_id = list(first.project_ids or []), first.conversation_model, data.thread_id
+            runtime = first.chat_runtime
         else:
             project_ids, thread_id = list(dict.fromkeys(data.project_ids)), uuid7()
             model = data.model or default_model
             if model != default_model and model not in available:
                 raise ModelNotAvailable(f"{model} can't run here; choose one of: {', '.join(available) or 'none'}")
-            # Fail fast (503) if the model can't run.
             keys = (await run_keys(self.session, self.runner.secrets, member.workspace_id, member.user_id)).keys
-            self.runner.model_factory(SimpleNamespace(model=model, specialist_model=None), model, keys=keys)
+            from .fx_pilot import fx_supports_model, validate_fx_pilot_model
+
+            scripted = hasattr(self.runner.model_factory, "__self__")
+            if not scripted and fx_supports_model(model, keys):
+                runtime = ChatRuntime.FX
+                validate_fx_pilot_model(model, keys)
+            else:
+                runtime = ChatRuntime.DEEPAGENTS
+                self.runner.model_factory(SimpleNamespace(model=model, specialist_model=None), model, keys=keys)
         projects = await self._visible(member, project_ids)
         if data.agent != "auto":
             handles = {a.spec.handle for a in await AgentDefinitionRepository(self.session).resolve(member.workspace_id)}
@@ -271,7 +289,7 @@ class WorkspaceRunService:
             workspace_id=member.workspace_id, project_id=None, project_ids=[p.id for p in projects],
             thread_id=thread_id, kind=RunKind.CHAT, status=RunStatus.QUEUED, message=data.message,
             title=title_from_message(data.message) if data.thread_id is None else None,
-            agent=None, conversation_model=model,
+            agent=None, conversation_model=model, chat_runtime=runtime,
             requested_by_id=member.user_id, created_at=now, updated_at=now,
         )
         self.session.add(run)

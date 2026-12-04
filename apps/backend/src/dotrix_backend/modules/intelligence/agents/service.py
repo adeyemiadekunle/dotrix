@@ -253,20 +253,13 @@ class AgentService:
             if model != project.model and available is not None and model not in available:
                 raise ModelNotAvailable(f"{model} can't run here; choose one of: {', '.join(available) or 'none'}")
             runtime = data.chat_runtime
-            if interactive and runtime is ChatRuntime.DEEPAGENTS:
+            if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
             if runtime is None:
-                from .fx_pilot import fx_pilot_providers
+                from .fx_pilot import fx_supports_model
 
-                provider = (model or "").partition(":")[0]
                 scripted = hasattr(self.runner.model_factory, "__self__")
-                if (
-                    interactive
-                    and not scripted
-                    and data.work_mode is not None
-                    and provider in fx_pilot_providers()
-                    and run_key.keys.get(provider)
-                ):
+                if not scripted and fx_supports_model(model, run_key.keys):
                     runtime = ChatRuntime.FX
                 else:
                     runtime = ChatRuntime.DEEPAGENTS
@@ -287,8 +280,6 @@ class AgentService:
         if runtime is ChatRuntime.FX:
             from .fx_pilot import validate_fx_pilot_model
 
-            if not interactive or data.work_mode is None:
-                raise Unprocessable("fx runs Nova's interactive turns in a work mode")
             validate_fx_pilot_model(model, keys)
         else:
             self.runner.model_factory(project, model, keys=keys)  # fail fast (503) if the model can't run

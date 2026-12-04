@@ -28,14 +28,15 @@ from sqlalchemy import func, select
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Forbidden
 from dotrix_engine.catalog import group, tool_id
-from dotrix_engine.contracts import PM_HANDLE, AgentPolicy, AgentSpec
+from dotrix_engine.contracts import AgentPolicy, AgentSpec
+from dotrix_engine.pipelines import checkpoint_tool
 from dotrix_engine.runtimes import RuntimeHandoff, RuntimeTool, RuntimeToolContext
 from dotrix_engine.work_modes import planning_spec
 
 from .models import AgentApproval, AgentRuntimeCall, ApprovalStatus, WorkMode
 from .runtime_sessions import admit_runtime_run
 from .runtime_tools import RuntimeRunScope
-from .storage_backend import SessionFactory
+from .storage_backend import SessionFactory, agent_role
 from .unattended import Unattended
 
 CUT_OFF = ("Cut off: this change was interrupted before its result was saved, so it may or may not have gone "
@@ -80,8 +81,10 @@ def _invoke(fn: Any) -> Callable[[dict], Awaitable[Any]]:
 
 
 def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, policy: AgentPolicy,
-             unattended: Unattended, work_mode: WorkMode | None, mode_context: Any) -> list[_Change]:
-    """Every change Nova may make in this run, with whether it asks a person first."""
+             unattended: Unattended, work_mode: WorkMode | None, mode_context: Any, *,
+             write_prefix: str | None = None, write_paths: list[str] | None = None,
+             checkpoint: bool = False, checkpoint_gated: bool = True) -> list[_Change]:
+    """Every change the run's agent may make in this run, with whether it asks a person first."""
     from .board_tools import BoardContext, build_board_tools
     from .graph_tools import build_graph_tools
     from .storage_backend import PlatformKnowledgeBackend
@@ -102,7 +105,8 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
         def backend(approved_by_id: uuid.UUID | None) -> PlatformKnowledgeBackend:
             return PlatformKnowledgeBackend(sessions, workspace_id=scope.workspace_id, project_id=scope.project_id,
                                             instructed_by_id=scope.requested_by_id, approved_by_id=approved_by_id,
-                                            policy=policy, unattended=unattended, run_id=scope.run_id,
+                                            policy=policy, unattended=unattended, write_prefix=write_prefix,
+                                            write_paths=write_paths, run_id=scope.run_id,
                                             read_versions=scope.read_versions)
 
         def path(value: str) -> str:
@@ -150,19 +154,26 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
         name, description, schema = _schema(fn)
         if name in _MODE_TOOLS:
             changes.append(_Change(name, description, schema, False, lambda _approver, _fn=fn: _invoke(_fn)))
+    if checkpoint:
+        cp_tool = checkpoint_tool()
+        cp_name, cp_desc, cp_schema = _schema(cp_tool)
+        changes.append(_Change(cp_name, cp_desc, cp_schema, checkpoint_gated,
+                               lambda _approver, _fn=cp_tool: _invoke(_fn)))
     return changes
 
 
 def fx_change_tools(
     sessions: SessionFactory, secrets: Secrets, *, scope: RuntimeRunScope, spec: AgentSpec, policy: AgentPolicy,
     unattended: Unattended, work_mode: WorkMode | None, mode_context: Any, authorize: Callable[[], Awaitable[None]],
+    write_prefix: str | None = None, write_paths: list[str] | None = None,
+    checkpoint: bool = False, checkpoint_gated: bool = True,
 ) -> list[RuntimeTool]:
     """The run's project-changing tools, each going through at most once (see the module docstring).
 
     `spec` is the run's effective contract (standing rules and the approval mode already applied, Manual
     for a recovered attempt); `authorize` rechecks the runtime binding before every call."""
-    if spec.handle != PM_HANDLE or spec.handle != scope.agent:
-        raise ValueError("fx changes are Nova's, for the admitted run")
+    if spec.handle != scope.agent:
+        raise ValueError("fx changes must match the admitted run's agent")
 
     def execute_for(change: _Change):
         async def execute(arguments: dict, context: RuntimeToolContext) -> Any:
@@ -171,9 +182,9 @@ def fx_change_tools(
             await authorize()
             args = {**arguments, "file_path": _dotrix_path(arguments["file_path"])} if (
                 change.name in _KNOWLEDGE_TOOLS and "file_path" in arguments) else dict(arguments)
-            if change.name in _KNOWLEDGE_TOOLS and not policy.can_write(PM_HANDLE, args["file_path"].removeprefix("/dotrix/")):
+            if change.name in _KNOWLEDGE_TOOLS and not policy.can_write(scope.agent, args["file_path"].removeprefix("/dotrix/")):
                 # Its folder access refuses it whoever approves: say so now, rather than ask a person first.
-                return {"error": f"Permission denied: Nova can't write {args['file_path']}; propose the change instead"}
+                return {"error": f"Permission denied: {spec.name} can't write {args['file_path']}; propose the change instead"}
             key = call_key(context.execution_id, change.name, args)
             async with sessions() as session:
                 await admit_runtime_run(session, scope.workspace_id, scope.run_id, scope.lease_token)
@@ -202,7 +213,15 @@ def fx_change_tools(
                         return RuntimeHandoff()
                     if approval.status is ApprovalStatus.REJECTED:
                         reason = f": {approval.reason}" if approval.reason else ""
+                        if change.name == "checkpoint":
+                            from .service import STOP_MESSAGE
+
+                            return {"message": STOP_MESSAGE.format(reason=reason)}
                         return {"error": f"A person rejected this change{reason}. Don't make it; say what you'd do instead."}
+                    if change.name == "checkpoint" and (approval.reason or "").strip():
+                        from .service import STEER_MESSAGE
+
+                        return {"message": STEER_MESSAGE.format(reason=approval.reason)}
                     approver, approval_id = approval.decided_by_id, approval.id
                     if approver is None:
                         return {"error": "The person who approved this change is gone; ask again"}
@@ -212,7 +231,8 @@ def fx_change_tools(
                 ))
                 await session.commit()
             try:
-                result = await change.make(approver)(args)
+                with agent_role(scope.agent):
+                    result = await change.make(approver)(args)
             except ValidationError as exc:
                 result = {"error": str(exc)}
             async with sessions() as session:
@@ -229,7 +249,9 @@ def fx_change_tools(
 
     return [RuntimeTool(change.name, change.description, change.schema, writes=True, hands_off=True,
                         execute_scoped=execute_for(change))
-            for change in _changes(sessions, scope, spec, policy, unattended, work_mode, mode_context)]
+            for change in _changes(sessions, scope, spec, policy, unattended, work_mode, mode_context,
+                                   write_prefix=write_prefix, write_paths=write_paths,
+                                   checkpoint=checkpoint, checkpoint_gated=checkpoint_gated)]
 
 
 async def _ask(session: Any, scope: RuntimeRunScope, key: str, tool: str, args: dict) -> None:
@@ -246,7 +268,7 @@ async def _ask(session: Any, scope: RuntimeRunScope, key: str, tool: str, args: 
         AgentApproval.run_id == scope.run_id))
     session.add(AgentApproval(
         workspace_id=scope.workspace_id, run_id=scope.run_id, project_id=scope.project_id, position=position,
-        interrupt_id=approval_key(key), tool=tool, agent=PM_HANDLE, args=_jsonable(args), target=target, diff=diff,
+        interrupt_id=approval_key(key), tool=tool, agent=scope.agent, args=_jsonable(args), target=target, diff=diff,
         status=ApprovalStatus.PENDING, created_at=datetime.now(UTC),
     ))
 
