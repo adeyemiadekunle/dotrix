@@ -46,6 +46,7 @@ def test_runtime_is_only_for_a_new_conversation(linked_repo: Path) -> None:
 def test_bad_modes_are_refused(linked_repo: Path) -> None:
     assert chat(linked_repo, "", "--mode", "ship").exit_code != 0
     assert chat(linked_repo, "", "--approvals", "yolo").exit_code != 0
+    assert chat(linked_repo, "", "--runtime", "deepagents").exit_code != 0
 
 
 def test_thinking_is_shown_before_the_reply(platform: FakePlatform, linked_repo: Path) -> None:

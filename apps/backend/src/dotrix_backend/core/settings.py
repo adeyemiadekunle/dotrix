@@ -193,8 +193,6 @@ class Settings(DatabaseSettings):
     # then is deleted (0: never sleeps); at most this many sleep per workspace (the oldest goes first).
     coding_sleep_days: int = Field(default=7, ge=0, le=30)
     coding_sleep_max: int = Field(default=5, ge=0, le=50)
-    # Default runtime for new interactive project Chat runs ("fx": Kai runtime; "deepagents": rollback).
-    chat_default_runtime: Literal["fx", "deepagents"] = "fx"
     # Which tool codes: "auto" picks fx where supported; "legacy" rolls back defaults to Claude Code/Codex/OpenCode.
     coding_agent: Literal["auto", "legacy", "claude-code", "codex", "opencode", "fx", "antigravity"] = "auto"  # Default, overridable per person/run.
     coding_claude_model: str | None = None  # Claude Code's default when unset

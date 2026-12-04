@@ -15,7 +15,6 @@ from types import SimpleNamespace
 import pytest
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
-from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -68,7 +67,6 @@ from dotrix_engine.builtins import builtin
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
 from dotrix_engine.runtimes import (
     AgentRuntimeConfig,
-    DeepAgentsRuntime,
     FxRuntime,
     RuntimeHandoff,
     RuntimeTool,
@@ -1360,27 +1358,20 @@ async def test_fx_nova_pilot_cancellation_does_not_silently_replay(nova_pilot_wo
                     await task
 
 
-@pytest.mark.parametrize("kind", ["deepagents", "fx"])
-async def test_runtime_reads_real_project_knowledge_through_scoped_tools(runtime_world, kind):
+async def test_runtime_reads_real_project_knowledge_through_scoped_tools(runtime_world):
     _, _, _, _, scope, sessions = runtime_world
-    if kind == "fx":
-        from dotrix_engine.runtimes.fx import _HOST
+    from dotrix_engine.runtimes.fx import _HOST
 
-        if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
-            pytest.skip("Install the optional fx host to exercise the real libfx runtime")
+    if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
+        pytest.skip("Install the optional fx host to exercise the real libfx runtime")
     tools = scoped_knowledge_tools(sessions, scope=scope, spec=builtin("research"), embedder=None)
     config = AgentRuntimeConfig("research", "Read the requested project evidence.", tuple(tools))
     with model_server() as base_url:
-        if kind == "fx":
-            identity = RuntimeIdentity("fx", "libfx-0.0.16", fx_configuration_digest(
-                config, model="test-model", base_url=base_url))
-            await bind_runtime_session(sessions, workspace_id=scope.workspace_id, run_id=scope.run_id, token=1,
-                                       identity=identity, session_id=scope.session_id)
-            runtime = await FxRuntime.create(config, model="test-model", base_url=base_url)
-        else:
-            await bind_scope(sessions, scope, "deepagents")
-            model = ChatOpenAI(model="test-model", base_url=base_url, api_key="test", use_responses_api=False)
-            runtime = DeepAgentsRuntime(config, model)
+        identity = RuntimeIdentity("fx", "libfx-0.0.16", fx_configuration_digest(
+            config, model="test-model", base_url=base_url))
+        await bind_runtime_session(sessions, workspace_id=scope.workspace_id, run_id=scope.run_id, token=1,
+                                   identity=identity, session_id=scope.session_id)
+        runtime = await FxRuntime.create(config, model="test-model", base_url=base_url)
         try:
             result = await asyncio.wait_for(runtime.prompt(scope.session_id, "Read the evidence"), 30)
             assert result.stop_reason == "end_turn"

@@ -7,18 +7,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { SelectField } from "@dotrix/ui/components/select";
 
-import {
-  WORK_MODES,
-  modelName,
-  useChatRuntimeOptions,
-  useModels,
-  useSendMessage,
-  useWorkspaceThreads,
-  type AgentId,
-  type ApprovalMode,
-  type ChatRuntime,
-  type WorkMode,
-} from "@/lib/agent";
+import { WORK_MODES, modelName, useModels, useSendMessage, useWorkspaceThreads, type AgentId, type ApprovalMode, type WorkMode } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { useCrossConversations, useSendCross } from "@/lib/conversations";
 import { defaultApproval } from "../core/can";
@@ -154,19 +143,13 @@ function NewChat({
   const models = useModels(ws).data ?? [];
   const [chosen, setModel] = useState<string | null>(null);
   const [mode, setMode] = useState<WorkMode>(mode0 === "plan" ? "plan" : "discuss");
-  const [chosenRuntime, setRuntime] = useState<ChatRuntime | null>(null);
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const scope = useMemo(() => (ws && pid ? { workspaceId: ws, projectId: pid } : undefined), [ws, pid]);
-  const runtimeOptions = useChatRuntimeOptions(scope).data;
-  const fxModels = models.filter((m) => m.source === "personal" && runtimeOptions?.fx_providers.includes(m.provider));
-  const runtime: ChatRuntime = !pid ? "deepagents" : (chosenRuntime ?? (runtimeOptions?.fx_available && fxModels.length > 0 ? "fx" : "deepagents"));
-  const availableModels = runtime === "fx" ? fxModels : models;
   const liveChat = isLive();
   const modelOptions = liveChat
-    ? availableModels.map((item): [string, string] => [item.id, modelName(item.id, item.name)])
+    ? models.map((item): [string, string] => [item.id, modelName(item.id, item.name)])
     : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
   const model = modelOptions.find(([id]) => id === chosen)?.[0] ?? modelOptions[0]?.[0] ?? "";
-  const unavailable = runtime === "fx" && !model;
   const send = useSendMessage(scope);
   const sendCross = useSendCross(ws);
   const start = (text: string, a: string) => {
@@ -174,7 +157,7 @@ function NewChat({
     const body = { agent: a as AgentId, model: model || null };
     const started = pid
       ? send
-          .mutateAsync({ message: text, threadId: null, ...body, workMode: mode, approvalMode: approval, chatRuntime: runtime })
+          .mutateAsync({ message: text, threadId: null, ...body, workMode: mode, approvalMode: approval })
           .then((run) => `thread=${run.thread_id}&project=${proj(pid)?.key}`)
       : sendCross.mutateAsync({ message: text, thread_id: null, project_ids: [], ...body }).then((run) => `thread=${run.thread_id}&across=1`);
     started.then(open, () => {});
@@ -195,7 +178,6 @@ function NewChat({
                 value={pid}
                 onValueChange={(value) => {
                   setPid(value);
-                  if (!value) setRuntime(null);
                 }}
                 options={[
                   { value: "", label: "General", icon: <Ic n="layers" s={14} /> },
@@ -223,7 +205,6 @@ function NewChat({
               ),
             }))}
             onSelect={(value) => start(value, agent)}
-            disabled={unavailable}
           />
           <ConversationComposer
             key={q}
@@ -237,14 +218,10 @@ function NewChat({
             contexts={[...ps.map((p): [string, string] => [p.id, p.name]), ["", "General"]]}
             setContext={(value) => {
               setPid(value);
-              if (!value) setRuntime(null);
             }}
             mode={mode}
             setMode={setMode}
             modeOptions={WORK_MODES}
-            runtime={pid && runtimeOptions?.fx_available ? runtime : undefined}
-            setRuntime={pid && runtimeOptions?.fx_available ? setRuntime : undefined}
-            disabled={unavailable}
             approval={approval}
             setApproval={setApproval}
             onSend={start}
@@ -252,7 +229,6 @@ function NewChat({
             draftOnly={!liveChat}
             initial={q}
           />
-          {unavailable && <p role="alert">Connect a compatible personal model in settings to use fx.</p>}
           {!liveChat && (
             <p className="ns-sample-note faint">
               Sample preview · <a href="/login">Sign in to work with Nova.</a>

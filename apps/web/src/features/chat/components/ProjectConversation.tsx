@@ -1,14 +1,12 @@
 import {
   WORK_MODES,
   modelName,
-  useChatRuntimeOptions,
   useModels,
   useSendMessage,
   useThreadUnifiedRuns,
   useWorkspaceThreads,
   type AgentId,
   type ApprovalMode,
-  type ChatRuntime,
   type WorkMode,
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
@@ -194,18 +192,12 @@ export function ProjectConversation({ p }: { p: Project }) {
   const [mode, setMode] = useState<WorkMode>("discuss");
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const [chosenModel, setModel] = useState<string | null>(null);
-  const [chosenRuntime, setRuntime] = useState<ChatRuntime | null>(null);
 
   const models = useModels(liveMode ? ws : undefined).data ?? [];
-  const runtimeOptions = useChatRuntimeOptions(liveMode ? scope : undefined).data;
-  const fxModels = models.filter((m) => m.source === "personal" && runtimeOptions?.fx_providers.includes(m.provider));
-  const runtime: ChatRuntime = chosenRuntime ?? (runtimeOptions?.fx_available && fxModels.length > 0 ? "fx" : "deepagents");
-  const availableModels = runtime === "fx" ? fxModels : models;
   const modelOptions = liveMode
-    ? availableModels.map((item): [string, string] => [item.id, modelName(item.id, item.name)])
+    ? models.map((item): [string, string] => [item.id, modelName(item.id, item.name)])
     : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
   const model = modelOptions.find(([id]) => id === chosenModel)?.[0] ?? modelOptions[0]?.[0] ?? "";
-  const unavailable = liveMode && runtime === "fx" && !model;
   const send = useSendMessage(scope);
 
   const openThread = (threadId: string) => {
@@ -214,7 +206,7 @@ export function ProjectConversation({ p }: { p: Project }) {
   };
 
   const startBrief = (text: string, agent: string) => {
-    if (!liveMode || unavailable) return;
+    if (!liveMode) return;
     return send
       .mutateAsync({
         message: text,
@@ -223,7 +215,6 @@ export function ProjectConversation({ p }: { p: Project }) {
         model: model || null,
         workMode: mode,
         approvalMode: approval,
-        chatRuntime: runtime,
       })
       .then((run) => openThread(run.thread_id));
   };
@@ -320,7 +311,6 @@ export function ProjectConversation({ p }: { p: Project }) {
                 ),
               }))}
               onSelect={(value) => void startBrief(value, "auto")}
-              disabled={unavailable}
             />
             <ConversationComposer
               placeholder={`Ask anything about ${p.name}`}
@@ -332,16 +322,12 @@ export function ProjectConversation({ p }: { p: Project }) {
               mode={mode}
               setMode={setMode}
               modeOptions={WORK_MODES}
-              runtime={runtimeOptions?.fx_available ? runtime : undefined}
-              setRuntime={runtimeOptions?.fx_available ? setRuntime : undefined}
-              disabled={unavailable}
               approval={approval}
               setApproval={setApproval}
               onSend={startBrief}
               autoFocus
               draftOnly={!liveMode}
             />
-            {unavailable && <p role="alert">Connect a compatible personal model in settings to use your model key.</p>}
           </div>
         </div>
       </div>
