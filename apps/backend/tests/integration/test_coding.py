@@ -2060,7 +2060,7 @@ async def test_a_local_turn_codes_on_the_persons_computer_and_the_platform_pushe
 async def test_one_runner_codes_two_sessions_turns_side_by_side_each_in_its_own_worktree(
     db_client: AsyncClient, coding, github, origin: Path, checkout: Path, tmp_path: Path
 ) -> None:
-    """Like Claude Code's sessions: two sessions' local turns run at once on one computer, each in its own worktree."""
+    """Two sessions' local turns run at once on one computer, each in its own worktree."""
     import asyncio
     import shlex
     import sys
@@ -2081,8 +2081,8 @@ async def test_one_runner_codes_two_sessions_turns_side_by_side_each_in_its_own_
         "seen = len(list(started.iterdir()))\n"
         "pathlib.Path('src').mkdir(exist_ok=True)\n"
         "pathlib.Path('src/turn.txt').write_text(os.path.basename(os.getcwd()) + '\\n')\n"
-        "print(json.dumps({'type': 'result', 'subtype': 'success', 'result': f'Saw {seen} turns running.', "
-        "'usage': {'input_tokens': 10, 'output_tokens': 5}}), flush=True)\n"
+        "print(json.dumps({'type': 'done', 'final': f'Saw {seen} turns running.', 'stopReason': 'end_turn', "
+        "'usage': {'inputTokens': 10, 'outputTokens': 5}}), flush=True)\n"
     )
     runner = _local_runner(db_client, coding, checkout, tmp_path, f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}",
                            parallel=2)
