@@ -1908,7 +1908,9 @@ async def test_a_runner_with_docker_sandboxes_registers_as_isolated(
     from dotrix_cli.runner import Sbx
 
     ada, _, ws, kun, _, _ = coding
-    runner = _local_runner(db_client, coding, checkout, tmp_path, "true", isolation="sbx", sbx=Sbx("/usr/local/bin/sbx"))
+    runner = _local_runner(
+        db_client, coding, checkout, tmp_path, "true", tool="claude-code", isolation="sbx", sbx=Sbx("/usr/local/bin/sbx")
+    )
     registered = await runner.register()
     assert registered["isolation"] == "sbx"
     listed = (await db_client.get(f"{ws}/coding/runners", headers=ada.headers)).json()
