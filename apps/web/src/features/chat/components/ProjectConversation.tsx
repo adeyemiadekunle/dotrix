@@ -160,7 +160,7 @@ export function ProjectConversation({ p }: { p: Project }) {
           Other coding runs in {p.name}
         </div>
         {otherSessions.map((c) => (
-          <EmbeddedCodingRunCard key={c.session_id} cs={c} syncUrl />
+          <EmbeddedCodingRunCard key={c.session_id} cs={c} syncUrl={Boolean(p.unifiedConversation)} allowInspect={Boolean(p.unifiedConversation)} />
         ))}
       </div>
     ) : null;
@@ -245,7 +245,8 @@ export function ProjectConversation({ p }: { p: Project }) {
         id={activeThreadId}
         projectId={p.id}
         embeddedInProject
-        syncCodingUrl
+        syncCodingUrl={Boolean(p.unifiedConversation)}
+        allowCodingInspect={Boolean(p.unifiedConversation)}
         headerExtra={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {threadPicker}

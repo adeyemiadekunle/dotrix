@@ -33,8 +33,8 @@ export type EmbeddedCodingTab = "changes" | "terminal" | "files";
 const VALID_TABS: EmbeddedCodingTab[] = ["changes", "terminal", "files"];
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
 
-/** Kai's coding run card embedded in a conversation, with inline approvals and Changes/Terminal/Files inspection. */
-export function EmbeddedCodingRunCard({ cs, syncUrl = false }: { cs: CodingSession; syncUrl?: boolean }) {
+/** Kai's coding run card embedded in a conversation, with inline approvals and optional inspection tabs. */
+export function EmbeddedCodingRunCard({ cs, syncUrl = false, allowInspect = false }: { cs: CodingSession; syncUrl?: boolean; allowInspect?: boolean }) {
   const ws = live.ws?.id;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: cs.project_id } : undefined), [ws, cs.project_id]);
   const { route, params, search } = useRoute();
@@ -45,18 +45,22 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false }: { cs: CodingSessi
   useCodingSessionStream(scope, cs.session_id, Boolean(liveRun));
   const liveReplies = useCodingLive(cs.session_id);
 
-  const urlTabRaw = syncUrl && search.get("coding") === cs.session_id ? search.get("cpanel") : null;
+  const urlTabRaw = allowInspect && syncUrl && search.get("coding") === cs.session_id ? search.get("cpanel") : null;
   const urlTab = VALID_TABS.includes(urlTabRaw as EmbeddedCodingTab) ? (urlTabRaw as EmbeddedCodingTab) : null;
-  const urlTurn = syncUrl && search.get("coding") === cs.session_id ? search.get("cturn") : null;
+  const urlTurn = allowInspect && syncUrl && search.get("coding") === cs.session_id ? search.get("cturn") : null;
 
   const [openTab, setOpenTab] = useState<EmbeddedCodingTab | null>(() => urlTab);
   const [pickedTurnId, setPickedTurnId] = useState<string | null>(() => urlTurn);
   const [showTurns, setShowTurns] = useState(false);
 
   useEffect(() => {
+    if (!allowInspect) {
+      setOpenTab(null);
+      return;
+    }
     if (urlTab) setOpenTab(urlTab);
     if (urlTurn) setPickedTurnId(urlTurn);
-  }, [urlTab, urlTurn]);
+  }, [allowInspect, urlTab, urlTurn]);
 
   const selectedTurn = turns.find((t) => t.id === pickedTurnId) ?? latest;
   const diff = useCodingDiff(scope, openTab === "changes" ? selectedTurn : undefined);
@@ -90,6 +94,7 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false }: { cs: CodingSessi
   };
 
   const toggleTab = (tab: EmbeddedCodingTab) => {
+    if (!allowInspect) return;
     const next = openTab === tab ? null : tab;
     setOpenTab(next);
     updateUrl(next, pickedTurnId);
@@ -97,14 +102,19 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false }: { cs: CodingSessi
 
   const openCodeSearch = new URLSearchParams({ session: cs.session_id });
   if (selectedTurn) openCodeSearch.set("turn", selectedTurn.id);
-  if (openTab) openCodeSearch.set("panel", openTab);
+  if (allowInspect && openTab) openCodeSearch.set("panel", openTab);
 
   return (
-    <div className="change embedded-coding-card" role="group" aria-label={`Kai on ${cs.issue_key}`} style={{ margin: "4px 0 12px" }}>
+    <div
+      className="change embedded-coding-card"
+      role="group"
+      aria-label={`Kai on ${cs.issue_key || cs.title || "coding session"}`}
+      style={{ margin: "4px 0 12px" }}
+    >
       <div className="change-h">
         <Ic n="code" s={14} />
         <b style={{ fontWeight: 500 }}>
-          {CODING_AGENT.name} · <span className="mono">{cs.issue_key}</span> {cs.title || cs.issue_title}
+          {CODING_AGENT.name} · {cs.issue_key && <span className="mono">{cs.issue_key}</span>} {cs.title || cs.issue_title}
         </b>
         <span className="sp" />
         <span className={`badge ${color}`}>{label}</span>
@@ -127,7 +137,11 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false }: { cs: CodingSessi
         {files.length > 0 && latest && (
           <span className="row" style={{ gap: 6 }}>
             {files.length} file{files.length === 1 ? "" : "s"} changed
-            <LineCounts files={files} onClick={() => toggleTab("changes")} tip="Inspect changes inline" />
+            <LineCounts
+              files={files}
+              onClick={allowInspect ? () => toggleTab("changes") : () => openCoding(openCodeSearch.toString())}
+              tip={allowInspect ? "Inspect changes inline" : "Open changes in Code"}
+            />
           </span>
         )}
       </div>
@@ -159,8 +173,8 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false }: { cs: CodingSessi
         </div>
       )}
 
-      {openTab && (
-        <div className="embedded-coding-inspect" role="region" aria-label={`${openTab} for ${cs.issue_key}`}>
+      {allowInspect && openTab && (
+        <div className="embedded-coding-inspect" role="region" aria-label={`${openTab} for ${cs.issue_key || cs.session_id}`}>
           <div className="embedded-coding-inspect-bar row" style={{ gap: 8 }}>
             <b style={{ fontSize: 12.5, textTransform: "capitalize" }}>{openTab}</b>
             {turns.length > 1 && selectedTurn && (
@@ -226,25 +240,27 @@ export function EmbeddedCodingRunCard({ cs, syncUrl = false }: { cs: CodingSessi
             Check and recover
           </ActionButton>
         )}
-        <div className="row" style={{ gap: 4 }}>
-          {(
-            [
-              ["changes", "Changes", "git-compare"],
-              ["terminal", "Terminal", "square-terminal"],
-              ["files", "Files", "folder-tree"],
-            ] as const
-          ).map(([tab, tabLabel, icon]) => (
-            <ActionButton
-              key={tab}
-              className={`btn btn-xs ${openTab === tab ? "btn-secondary" : "btn-ghost"}`}
-              aria-pressed={openTab === tab}
-              onClick={() => toggleTab(tab)}
-            >
-              <Ic n={icon} s={12} />
-              {tabLabel}
-            </ActionButton>
-          ))}
-        </div>
+        {allowInspect && (
+          <div className="row" style={{ gap: 4 }}>
+            {(
+              [
+                ["changes", "Changes", "git-compare"],
+                ["terminal", "Terminal", "square-terminal"],
+                ["files", "Files", "folder-tree"],
+              ] as const
+            ).map(([tab, tabLabel, icon]) => (
+              <ActionButton
+                key={tab}
+                className={`btn btn-xs ${openTab === tab ? "btn-secondary" : "btn-ghost"}`}
+                aria-pressed={openTab === tab}
+                onClick={() => toggleTab(tab)}
+              >
+                <Ic n={icon} s={12} />
+                {tabLabel}
+              </ActionButton>
+            ))}
+          </div>
+        )}
         <span className="sp" />
         <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCoding(openCodeSearch.toString())}>
           Open in Code

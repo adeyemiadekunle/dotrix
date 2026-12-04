@@ -144,7 +144,7 @@ export function Project() {
       ) : (
         <GitHubIssueImport scope={isLive() && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined} projectKey={p.key} />
       );
-  else if (tab === "conversation") body = <ProjectConversation p={p} />;
+  else if (tab === "conversation") body = <ProjectConversation key={p.id} p={p} />;
   else if (tab === "overview") body = <ProjectOverview p={p} />;
   else if (tab === "knowledge")
     body = (

@@ -558,6 +558,7 @@ export function ConversationView({
   projectId,
   embeddedInProject = false,
   syncCodingUrl = false,
+  allowCodingInspect = false,
   headerExtra,
   betweenMessagesAndComposer,
 }: {
@@ -565,6 +566,7 @@ export function ConversationView({
   projectId: string | null;
   embeddedInProject?: boolean;
   syncCodingUrl?: boolean;
+  allowCodingInspect?: boolean;
   headerExtra?: ReactNode;
   betweenMessagesAndComposer?: ReactNode;
 }) {
@@ -693,7 +695,16 @@ export function ConversationView({
               {compact.isPending ? "Compacting…" : "Compact"}
             </ActionButton>
           )}
-          <ActionButton className="ibtn ibtn-sm" onClick={() => copyText(location.href)} aria-label="Copy link to conversation" data-tip="Copy link">
+          <ActionButton
+            className="ibtn ibtn-sm"
+            onClick={() => {
+              const url = new URL(location.href);
+              if (embeddedInProject) url.searchParams.set("thread", id);
+              copyText(url.toString());
+            }}
+            aria-label="Copy link to conversation"
+            data-tip="Copy link"
+          >
             <Ic n="link" s={14} />
           </ActionButton>
           <span className="chat-faces hide-m" aria-label="Agents in this conversation">
@@ -811,7 +822,7 @@ export function ConversationView({
                   {coded
                     .filter((c) => anchorOf(c) === r.id)
                     .map((c) => (
-                      <EmbeddedCodingRunCard key={c.session_id} cs={c} syncUrl={syncCodingUrl} />
+                      <EmbeddedCodingRunCard key={c.session_id} cs={c} syncUrl={syncCodingUrl} allowInspect={allowCodingInspect} />
                     ))}
                 </div>
               ))}

@@ -60,7 +60,35 @@ vi.mock("./TurnViews", () => ({
   FilesView: () => <div data-testid="inline-files">Files body</div>,
 }));
 
-it("renders inline approval actions, inspection tabs, and URL-persisted Changes panel", () => {
+it("renders inline approval actions, inspection tabs, and URL-persisted Changes panel when opted in", () => {
+  const cs = {
+    session_id: "sess-1",
+    project_id: "proj-1",
+    issue_key: "UNI-12",
+    title: "Fix flaky test",
+    status: "changes_ready",
+    turns: 1,
+    branch: "kai/uni-12",
+    pr_number: 42,
+    pr_url: "https://github.com/example/repo/pull/42",
+    updated_at: new Date().toISOString(),
+  } as unknown as CodingSession;
+
+  const html = renderToStaticMarkup(<EmbeddedCodingRunCard cs={cs} syncUrl allowInspect />);
+
+  expect(html).toContain("UNI-12");
+  expect(html).toContain("kai/uni-12");
+  expect(html).toContain("PR #42");
+  expect(html).toContain("Discard changes");
+  expect(html).toContain("Accept and push");
+  expect(html).toContain("Changes");
+  expect(html).toContain("Terminal");
+  expect(html).toContain("Files");
+  expect(html).toContain("Open in Code");
+  expect(html).toContain('data-testid="inline-changes"');
+});
+
+it("keeps Changes, Terminal, and Files inspection hidden in standard workspace Chat", () => {
   const cs = {
     session_id: "sess-1",
     project_id: "proj-1",
@@ -76,14 +104,10 @@ it("renders inline approval actions, inspection tabs, and URL-persisted Changes 
 
   const html = renderToStaticMarkup(<EmbeddedCodingRunCard cs={cs} syncUrl />);
 
-  expect(html).toContain("UNI-12");
-  expect(html).toContain("kai/uni-12");
-  expect(html).toContain("PR #42");
-  expect(html).toContain("Discard changes");
   expect(html).toContain("Accept and push");
-  expect(html).toContain("Changes");
-  expect(html).toContain("Terminal");
-  expect(html).toContain("Files");
   expect(html).toContain("Open in Code");
-  expect(html).toContain('data-testid="inline-changes"');
+  expect(html).not.toContain('data-testid="inline-changes"');
+  expect(html).not.toContain("embedded-coding-inspect");
+  expect(html).not.toContain(">Terminal<");
+  expect(html).not.toContain(">Files<");
 });
