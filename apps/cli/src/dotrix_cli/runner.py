@@ -1,12 +1,10 @@
-"""Code local turns in separate worktrees and return patches for platform review.
+"""Code local turns with Kai (`fx`) in separate worktrees and return patches for platform review.
 
-Only the person's locally configured model login is used. Docker Sandboxes provides
-an optional microVM for Claude Code, OpenCode and Codex. Native Codex uses its own
-workspace-write OS sandbox with command networking disabled. Native Claude Code
-and fx can use a Linux namespace and host-owned model/browser relay with API keys;
-unsupported native paths retain file tools and the app-owned browser connection.
-Repository hooks, plugins and unrelated MCP servers are excluded. Worktrees are
-kept by their sessions. Older per-attempt worktrees retain their age-based cleanup.
+Only the person's locally configured model credentials are used. Local execution runs
+inside the host OS sandbox (Linux Bubblewrap, macOS Seatbelt, Windows AppContainer/WSL)
+with a host-owned model and browser relay. Repository hooks, plugins and unrelated MCP
+servers are excluded. Worktrees are kept by their sessions; older per-attempt worktrees
+retain their age-based cleanup.
 """
 from __future__ import annotations
 
@@ -33,17 +31,13 @@ from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 from dotrix_engine.coding_helpers import AT_ONCE as HELPERS_AT_ONCE
-from dotrix_engine.coding_helpers import claude_agents, helper_share, opencode_agents, workers
+from dotrix_engine.coding_helpers import helper_share
 
 from . import network_allow
 from .platform import PlatformError
-from .toolenv import EXECUTION_ENV, tool_environment
+from .toolenv import tool_environment
 
-TOOLS = ("claude-code", "opencode", "codex", "fx", "antigravity")
-# Each tool's Docker Sandboxes agent template (the image it starts from, with the tool installed).
-SBX_AGENTS = {"claude-code": "claude", "opencode": "opencode", "codex": "codex"}
-# The provider whose key `sbx secret set` stores for each tool, named when a turn fails to sign in.
-SBX_SECRETS = {"claude-code": "anthropic", "opencode": "anthropic, openai or another provider", "codex": "openai"}
+TOOLS = ("fx",)
 EVENTS_PER_BEAT = 50
 MAX_PENDING = 2000  # steps kept while the platform can't be reached; the oldest go first
 WORKTREE_DAYS = 3  # a finished turn's worktree is removed once untouched this long
@@ -51,18 +45,10 @@ LIVE_SECONDS = 0.3  # the message Kai is writing goes out this often while it ch
 LIVE_CHARS = 20_000  # of that message: its end, which is what's being written
 EVENTS_SECONDS = 2.0  # waiting events go out this often (the lease is renewed every third of it regardless)
 STOP_GRACE_SECONDS = 5
-# What Claude Code may use on a turn that nothing isolates: reading, searching and editing files.
-LOCAL_FILE_TOOLS = "Read,Edit,Write,Glob,Grep"
-# The desktop app's Browser pane, for a turn nothing isolates: where its MCP server listens and the token it answers to.
+# The desktop app's Browser pane: where its MCP server listens and the token it answers to.
 BROWSER_URL_ENV = "DOTRIX_BROWSER_MCP_URL"
 BROWSER_TOKEN_ENV = "DOTRIX_BROWSER_MCP_TOKEN"
-BROWSER_SERVER = "browser"  # its tools are mcp__browser__browser_navigate, … (OpenCode: tools.browser[…] in `execute`)
-# What OpenCode may not do on a turn nothing isolates (checked on OpenCode 2.3.0): run commands (`bash` is its
-# shell tool), reach the network (`webfetch` also covers `fetch` inside its `execute` Code Mode), ask, search the
-# web, start a sub-agent other than Kai's workers that read (any other runs under its own permissions, not these;
-# `opencode_settings` allows those by name, `subagent` and `task` both), or load skills.
-OPENCODE_LOCAL_DENIED = ("bash", "webfetch", "websearch", "question", "subagent", "task", "skill")
-OPENCODE_AGENT = "build"  # pinned: a person's own config could make another agent the default
+BROWSER_SERVER = "browser"  # its tools are mcp__browser__browser_navigate, …
 def with_note(brief: str, note: str) -> str:
     """A note for this turn (the browser's) in the turn's own part of the brief, before Kai's contract, which fx takes
     as the session's system profile (fx_local.split_contract); after the brief when it has no contract."""
@@ -114,147 +100,21 @@ def _transient(exc: Exception) -> bool:
 
 @dataclass
 class Tool:
-    """How to run a coding tool headless here: its command (the brief goes on stdin)."""
+    """How to run the local coding tool headless here: its command (the brief goes on stdin)."""
 
-    name: str  # "claude-code", "opencode", or what --command stands in for
+    name: str  # "fx", or what --command stands in for
     argv: list[str]
 
     @classmethod
-    def named(cls, name: str, *, isolated: bool = False, browser: Path | None = None, profile: Path | None = None,
-              native: bool = False, disabled_mcp: tuple[str, ...] = (), model: str | None = None,
-              helpers: int = HELPERS_AT_ONCE) -> Tool:
-        """`helpers`: how many subagents may work at once, where the tool can be held to it (Codex; Kai's rules say it
-        for the rest): this turn's share of the runner's (`coding_helpers.helper_share`)."""
-        if name == "claude-code":
-            from .claude_local import command as claude_command
-            from .claude_local import configured as native_claude_available
-
-            if not isolated and not native and native_claude_available():
-                driver = ([sys.executable, "_local-claude"] if getattr(sys, "frozen", False)
-                          else [sys.executable, "-m", "dotrix_cli.claude_local"])
-                return cls(name, [*driver, *(["--browser-config", str(browser)] if browser is not None else []),
-                                  *(["--model", model] if model else [])])
-            if not isolated and native:
-                return cls(name, ["claude", *claude_command(browser is not None)])
-            # Never the repository's own configuration: its `.claude/settings.json` (hooks, permission
-            # rules, plugins) and `.mcp.json` servers would otherwise run, since `-p` asks no one to trust
-            # the folder. The person's own user settings and sign-in still apply (`--bare` would drop the
-            # sign-in, which local turns rely on).
-            own_config_only = ["--setting-sources", "user", "--strict-mcp-config"]
-            if isolated:  # In its own microVM the sandbox is the boundary: it may run commands there.
-                return cls(name, ["claude", "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", *own_config_only,
-                                  "--dangerously-skip-permissions", "--agents", claude_agents(workers())])
-            # Not isolated, so it may only edit files: no commands on this machine. Only the file tools and its
-            # subagents (`Agent`: Kai's workers that read, and its own general-purpose one) are offered (`--tools`,
-            # which caps each subagent too; acceptEdits alone still auto-approves rm, mv and cp in the worktree).
-            # Not `--safe-mode`: it would leave out Kai's workers and the Browser pane's server. The repository's
-            # skills, commands and agents are left out by `--disable-slash-commands` and `own_config_only`, its
-            # CLAUDE.md by CLAUDE_CODE_DISABLE_CLAUDE_MDS (`work` sets it), its settings, hooks and `.mcp.json` by
-            # `own_config_only` (checked on Claude Code 2.1.323 against a scripted model).
-            argv = ["claude", "-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose", *own_config_only,
-                    "--disable-slash-commands", "--tools", f"{LOCAL_FILE_TOOLS},Agent",
-                    "--agents", claude_agents(workers(commands=False)), "--permission-mode", "acceptEdits"]
-            if browser is not None:  # With the desktop app's Browser pane: that one server's tools as well.
-                argv += ["--mcp-config", str(browser), "--allowedTools", f"mcp__{BROWSER_SERVER}"]
-            return cls(name, argv)
-        if name == "opencode":
-            if isolated:
-                return cls(name, ["opencode", "run", "--format", "json"])
-            # Not isolated: a server of its own (so the settings `opencode_settings` gives it apply, never a
-            # background service started with other ones), the pinned agent those settings restrict, and what
-            # isn't denied approved, since nobody is there to ask.
-            return cls(name, ["opencode", "run", "--standalone", "--format", "json", "--auto", "--agent", OPENCODE_AGENT])
-        if name == "codex":
-            if not isolated and not native:
-                driver = ([sys.executable, "_local-codex"] if getattr(sys, "frozen", False)
-                          else [sys.executable, "-m", "dotrix_cli.codex_local"])
-                return cls(name, [*driver, *(["--browser-config", str(browser)] if browser is not None else []),
-                                  "--helpers", str(helpers)])
-            # Commands keep Codex's native OS sandbox outside sbx. Never inherit a wider
-            # writable-root/network policy, project instructions, hooks, plugins or MCP servers.
-            argv = ["codex", "--ask-for-approval", "never", "exec", "--json", "--ephemeral", "--skip-git-repo-check",
-                    "--sandbox", "danger-full-access" if isolated else "workspace-write"]
-            config = {
-                "project_doc_max_bytes": "0", "allow_login_shell": "false", "web_search": '"disabled"', "notify": "[]",
-                "skills.include_instructions": "false",
-                "sandbox_workspace_write": "{ writable_roots = [], network_access = false, exclude_slash_tmp = true, exclude_tmpdir_env_var = true }",
-                "shell_environment_policy": ('{ inherit = "all", include_only = ' + json.dumps(sorted(EXECUTION_ENV)) + ', set = {} }'),
-                # Its subagents (`multi_agent`) stay on: each inherits this sandbox and approval policy, which an agent
-                # role can't change (Codex 0.169.0), and they're capped (`codex_settings`).
-                **{f"features.{key}": "false" for key in ("hooks", "plugins", "apps", "multi_agent_v2",
-                                                           "browser_use", "computer_use", "shell_snapshot")},
-                "agents.max_threads": str(helpers), "agents.max_depth": "1",
-            }
-            servers = [f"{json.dumps(name)} = {{ enabled = false }}" for name in disabled_mcp]
-            if browser is not None and not isolated:
-                server = json.loads(browser.read_text())["mcpServers"][BROWSER_SERVER]
-                # CLI table overrides merge with user config. A fresh id prevents a personal
-                # server named "browser" from contributing a command or headers to ours.
-                owned = f"dotrix_browser_{uuid.uuid4().hex}"
-                servers.append(f'{owned} = {{ url = {json.dumps(server["url"])}, bearer_token_env_var = {json.dumps(BROWSER_TOKEN_ENV)}, '
-                               'default_tools_approval_mode = "approve" }')
-            config["mcp_servers"] = "{ " + ", ".join(servers) + " }"
-            for key, value in config.items():
-                argv += ["-c", f"{key}={value}"]
-            return cls(name, [*argv, "-"])
+    def named(cls, name: str, *, browser: Path | None = None, profile: Path | None = None) -> Tool:
         if name == "fx":
-            if isolated:
-                raise ValueError("This tool has no Docker Sandboxes template; use --isolation none")
             if profile is None:
                 raise ValueError("A private local profile is required")
             driver = ([sys.executable, "_local-fx"] if getattr(sys, "frozen", False)
                       else [sys.executable, "-m", "dotrix_cli.fx_local"])
             return cls(name, [*driver, "--profile", str(profile),
                               *(["--browser-config", str(browser)] if browser is not None else [])])
-        if name == "antigravity":
-            if isolated:
-                raise ValueError("This tool has no Docker Sandboxes template; use --isolation none")
-            if not native:
-                driver = ([sys.executable, "_local-antigravity"] if getattr(sys, "frozen", False)
-                          else [sys.executable, "-m", "dotrix_cli.agy_local"])
-                return cls(name, [*driver, *(["--browser-config", str(browser)] if browser is not None else []),
-                                  *(["--model", model] if model else [])])
-            from .agy_local import build_argv
-
-            return cls(name, build_argv("agy", environ=dict(os.environ), browser=browser, model=model, sandbox=True))
         raise ValueError(f"Unknown coding tool {name!r} (one of {', '.join(TOOLS)})")
-
-
-@dataclass
-class Sbx:
-    """Docker Sandboxes' CLI: a microVM per turn from the tool's agent template, the worktree mounted at
-    the same path, the tool run in it with `sbx exec`, and the sandbox removed when the turn ends."""
-
-    binary: str
-
-    @classmethod
-    def found(cls) -> Sbx | None:
-        binary = shutil.which("sbx")
-        return cls(binary) if binary else None
-
-    async def _run(self, *args: str) -> str:
-        process = await asyncio.create_subprocess_exec(
-            self.binary, *args, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        )
-        out, err = await process.communicate()
-        if process.returncode != 0:
-            raise RuntimeError((err or out).decode(errors="replace").strip()[-1000:] or f"sbx {args[0]} exited with {process.returncode}")
-        return out.decode(errors="replace")
-
-    async def start(self, name: str, agent: str, tree: Path) -> None:
-        """A detached sandbox from the agent's template, with only the worktree mounted."""
-        await self._run("run", "-d", "--name", name, agent, str(tree))
-
-    def exec_argv(self, name: str, tree: Path, argv: list[str]) -> list[str]:
-        """The tool in the sandbox, in the worktree, the brief on stdin."""
-        return [self.binary, "exec", "-i", "--workdir", str(tree), name, "--", *argv]
-
-    async def remove(self, name: str) -> bool:
-        try:
-            await self._run("rm", "--force", name)
-        except (RuntimeError, OSError):
-            return False
-        return True
 
 
 def browser_tools(environ: Mapping[str, str] | None = None, session: str | None = None) -> tuple[str, str] | None:
@@ -282,47 +142,11 @@ def turn_token(folder_token: str, session: str) -> str:
 
 
 def write_browser_config(url: str, token: str) -> Path:
-    """Claude Code's MCP config for the pane, in a file only this person can read (it holds the token), outside the worktree."""
+    """MCP config for the Browser pane, in a file only this person can read (it holds the token), outside the worktree."""
     handle, name = tempfile.mkstemp(prefix="dotrix-browser-", suffix=".json")
     with os.fdopen(handle, "w") as file:
         json.dump({"mcpServers": {BROWSER_SERVER: {"type": "http", "url": url, "headers": {"Authorization": f"Bearer {token}"}}}}, file)
     return Path(name)
-
-
-def opencode_settings(environ: Mapping[str, str], pane: tuple[str, str] | None = None) -> dict[str, str]:
-    """OpenCode's environment on a turn nothing isolates: the repository's opencode.json ignored, its shell, network
-    and skills denied (on the pinned agent too: a person's own per-agent rule would otherwise win), sub-agents only
-    Kai's workers that read, and the desktop app's Browser pane when it has one. A person's own
-    OPENCODE_CONFIG_CONTENT is kept underneath."""
-    try:
-        config = json.loads(environ.get("OPENCODE_CONFIG_CONTENT") or "{}")
-    except ValueError:
-        config = {}
-    if not isinstance(config, dict):
-        config = {}
-    # Kai may start its workers that only read, and no other subagent (OpenCode's own `general` and `explore`, or a
-    # person's, run under their own permissions, not these): each worker may use only its own file tools, with
-    # everything this turn denies denied to it too (checked on OpenCode 2.3.0).
-    chosen = workers(commands=False)
-    helpers = {"*": "deny", **{w["name"]: "allow" for w in chosen}}
-    denied = {tool: "deny" for tool in OPENCODE_LOCAL_DENIED} | {"subagent": helpers, "task": helpers}
-    config["permission"] = {**(config.get("permission") if isinstance(config.get("permission"), dict) else {}), **denied}
-    agents = config.get("agent") if isinstance(config.get("agent"), dict) else {}
-    agent = agents.get(OPENCODE_AGENT) if isinstance(agents.get(OPENCODE_AGENT), dict) else {}
-    agent_rules = agent.get("permission") if isinstance(agent.get("permission"), dict) else {}
-    config["agent"] = {**agents, OPENCODE_AGENT: {**agent, "permission": {**agent_rules, **denied}}}
-    theirs = config.get("agents") if isinstance(config.get("agents"), dict) else {}
-    config["agents"] = {**theirs, **opencode_agents(chosen, OPENCODE_LOCAL_DENIED)}
-    config["autoupdate"] = False
-    if pane is not None:
-        url, token = pane
-        servers = config.get("mcp") if isinstance(config.get("mcp"), dict) else {}
-        config["mcp"] = {**servers, BROWSER_SERVER: {"type": "remote", "url": url, "headers": {"Authorization": f"Bearer {token}"}}}
-    return {
-        "OPENCODE_CONFIG_CONTENT": json.dumps(config, separators=(",", ":")),
-        "OPENCODE_DISABLE_PROJECT_CONFIG": "1",  # the repository's opencode.json is data, not configuration
-        "OPENCODE_DISABLE_AUTOUPDATE": "1",
-    }
 
 
 GIB = 1024 ** 3
@@ -361,20 +185,14 @@ def default_parallel(memory: int | None = None) -> int:
 
 
 def found_tools() -> list[str]:
-    """The coding tools on this machine's PATH, preferred first (fx: the bundled Kai runtime's, else PATH's). On
-    Windows, fx is the one in WSL (fx_wsl)."""
+    """The local coding runtime on this machine (`fx`; on Windows, via WSL)."""
     from .bundled import fx as bundled_fx
     from .fx_local import NATIVE_FX_POLICY_VALIDATED
     from .fx_native import fx_available
 
-    def found(name: str, binary: str) -> bool:
-        if name == "fx":
-            return NATIVE_FX_POLICY_VALIDATED and (sys.platform == "win32" or bundled_fx() is not None) and fx_available()
-        return shutil.which(binary) is not None
-
-    return [name for name, binary in (("claude-code", "claude"), ("opencode", "opencode"), ("codex", "codex"),
-                                      ("fx", "fx"), ("antigravity", "agy"))
-            if found(name, binary)]
+    if NATIVE_FX_POLICY_VALIDATED and (sys.platform == "win32" or bundled_fx() is not None) and fx_available():
+        return ["fx"]
+    return []
 
 
 @dataclass
@@ -383,65 +201,16 @@ class Outcome:
     summary: str | None = None
     usage: dict[str, Any] = field(default_factory=dict)
     root: Path | None = None  # the worktree: paths the tool names are shown relative to it
-    commands: set[str] = field(default_factory=set)  # tool calls that ran a command (their result is its output)
-    tools_seen: set[str] = field(default_factory=set)
     # A person's messages to the working turn (fx's local driver): whether its inbox is open, and each one's state
     # as the driver reported it (id, state, message), for the next heartbeat.
     steering_open: bool = False
     steering: list[dict[str, Any]] = field(default_factory=list)
-    # The helpers (subagents) this turn started, by the engine's id for each, and those said to have ended.
-    helpers: dict[str, str] = field(default_factory=dict)
-    helpers_ended: set[str] = field(default_factory=set)
-    # The platform lists helpers with the turn's background tasks (its claim says `helper_events`): an older one
-    # takes only steps, so they're reported as steps there.
-    helper_events: bool = False
-    # Claude Code: each model call's tokens, its subagents' included (a result counts only its own part of the turn).
-    calls: dict[str, tuple[int, int]] = field(default_factory=dict)
-    helper_calls: dict[str, str] = field(default_factory=dict)  # Claude Code: each Agent call's subagent
-    # The message Kai is writing now, as the engine streams it (fx's `delta`, Claude Code's partial messages);
-    # emptied once the whole message is an event. The heartbeat sends it so Code shows it as it's written.
+    # The message Kai is writing now, as fx streams it (`delta`); emptied once the whole message is an event.
+    # The heartbeat sends it so Code shows it as it's written.
     live: str = ""
 
 
 MAX_STEP = 160
-# How a helper ended, as each engine says it, in the words a local turn's steps use.
-HELPER_ENDS = {"completed": "finished", "failed": "failed", "errored": "failed", "error": "failed",
-               "killed": "was stopped", "stopped": "was stopped", "interrupted": "was stopped", "shutdown": "was stopped"}
-HELPER_STATES = {"finished": "done", "failed": "failed", "was stopped": "stopped"}  # as Codes lists them
-
-
-def _helper_started(out: Outcome, key: str, label: str) -> None:
-    key = key[:80]
-    if key and key not in out.helpers:
-        out.helpers[key] = _clip(label, 200)
-        out.events.append({"kind": "background-running", "text": out.helpers[key], "ref": f"worker:{key}"[:64]}
-                          if out.helper_events else {"kind": "step", "text": f"Started a helper: {out.helpers[key]}"})
-
-
-def _helper_ended(out: Outcome, key: str, status: str) -> None:
-    key = key[:80]
-    ended = HELPER_ENDS.get(status)
-    if key in out.helpers and key not in out.helpers_ended and ended:
-        out.helpers_ended.add(key)
-        out.events.append({"kind": f"background-{HELPER_STATES[ended]}", "text": out.helpers[key], "ref": f"worker:{key}"[:64]}
-                          if out.helper_events else {"kind": "step", "text": f"A helper {ended}: {out.helpers[key]}"})
-MAX_OUTPUT = 8_000  # of a command's output: its start and, mostly, its end (where errors are)
-
-
-def output_event(text: str, ref: str | None, *, failed: bool) -> dict[str, str]:
-    """A command's output as the session's Terminal shows it (as a cloud turn's, `coding/tools.py`)."""
-    text = text.rstrip()
-    if len(text) > MAX_OUTPUT:
-        text = text[:1_500] + f"\n… ({len(text) - MAX_OUTPUT:,} characters left out) …\n" + text[-(MAX_OUTPUT - 1_500):]
-    return {"kind": "output-error" if failed else "output", "text": text, **({"ref": ref} if ref else {})}
-
-
-def _result_text(content: Any) -> str:
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "\n".join(str(c.get("text", "")) for c in content if isinstance(c, dict) and c.get("type") == "text")
-    return ""
 
 
 def _clip(text: str, limit: int = MAX_STEP) -> str:
@@ -489,13 +258,7 @@ def describe(tool: str, args: dict[str, Any], root: Path | None = None) -> str |
             return f"Read {path}"
         case "Glob" | "Grep" | "glob" | "grep" | "glob_files" | "grep_files" | "grep_search" | "find_by_name":
             return f"Searched for {_clip(str(args.get('Query') or args.get('Pattern') or args.get('pattern') or ''), 80)}"
-        case "execute":
-            # OpenCode reaches the Browser pane's tools from its Code Mode script.
-            code = str(args.get("code", ""))
-            if f"tools.{BROWSER_SERVER}" in code:
-                return "Started the app on this computer" if "app_start" in code else "Used the browser"
-            return "Ran a script"
-        case "subagent" | "Agent" | "Task":  # OpenCode's subagent, or Claude Code's
+        case "subagent" | "Agent" | "Task":
             who = args.get("agent") or args.get("subagent_type") or "a helper"
             return f"Asked {_clip(str(who), 40)} to {_clip(str(args.get('description') or args.get('prompt') or 'help'), 120)}"
         case "TodoWrite" | "skill" | "update_focus" | "update_steps":
@@ -552,18 +315,8 @@ def drop_steer(inbox: Path, key: str, text: str) -> bool:
         return False
 
 
-def helpers_left(out: Outcome) -> None:
-    """Once the tool has exited: each helper it never said ended, as ended with the turn (OpenCode's on this computer,
-    whose report comes back unseen by its events; it waits for its helpers before it exits)."""
-    for key, label in out.helpers.items():
-        if key not in out.helpers_ended:
-            out.helpers_ended.add(key)
-            out.events.append({"kind": "background-ended", "text": label, "ref": f"worker:{key}"[:64]}
-                              if out.helper_events else {"kind": "step", "text": f"A helper ended with the turn: {label}"})
-
-
 def parse_line(line: str, out: Outcome) -> None:
-    """One line of the tool's output as events: Claude Code's stream-json, OpenCode's JSON, or text."""
+    """One line of fx's local driver output as events, or plain text."""
     before = len(out.events)
     _parse_line(line, out)
     if any(event["kind"] == "text" for event in out.events[before:]):
@@ -581,118 +334,12 @@ def _parse_line(line: str, out: Outcome) -> None:
         return
     if not isinstance(event, dict):
         return
-    agy_event = event.get("event")
-    if agy_event == "init":  # Antigravity CLI stream-json
-        init = event.get("init") if isinstance(event.get("init"), dict) else {}
-        model = init.get("model")
-        out.events.append({"kind": "step", "text": f"Started ({model})" if model else "Started"})
-        return
-    if agy_event == "step_update":
-        update = event.get("step_update") if isinstance(event.get("step_update"), dict) else {}
-        delta = str(update.get("text_delta") or "").strip()
-        if delta:
-            out.events.append({"kind": "text", "text": delta[:4000]})
-        tool_info = update.get("tool_info")
-        if isinstance(tool_info, dict) and tool_info.get("name"):
-            name = str(tool_info["name"])
-            params = tool_info.get("parameters") if isinstance(tool_info.get("parameters"), dict) else {}
-            ref = str(tool_info.get("id") or f"agy-step-{update.get('step_index', '')}")
-            if name == "update_steps":
-                if ref not in out.tools_seen:
-                    out.tools_seen.add(ref)
-                    if plan := _plan_event(params.get("steps")):
-                        out.events.append(plan)
-                return
-            is_cmd = name in ("run_command", "shell", "bash")
-            if ref not in out.tools_seen:
-                out.tools_seen.add(ref)
-                if is_cmd and ref:
-                    out.commands.add(ref)
-                path_args = dict(params)
-                if "path" not in path_args and "file_path" not in path_args:
-                    for key in ("Path", "TargetFile", "AbsolutePath"):
-                        if key in path_args:
-                            path_args["path"] = path_args[key]
-                            break
-                if said := describe(name, path_args, out.root):
-                    out.events.append({"kind": "tool", "text": said, **({"ref": ref} if is_cmd and ref else {})})
-            output = tool_info.get("output")
-            if output is not None and str(output).strip() and ref in out.commands:
-                failed = bool(tool_info.get("is_error")) or str(update.get("state") or "").upper() == "ERROR"
-                out.events.append(output_event(str(output), ref, failed=failed))
-        return
-    if agy_event == "result":
-        res = event.get("result") if isinstance(event.get("result"), dict) else {}
-        usage = res.get("usage") if isinstance(res.get("usage"), dict) else {}
-        if usage:
-            out.usage = {
-                "input_tokens": usage.get("input_tokens"),
-                "output_tokens": (int(usage.get("output_tokens") or 0) + int(usage.get("thinking_tokens") or 0))
-                if (usage.get("output_tokens") is not None or usage.get("thinking_tokens") is not None) else None,
-            }
-        status = str(res.get("status") or "SUCCESS").upper()
-        if status != "SUCCESS":
-            detail = res.get("error") or res.get("response") or f"The local turn stopped: {status.lower()}"
-            out.events.append({"kind": "error", "text": str(detail)[:4000]})
-        elif res.get("response"):
-            out.summary = str(res["response"])
-        return
     kind = event.get("type")
-    if kind in ("item.started", "item.updated", "item.completed"):  # Codex exec
-        item = event.get("item") or {}
-        identity = str(item.get("id") or "")
-        item_kind = item.get("type")
-        if item_kind == "todo_list":
-            if plan := _plan_event(item.get("items")):
-                out.events.append(plan)
-        elif item_kind == "agent_message" and kind == "item.completed":
-            out.summary = item.get("text") or out.summary
-            if item.get("text"):
-                out.events.append({"kind": "text", "text": item["text"][:4000]})
-        elif item_kind == "command_execution":
-            if identity not in out.tools_seen:
-                out.tools_seen.add(identity)
-                out.events.append({"kind": "tool", "text": f"Ran {_clip(str(item.get('command', '')))}", "ref": identity})
-            if kind == "item.completed":
-                out.events.append(output_event(str(item.get("aggregated_output") or ""), identity,
-                                               failed=item.get("exit_code") not in (None, 0) or item.get("status") == "failed"))
-        elif item_kind == "collab_tool_call" and kind == "item.completed":  # its subagents (Codex 0.169.0)
-            if item.get("tool") == "spawn_agent":
-                task = _clip(str(item.get("prompt") or "help"), 120)
-                out.events.append({"kind": "tool", "text": f"Asked a helper to {task}"})
-                for thread in item.get("receiver_thread_ids") or []:
-                    _helper_started(out, str(thread), task)
-            for thread, state in (item.get("agents_states") or {}).items():
-                _helper_ended(out, str(thread), str((state or {}).get("status") or ""))
-        elif item_kind == "file_change" and kind == "item.completed":
-            for change in item.get("changes") or []:
-                if said := describe("edit", {"path": change.get("path", "")}, out.root):
-                    out.events.append({"kind": "tool", "text": said})
-        elif item_kind == "mcp_tool_call":
-            if identity not in out.tools_seen:
-                out.tools_seen.add(identity)
-                name = f"mcp__{item.get('server')}__{item.get('tool')}"
-                if said := describe(name, item.get("arguments") or {}, out.root):
-                    out.events.append({"kind": "tool", "text": said})
-            result = item.get("result") or {}
-            if kind == "item.completed" and (item.get("error") or item.get("status") == "failed" or result.get("isError")):
-                error = item.get("error")
-                detail = error.get("message") if isinstance(error, dict) else error
-                out.events.append({"kind": "error", "text": str(detail or _result_text(result.get("content")) or "The browser action failed")[:4000]})
-    elif kind == "turn.completed":
-        usage = event.get("usage") or {}
-        out.usage = {"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens")}
-    elif kind == "turn.failed":
-        out.events.append({"kind": "error", "text": str((event.get("error") or {}).get("message") or "The local turn failed")[:4000]})
-    elif kind == "delta" and isinstance(event.get("text"), str):  # fx's local driver: a piece of Kai's message
+    if kind == "delta" and isinstance(event.get("text"), str):  # fx's local driver: a piece of Kai's message
         out.live = (out.live + event["text"])[-LIVE_CHARS:]
     elif kind == "plan" and isinstance(event.get("entries"), list):  # fx's local ACP driver: live task checklist
         if plan := _plan_event(event["entries"]):
             out.events.append(plan)
-    elif kind == "stream_event" and not event.get("parent_tool_use_id"):  # Claude Code's partial messages: Kai's own
-        delta = (event.get("event") or {}).get("delta") or {}
-        if delta.get("type") == "text_delta" and isinstance(delta.get("text"), str):
-            out.live = (out.live + delta["text"])[-LIVE_CHARS:]
     elif kind == "steering" and event.get("open") is True:  # fx's local ACP driver: its inbox takes steers now
         out.steering_open = True
     elif kind == "steer" and event.get("state") in STEER_STATES and isinstance(event.get("id"), str):
@@ -701,90 +348,28 @@ def _parse_line(line: str, out: Outcome) -> None:
         if event["state"] == "accepted":
             out.events.append({"kind": "step", "text": "Took your message"})
     elif kind == "tool":  # fx's local ACP driver
-        identity, name = str(event.get("id") or ""), str(event.get("name") or "")
+        name = str(event.get("name") or "")
         if said := describe(name, event.get("input") or {}, out.root):
             out.events.append({"kind": "tool", "text": said})
     elif kind == "tool_result":
-        identity = str(event.get("id") or "")
         if event.get("status") == "failed":
             out.events.append({"kind": "error", "text": str(event.get("output") or "The local tool call failed")[:4000]})
+    elif kind == "text":
+        text = event.get("text")
+        if text:
+            text_str = str(text)
+            out.events.append({"kind": "text", "text": text_str[:4000]})
+            out.summary = text_str
     elif kind == "done":
         out.summary = event.get("final") or out.summary
         usage = event.get("usage") or {}
         out.usage = {"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens")}
         if event.get("stopReason") not in (None, "end_turn", "cancelled"):
             out.events.append({"kind": "error", "text": f"The local turn stopped: {event['stopReason']}"})
-    elif kind == "system" and event.get("subtype") == "task_started" and event.get("task_type") == "local_agent":
-        # Claude Code's subagent (2.1.323): one of Kai's workers, or its own general-purpose one.
-        label = f"{event.get('subagent_type') or 'a helper'}: {event.get('description') or ''}".rstrip(": ")
-        _helper_started(out, str(event.get("task_id") or ""), label)
-    elif kind == "system" and event.get("subtype") == "task_notification":
-        _helper_ended(out, str(event.get("task_id") or ""), str(event.get("status") or ""))
-    elif kind == "assistant":  # Claude Code
-        message = event.get("message") or {}
-        # A subagent's own messages carry the Agent call that started it: its words are its report's, not Kai's.
-        parent = str(event.get("parent_tool_use_id") or "")
-        helper = out.helper_calls.get(parent, "a helper") if parent else None
-        for item in message.get("content") or []:
-            if item.get("type") == "text" and item.get("text") and helper is None:
-                out.events.append({"kind": "text", "text": item["text"][:4000]})
-            elif item.get("type") == "tool_use":
-                if item.get("name") == "TodoWrite" and helper is None and isinstance(item.get("input"), dict):
-                    if plan := _plan_event(item["input"].get("todos")):
-                        out.events.append(plan)
-                    continue
-                ref = str(item.get("id") or "") if item.get("name") == "Bash" else ""
-                if ref:
-                    out.commands.add(ref)
-                if item.get("name") in ("Agent", "Task") and item.get("id"):
-                    out.helper_calls[str(item["id"])] = str((item.get("input") or {}).get("subagent_type") or "a helper")
-                if said := describe(str(item.get("name")), item.get("input") or {}, out.root):
-                    said = f"{said} ({_clip(helper, 40)})" if helper else said
-                    out.events.append({"kind": "tool", "text": said, **({"ref": ref} if ref else {})})
-        calls = message.get("usage") or {}
-        if message.get("id") and calls:
-            out.calls[str(message["id"])] = (
-                int(calls.get("input_tokens") or 0) + int(calls.get("cache_creation_input_tokens") or 0)
-                + int(calls.get("cache_read_input_tokens") or 0), int(calls.get("output_tokens") or 0))
-    elif kind == "user":  # Claude Code's tool results: a command's output is kept
-        for item in (event.get("message") or {}).get("content") or []:
-            if isinstance(item, dict) and item.get("type") == "tool_result" and item.get("tool_use_id") in out.commands:
-                out.events.append(output_event(_result_text(item.get("content")), item["tool_use_id"],
-                                               failed=bool(item.get("is_error"))))
-    elif kind == "result":  # Claude Code's last event (again after a subagent's report comes back: the latest wins)
-        out.summary = event.get("result") or out.summary
-        usage = event.get("usage") or {}
-        out.usage = {"input_tokens": max(int(usage.get("input_tokens") or 0), sum(i for i, _ in out.calls.values())),
-                     "output_tokens": max(int(usage.get("output_tokens") or 0), sum(o for _, o in out.calls.values())),
-                     "cost_usd": event.get("total_cost_usd")}
-        if event.get("is_error") or event.get("subtype", "success") != "success":
-            out.events.append({"kind": "error", "text": str(event.get("result") or event.get("subtype"))[:4000]})
-    elif kind == "text":  # OpenCode
-        text = (event.get("part") or {}).get("text") or event.get("text")
-        if text:
-            out.events.append({"kind": "text", "text": text[:4000]})
-            out.summary = text
-    elif kind == "tool_use":  # OpenCode
-        part = event.get("part") or {}
-        state = part.get("state") or {}
-        if part.get("tool") in ("todowrite", "TodoWrite") and isinstance(state.get("input"), dict):
-            if plan := _plan_event(state["input"].get("todos")):
-                out.events.append(plan)
-            return
-        command = part.get("tool") in ("shell", "bash")
-        ref = str(part.get("callID") or part.get("id") or "") if command else ""
-        if said := describe(str(part.get("tool")), state.get("input") or {}, out.root):
-            out.events.append({"kind": "tool", "text": said, **({"ref": ref} if ref else {})})
-        child = ((state.get("metadata") or {}).get("metadata") or {}).get("sessionID")
-        if part.get("tool") == "subagent" and child:  # its subagent, working in a child session of its own
-            args = state.get("input") or {}
-            _helper_started(out, str(child), f"{args.get('agent') or 'a helper'}: {args.get('description') or ''}".rstrip(": "))
-        if command and state.get("status") in ("completed", "error") and (state.get("output") or state.get("error")):
-            failed = state.get("status") == "error" or (state.get("metadata") or {}).get("exit") not in (0, None)
-            out.events.append(output_event(str(state.get("output") or state.get("error")), ref or None, failed=failed))
     elif kind == "error":
         error = event.get("error") or {}
-        out.events.append({"kind": "error", "text": str(error.get("message") or event.get("message") or error)[:4000]})
+        detail = error.get("message") if isinstance(error, dict) else error
+        out.events.append({"kind": "error", "text": str(detail or event.get("message") or error)[:4000]})
 
 
 async def git_bytes(
@@ -853,7 +438,6 @@ def touched_since(tree: Path, cutoff: float) -> bool:
 class _Turn:
     """What one turn in progress holds, cleaned up when it ends. Each turn has its own, so turns run side by side."""
     coding_in: Path | None = None  # its worktree, never cleaned while it runs
-    sandbox: str | None = None  # its Docker sandbox, removed when it ends
     browser_config: Path | None = None  # its MCP config for the Browser pane, removed when it ends
     browser: tuple[str, str] | None = None  # it has the Browser pane (its server's address and token)
     fx_profile: Path | None = None
@@ -867,8 +451,8 @@ class LocalRunner:
     repo: Path  # the person's checkout (its .git is shared by the worktrees)
     workspace_id: str
     project_id: str
-    tool: str | None = None  # None: the first one found here
-    command: str | None = None  # instead of a known tool: any command (brief on stdin, output as events)
+    tool: str | None = None  # None: fx when available here
+    command: str | None = None  # instead of fx: any command (brief on stdin, output as events)
     worktrees: Path = field(default_factory=lambda: Path.home() / ".dotrix" / "worktrees")
     # This checkout's name on the platform. One registration per checkout: two runners on one computer
     # (for two projects) never share one, so neither claims the other's turns.
@@ -883,9 +467,7 @@ class LocalRunner:
     # so the turn's view in the app keeps up as it does for a cloud turn.
     events_seconds: float = EVENTS_SECONDS
     keep_days: float = WORKTREE_DAYS
-    # "auto": in a Docker sandbox when sbx is installed, else a worktree only; "sbx" requires it; "none" never.
-    isolation: str = "auto"
-    sbx: Sbx | None = None
+    isolation: str = "auto"  # "auto" or "none" (fx runs in its native OS sandbox)
     # How many turns `serve` codes at once: each session has its own worktree, so they never share files.
     parallel: int = 1
     _turns: set[asyncio.Task] = field(default_factory=set, init=False, repr=False)
@@ -896,47 +478,37 @@ class LocalRunner:
     _repo_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
     # Helpers the turns in progress may have working at once, together (`coding_helpers.RUNNER_AT_ONCE`): every
     # helper's model calls go on the same key.
-    _helpers_taken: int = field(default=0, init=False, repr=False)
-    _helper_turns: int = field(default=0, init=False, repr=False)  # the turns in progress holding a share
+    _helpers_taken: int = field(default_factory=int, init=False, repr=False)
+    _helper_turns: int = field(default_factory=int, init=False, repr=False)  # the turns in progress holding a share
 
     def tools(self) -> list[str]:
         if self.tool:
             return [self.tool]
-        if self.sbx is not None:  # the agents' templates carry the tools: nothing to install here
-            return list(SBX_AGENTS)
         found = found_tools()
-        return found or ([] if self.command is None else ["claude-code"])
+        return found or ([] if self.command is None else ["fx"])
 
     @property
     def base(self) -> str:
         return f"/workspaces/{self.workspace_id}/coding/runners"
 
     def __post_init__(self) -> None:
-        if self.isolation not in ("auto", "sbx", "none"):
-            raise ValueError("isolation is auto, sbx or none")
+        if self.tool not in (None, "fx"):
+            raise ValueError(f"Unknown coding tool {self.tool!r} (only 'fx' is supported)")
+        if self.isolation not in ("auto", "none"):
+            raise ValueError("isolation is auto or none")
         if self.parallel < 1:
             raise ValueError("parallel is at least 1")
-        if self.sbx is None and self.isolation != "none":
-            self.sbx = Sbx.found()
-        if self.isolation == "none":
-            self.sbx = None
-        if self.tool in ("fx", "antigravity") and self.sbx is not None:
-            if self.isolation == "sbx":
-                raise ValueError("This tool has no Docker Sandboxes template; use --isolation none")
-            self.sbx = None  # fx and antigravity use their own local sandboxes.
         if not self.name:
             where = hashlib.sha256(str(self.repo.resolve()).encode()).hexdigest()[:6]
             self.name = f"{socket.gethostname()} · {self.repo.name} ({where})"[:100]
 
     async def register(self) -> dict[str, Any]:
-        if self.isolation == "sbx" and self.sbx is None:
-            raise RuntimeError("Docker Sandboxes isn't installed here: install `sbx` (https://docs.docker.com/ai/sandboxes/)")
         tools = self.tools()
         if not tools:
-            raise RuntimeError("No coding tool here: install claude, opencode, codex, fx or agy")
+            raise RuntimeError("No coding tool here: install Kai runtime (fx)")
         runner = await self.api.post(self.base, {
             "name": self.name[:100], "platform": platform_info.system().lower(), "tools": tools,
-            "isolation": "sbx" if self.sbx else "none", "project_ids": [self.project_id],
+            "isolation": "none", "project_ids": [self.project_id],
         })
         self.runner_id = runner["id"]
         self.notify({"event": "registered", "runner_id": runner["id"], "name": runner["name"],
@@ -987,8 +559,6 @@ class LocalRunner:
                     os.utime(turn.coding_in)  # its age counts from when the turn ended
                 except OSError:
                     pass
-            if turn.sandbox is not None and self.sbx is not None:
-                await asyncio.shield(self.sbx.remove(turn.sandbox))
             if turn.browser_config is not None:
                 turn.browser_config.unlink(missing_ok=True)
             if turn.fx_profile is not None:
@@ -1140,11 +710,6 @@ class LocalRunner:
         # A crashed or cancelled runner may leave a child process alive. Keep the marker
         # on interruptions so a reclaimed turn never starts another writer in that folder.
         await self._work(run, turn, tree)
-        if turn.sandbox is not None and self.sbx is not None:
-            if not await asyncio.shield(self.sbx.remove(turn.sandbox)):
-                self.echo(f"  Couldn't confirm the sandbox stopped. The worktree stays reserved at {tree}")
-                return
-            turn.sandbox = None
         active.unlink()
 
     async def _managed_checkout(self, tree: Path, sha: str, *, first_turn: bool) -> None:
@@ -1289,7 +854,7 @@ class LocalRunner:
             await report("failed", error=failure)
             return
         base_sha = (await git(tree, "rev-parse", "HEAD")).strip()
-        boundary = " (custom command, not isolated)" if self.command and self.sbx is None else ""
+        boundary = " (custom command, not isolated)" if self.command else ""
         pending.append({"kind": "step", "text": f"Worktree on {ref} at {base_sha[:7]}{boundary}"})
         self.notify({"event": "turn", "run_id": run["run_id"], "session_id": run.get("session_id"),
                      "issue_key": run["issue_key"], "turn": run["turn"],
@@ -1298,17 +863,14 @@ class LocalRunner:
             await report("stopped", base_sha=base_sha)
             return
 
-        isolated = self.sbx is not None
         if self.command:
             tool = Tool("command", shlex.split(self.command))
         else:
             here = self.tools()
             name = run["tool"] if run["tool"] in here else here[0]
-            # The desktop app's Browser pane, when it started this runner: never in a sandbox (the pane's
-            # server is on this computer, which a microVM doesn't reach).
             session = str(run.get("session_id") or run["run_id"])
-            turn.browser = browser_tools(session=session) if name in TOOLS and not isolated else None
-            if turn.browser is not None and name in ("claude-code", "codex", "fx", "antigravity"):
+            turn.browser = browser_tools(session=session) if name in TOOLS else None
+            if turn.browser is not None and name == "fx":
                 turn.browser_config = write_browser_config(*turn.browser)
             resuming_fx = False
             if name == "fx":
@@ -1338,8 +900,7 @@ class LocalRunner:
                         except (OSError, ValueError) as exc:
                             await report("failed", base_sha=base_sha, error=f"Couldn't restore the local coding session: {exc}")
                             return
-            tool = Tool.named(name, isolated=isolated, browser=turn.browser_config, profile=turn.fx_profile, model=run.get("model"),
-                              helpers=turn.helpers)
+            tool = Tool.named(name, browser=turn.browser_config, profile=turn.fx_profile)
             if name == "fx":
                 # The turn's inbox for a person's messages while it works (the driver opens it, the heartbeat fills it).
                 steer_root = Path(tempfile.gettempdir()) / f"dotrix-steer-{os.getuid() if hasattr(os, 'getuid') else 'user'}"
@@ -1352,56 +913,22 @@ class LocalRunner:
                 tool = Tool(tool.name, [*tool.argv, "--steer-dir", str(inbox), *resume_args])
         # A custom command stands in for the requested tool; its name is only a display label.
         environment_tool = run["tool"] if self.command else tool.name
-        if self.sbx is not None:
-            # Its own microVM, from the tool's template, with only this worktree mounted.
-            turn.sandbox = f"dotrix-{run['issue_key'].lower()}-{run['run_id'][-6:]}-{token}"
+        argv = [shutil.which(tool.argv[0]) or tool.argv[0], *tool.argv[1:]]
+        environment = _env(environment_tool)
+        if tool.name == "fx":
+            # The hosts the native sandbox's commands may reach: the session's pinned network policy, which this
+            # computer's own DOTRIX_CODING_NETWORK_ALLOW may only narrow (network_allow.for_turn).
             try:
-                await self.sbx.start(turn.sandbox, SBX_AGENTS.get(environment_tool, "shell"), tree)
-            except (RuntimeError, OSError) as exc:
-                await report("failed", base_sha=base_sha, error=f"Couldn't start the Docker sandbox: {exc}")
+                hosts = [str(rule) for rule in network_allow.for_turn(run["network"] if "network" in run else None)]
+            except ValueError as exc:
+                await report("failed", base_sha=base_sha, error=str(exc))
                 return
-            pending.append({"kind": "step", "text": "In a Docker sandbox on this computer: it may run commands there"})
-            argv = self.sbx.exec_argv(turn.sandbox, tree, tool.argv)
-            environment = dict(os.environ)  # sbx's own; the tool in the VM gets none of it
-        else:
-            # The tool by its full path: on Windows `claude` and `opencode` are .cmd files, found only that way.
-            argv = [shutil.which(tool.argv[0]) or tool.argv[0], *tool.argv[1:]]
-            environment = _env(environment_tool)
-            if tool.name == "claude-code" and any(part in ("dotrix_cli.claude_local", "_local-claude") for part in tool.argv):
-                # Only the isolated launcher's host relay receives proxy settings.
-                # Its namespace builds a fresh environment without proxy credentials.
-                environment.update({key: value for key, value in os.environ.items()
-                                    if key.upper() in {"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}})
-            if tool.name == "opencode":
-                environment.update(opencode_settings(environment, turn.browser))
-            if tool.name == "claude-code":
-                environment["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"  # in place of --safe-mode (Tool.named)
-            if turn.browser is not None and tool.name == "codex":
-                environment[BROWSER_TOKEN_ENV] = turn.browser[1]
-            if tool.name in ("claude-code", "fx"):
-                # The hosts the native sandbox's commands may reach: the session's pinned network policy, which this
-                # computer's own DOTRIX_CODING_NETWORK_ALLOW may only narrow (network_allow.for_turn).
-                try:
-                    hosts = [str(rule) for rule in network_allow.for_turn(run["network"] if "network" in run else None)]
-                except ValueError as exc:
-                    await report("failed", base_sha=base_sha, error=str(exc))
-                    return
-                environment[network_allow.ENV] = " ".join(hosts) or network_allow.NONE
-                reach = f"; commands may reach {', '.join(hosts)}" if hosts else ""
-            if tool.name == "codex":
-                pending.append({"kind": "step", "text": "Commands stay in a local workspace sandbox with network access disabled"})
-            elif tool.name == "claude-code":
-                from .claude_local import configured as native_claude_available
-
-                pending.append({"kind": "step", "text": ("Commands stay in a local workspace sandbox with network access disabled" + reach)
-                                if native_claude_available() else "Local file edits only; command isolation is unavailable"})
-            elif tool.name == "fx":
-                pending.append({"kind": "step", "text": "Local worktree sandbox: shell commands and file edits; direct networking is disabled" + reach})
-            elif tool.name == "antigravity":
-                pending.append({"kind": "step", "text": "Commands stay in the local terminal sandbox"})
-            if turn.browser is not None:
-                pending.append({"kind": "step", "text": "With the Browser pane: it may open this computer's pages there"})
-        out = Outcome(root=tree, helper_events=run.get("helper_events") is True)
+            environment[network_allow.ENV] = " ".join(hosts) or network_allow.NONE
+            reach = f"; commands may reach {', '.join(hosts)}" if hosts else ""
+            pending.append({"kind": "step", "text": "Local worktree sandbox: shell commands and file edits; direct networking is disabled" + reach})
+        if turn.browser is not None:
+            pending.append({"kind": "step", "text": "With the Browser pane: it may open this computer's pages there"})
+        out = Outcome(root=tree)
         steering["out"] = out  # the heartbeat reads its live text, and its steering when the tool steers
         if "--steer-dir" in tool.argv:
             steering.update(inbox=Path(tool.argv[tool.argv.index("--steer-dir") + 1]))
@@ -1458,16 +985,13 @@ class LocalRunner:
             await report("failed", base_sha=base_sha, error=f"Couldn't read {tool.name}'s output: {failed}")
             return
         code = await process.wait()
-        before = len(out.events)
-        helpers_left(out)  # a helper its engine never said ended (OpenCode's, here) ended with the turn
-        pending.extend(out.events[before:])
         stderr = (await errors).decode(errors="replace").strip()
         if stopped:
             await report("stopped", base_sha=base_sha, summary=out.summary)
             self.echo("  Stopped")
             return
 
-        if code != 0 and tool.name in ("codex", "fx", "antigravity") and self.command is None:
+        if code != 0 and tool.name == "fx" and self.command is None:
             error = next((event["text"] for event in reversed(out.events) if event.get("kind") == "error"),
                          "The local coding tool stopped before completing the turn")
             await report("failed", base_sha=base_sha, summary=out.summary, error=error[-2000:],
@@ -1481,10 +1005,7 @@ class LocalRunner:
         if not raw_patch.strip():
             if code != 0:
                 error = (stderr or f"{tool.name} exited with {code}")[-2000:]
-                if isolated and _sign_in_failed(error):
-                    error += (f"\nThe sandbox has no key for it: run `sbx secret set "
-                              f"{SBX_SECRETS.get(environment_tool, 'anthropic')}` on this computer, then ask again.")
-                elif _unknown_option(error):
+                if _unknown_option(error):
                     error += f"\n{tool.name} here may be too old for the options dotrix runs it with: update it, then ask again."
                 await report("failed", base_sha=base_sha, summary=out.summary, error=error, **usage)
                 self.echo(f"  Failed: {_tail(error)}")
@@ -1531,15 +1052,9 @@ def _lost(exc: Exception) -> bool:
     return getattr(exc, "code", None) == "lease_lost"
 
 
-def _env(tool: str = "claude-code") -> dict[str, str]:
+def _env(tool: str = "fx") -> dict[str, str]:
     """Only the selected tool's credentials and execution settings cross this boundary."""
     return tool_environment(tool, os.environ)
-
-
-def _sign_in_failed(error: str) -> bool:
-    """Whether a tool's error reads like it had no credentials (in a sandbox: no `sbx secret` set)."""
-    lowered = error.lower()
-    return any(word in lowered for word in ("api key", "api_key", "not signed in", "/login", "unauthorized", "401", "authentication"))
 
 
 def _unknown_option(error: str) -> bool:

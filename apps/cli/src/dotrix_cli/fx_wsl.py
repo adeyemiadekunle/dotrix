@@ -316,14 +316,14 @@ async def launch(profile: Path, root: Path, browser: dict | None, target: str, k
         argv = bwrap_argv(system_dirs=found.system_dirs, relay=f'{folder}/relay.sock', passwd=f'{folder}/passwd',
             group=f'{folder}/group', root=linux_root, profile=linux_profile, binary=found.fx, helper=f'{folder}/bridge.py',
             git=f'{linux_profile}/.sandbox-git' if git else None, git_pointer=f'{folder}/git-pointer' if git else None,
-            worktree_git_is_dir=(root / '.git').is_dir(), anthropic=False, cert_dirs=found.cert_dirs if network else ())
+            worktree_git_is_dir=(root / '.git').is_dir(), cert_dirs=found.cert_dirs if network else ())
         env = sandbox_env(linux_profile, port, bool(network))
         sandbox = await asyncio.create_subprocess_exec(
             _wsl_exe(), '--distribution', distro, '--exec', '/usr/bin/env', '-i',
             *(f'{name}={value}' for name, value in env.items()), *argv,
             stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=None, limit=16 * 1024 * 1024,
             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        relay = Relay(None, target, key, model, browser, protocol='openai',
+        relay = Relay(None, target, key, model, browser,
                       pipe_fds=(relay_process.stdout.fileno(), relay_process.stdin.fileno()), research=research,
                       network=network)
         task = asyncio.create_task(relay.run())

@@ -8,11 +8,11 @@ from dotrix_cli import frozen_entry, fx_bridge, fx_native
 
 def test_the_bridge_command_hands_the_rest_of_the_arguments_to_the_bridge(monkeypatch):
     seen = []
-    monkeypatch.setattr(sys, "argv", ["dotrix", "_bridge", "/tmp/relay.sock", "/profile", "/bin/fx", "claude"])
+    monkeypatch.setattr(sys, "argv", ["dotrix", "_bridge", "/tmp/relay.sock", "/profile", "/bin/fx"])
     monkeypatch.setattr(fx_bridge, "main", lambda: seen.append(list(sys.argv)))
     frozen_entry.main()
     # fx_bridge reads its channel from sys.argv[1], as it does when Python runs the file.
-    assert seen == [["dotrix", "/tmp/relay.sock", "/profile", "/bin/fx", "claude"]]
+    assert seen == [["dotrix", "/tmp/relay.sock", "/profile", "/bin/fx"]]
 
 
 def test_the_bridge_command_reports_the_versions_it_requires(monkeypatch, capsys):
@@ -20,7 +20,7 @@ def test_the_bridge_command_reports_the_versions_it_requires(monkeypatch, capsys
     monkeypatch.setattr(fx_bridge, "main", lambda: (_ for _ in ()).throw(AssertionError("the bridge must not start")))
     frozen_entry.main()
     assert json.loads(capsys.readouterr().out) == {
-        "bridge": True, "fx": fx_bridge.KAI_FX_VERSION, "claude": fx_bridge.CLAUDE_CODE_VERSION}
+        "bridge": True, "fx": fx_bridge.KAI_FX_VERSION}
 
 
 def test_any_other_command_is_the_cli(monkeypatch):

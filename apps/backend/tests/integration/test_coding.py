@@ -1867,7 +1867,7 @@ class _RunnerApi:
 
 
 def _tool(edits: dict[str, str | bytes], *, sleep: float = 0, result: str = "Added refunds; tests pass.") -> str:
-    """A command standing in for Claude Code: reads the brief, edits files, prints stream-json."""
+    """A command standing in for fx: reads the brief, edits files, prints local driver JSON events."""
     import shlex
     import sys
 
@@ -1876,9 +1876,9 @@ def _tool(edits: dict[str, str | bytes], *, sleep: float = 0, result: str = "Add
         "brief = sys.stdin.read()\n"
         f"for path, text in {edits!r}.items():\n"
         "    p = pathlib.Path(path); p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(text) if isinstance(text, bytes) else p.write_text(text)\n"
-        "    print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'name': 'Edit', 'input': {'file_path': path}}]}}), flush=True)\n"
+        "    print(json.dumps({'type': 'tool', 'id': 'tool-1', 'name': 'edit_file', 'input': {'path': path}}), flush=True)\n"
         f"time.sleep({sleep})\n"
-        f"print(json.dumps({{'type': 'result', 'subtype': 'success', 'result': {result!r}, 'total_cost_usd': 0.02, 'usage': {{'input_tokens': 10, 'output_tokens': 5}}}}), flush=True)\n"
+        f"print(json.dumps({{'type': 'done', 'final': {result!r}, 'stopReason': 'end_turn', 'usage': {{'inputTokens': 10, 'outputTokens': 5}}}}), flush=True)\n"
     )
     return f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}"
 
@@ -1900,21 +1900,6 @@ def _local_runner(db_client: AsyncClient, coding, checkout: Path, tmp_path: Path
     kw.setdefault("tool", "fx")
     return LocalRunner(_RunnerApi(db_client, ada.headers), checkout, ws.split("/")[-1], kun["id"], command=command,
                        worktrees=tmp_path / "worktrees", name="ada-laptop", echo=lambda _: None, **kw)
-
-
-async def test_a_runner_with_docker_sandboxes_registers_as_isolated(
-    db_client: AsyncClient, coding, checkout: Path, tmp_path: Path
-) -> None:
-    from dotrix_cli.runner import Sbx
-
-    ada, _, ws, kun, _, _ = coding
-    runner = _local_runner(
-        db_client, coding, checkout, tmp_path, "true", tool="claude-code", isolation="sbx", sbx=Sbx("/usr/local/bin/sbx")
-    )
-    registered = await runner.register()
-    assert registered["isolation"] == "sbx"
-    listed = (await db_client.get(f"{ws}/coding/runners", headers=ada.headers)).json()
-    assert [r["isolation"] for r in listed] == ["sbx"]
 
 
 @pytest.mark.parametrize("coding_tool", ["fx"])
@@ -2075,7 +2060,7 @@ async def test_a_local_turn_codes_on_the_persons_computer_and_the_platform_pushe
 async def test_one_runner_codes_two_sessions_turns_side_by_side_each_in_its_own_worktree(
     db_client: AsyncClient, coding, github, origin: Path, checkout: Path, tmp_path: Path
 ) -> None:
-    """Like Claude Code's sessions: two sessions' local turns run at once on one computer, each in its own worktree."""
+    """Two sessions' local turns run at once on one computer, each in its own worktree."""
     import asyncio
     import shlex
     import sys
@@ -2096,8 +2081,8 @@ async def test_one_runner_codes_two_sessions_turns_side_by_side_each_in_its_own_
         "seen = len(list(started.iterdir()))\n"
         "pathlib.Path('src').mkdir(exist_ok=True)\n"
         "pathlib.Path('src/turn.txt').write_text(os.path.basename(os.getcwd()) + '\\n')\n"
-        "print(json.dumps({'type': 'result', 'subtype': 'success', 'result': f'Saw {seen} turns running.', "
-        "'usage': {'input_tokens': 10, 'output_tokens': 5}}), flush=True)\n"
+        "print(json.dumps({'type': 'done', 'final': f'Saw {seen} turns running.', 'stopReason': 'end_turn', "
+        "'usage': {'inputTokens': 10, 'outputTokens': 5}}), flush=True)\n"
     )
     runner = _local_runner(db_client, coding, checkout, tmp_path, f"{shlex.quote(sys.executable)} -c {shlex.quote(script)}",
                            parallel=2)

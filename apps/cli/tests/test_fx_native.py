@@ -9,31 +9,6 @@ import pytest
 from dotrix_cli.fx_native import Relay, connection
 
 
-async def test_anthropic_relay_pins_endpoint_model_and_injects_only_host_auth():
-    import base64
-
-    seen, replies = [], []
-    relay = Relay(None, "https://api.anthropic.com", "host-only-key", "chosen-model", None, protocol="anthropic")
-
-    async def send(value):
-        replies.append(value)
-
-    relay.send = send
-    def respond(request):
-        seen.append(request)
-        return httpx.Response(200, json={"ok": True})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        for path, model in [("/model/v1/messages?beta=true", "chosen-model"),
-                            ("/model/v1/messages?url=evil", "chosen-model"),
-                            ("/model/v1/messages", "other-model"), ("/model/chat/completions", "chosen-model")]:
-            await relay.forward(client, {"id": 1, "path": path, "method": "POST", "headers": {
-                "x-api-key": "attacker", "Authorization": "Bearer attacker", "anthropic-version": "2023-06-01"},
-                "body": base64.b64encode(json.dumps({"model": model}).encode()).decode()})
-    assert len(seen) == 1 and str(seen[0].url) == "https://api.anthropic.com/v1/messages?beta=true"
-    assert seen[0].headers["x-api-key"] == "host-only-key" and "Authorization" not in seen[0].headers
-    assert "host-only-key" not in json.dumps(replies)
-
-
 async def test_relay_forwards_only_pinned_model_and_desktop_connection():
     seen, replies = [], []
 

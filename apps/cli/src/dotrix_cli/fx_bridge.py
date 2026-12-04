@@ -17,10 +17,9 @@ import sys
 import threading
 
 LIMIT = 24 * 1024 * 1024
-# The engine versions native execution runs, exactly as each one's `--version` prints them. The Kai runtime's fx
-# reports its whole release (`0.0.18-kai.2`), so one Kai release can't stand in for another. fx_native reads these.
+# The engine version native execution runs, as `--version` prints it. The Kai runtime's fx
+# reports its whole release (`0.0.18-kai.2`), so one Kai release can't stand in for another. fx_native reads this.
 KAI_FX_VERSION = '0.0.18-kai.2'
-CLAUDE_CODE_VERSION = '2.1.296'
 
 
 class _SocketChannel:
@@ -109,7 +108,6 @@ def require_kai_fx(binary):
 def main():
     channel = _open_channel(sys.argv[1])
     profile, binary = sys.argv[2:4]
-    claude = len(sys.argv) > 4 and sys.argv[4] == 'claude'
     pending, lock, sequence = {}, threading.Lock(), 0
     # The host lists hosts commands may reach (network_allow); without one, CONNECT is refused here too.
     tunnels = os.environ.pop('DOTRIX_NETWORK_TUNNELS', '') == '1'
@@ -259,21 +257,13 @@ def main():
         for name in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy'):
             os.environ[name] = proxy
         os.environ['NO_PROXY'] = os.environ['no_proxy'] = '127.0.0.1,localhost'
-    if not claude:
-        path = os.path.join(profile, '.fx', 'settings.json')
-        with open(path) as stream:
-            settings = json.load(stream)
-        provider = settings['provider']
-        settings['providers'][provider]['base_url'] = f'http://127.0.0.1:{server.server_port}/model'
-        with open(path, 'w') as stream:
-            json.dump(settings, stream)
-    else:
-        with open(os.path.join(profile, 'command.json')) as stream:
-            configured = json.load(stream)
-        os.environ.update(ANTHROPIC_BASE_URL=f'http://127.0.0.1:{server.server_port}/model',
-            ANTHROPIC_API_KEY='dotrix-relay-placeholder', ANTHROPIC_MODEL=configured['model'],
-            CLAUDE_CONFIG_DIR=os.path.join(profile, '.claude'), DISABLE_AUTOUPDATER='1',
-            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1', CLAUDE_CODE_DISABLE_CLAUDE_MDS='1')
+    path = os.path.join(profile, '.fx', 'settings.json')
+    with open(path) as stream:
+        settings = json.load(stream)
+    provider = settings['provider']
+    settings['providers'][provider]['base_url'] = f'http://127.0.0.1:{server.server_port}/model'
+    with open(path, 'w') as stream:
+        json.dump(settings, stream)
     git_dir = os.environ.get('DOTRIX_SANDBOX_GIT_DIR') or '/opt/dotrix/repo.git'
     if os.path.isdir(git_dir):
         root = os.getcwd()
@@ -287,15 +277,15 @@ def main():
         git(f'--git-dir={git_dir}', '-c', 'user.name=Dotrix', '-c', 'user.email=dotrix@localhost',
             'commit', '--allow-empty', '--no-verify', '-qm', 'Sandbox baseline')
     version = subprocess.run([binary, '--version'], capture_output=True, text=True, timeout=15, check=True).stdout.strip()
-    expected = CLAUDE_CODE_VERSION if claude else KAI_FX_VERSION
-    if version.split()[0] != expected:
-        name = 'Claude Code' if claude else "the Kai runtime's fx"
-        raise ValueError(f'Native execution requires {name} {expected}, not {version.split()[0] if version else "an unknown version"}')
-    if not claude:
-        require_kai_fx(binary)
-    print(json.dumps({'bridge_ready': True, 'port': server.server_port, 'version': expected}), flush=True)
+    if version.split()[0] != KAI_FX_VERSION:
+        raise ValueError(
+            f"Native execution requires the Kai runtime's fx {KAI_FX_VERSION}, "
+            f'not {version.split()[0] if version else "an unknown version"}'
+        )
+    require_kai_fx(binary)
+    print(json.dumps({'bridge_ready': True, 'port': server.server_port, 'version': KAI_FX_VERSION}), flush=True)
     # Do not pass the relay descriptor to fx. Exiting kills leftover commands via the OS sandbox boundary.
-    raise SystemExit(subprocess.call([binary, *configured['argv']] if claude else [binary, 'acp'], close_fds=True))
+    raise SystemExit(subprocess.call([binary, 'acp'], close_fds=True))
 
 
 if __name__ == '__main__':

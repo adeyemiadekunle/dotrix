@@ -36,23 +36,6 @@ def test_local_runner_emits_plan_events(tmp_path: Path) -> None:
     assert out.events[-1]["kind"] == "plan"
     assert json.loads(out.events[-1]["text"]) == [{"title": "Local step", "status": "in_progress"}]
 
-    parse_line(
-        json.dumps({
-            "event": "step_update",
-            "step_update": {
-                "step_index": 5,
-                "tool_info": {
-                    "id": "agy-local-1",
-                    "name": "update_steps",
-                    "parameters": {"steps": [{"title": "Verify locally", "status": "pending"}]},
-                },
-            },
-        }),
-        out,
-    )
-    assert out.events[-1]["kind"] == "plan"
-    assert json.loads(out.events[-1]["text"]) == [{"title": "Verify locally", "status": "pending"}]
-
 
 def test_add_events_preserves_latest_plan_beyond_rolling_window() -> None:
     import uuid

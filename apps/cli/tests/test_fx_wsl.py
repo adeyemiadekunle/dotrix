@@ -202,7 +202,10 @@ async def test_a_worktree_path_with_spaces_reaches_the_sandbox_whole(tmp_path, m
     monkeypatch.setattr(fx_wsl.subprocess, "Popen", lambda *args, **kwargs: Pump())
     seen = {}
 
+    real_bwrap_argv = fx_native.bwrap_argv
+
     def bwrap_argv(**kwargs):
+        real_bwrap_argv(**kwargs)
         seen.update(kwargs)
         raise ValueError("stop here")
 
