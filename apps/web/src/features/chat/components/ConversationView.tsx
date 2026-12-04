@@ -477,44 +477,27 @@ export function ConversationComposer({
                   {hasAgentChip && a && setAgent && (
                     <>
                       <div className="composer-menu-sep" />
-                      <div className="composer-menu-row">
-                        <span className="composer-menu-row-label">Specialist</span>
-                        <button
-                          type="button"
-                          className="pillbtn cmp-menu-pill"
-                          onClick={() => {
-                            setAgent("auto");
-                            close();
-                          }}
-                          data-tip="Clear specialist and use Nova"
-                        >
-                          <Face c={a.c} size={13} />
-                          {a.name}
-                          <Ic n="x" s={11} />
-                        </button>
-                      </div>
+                      <button className="cmp-chip" onClick={() => setAgent("auto")} aria-label={`Remove request to involve ${a.name}`}>
+                        Involve {a.name} <Ic n="x" s={10} />
+                      </button>
                     </>
                   )}
                 </div>
               )}
             </ComplexSelector>
-            {mode && setMode && (
-              <DesignButton
-                label={WORK_MODES.find(([v]) => v === mode)?.[1] ?? "Discuss"}
-                variant="subtle"
-                className={`cmp-mode-chip ${mode !== "discuss" ? "is-active" : ""}`}
-                icon={<Ic n={MODE_ICONS[mode]} s={13} />}
-                aria-label={`Work mode: ${WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}. Click to cycle`}
-                onClick={() => {
-                  const index = modeOptions.findIndex(([v]) => v === mode);
-                  const next = modeOptions[(index + 1) % modeOptions.length]![0];
-                  setMode(next);
-                  ref.current?.focus();
-                }}
-              />
+            {mode && (
+              <span
+                className={`cmp-status-badge ${mode === "build" || mode === "plan" ? "accent" : ""}`}
+                aria-label={`Work mode: ${WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}`}
+                data-tip="Work mode"
+              >
+                <Ic n={MODE_ICONS[mode]} s={12} />
+                <span>{WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}</span>
+              </span>
             )}
-            {approval &&
-              (setApproval ? (
+            {mode &&
+              approval &&
+              (setApproval && approvals.length > 1 ? (
                 <ApprovalPick value={approval} onChange={setApproval} options={approvals} />
               ) : (
                 <span
