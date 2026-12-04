@@ -34,7 +34,7 @@ These already exist. They skip unless given what they need.
 
 | Test | Covers | Run it |
 | --- | --- | --- |
-| [`test_live_chat.py`](../apps/backend/tests/integration/test_live_chat.py) | Nova on DeepAgents and fx, per provider: knowledge read and follow-up, a Build change through approval, a general question answered without reading, the activity line | `DOTRIX_LIVE_<PROVIDER>_API_KEY` (ANTHROPIC, OPENAI, NVIDIA); fx tests also need the optional fx host. `uv run pytest apps/backend/tests/integration/test_live_chat.py` |
+| [`test_live_chat.py`](../apps/backend/tests/integration/test_live_chat.py) | Nova on fx: knowledge read and follow-up, a Build change through approval, and a general question answered without reading. Google checks Gemini streaming and tool calls using a synthetic sample. | `DOTRIX_LIVE_<PROVIDER>_API_KEY` (ANTHROPIC, OPENAI, NVIDIA, GOOGLE); fx tests also need the optional fx host. `uv run pytest apps/backend/tests/integration/test_live_chat.py` |
 | [`test_live_coding.py`](../apps/backend/tests/integration/test_live_coding.py) | Kai on Claude Code, Codex, OpenCode and fx: issue to PR in a real sandbox, skills following the change, an unclear issue never reaching main, a pinned skill resource, NVIDIA bug fix with the browser | A provider key plus `DOTRIX_LIVE_CODING_SANDBOX=docker-cloud` (with the Docker Cloud settings and `DOTRIX_LIVE_CODING_IMAGE`) or `openshell`. Paid |
 | [`test_live_scripts.py`](../apps/backend/tests/integration/test_live_scripts.py) | Code Mode on real models, with and without `run_script`; the opt-in benchmark | A provider key; `DOTRIX_LIVE_SCRIPT_BENCHMARK=1` for the benchmark ([Code Mode benchmark](code-mode-benchmark.md)) |
 | [Live models workflow](../.github/workflows/live.yml) | The two live suites above on a picked provider, Kai in Docker Cloud | Actions → Live models → Run workflow (provider, suite). Keys and Docker Cloud secrets live in the `live-models` environment |
@@ -49,7 +49,7 @@ Roadmap: [Kai by default](product.md#1-before-the-beta). Needed before the beta.
 
 - [ ] **fx chat on paid models.** `test_live_chat.py` passes for fx on Anthropic and OpenAI (live model). It has passed on NVIDIA (2026-11-21) only.
 - [ ] **fx coding on paid models.** `test_live_coding.py` passes for fx on Anthropic and OpenAI in Docker Cloud (real sandbox). This is also the first fx turn through the platform's own sandbox.
-- [ ] **Google on fx chat.** Either a live pass on Google with the kai.2 runtime, or keep Google listed as unsupported for fx.
+- [ ] **Google on fx chat.** Run the real Gemini API streaming and tool-call smoke test with `DOTRIX_LIVE_GOOGLE_API_KEY` and `uv run pytest apps/backend/tests/integration/test_live_chat.py -k live_gemini_on_fx`. The mocked SSE/tool test in `test_fx_runs.py` is separate.
 - [ ] **Comparison against the earlier defaults.** Set the acceptance thresholds first, then run fixed tasks on fx and on DeepAgents, Claude Code, Codex and OpenCode. Record task success, latency, cost, recovery and how often a person stepped in.
 - [ ] **The full journey on fx** (production): Nova → Kai → Juno, with a denied action, a Stop, a worker restart, and a pending approval kept across that restart.
 - [ ] **Rollback rehearsal** (production): `DOTRIX_CHAT_DEFAULT_RUNTIME=deepagents` and `DOTRIX_CODING_AGENT=legacy` route new work back. Active runs drain or recover on their recorded runtime, per the [runbook](runbooks/kai-runtime-rollback.md).

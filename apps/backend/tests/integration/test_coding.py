@@ -2336,7 +2336,8 @@ async def first_pr_coding(db_client, github, nova_pilot_world, outbox, storage, 
                 Membership.workspace_id == existing.workspace_id, Membership.user_id == colleague))
             await session.delete(member)
             await session.commit()
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts,
+                       model_factory=agent_script.factory) as fx:
         client = fx.client
         app = client._transport.app
         app.dependency_overrides.update(old_app.dependency_overrides)

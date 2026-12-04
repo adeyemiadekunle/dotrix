@@ -132,6 +132,40 @@ def _tool_msgs(request: dict[str, Any]) -> list[dict[str, Any]]:
     return [m for m in request["messages"] if m.get("role") == "tool"]
 
 
+async def test_fx_nova_answers_directly_with_layered_rules(fx, monkeypatch):
+    for path, content in (
+        (f"{fx.ws_base}/rules/base", "Workspace baseline."),
+        (f"{fx.ws_base}/rules/project-manager", "Nova-specific rules."),
+    ):
+        saved = await fx.client.put(path, headers=fx.headers, json={"content": content, "base_version": 0})
+        assert saved.status_code == 200, saved.text
+    written = await fx.client.put(f"{fx.proj_base}/knowledge/files/agent-rules/base.md", headers=fx.headers,
+                                  json={"content": "Project-specific rules.", "base_version": 0})
+    assert written.status_code == 200, written.text
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return ("text", "The project runs on FastAPI and Postgres.")
+
+    with chat_server(respond) as url:
+        monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
+        response = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+            "message": "What stack does this project use?", "work_mode": "discuss",
+        })
+    assert response.status_code == 202, response.text
+    run = response.json()
+    assert run["chat_runtime"] == "fx" and run["status"] == "completed" and not run["approvals"], run
+    assert "FastAPI and Postgres" in run["reply"]
+    [request] = requests
+    assert not _tool_msgs(request)
+    prompt = _sys_prompt(request)
+    assert prompt.index("Workspace baseline.") < prompt.index("Project-specific rules.")
+    assert prompt.index("Project-specific rules.") < prompt.index("Nova-specific rules.")
+    tasks = await fx.client.get(f"{fx.base}/runs/{run['id']}/tasks", headers=fx.headers)
+    assert tasks.status_code == 200 and tasks.json() == [], tasks.text
+
+
 async def test_fx_delegation_runs_specialist_child_on_fx(fx, monkeypatch):
     def respond(request: dict[str, Any]):
         sys = _sys_prompt(request)

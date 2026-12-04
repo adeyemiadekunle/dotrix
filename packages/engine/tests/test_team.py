@@ -40,14 +40,6 @@ def test_writes_pause_for_approval_then_resume() -> None:
     assert resumed["messages"][-1].content == "Action complete: wrote ADR-001."
 
 
-def test_rules_are_prepended_to_prompts() -> None:
-    model = ScriptedChatModel.of("ok")
-    agent = team(model, rules={"base": "BASE RULES", "project-manager": "PM RULES"})
-    agent.invoke({"messages": [{"role": "user", "content": "hi"}]}, config("t3"))
-    system = str(model.received[0][0].content)
-    assert system.index("BASE RULES") < system.index("PM RULES") < system.index("project manager, for Kunemi")
-
-
 def test_role_for_agent_name() -> None:
     assert role_for_agent_name("product-agent") == "product"
     assert role_for_agent_name("documentation-agent") == "documentation"

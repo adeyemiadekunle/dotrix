@@ -72,10 +72,10 @@ async def _add_files(sessions, run, contents=None) -> None:
 ])
 @pytest.mark.parametrize(("runtime", "provider", "model"), CASES)
 async def test_live_nova_reads_with_and_without_scripts(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts, runtime, provider, model, question, expected,  # noqa: F811
+    nova_pilot_world, db_client, outbox, storage, checkouts, runtime, provider, model, question, expected,  # noqa: F811
 ):
     await _add_files(nova_pilot_world[1], nova_pilot_world[0])
-    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script, provider)
+    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, provider)
     settings = fx.runner.settings
     measured = {}
     try:
@@ -120,7 +120,7 @@ async def test_live_nova_reads_with_and_without_scripts(
 @pytest.mark.parametrize("strategy", ["natural", "requested"])
 @pytest.mark.parametrize(("runtime", "provider", "model"), CASES)
 async def test_live_script_benchmark(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
+    nova_pilot_world, db_client, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
     workload, question, expected, strategy, monkeypatch, tmp_path,
 ):
     """Repeated fresh conversations, balanced order, exact selective answers and content-free telemetry.
@@ -132,7 +132,7 @@ async def test_live_script_benchmark(
     assert 2 <= repeats <= 10 and repeats % 2 == 0, "Use an even repeat count from 2 to 10 to balance order"
     contents = {path: f"# {path}\n\n{fact}\n" for path, fact in FACTS.items()} if workload == "tiny-control" else LARGE_FILES
     await _add_files(nova_pilot_world[1], nova_pilot_world[0], contents)
-    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script, provider)
+    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, provider)
     settings = fx.runner.settings
     trials = []
     report = tmp_path / "code-mode-benchmark.json"
