@@ -38,7 +38,8 @@ from dotrix_backend.modules.workspace.workspaces.permissions import (
 )
 from dotrix_engine.catalog import action_for
 from dotrix_engine.outputs import ACTIONS as OUTPUT_ACTIONS
-from dotrix_engine.permissions import DOCS, REVIEWER
+from dotrix_engine.permissions import ARCH, DOCS, REVIEWER
+from dotrix_engine.pipelines import ARCHITECTURE_DRAFT, ARCHITECTURE_OVERVIEW
 from dotrix_engine.prompts import PM_ROLE
 from dotrix_engine.web.note import note_path, render_note
 
@@ -363,12 +364,15 @@ class AgentService:
             workspace_id=access.project.workspace_id,
             project_id=access.project.id,
             action="project.architecture_draft",
-            target="architecture/overview.md",
+            target=ARCHITECTURE_OVERVIEW,
             actor_type=AuthorType.USER,
             actor_user_id=access.member.user_id,
             details={"with_repo_summary": bool(data.repo_summary)},
         )
-        return await self.create_run(access, RunCreate(message=message), title="Architecture overview draft")
+        return await self.create_run(
+            access, RunCreate(message=message, agent=ARCH), title="Architecture overview draft",
+            mode=ARCHITECTURE_DRAFT,
+        )
 
     async def triage(self, access: ProjectAccess, data: TriageRequest) -> AgentRunRead:
         """The Project Manager triages a report (pipeline `pm.triage`): duplicates first, then a

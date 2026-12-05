@@ -45,7 +45,15 @@ def _p(name: str, title: str, output: str | None, *stages: Stage) -> Pipeline:
     return Pipeline(name, title, stages, output)
 
 
+ARCHITECTURE_DRAFT = "architecture.draft"
+ARCHITECTURE_OVERVIEW = "architecture/overview.md"
+
 _ALL = (
+    _p(
+        ARCHITECTURE_DRAFT, "Draft the architecture overview", None,
+        Stage("read", "Read the project documents and any repository summary it supplies."),
+        Stage("draft", "Propose the overview document; its write needs an owner or admin to approve."),
+    ),
     _p(
         "pm.request", "Handle a request", None,
         Stage("classify", "Decide what this is: a question, a change, a plan, or a report to triage. "
@@ -189,7 +197,7 @@ DEFAULTS: dict[str, str] = {
 }
 
 # Modes a run can ask for (`mode` on a run): the pipelines a person starts from an entry point.
-MODES = ("pm.triage", "reviewer.issue", "docs.repository")
+MODES = ("pm.triage", "reviewer.issue", "docs.repository", ARCHITECTURE_DRAFT)
 
 
 def instructions(name: str, *, can_steer: bool) -> str:

@@ -367,6 +367,37 @@ async def test_a_change_is_claimed_once_and_its_saved_result_replayed(nova_pilot
     assert [(a.tool, a.interrupt_id) for a in pending] == [("write_file", approval_key(call_key("exec-3", "write_file", PLAN)))]
 
 
+@pytest.mark.parametrize("mode", ["auto", "standing"])
+async def test_setup_document_requires_approval_despite_unattended_rule(nova_pilot_world, mode):  # noqa: F811
+    run, sessions, secrets = nova_pilot_world
+    scope = RuntimeRunScope(run.workspace_id, run.project_id, run.id, run.requested_by_id, "architecture", 1, "fx-s")
+    arch = builtin("architecture").allowing(frozenset({"knowledge.write"}))
+    policy = AgentPolicy([arch])
+    unattended = Unattended(
+        policy, {"architecture": run.requested_by_id} if mode == "standing" else {}, {}, 1,
+        accepted={"architecture": frozenset({"knowledge.write"})} if mode == "auto" else {},
+        instructor_id=run.requested_by_id, mode=mode if mode == "auto" else None,
+    )
+
+    async def nothing():
+        return None
+
+    tools = fx_change_tools(
+        sessions, secrets, scope=scope, spec=arch, policy=policy, unattended=unattended, work_mode=None,
+        mode_context=None, authorize=nothing, required_approved_document="architecture/overview.md",
+    )
+    assert {tool.name for tool in tools} == {"write_file", "edit_file"}
+    write = next(tool for tool in tools if tool.name == "write_file")
+    args = {"file_path": "/dotrix/architecture/overview.md", "content": "# Draft needs approval"}
+    assert isinstance(await write.execute_scoped(args, RuntimeToolContext("fx-s", "exec-1")), RuntimeHandoff)
+    assert unattended.made == 0
+    async with sessions() as session:
+        pending = list(await session.scalars(select(AgentApproval).where(AgentApproval.run_id == run.id)))
+    assert [(a.tool, a.interrupt_id) for a in pending] == [
+        ("write_file", approval_key(call_key("exec-1", "write_file", args))),
+    ]
+
+
 @pytest.mark.skipif(not os.environ.get("DOTRIX_LIVE_ANTHROPIC_API_KEY"),
                     reason="Live model test: set DOTRIX_LIVE_ANTHROPIC_API_KEY (it makes a few paid Claude Haiku calls)")
 async def test_live_fx_build_change_on_anthropic_waits_for_approval(

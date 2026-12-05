@@ -23,6 +23,8 @@ from dotrix_backend.modules.workspace.projects.repository import ProjectReposito
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.contracts import PM_HANDLE
+from dotrix_engine.permissions import ARCH
+from dotrix_engine.pipelines import ARCHITECTURE_DRAFT
 from dotrix_engine.runtimes.contracts import validate_session
 
 from .models import AgentRun, AgentRuntimeBinding, RunStatus
@@ -66,6 +68,8 @@ async def admit_runtime_run(
     if (project is None or member is None or not can(member, Permission.CHAT)
             or not await projects.can_see(project, run.requested_by_id)):
         raise Forbidden("The person who asked no longer sees this project")
+    if run.mode == ARCHITECTURE_DRAFT and (run.agent != ARCH or not can(member, Permission.MANAGE_PROJECTS)):
+        raise Forbidden("An Owner or Admin must request this architecture draft")
     resolved = await AgentDefinitionRepository(session).resolve(workspace_id, run.project_id)
     current = next((item.spec for item in resolved if item.spec.handle == (run.agent or PM_HANDLE)), None)
     if current is None:

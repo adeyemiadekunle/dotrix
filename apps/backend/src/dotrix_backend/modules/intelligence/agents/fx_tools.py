@@ -84,7 +84,8 @@ def _invoke(fn: Any) -> Callable[[dict], Awaitable[Any]]:
 def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, policy: AgentPolicy,
              unattended: Unattended, work_mode: WorkMode | None, mode_context: Any, *,
              write_prefix: str | None = None, write_paths: list[str] | None = None,
-             checkpoint: bool = False, checkpoint_gated: bool = True) -> list[_Change]:
+             checkpoint: bool = False, checkpoint_gated: bool = True,
+             required_approved_document: str | None = None) -> list[_Change]:
     """Every change the run's agent may make in this run, with whether it asks a person first."""
     from .board_tools import BoardContext, build_board_tools
     from .graph_tools import build_graph_tools
@@ -107,7 +108,8 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
             return PlatformKnowledgeBackend(sessions, workspace_id=scope.workspace_id, project_id=scope.project_id,
                                             instructed_by_id=scope.requested_by_id, approved_by_id=approved_by_id,
                                             policy=policy, unattended=unattended, write_prefix=write_prefix,
-                                            write_paths=write_paths, run_id=scope.run_id,
+                                            write_paths=[required_approved_document] if required_approved_document else write_paths,
+                                            run_id=scope.run_id,
                                             read_versions=scope.read_versions)
 
         def path(value: str) -> str:
@@ -125,7 +127,7 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
                 ))
             return call
 
-        gated = asks("knowledge.write")
+        gated = required_approved_document is not None or asks("knowledge.write")
         changes += [
             _Change("write_file", "Write a project document under /dotrix/ (a new file, or all of an existing one).",
                     {"type": "object", "properties": {"file_path": {"type": "string"}, "content": {"type": "string"}},
@@ -136,6 +138,8 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
                         "new_string": {"type": "string"}, "replace_all": {"type": "boolean", "default": False}},
                      "required": ["file_path", "old_string", "new_string"]}, gated, edit),
         ]
+    if required_approved_document is not None:
+        return changes
     _, writes, _ = build_board_tools(board(None))
     links = [fn for fn in build_graph_tools(board(None)) if fn.__name__ == "link_items"]
     for index, fn in enumerate([*writes, *links]):
@@ -167,7 +171,7 @@ def fx_change_tools(
     sessions: SessionFactory, secrets: Secrets, *, scope: RuntimeRunScope, spec: AgentSpec, policy: AgentPolicy,
     unattended: Unattended, work_mode: WorkMode | None, mode_context: Any, authorize: Callable[[], Awaitable[None]],
     write_prefix: str | None = None, write_paths: list[str] | None = None,
-    checkpoint: bool = False, checkpoint_gated: bool = True,
+    checkpoint: bool = False, checkpoint_gated: bool = True, required_approved_document: str | None = None,
 ) -> list[RuntimeTool]:
     """The run's project-changing tools, each going through at most once (see the module docstring).
 
@@ -183,6 +187,8 @@ def fx_change_tools(
             await authorize()
             args = {**arguments, "file_path": _dotrix_path(arguments["file_path"])} if (
                 change.name in _KNOWLEDGE_TOOLS and "file_path" in arguments) else dict(arguments)
+            if required_approved_document and args.get("file_path") != f"/dotrix/{required_approved_document}":
+                return {"error": f"This draft may only propose changes to /dotrix/{required_approved_document}"}
             if change.name in _KNOWLEDGE_TOOLS and not policy.can_write(scope.agent, args["file_path"].removeprefix("/dotrix/")):
                 # Its folder access refuses it whoever approves: say so now, rather than ask a person first.
                 return {"error": f"Permission denied: {spec.name} can't write {args['file_path']}; propose the change instead"}
@@ -253,7 +259,8 @@ def fx_change_tools(
                         execute_scoped=execute_for(change))
             for change in _changes(sessions, scope, spec, policy, unattended, work_mode, mode_context,
                                    write_prefix=write_prefix, write_paths=write_paths,
-                                   checkpoint=checkpoint, checkpoint_gated=checkpoint_gated)]
+                                   checkpoint=checkpoint, checkpoint_gated=checkpoint_gated,
+                                   required_approved_document=required_approved_document)]
 
 
 async def _ask(session: Any, scope: RuntimeRunScope, key: str, tool: str, args: dict) -> None:

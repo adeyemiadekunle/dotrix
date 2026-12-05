@@ -413,18 +413,31 @@ async def test_architecture_draft_is_setup_work(
 
     assert (await db_client.post(url, json=body, headers=bob.headers)).status_code == 403
     model = agent_script.say(
-        tool_call("write_file", file_path="/dotrix/architecture/overview.md", content="# Overview\nNext.js + FastAPI"),
+        tool_call("write_file", call_id="unrelated", file_path="/dotrix/architecture/unrelated.md", content="# Extra"),
+        tool_call("write_file", call_id="overview", file_path="/dotrix/architecture/overview.md", content="# Overview\nNext.js + FastAPI"),
         "Drafted the overview.",
     )
     paused = (await db_client.post(url, json=body, headers=ada.headers)).json()
-    assert paused["status"] == "awaiting_approval"
-    assert paused["approvals"][0]["target"] == "/dotrix/architecture/overview.md"
+    assert paused["status"] == "awaiting_approval", paused
+    assert paused["agent"] == "architecture" and paused["mode"] == "architecture.draft"
+    [approval] = paused["approvals"]
+    assert approval["target"] == "/dotrix/architecture/overview.md"
     first_prompt = str(model.received[0])
     assert "draft the architecture overview" in first_prompt and "apps/api (FastAPI)" in first_prompt
+    assert all("create_issue" not in tools for tools in model.tools_received)
+    assert any("may only propose changes to /dotrix/architecture/overview.md" in str(m.content)
+               for prompt in model.received for m in prompt if m.type == "tool")
+    before = await db_client.get(f"{base}/knowledge/files/architecture/overview.md", headers=ada.headers)
+    assert "Next.js + FastAPI" not in before.json()["content"]
+    assert (await decide(db_client, base, paused, bob.headers, ("approve",))).status_code == 403
+    approved = await decide(db_client, base, paused, ada.headers, ("approve",))
+    assert approved.status_code == 200 and approved.json()["status"] == "completed", approved.text
+    after = await db_client.get(f"{base}/knowledge/files/architecture/overview.md", headers=ada.headers)
+    assert "Next.js + FastAPI" in after.json()["content"]
+    assert (await db_client.get(f"{base}/knowledge/files/architecture/unrelated.md", headers=ada.headers)).status_code == 404
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", params={"action": "project.architecture_draft"},
                                   headers=ada.headers)).json()
     assert events and events[0]["details"] == {"with_repo_summary": True}
-
 
 async def test_only_owners_and_admins_approve_architecture_changes(
     project, db_client: AsyncClient, agent_script, add_member, signup
@@ -433,11 +446,20 @@ async def test_only_owners_and_admins_approve_architecture_changes(
     bob = await signup(email="bob@example.com", name="Bob")
     await add_member(team["id"], bob.id, Role.MEMBER)
     agent_script.say(
+        tool_call("delegate_tasks", tasks=[{
+            "key": "overview", "agent": "architecture", "brief": "Rewrite the architecture overview",
+            "expected_result": "Draft awaiting approval", "changes_project": True,
+        }]),
         tool_call("write_file", file_path="/dotrix/architecture/overview.md", content="# Rewritten by a chat"),
         "Done.",
+        "Architecture work finished.",
     )
-    # A member chats and the agent proposes an architecture change...
-    paused = await run(db_client, base, bob.headers, "rewrite the architecture overview")
+    # A member asks Nova; only Orion's existing architecture contract may propose the write.
+    parent = await run(db_client, base, bob.headers, "rewrite the architecture overview")
+    tasks = (await db_client.get(f"{base}/agent/runs/{parent['id']}/tasks", headers=bob.headers)).json()
+    [task] = tasks
+    paused = (await db_client.get(f"{base}/agent/runs/{task['id']}", headers=bob.headers)).json()
+    assert paused["status"] == "awaiting_approval", paused
     # ...which the member can't approve; the run keeps waiting.
     denied = await decide(db_client, base, paused, bob.headers, ("approve",))
     assert denied.status_code == 403

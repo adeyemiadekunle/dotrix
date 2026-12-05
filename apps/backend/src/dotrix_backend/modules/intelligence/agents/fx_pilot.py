@@ -42,7 +42,7 @@ from dotrix_engine.outputs import (
     result_tool,
     stage_tool,
 )
-from dotrix_engine.pipelines import MODES, PIPELINES
+from dotrix_engine.pipelines import ARCHITECTURE_DRAFT, ARCHITECTURE_OVERVIEW, MODES, PIPELINES
 from dotrix_engine.pipelines import instructions as pipeline_instructions
 from dotrix_engine.prompts import DECIDE_GUIDE, FINDINGS_GUIDE, LEAD_GUIDE, briefing_system_prompt
 from dotrix_engine.runtimes import (
@@ -691,6 +691,7 @@ async def _turn(
                     write_prefix="docs/wiki/" if run.mode == "docs.repository" else None,
                     write_paths=run.repository_write_paths if run.mode == "docs.repository" else None,
                     checkpoint=can_steer, checkpoint_gated=checkpoints,
+                    required_approved_document=ARCHITECTURE_OVERVIEW if run.mode == ARCHITECTURE_DRAFT else None,
                 )
             if not child:
                 tools += mode_reads(work_mode, mode_context, lambda: authorize())
