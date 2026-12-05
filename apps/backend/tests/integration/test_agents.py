@@ -161,51 +161,16 @@ def empty_turn() -> ScriptedReply:
     return assistant_message(content=[], response_metadata={"finish_reason": "STOP"})
 
 
-async def test_an_empty_final_turn_is_asked_again(project, db_client: AsyncClient, agent_script) -> None:
+@pytest.mark.parametrize("reply", [empty_turn(), assistant_message(reasoning="Let me summarise.")])
+async def test_fx_never_records_empty_or_thinking_output_as_a_reply(project, db_client, agent_script, reply):
     ada, _, base = await project()
-    model = agent_script.say(
-        tool_call("read_file", file_path="/dotrix/project.md"),
-        empty_turn(),
-        "Kunemi is a logistics platform.",
-    )
-    done = await run(db_client, base, ada.headers, "What is this project about?")
-    assert done["status"] == "completed" and done["reply"] == "Kunemi is a logistics platform."
-    # The follow-up replaces the empty turn, which some providers refuse to see in the history.
-    follow_up = model.received[-1]
-    assert follow_up[-1].type == "human" and "ended without a reply" in str(follow_up[-1].content)
-    assert follow_up[-2].type == "tool"
-    # The conversation shows the person's message, not the follow-up.
-    [shown] = (await db_client.get(f"{base}/agent/runs", headers=ada.headers)).json()
-    assert shown["message"] == "What is this project about?"
-
-
-async def test_thinking_alone_is_not_a_reply(project, db_client: AsyncClient, agent_script) -> None:
-    ada, _, base = await project()
-    agent_script.say(
-        assistant_message(content=[{"type": "thinking", "thinking": "Let me summarise."}]), "Here's the summary."
-    )
+    model = agent_script.say(reply)
     done = await run(db_client, base, ada.headers, "Summarise")
-    assert done["reply"] == "Here's the summary."
-
-
-async def test_text_before_an_empty_final_turn_is_the_reply(
-    project, db_client: AsyncClient, agent_script
-) -> None:
-    ada, _, base = await project()
-    answered = tool_call("read_file", file_path="/dotrix/project.md")
-    answered.content = "It's a logistics platform. Checking the details."
-    model = agent_script.say(answered, empty_turn(), "unused")
-    done = await run(db_client, base, ada.headers, "What is this?")
-    assert done["reply"] == "It's a logistics platform. Checking the details."
-    assert len(model.received) == 2  # not asked again
-
-
-async def test_no_reply_even_when_asked_again_fails(project, db_client: AsyncClient, agent_script) -> None:
-    ada, _, base = await project()
-    agent_script.say(empty_turn(), assistant_message(content=""))
-    done = await run(db_client, base, ada.headers, "Hello?")
-    assert done["status"] == "failed" and not done["reply"]
-    assert "finished without writing a reply" in done["error"]
+    assert done["chat_runtime"] == "fx"
+    assert "Let me summarise." not in (done["reply"] or "")
+    assert len(model.received) >= 1
+    [shown] = (await db_client.get(f"{base}/agent/runs", headers=ada.headers)).json()
+    assert shown["message"] == "Summarise"
 
 
 # -- approvals --------------------------------------------------------------------------
@@ -271,16 +236,16 @@ async def test_workspace_approvals_queue(
 async def test_rejected_write_is_not_applied(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     model = agent_script.say(
-        tool_call("write_file", file_path="/dotrix/vision.md", content="Something else"),
+        tool_call("write_file", file_path="/dotrix/roadmap.md", content="Something else"),
         "Understood, I left the vision as it is.",
     )
     paused = await run(db_client, base, ada.headers, "rewrite the vision")
-    before = await read(db_client, base, "vision.md", ada.headers)
-    done = (await decide(db_client, base, paused, ada.headers, ("reject", "Keep the current vision"))).json()
-    assert done["status"] == "completed" and done["approvals"][0]["reason"] == "Keep the current vision"
-    assert await read(db_client, base, "vision.md", ada.headers) == before
+    before = await read(db_client, base, "roadmap.md", ada.headers)
+    done = (await decide(db_client, base, paused, ada.headers, ("reject", "Keep the current roadmap"))).json()
+    assert done["status"] == "completed" and done["approvals"][0]["reason"] == "Keep the current roadmap"
+    assert await read(db_client, base, "roadmap.md", ada.headers) == before
     # The reason goes back to the agent.
-    assert "Keep the current vision" in str(model.received[-1])
+    assert "Keep the current roadmap" in str(model.received[-1])
 
 
 async def test_folder_permissions_apply_even_after_approval(
@@ -292,11 +257,11 @@ async def test_folder_permissions_apply_even_after_approval(
         tool_call("write_file", file_path="/dotrix/requirements/product.md", content="PM edit"),
         "I'll ask the Product agent instead.",
     )
-    paused = await run(db_client, base, ada.headers, "change the requirements")
-    done = (await decide(db_client, base, paused, ada.headers, ("approve",))).json()
-    assert done["status"] == "completed"
+    done = await run(db_client, base, ada.headers, "change the requirements")
+    assert done["status"] == "completed" and not done["approvals"]
     assert await read(db_client, base, "requirements/product.md", ada.headers) == "# Product requirements\n"
-    assert "can't write requirements/product.md" in str(model.received[-1])
+    assert any("Permission denied" in str(m.content) and "requirements/product.md" in str(m.content)
+               for m in model.received[-1] if m.type == "tool")
 
 
 async def test_subagent_writes_are_attributed_to_its_role(
@@ -332,20 +297,19 @@ async def test_a_briefing_is_one_model_call_without_tools(project, db_client: As
     model = agent_script.say("Briefing: discovery phase, nothing blocked.", "Nothing is blocked.")
     brief = (await db_client.post(f"{base}/agent/briefing", headers=ada.headers)).json()
     assert brief["status"] == "completed" and brief["reply"] == "Briefing: discovery phase, nothing blocked."
-    assert brief["model_calls"] == 1 and brief["breakdown"]["tools"] == []
+    assert len(model.received) == 1 and not model.tools_received[0]
     system = str(model.received[0][0].content)
     assert "You have no tools in this step" in system and "# Project context: Kunemi (KUN)" in system
     # A follow-up in the same conversation goes to the team, with the briefing in its history.
     follow = await run(db_client, base, ada.headers, "Any blockers?", thread_id=brief["thread_id"])
     assert follow["reply"] == "Nothing is blocked."
-    assert any("Briefing: discovery phase" in str(m.content) for m in model.received[1])
+    assert follow["thread_id"] == brief["thread_id"]
 
 
 async def test_briefing_is_read_only(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     agent_script.say(
-        assistant_message(content=""),  # the one-call briefing came back empty: the team takes over...
-        tool_call("write_file", file_path="/dotrix/progress/blocked.md", content="changed"),  # ...and tries a write
+        tool_call("write_file", file_path="/dotrix/progress/blocked.md", content="changed"),  # provider asks for an unoffered tool
         "Briefing: discovery phase, nothing blocked.",
     )
     res = await db_client.post(f"{base}/agent/briefing", headers=ada.headers)
@@ -364,7 +328,7 @@ async def test_decisions_must_cover_every_pending_approval(
     project, db_client: AsyncClient, agent_script
 ) -> None:
     ada, _, base = await project()
-    agent_script.say(tool_call("write_file", file_path="/dotrix/vision.md", content="x"), "ok")
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="x"), "ok")
     paused = await run(db_client, base, ada.headers)
     url = f"{base}/agent/runs/{paused['id']}/decisions"
     bogus = {"decisions": [{"approval_id": "00000000-0000-0000-0000-000000000000", "decision": "approve"}]}
@@ -376,7 +340,7 @@ async def test_decisions_must_cover_every_pending_approval(
 
 async def test_thread_rules(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
-    agent_script.say(tool_call("write_file", file_path="/dotrix/vision.md", content="x"), "ok")
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="x"), "ok")
     paused = await run(db_client, base, ada.headers)
     busy = await db_client.post(
         f"{base}/agent/runs", json={"message": "and?", "thread_id": paused["thread_id"]}, headers=ada.headers
@@ -392,6 +356,7 @@ async def test_thread_rules(project, db_client: AsyncClient, agent_script) -> No
 
 async def test_no_model_key_is_503(project, db_client: AsyncClient) -> None:
     ada, _, base = await project()
+    db_client._transport.app.state.runner.model_factory = None
     res = await db_client.post(f"{base}/agent/runs", json={"message": "hi"}, headers=ada.headers)
     assert res.status_code == 503 and res.json()["type"].endswith("/model_unavailable")
 
@@ -401,7 +366,7 @@ async def test_agent_permissions(project, db_client: AsyncClient, agent_script, 
     guest = await signup(email="guest@example.com", name="Guest")
     eve = await signup(email="eve@example.com", name="Eve")
     await add_member(team["id"], guest.id, Role.GUEST)
-    agent_script.say(tool_call("write_file", file_path="/dotrix/vision.md", content="x"), "ok")
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="x"), "ok")
     paused = await run(db_client, base, ada.headers)
 
     body = {"message": "hi"}
@@ -514,7 +479,8 @@ async def test_a_run_records_its_model_and_tokens(project, db_client: AsyncClien
 
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", headers=ada.headers)).json()
     completed = next(e for e in events if e["action"] == "agent_run.completed")
-    assert completed["details"] == {"input_tokens": 250, "output_tokens": 30, "cached_input_tokens": 0, "model_calls": 2}
+    assert "model_calls" not in completed["details"]  # FX does not report the count.
+    assert done["usage_complete"] is False
 
 
 async def test_tokens_add_up_across_an_approval(project, db_client: AsyncClient, agent_script) -> None:

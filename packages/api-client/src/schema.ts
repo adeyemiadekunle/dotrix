@@ -11715,7 +11715,7 @@ export interface components {
              * @description For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default.
              */
             model?: string | null;
-            /** @description For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. A conversation keeps its runtime; omit on follow-up. */
+            /** @description New project conversations use `fx`. Historical `deepagents` conversations are read-only. A conversation keeps its runtime; omit on follow-up. */
             chat_runtime?: components["schemas"]["ChatRuntime"] | null;
             /** @description How you're working: `discuss` (advice), `plan` (a versioned plan for the conversation, `.../threads/{id}/plans`), `build` (what you asked for: code goes to Kai), `review` (what changed, with its evidence). Plan permits reads and private plan saves only; only `build` engages Kai. Omit for no mode (as before work modes: no plans or evidence tools) */
             work_mode?: components["schemas"]["WorkMode"] | null;
