@@ -253,6 +253,7 @@ async def test_the_same_outage_again_is_a_new_email(ctx_for, sent, db_client, db
     assert opened[0].body != opened[1].body  # each says when it started, so the provider sends both
 
 
+@pytest.mark.usefixtures("admin_without_two_factor")
 async def test_the_registered_job_runs_and_the_console_lists_alerts(
     ctx_for, sent, db_client: AsyncClient, db_session: AsyncSession, signup
 ) -> None:

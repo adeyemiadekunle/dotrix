@@ -5,24 +5,21 @@ Needs Redis (the `redis` fixture; skipped if unreachable). Each test gets its ow
 key prefix."""
 import asyncio
 import uuid
-from typing import Any
 
 import pytest
 from arq import func
 from arq.worker import Worker
 from httpx import AsyncClient
-from pydantic import Field
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
 from dotrix_backend.modules.intelligence.agents.models import AgentRun
 from dotrix_backend.modules.intelligence.agents.queue import RunQueue
 from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
 from dotrix_backend.modules.intelligence.agents.streams import RedisRunStreams
 from dotrix_backend.worker import run_agent
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_engine.testing import ScriptedModel, tool_call
 
 
 @pytest.fixture
@@ -35,8 +32,8 @@ def worker_mode(db_client: AsyncClient, redis, create_team, signup, agent_script
         inline = app.state.runner
         streams = RedisRunStreams(redis, prefix=f"{name}:stream")
         app.state.runner = AgentRunner(
-            session_factory=inline.session_factory,
-            checkpointer=inline.checkpointer,
+            session_factory=inline.session_factory, secrets=inline.secrets, settings=inline.settings,
+
             model_factory=agent_script.factory,
             queue=RunQueue(redis, queue_name=name),
             streams=streams,
@@ -44,8 +41,8 @@ def worker_mode(db_client: AsyncClient, redis, create_team, signup, agent_script
 
         def make_worker(model_factory=agent_script.factory, burst: bool = True, max_jobs: int = 10) -> Worker:
             executor = AgentRunner(
-                session_factory=inline.session_factory,
-                checkpointer=inline.checkpointer,
+                session_factory=inline.session_factory, secrets=inline.secrets, settings=inline.settings,
+
                 model_factory=model_factory,
                 inline=True,
                 stop_reasons=RunQueue(redis, queue_name=name),
@@ -155,15 +152,12 @@ async def test_redis_streams_give_late_followers_the_text_so_far(redis) -> None:
     assert [e async for e in streams.follow(run_id)] == [("end", "")]
 
 
-class GatedModel(ScriptedChatModel):
-    started: Any = Field(default=None, exclude=True)
-    gate: Any = Field(default=None, exclude=True)
+class GatedModel(ScriptedModel):
+    def reply_for(self, request):
+        from dataclasses import replace
 
-    async def _astream(self, messages, *args, **kwargs):  # type: ignore[override]
-        self.started.set()
-        await self.gate.wait()
-        async for chunk in super()._astream(messages, *args, **kwargs):
-            yield chunk
+        return replace(super().reply_for(request), started=self.started, gate=self.gate)
+
 
 
 async def test_stop_aborts_the_job_in_the_worker(worker_mode, db_client: AsyncClient, agent_script) -> None:
@@ -171,7 +165,8 @@ async def test_stop_aborts_the_job_in_the_worker(worker_mode, db_client: AsyncCl
     agent_script.say("unused")  # the API checks a model is configured before it enqueues
     model = GatedModel.of("A long report…")
     model.started, model.gate = asyncio.Event(), asyncio.Event()
-    worker = make_worker(model_factory=lambda _p, _m=None, **_: ModelChoice(model=model, web_search=None), burst=False)
+    agent_script.model = model
+    worker = make_worker(burst=False)
     running = asyncio.create_task(worker.async_run())
     try:
         created = await db_client.post(f"{base}/agent/runs", json={"message": "Write a long report"}, headers=ada.headers)

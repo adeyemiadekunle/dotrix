@@ -36,14 +36,15 @@ from dotrix_backend.modules.workspace.workspaces.permissions import (
     can_approve_run,
     can_manage_issues,
 )
-from dotrix_engine.agent import PM_ROLE
 from dotrix_engine.catalog import action_for
 from dotrix_engine.outputs import ACTIONS as OUTPUT_ACTIONS
-from dotrix_engine.permissions import DOCS, REVIEWER
+from dotrix_engine.permissions import ARCH, DOCS, REVIEWER
+from dotrix_engine.pipelines import ARCHITECTURE_DRAFT, ARCHITECTURE_OVERVIEW
+from dotrix_engine.prompts import PM_ROLE
 from dotrix_engine.web.note import note_path, render_note
 
 from .events import events_after
-from .llm import ModelNotAvailable, is_platform_model_factory
+from .llm import ModelNotAvailable
 from .models import (
     ACTIVE_STATUSES,
     AgentApproval,
@@ -219,7 +220,6 @@ class AgentService:
         run_key = await run_keys(
             self.session, self.runner.secrets, project.workspace_id, member.user_id
         )
-        scripted = not is_platform_model_factory(self.runner)
         e2e_models = bool(getattr(getattr(self.runner, "settings", None), "e2e_models", False))
         if data.thread_id is not None:
             await self.session.scalar(select(Project).where(
@@ -235,7 +235,7 @@ class AgentService:
             runtime = await self._thread_runtime(project.workspace_id, project.id, data.thread_id, member.user_id)
             if data.chat_runtime is not None and data.chat_runtime is not runtime:
                 raise RuntimeLocked("A conversation keeps the runtime it started with; start a new one to change it")
-            if not scripted and runtime is ChatRuntime.DEEPAGENTS:
+            if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable(
                     "This conversation used the retired DeepAgents runtime; start a new conversation to continue on Kai runtime"
                 )
@@ -262,7 +262,7 @@ class AgentService:
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
             if runtime is None:
-                runtime = ChatRuntime.DEEPAGENTS if scripted else ChatRuntime.FX
+                runtime = ChatRuntime.FX
         selected_plan = None
         if data.plan_id is not None and (data.work_mode is not WorkMode.BUILD or data.thread_id is None):
             raise Unprocessable("A selected plan requires Build mode and its existing conversation")
@@ -277,12 +277,10 @@ class AgentService:
             if data.plan_id is not None and selected_plan is None:
                 raise NotFound("Plan not found in this conversation")
         keys = run_key.keys
-        if runtime is ChatRuntime.FX:
+        if getattr(self.runner, "model_factory", None) is None:
             from .fx_pilot import validate_fx_pilot_model
 
             validate_fx_pilot_model(model, keys, e2e_models=e2e_models)
-        else:
-            self.runner.model_factory(project, model, keys=keys)  # fail fast (503) if the model can't run
         now = _now()
         run = AgentRun(
             id=uuid7(),
@@ -366,12 +364,15 @@ class AgentService:
             workspace_id=access.project.workspace_id,
             project_id=access.project.id,
             action="project.architecture_draft",
-            target="architecture/overview.md",
+            target=ARCHITECTURE_OVERVIEW,
             actor_type=AuthorType.USER,
             actor_user_id=access.member.user_id,
             details={"with_repo_summary": bool(data.repo_summary)},
         )
-        return await self.create_run(access, RunCreate(message=message), title="Architecture overview draft")
+        return await self.create_run(
+            access, RunCreate(message=message, agent=ARCH), title="Architecture overview draft",
+            mode=ARCHITECTURE_DRAFT,
+        )
 
     async def triage(self, access: ProjectAccess, data: TriageRequest) -> AgentRunRead:
         """The Project Manager triages a report (pipeline `pm.triage`): duplicates first, then a
@@ -616,6 +617,8 @@ class AgentService:
         )
         if run is None:
             raise NotFound("Run not found")
+        if run.chat_runtime is not ChatRuntime.FX:
+            raise Unprocessable("This run used a retired chat runtime; start a new conversation")
         if run.status is not RunStatus.AWAITING_APPROVAL:
             raise NotAwaitingApproval(f"This run is {run.status}, not waiting for approval")
 
@@ -709,6 +712,8 @@ class AgentService:
         )
         if run is None:
             raise NotFound("Run not found")
+        if run.chat_runtime is not ChatRuntime.FX:
+            raise NothingToContinue("This run used a retired chat runtime; start a new conversation")
         if run.status is not RunStatus.FAILED or run.error_kind not in ("model_limit", "interrupted"):
             raise NothingToContinue("Only a run that stopped at its model's limit, or was interrupted, can be continued")
         later = await self.session.scalar(
@@ -1100,7 +1105,7 @@ async def continue_due_runs(session: AsyncSession, runner: AgentRunner) -> int:
     conditions = (
         AgentRun.status == RunStatus.FAILED, AgentRun.error_kind == "model_limit",
         AgentRun.continue_at_reset.is_(True), AgentRun.resumes_at <= _now(),
-        AgentRun.chat_runtime != ChatRuntime.FX,
+        AgentRun.chat_runtime == ChatRuntime.FX,
     )
     # Enumerate internal scheduler references, then lock/recheck each workspace's run.
     # Committing one continuation releases locks; a snapshot of locked ORM rows

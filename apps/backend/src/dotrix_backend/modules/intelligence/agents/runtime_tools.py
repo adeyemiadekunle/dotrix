@@ -11,7 +11,6 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
-from langchain_core.tools import StructuredTool
 from pydantic import ValidationError
 from sqlalchemy import select
 
@@ -26,6 +25,7 @@ from dotrix_backend.modules.workspace.workspaces.repository import MembershipRep
 from dotrix_engine.catalog import tool_id
 from dotrix_engine.contracts import PM_HANDLE, AgentSpec
 from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolError
+from dotrix_engine.tools import ToolDef
 
 from .knowledge_tools import build_knowledge_tools
 from .models import AgentRun, AgentRuntimeBinding, RunStatus
@@ -98,7 +98,7 @@ def scoped_knowledge_tools(
         sessions, workspace_id=scope.workspace_id, project_id=scope.project_id, embedder=embedder,
         skill_snapshot=scope.skill_snapshot, resource_snapshot=scope.resource_snapshot,
     ):
-        tool = StructuredTool.from_function(coroutine=fn)
+        tool = ToolDef.from_function(coroutine=fn)
         capability = tool_id(tool)
         if tool.name not in _READ_TOOLS or capability not in ("knowledge.read", "knowledge.search"):
             raise ValueError(f"Unexpected runtime knowledge tool {tool.name}")
@@ -143,7 +143,7 @@ def scoped_project_tools(
                  *(fn for fn in build_graph_tools(ctx) if fn.__name__ != "link_items"), *(code_tools or []), *(web_tools or [])]
     tools = scoped_knowledge_tools(sessions, scope=scope, spec=spec, embedder=embedder)
     for fn in functions:
-        tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
+        tool = fn if isinstance(fn, ToolDef) else ToolDef.from_function(coroutine=fn)
         capability = tool_id(tool)
         if capability not in {"knowledge.read", "board.read", "graph.read", "code.read", "web.search"}:
             raise ValueError(f"Unexpected project read tool {tool.name}")

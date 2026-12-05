@@ -39,8 +39,6 @@ from .jobs import (
 )
 from .modules.execution.coding.runner import build_coding_worker, end_cut_off_runs
 from .modules.identity.web import router as web_session
-from .modules.intelligence.agents.checkpoints import open_checkpointer
-from .modules.intelligence.agents.llm import settings_model_factory
 from .modules.intelligence.agents.queue import RunQueue
 from .modules.intelligence.agents.runner import AgentRunner, mark_interrupted_runs
 from .modules.intelligence.agents.streams import RedisRunStreams
@@ -113,12 +111,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.email_sender = QueuedEmailSender(app.state.jobs)
             app.state.runner = runner = AgentRunner(
                 session_factory=sessionmaker,
-                checkpointer=await open_checkpointer(settings.database_url, stack),
-                model_factory=settings_model_factory(settings),
                 embedder=app.state.embedder,
                 web=build_web_research(settings),
                 checkouts=app.state.checkouts,
-                summarize_after_tokens=settings.summarize_after_tokens,
                 unattended_limits=(settings.unattended_changes_per_run, settings.unattended_changes_per_day),
                 secrets=app.state.secrets,
                 settings=settings,
@@ -207,4 +202,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(v1.router)
     app.include_router(web_session.router)
     return app
-

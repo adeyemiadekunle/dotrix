@@ -20,6 +20,9 @@ from .test_admin_accounts import PASSWORD, _browser, _invite_and_accept, _invite
 NEW_PASSWORD = "a much newer password"
 
 
+pytestmark = pytest.mark.usefixtures("admin_without_two_factor")
+
+
 @pytest.fixture(autouse=True)
 def admin_url(db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
     db_client.headers["X-Requested-With"] = "dotrix-admin"

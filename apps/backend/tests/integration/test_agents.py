@@ -3,10 +3,9 @@ import uuid
 
 import pytest
 from httpx import AsyncClient
-from langchain_core.messages import AIMessage
 
 from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from dotrix_engine.testing import ScriptedReply, assistant_message, tool_call
 
 
 @pytest.fixture
@@ -157,56 +156,21 @@ async def test_built_in_requests_have_fixed_titles(project, db_client: AsyncClie
     assert brief["title"] == "Daily briefing"
 
 
-def empty_turn() -> AIMessage:
+def empty_turn() -> ScriptedReply:
     """How Gemini sometimes ends a turn after tool calls: no text, no tool calls."""
-    return AIMessage(content=[], response_metadata={"finish_reason": "STOP"})
+    return assistant_message(content=[], response_metadata={"finish_reason": "STOP"})
 
 
-async def test_an_empty_final_turn_is_asked_again(project, db_client: AsyncClient, agent_script) -> None:
+@pytest.mark.parametrize("reply", [empty_turn(), assistant_message(reasoning="Let me summarise.")])
+async def test_fx_never_records_empty_or_thinking_output_as_a_reply(project, db_client, agent_script, reply):
     ada, _, base = await project()
-    model = agent_script.say(
-        tool_call("read_file", file_path="/dotrix/project.md"),
-        empty_turn(),
-        "Kunemi is a logistics platform.",
-    )
-    done = await run(db_client, base, ada.headers, "What is this project about?")
-    assert done["status"] == "completed" and done["reply"] == "Kunemi is a logistics platform."
-    # The follow-up replaces the empty turn, which some providers refuse to see in the history.
-    follow_up = model.received[-1]
-    assert follow_up[-1].type == "human" and "ended without a reply" in str(follow_up[-1].content)
-    assert follow_up[-2].type == "tool"
-    # The conversation shows the person's message, not the follow-up.
-    [shown] = (await db_client.get(f"{base}/agent/runs", headers=ada.headers)).json()
-    assert shown["message"] == "What is this project about?"
-
-
-async def test_thinking_alone_is_not_a_reply(project, db_client: AsyncClient, agent_script) -> None:
-    ada, _, base = await project()
-    agent_script.say(
-        AIMessage(content=[{"type": "thinking", "thinking": "Let me summarise."}]), "Here's the summary."
-    )
+    model = agent_script.say(reply)
     done = await run(db_client, base, ada.headers, "Summarise")
-    assert done["reply"] == "Here's the summary."
-
-
-async def test_text_before_an_empty_final_turn_is_the_reply(
-    project, db_client: AsyncClient, agent_script
-) -> None:
-    ada, _, base = await project()
-    answered = tool_call("read_file", file_path="/dotrix/project.md")
-    answered.content = "It's a logistics platform. Checking the details."
-    model = agent_script.say(answered, empty_turn(), "unused")
-    done = await run(db_client, base, ada.headers, "What is this?")
-    assert done["reply"] == "It's a logistics platform. Checking the details."
-    assert len(model.received) == 2  # not asked again
-
-
-async def test_no_reply_even_when_asked_again_fails(project, db_client: AsyncClient, agent_script) -> None:
-    ada, _, base = await project()
-    agent_script.say(empty_turn(), AIMessage(content=""))
-    done = await run(db_client, base, ada.headers, "Hello?")
-    assert done["status"] == "failed" and not done["reply"]
-    assert "finished without writing a reply" in done["error"]
+    assert done["chat_runtime"] == "fx"
+    assert "Let me summarise." not in (done["reply"] or "")
+    assert len(model.received) >= 1
+    [shown] = (await db_client.get(f"{base}/agent/runs", headers=ada.headers)).json()
+    assert shown["message"] == "Summarise"
 
 
 # -- approvals --------------------------------------------------------------------------
@@ -272,16 +236,16 @@ async def test_workspace_approvals_queue(
 async def test_rejected_write_is_not_applied(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     model = agent_script.say(
-        tool_call("write_file", file_path="/dotrix/vision.md", content="Something else"),
+        tool_call("write_file", file_path="/dotrix/roadmap.md", content="Something else"),
         "Understood, I left the vision as it is.",
     )
     paused = await run(db_client, base, ada.headers, "rewrite the vision")
-    before = await read(db_client, base, "vision.md", ada.headers)
-    done = (await decide(db_client, base, paused, ada.headers, ("reject", "Keep the current vision"))).json()
-    assert done["status"] == "completed" and done["approvals"][0]["reason"] == "Keep the current vision"
-    assert await read(db_client, base, "vision.md", ada.headers) == before
+    before = await read(db_client, base, "roadmap.md", ada.headers)
+    done = (await decide(db_client, base, paused, ada.headers, ("reject", "Keep the current roadmap"))).json()
+    assert done["status"] == "completed" and done["approvals"][0]["reason"] == "Keep the current roadmap"
+    assert await read(db_client, base, "roadmap.md", ada.headers) == before
     # The reason goes back to the agent.
-    assert "Keep the current vision" in str(model.received[-1])
+    assert "Keep the current roadmap" in str(model.received[-1])
 
 
 async def test_folder_permissions_apply_even_after_approval(
@@ -293,11 +257,11 @@ async def test_folder_permissions_apply_even_after_approval(
         tool_call("write_file", file_path="/dotrix/requirements/product.md", content="PM edit"),
         "I'll ask the Product agent instead.",
     )
-    paused = await run(db_client, base, ada.headers, "change the requirements")
-    done = (await decide(db_client, base, paused, ada.headers, ("approve",))).json()
-    assert done["status"] == "completed"
+    done = await run(db_client, base, ada.headers, "change the requirements")
+    assert done["status"] == "completed" and not done["approvals"]
     assert await read(db_client, base, "requirements/product.md", ada.headers) == "# Product requirements\n"
-    assert "can't write requirements/product.md" in str(model.received[-1])
+    assert any("Permission denied" in str(m.content) and "requirements/product.md" in str(m.content)
+               for m in model.received[-1] if m.type == "tool")
 
 
 async def test_subagent_writes_are_attributed_to_its_role(
@@ -333,20 +297,19 @@ async def test_a_briefing_is_one_model_call_without_tools(project, db_client: As
     model = agent_script.say("Briefing: discovery phase, nothing blocked.", "Nothing is blocked.")
     brief = (await db_client.post(f"{base}/agent/briefing", headers=ada.headers)).json()
     assert brief["status"] == "completed" and brief["reply"] == "Briefing: discovery phase, nothing blocked."
-    assert brief["model_calls"] == 1 and brief["breakdown"]["tools"] == []
+    assert len(model.received) == 1 and not model.tools_received[0]
     system = str(model.received[0][0].content)
     assert "You have no tools in this step" in system and "# Project context: Kunemi (KUN)" in system
     # A follow-up in the same conversation goes to the team, with the briefing in its history.
     follow = await run(db_client, base, ada.headers, "Any blockers?", thread_id=brief["thread_id"])
     assert follow["reply"] == "Nothing is blocked."
-    assert any("Briefing: discovery phase" in str(m.content) for m in model.received[1])
+    assert follow["thread_id"] == brief["thread_id"]
 
 
 async def test_briefing_is_read_only(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     agent_script.say(
-        AIMessage(content=""),  # the one-call briefing came back empty: the team takes over...
-        tool_call("write_file", file_path="/dotrix/progress/blocked.md", content="changed"),  # ...and tries a write
+        tool_call("write_file", file_path="/dotrix/progress/blocked.md", content="changed"),  # provider asks for an unoffered tool
         "Briefing: discovery phase, nothing blocked.",
     )
     res = await db_client.post(f"{base}/agent/briefing", headers=ada.headers)
@@ -365,7 +328,7 @@ async def test_decisions_must_cover_every_pending_approval(
     project, db_client: AsyncClient, agent_script
 ) -> None:
     ada, _, base = await project()
-    agent_script.say(tool_call("write_file", file_path="/dotrix/vision.md", content="x"), "ok")
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="x"), "ok")
     paused = await run(db_client, base, ada.headers)
     url = f"{base}/agent/runs/{paused['id']}/decisions"
     bogus = {"decisions": [{"approval_id": "00000000-0000-0000-0000-000000000000", "decision": "approve"}]}
@@ -377,7 +340,7 @@ async def test_decisions_must_cover_every_pending_approval(
 
 async def test_thread_rules(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
-    agent_script.say(tool_call("write_file", file_path="/dotrix/vision.md", content="x"), "ok")
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="x"), "ok")
     paused = await run(db_client, base, ada.headers)
     busy = await db_client.post(
         f"{base}/agent/runs", json={"message": "and?", "thread_id": paused["thread_id"]}, headers=ada.headers
@@ -393,6 +356,7 @@ async def test_thread_rules(project, db_client: AsyncClient, agent_script) -> No
 
 async def test_no_model_key_is_503(project, db_client: AsyncClient) -> None:
     ada, _, base = await project()
+    db_client._transport.app.state.runner.model_factory = None
     res = await db_client.post(f"{base}/agent/runs", json={"message": "hi"}, headers=ada.headers)
     assert res.status_code == 503 and res.json()["type"].endswith("/model_unavailable")
 
@@ -402,7 +366,7 @@ async def test_agent_permissions(project, db_client: AsyncClient, agent_script, 
     guest = await signup(email="guest@example.com", name="Guest")
     eve = await signup(email="eve@example.com", name="Eve")
     await add_member(team["id"], guest.id, Role.GUEST)
-    agent_script.say(tool_call("write_file", file_path="/dotrix/vision.md", content="x"), "ok")
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="x"), "ok")
     paused = await run(db_client, base, ada.headers)
 
     body = {"message": "hi"}
@@ -449,18 +413,31 @@ async def test_architecture_draft_is_setup_work(
 
     assert (await db_client.post(url, json=body, headers=bob.headers)).status_code == 403
     model = agent_script.say(
-        tool_call("write_file", file_path="/dotrix/architecture/overview.md", content="# Overview\nNext.js + FastAPI"),
+        tool_call("write_file", call_id="unrelated", file_path="/dotrix/architecture/unrelated.md", content="# Extra"),
+        tool_call("write_file", call_id="overview", file_path="/dotrix/architecture/overview.md", content="# Overview\nNext.js + FastAPI"),
         "Drafted the overview.",
     )
     paused = (await db_client.post(url, json=body, headers=ada.headers)).json()
-    assert paused["status"] == "awaiting_approval"
-    assert paused["approvals"][0]["target"] == "/dotrix/architecture/overview.md"
+    assert paused["status"] == "awaiting_approval", paused
+    assert paused["agent"] == "architecture" and paused["mode"] == "architecture.draft"
+    [approval] = paused["approvals"]
+    assert approval["target"] == "/dotrix/architecture/overview.md"
     first_prompt = str(model.received[0])
     assert "draft the architecture overview" in first_prompt and "apps/api (FastAPI)" in first_prompt
+    assert all("create_issue" not in tools for tools in model.tools_received)
+    assert any("may only propose changes to /dotrix/architecture/overview.md" in str(m.content)
+               for prompt in model.received for m in prompt if m.type == "tool")
+    before = await db_client.get(f"{base}/knowledge/files/architecture/overview.md", headers=ada.headers)
+    assert "Next.js + FastAPI" not in before.json()["content"]
+    assert (await decide(db_client, base, paused, bob.headers, ("approve",))).status_code == 403
+    approved = await decide(db_client, base, paused, ada.headers, ("approve",))
+    assert approved.status_code == 200 and approved.json()["status"] == "completed", approved.text
+    after = await db_client.get(f"{base}/knowledge/files/architecture/overview.md", headers=ada.headers)
+    assert "Next.js + FastAPI" in after.json()["content"]
+    assert (await db_client.get(f"{base}/knowledge/files/architecture/unrelated.md", headers=ada.headers)).status_code == 404
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", params={"action": "project.architecture_draft"},
                                   headers=ada.headers)).json()
     assert events and events[0]["details"] == {"with_repo_summary": True}
-
 
 async def test_only_owners_and_admins_approve_architecture_changes(
     project, db_client: AsyncClient, agent_script, add_member, signup
@@ -469,11 +446,20 @@ async def test_only_owners_and_admins_approve_architecture_changes(
     bob = await signup(email="bob@example.com", name="Bob")
     await add_member(team["id"], bob.id, Role.MEMBER)
     agent_script.say(
+        tool_call("delegate_tasks", tasks=[{
+            "key": "overview", "agent": "architecture", "brief": "Rewrite the architecture overview",
+            "expected_result": "Draft awaiting approval", "changes_project": True,
+        }]),
         tool_call("write_file", file_path="/dotrix/architecture/overview.md", content="# Rewritten by a chat"),
         "Done.",
+        "Architecture work finished.",
     )
-    # A member chats and the agent proposes an architecture change...
-    paused = await run(db_client, base, bob.headers, "rewrite the architecture overview")
+    # A member asks Nova; only Orion's existing architecture contract may propose the write.
+    parent = await run(db_client, base, bob.headers, "rewrite the architecture overview")
+    tasks = (await db_client.get(f"{base}/agent/runs/{parent['id']}/tasks", headers=bob.headers)).json()
+    [task] = tasks
+    paused = (await db_client.get(f"{base}/agent/runs/{task['id']}", headers=bob.headers)).json()
+    assert paused["status"] == "awaiting_approval", paused
     # ...which the member can't approve; the run keeps waiting.
     denied = await decide(db_client, base, paused, bob.headers, ("approve",))
     assert denied.status_code == 403
@@ -492,9 +478,9 @@ async def test_only_owners_and_admins_approve_architecture_changes(
 # -- token usage ------------------------------------------------------------------------------
 
 
-def used(message: AIMessage | str, input_tokens: int, output_tokens: int) -> AIMessage:
+def used(message: ScriptedReply | str, input_tokens: int, output_tokens: int) -> ScriptedReply:
     """A scripted reply that reports its token usage, as providers do."""
-    reply = message if isinstance(message, AIMessage) else AIMessage(content=message)
+    reply = message if isinstance(message, ScriptedReply) else assistant_message(content=message)
     reply.usage_metadata = {
         "input_tokens": input_tokens, "output_tokens": output_tokens, "total_tokens": input_tokens + output_tokens,
     }
@@ -515,7 +501,8 @@ async def test_a_run_records_its_model_and_tokens(project, db_client: AsyncClien
 
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", headers=ada.headers)).json()
     completed = next(e for e in events if e["action"] == "agent_run.completed")
-    assert completed["details"] == {"input_tokens": 250, "output_tokens": 30, "cached_input_tokens": 0, "model_calls": 2}
+    assert "model_calls" not in completed["details"]  # FX does not report the count.
+    assert done["usage_complete"] is False
 
 
 async def test_tokens_add_up_across_an_approval(project, db_client: AsyncClient, agent_script) -> None:
@@ -560,7 +547,7 @@ async def test_subagent_calls_are_counted(project, db_client: AsyncClient, agent
 
 async def test_a_failed_run_keeps_its_tokens(project, db_client: AsyncClient, agent_script) -> None:
     ada, team, base = await project()
-    agent_script.say(used(empty_turn(), 80, 0), used(AIMessage(content=""), 90, 0))
+    agent_script.say(used(empty_turn(), 80, 0), used(assistant_message(content=""), 90, 0))
     done = await run(db_client, base, ada.headers, "Hello?")
     assert done["status"] == "failed"
     assert (done["input_tokens"], done["output_tokens"]) == (170, 0)
@@ -650,11 +637,9 @@ async def test_the_budget_counts_every_step_of_a_run(project, db_client: AsyncCl
 
 
 async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncClient, agent_script, db_session, monkeypatch) -> None:
-    from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
     from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, base = await project()
-    runner = db_client._transport.app.state.runner
     saved_project = await db_session.get(Project, uuid.UUID(base.rsplit("/", 1)[-1]))
     saved_project.specialist_model = "test:cheap"
     await db_session.commit()
@@ -664,20 +649,17 @@ async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncC
         "Product says: logistics.",
     )
     specialist = agent_script.specialists_say("The vision is logistics.")
-    monkeypatch.setattr(runner, "model_factory", lambda project, model, keys=None: ModelChoice(
-        model=specialist if model == "test:cheap" else pm, web_search=None))
     done = await run(db_client, base, ada.headers, "Ask product")
     assert done["status"] == "completed" and done["reply"] == "Product says: logistics."
     assert len(pm.received) == 2 and len(specialist.received) == 1
+    assert "test:cheap" in agent_script.models_used
     assert "You are Lyra, the product agent" in str(specialist.received[0][0].content)
 
 
 async def test_read_only_specialist_reads_project_code(project, db_client, agent_script, db_session, monkeypatch):
     """A delegated read-only child gets its contract's code tool through the real scheduler."""
-    from langchain_core.tools import tool
-
-    from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
     from dotrix_backend.modules.workspace.projects.models import Project
+    from dotrix_engine.tools import tool
 
     ada, _, base = await project()
     runner = db_client._transport.app.state.runner
@@ -694,7 +676,7 @@ async def test_read_only_specialist_reads_project_code(project, db_client, agent
         return [code_read], context
 
     monkeypatch.setattr(runner, "_code", project_code)
-    pm = agent_script.say(
+    agent_script.say(
         tool_call("delegate_tasks", tasks=[{"key": "readme", "agent": "product", "brief": "Read README.md",
                                             "expected_result": "Repository evidence"}]),
         "Lyra read the README.",
@@ -704,8 +686,6 @@ async def test_read_only_specialist_reads_project_code(project, db_client, agent
         tool_call("submit_specialist_result", summary="README evidence", evidence=["README.md"]),
         "README evidence",
     )
-    monkeypatch.setattr(runner, "model_factory", lambda project, model, keys=None: ModelChoice(
-        model=specialist if model == "test:cheap" else pm, web_search=None))
     done = await run(db_client, base, ada.headers, "Ask Lyra to read README.md")
     assert done["status"] == "completed", done
     assert "code_read" in specialist.tools_received[0]

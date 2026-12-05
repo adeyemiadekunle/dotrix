@@ -151,7 +151,6 @@ async def test_a_moved_project_keeps_its_inventory(db_client: AsyncClient, githu
 async def test_explaining_the_repository_reads_marks_and_cites(
     db_client: AsyncClient, github_world, github, origin: Path, agent_script
 ) -> None:
-    from langchain_core.messages import ToolMessage
 
     from dotrix_engine.testing import tool_call
 
@@ -179,7 +178,7 @@ async def test_explaining_the_repository_reads_marks_and_cites(
     assert {"repo_coverage", "repo_paths", "repo_mark_read", "repo_check_page"} <= set(model.tools_received[0])
     assert "Start with: architecture." in model.received[0][-1].content
 
-    said = {m.tool_call_id: m.content for m in model.received[-1] if isinstance(m, ToolMessage)}
+    said = {m.tool_call_id: m.content for m in model.received[-1] if m.type == "tool"}
     assert '"status": "pending"' in said["c1"] and "src/payments.py" in said["c2"]
     assert '"marked": 2' in said["c3"] and "src/nope.py" in said["c3"]
     assert "the file has 2 lines" in said["c4"] and "src/gone.py:1`: no such path" in said["c4"]
@@ -285,7 +284,6 @@ async def test_runs_and_kai_start_from_the_repository_s_wiki(
 async def test_dependencies_come_from_manifests_and_their_lockfiles(
     db_client: AsyncClient, github_world, deliver, github, origin: Path, agent_script
 ) -> None:
-    from langchain_core.messages import ToolMessage
 
     from dotrix_engine.testing import tool_call
 
@@ -309,7 +307,7 @@ async def test_dependencies_come_from_manifests_and_their_lockfiles(
     # The discovery run reads them too, compactly, instead of the lockfile.
     model = agent_script.say(tool_call("repo_dependencies", call_id="d1"), "Two npm packages and one Python one.")
     assert (await db_client.post(f"{base}/explain", json={"domains": ["dependencies"]}, headers=ada.headers)).status_code == 202
-    said = {m.tool_call_id: m.content for m in model.received[-1] if isinstance(m, ToolMessage)}
+    said = {m.tool_call_id: m.content for m in model.received[-1] if m.type == "tool"}
     assert "react ^19.0.0 -> 19.1.0 [runtime]" in said["d1"] and "vite ^6 (not locked) [dev]" in said["d1"]
 
 

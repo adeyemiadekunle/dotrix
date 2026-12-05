@@ -1,8 +1,6 @@
 """UI-independent briefs and results for durable specialist work."""
 from typing import Literal
 
-from langchain.agents.middleware import AgentMiddleware
-from langchain_core.messages import ToolMessage
 from pydantic import BaseModel, Field, model_validator
 
 Specialist = Literal["product", "architecture", "research", "reviewer", "documentation"]
@@ -57,33 +55,3 @@ class SpecialistResult(BaseModel):
     evidence: list[str] = Field(default_factory=list, max_length=60)
     artifacts: list[str] = Field(default_factory=list, max_length=30)
     risks: list[str] = Field(default_factory=list, max_length=30)
-
-
-class DelegationBoundary(AgentMiddleware):
-    """Hide inline dispatch on the platform and refuse implicit/general-purpose agents."""
-
-    def __init__(self, allowed: set[str] | None = None):
-        self.allowed = allowed or set()
-
-    def wrap_model_call(self, request, handler):
-        if not self.allowed:
-            request = request.override(tools=[t for t in request.tools if getattr(t, "name", None) != "task"])
-        return handler(request)
-
-    async def awrap_model_call(self, request, handler):
-        if not self.allowed:
-            request = request.override(tools=[t for t in request.tools if getattr(t, "name", None) != "task"])
-        return await handler(request)
-
-    def _denied(self, request):
-        call = request.tool_call
-        if call["name"] == "task" and call.get("args", {}).get("subagent_type") not in self.allowed:
-            return ToolMessage(content="Inline delegation is unavailable. Use delegate_tasks for built-in specialists.",
-                               tool_call_id=call["id"], status="error")
-        return None
-
-    def wrap_tool_call(self, request, handler):
-        return self._denied(request) or handler(request)
-
-    async def awrap_tool_call(self, request, handler):
-        return self._denied(request) or await handler(request)

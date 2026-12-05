@@ -11,10 +11,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any, Literal
 
-from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field, ValidationError, create_model
 
 from .pipelines import PIPELINES as _PIPELINES
+from .tools import ToolDef
 
 Severity = Literal["low", "medium", "high", "critical"]
 
@@ -117,7 +117,7 @@ def result_instructions(schema: str) -> str:
     )
 
 
-def result_tool(schema: str, sink: ResultSink) -> StructuredTool:
+def result_tool(schema: str, sink: ResultSink) -> ToolDef:
     """`submit_result(items)`: validated against the schema, then handed to `sink`."""
     item_model = SCHEMAS[schema]
     args = create_model(f"{schema.title().replace('_', '')}Result", items=(list[item_model], ...))
@@ -130,7 +130,7 @@ def result_tool(schema: str, sink: ResultSink) -> StructuredTool:
         sink(schema, [p.model_dump() for p in parsed])
         return f"Recorded {len(parsed)} {schema} item(s)."
 
-    return StructuredTool.from_function(
+    return ToolDef.from_function(
         submit_result,
         name="submit_result",
         description=f"Record your result: a list of {schema} items the app shows with actions.",
@@ -138,7 +138,7 @@ def result_tool(schema: str, sink: ResultSink) -> StructuredTool:
     )
 
 
-def stage_tool(pipeline: str, sink: StageSink) -> StructuredTool:
+def stage_tool(pipeline: str, sink: StageSink) -> ToolDef:
     """`stage(name)`: report the pipeline stage you're starting."""
     stages = PIPELINES[pipeline]
     args = create_model("Stage", current=(Literal[stages], Field(description="One of: " + ", ".join(stages))))  # type: ignore[valid-type]
@@ -149,4 +149,4 @@ def stage_tool(pipeline: str, sink: StageSink) -> StructuredTool:
         sink(pipeline, current)
         return "ok"
 
-    return StructuredTool.from_function(stage, name="stage", description="Say which stage you're starting.", args_schema=args)
+    return ToolDef.from_function(stage, name="stage", description="Say which stage you're starting.", args_schema=args)

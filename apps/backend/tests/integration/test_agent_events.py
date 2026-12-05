@@ -94,12 +94,11 @@ async def test_the_stream_falls_back_to_kept_events_when_the_live_one_is_gone(
 async def test_nova_s_thinking_is_kept_apart_from_its_reply(
     db_client: AsyncClient, signup, create_team, add_member, agent_script
 ) -> None:
-    from langchain_core.messages import AIMessage
+    from dotrix_engine.testing import assistant_message
 
     ada, _, _, base = await _project(db_client, signup, create_team, add_member)
     thought = "This isn't about the project: no documents to read, I'll answer directly."
-    agent_script.say(AIMessage(content=[{"type": "thinking", "thinking": thought, "signature": "s"},
-                                        {"type": "text", "text": "Paris."}]))
+    agent_script.say(assistant_message(content="Paris.", reasoning=thought))
     run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers,
                                 json={"message": "What is the capital of France?"})).json()
     assert run["status"] == "completed" and run["reply"] == "Paris.", run

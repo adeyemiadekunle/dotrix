@@ -3,8 +3,7 @@ records the outcome (reply, pending approvals, or failure).
 
 Runs execute in the worker process (enqueued by the API), as background tasks in the API
 process ("local" mode), or inline (tests).
-State lives in the LangGraph checkpointer (Postgres), keyed by thread, so a
-paused run resumes from exactly where it stopped.
+FX journals and tool decisions are persisted so an admitted turn can resume safely.
 """
 from __future__ import annotations
 
@@ -15,19 +14,8 @@ import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
-from deepagents.backends import CompositeBackend, StateBackend
-from langchain_core.messages import (
-    AIMessage,
-    HumanMessage,
-    RemoveMessage,
-    SystemMessage,
-    ToolMessage,
-)
-from langchain_core.tools import StructuredTool
-from langgraph.types import Command
 from sqlalchemy import case, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,16 +39,14 @@ from dotrix_backend.modules.intelligence.agent_definitions.preferences import (
 from dotrix_backend.modules.intelligence.agent_definitions.repository import (
     AgentDefinitionRepository,
 )
-from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys, run_keys
+from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys
 from dotrix_backend.modules.intelligence.research.service import RunWeb, WebResearch, check_report
-from dotrix_backend.modules.intelligence.rules.service import WorkspaceRules, layered
 from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
 from dotrix_backend.modules.knowledge.code.service import CodeService
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.knowledge.repo_knowledge.advisories import dependency_tools
 from dotrix_backend.modules.knowledge.repo_knowledge.tools import MODE as REPO_MODE
 from dotrix_backend.modules.knowledge.repo_knowledge.tools import RepoContext, repo_tools
-from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository, visible_to
 from dotrix_backend.modules.workspace.workspaces.approval_modes import (
@@ -71,22 +57,17 @@ from dotrix_backend.modules.workspace.workspaces.approval_modes import (
 from dotrix_backend.modules.workspace.workspaces.models import Workspace
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
-from dotrix_engine import approvals as hitl
-from dotrix_engine.agent import PM_ROLE, briefing_system_prompt, build_team, role_for_agent_name
 from dotrix_engine.code import build_code_tools
 from dotrix_engine.contracts import AgentPolicy, AgentSpec
 from dotrix_engine.delegation import SpecialistResult
+from dotrix_engine.prompts import PM_ROLE
 from dotrix_engine.work_modes import planning_spec
 
 from .activity import WEIGHING_SPECIALISTS, WRITING, activity_label, result_label
-from .board_tools import BoardContext, board_instructions, build_board_tools
-from .context import build_context_pack
-from .delegation import DelegationService, delegation_tool, task_interrupts
+from .delegation import DelegationService
 from .events import RecordingStream, RunRecorder, add_event
 from .findings import dedupe_findings
-from .graph_tools import GRAPH_TOOLS_GUIDE, build_graph_tools
-from .knowledge_tools import KNOWLEDGE_TOOLS_GUIDE, build_knowledge_tools
-from .llm import PROVIDERS, ModelFactory, limit_error, limit_resets_in
+from .llm import PROVIDERS, limit_error, limit_resets_in
 from .models import (
     AgentApproval,
     AgentRun,
@@ -100,15 +81,12 @@ from .models import (
 from .queue import RunQueue
 from .scripts import OnCall
 from .specialist_sessions import seal_history, specialist_history, specialist_result_visible
-from .storage_backend import PlatformKnowledgeBackend, SessionFactory
-from .streams import RunStreams, Stream, Streams, text_of, thinking_of
+from .storage_backend import SessionFactory
+from .streams import RunStreams, Streams
 from .unattended import Unattended, accepting, changes_today, effective_specs, team_admin_approval
 from .usage import TokenBudgetExceeded, TokenUsage, merge_breakdown
-from .work_modes import ModeContext, codes, lead_tools
+from .work_modes import ModeContext
 from .workspace_runs import (
-    WORKSPACE_GUIDE,
-    build_workspace_pack,
-    build_workspace_tools,
     read_only,
 )
 from .workspace_runs import (
@@ -196,49 +174,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _text(content: Any) -> str:
-    """A message's text, whether a plain string or a list of content blocks (thinking and
-    other non-text blocks are left out)."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        return "".join(_block_text(block) for block in content)
-    return str(content)
-
-
-def _block_text(block: Any) -> str:
-    if not isinstance(block, dict):
-        return str(block)
-    return str(block.get("text", "")) if block.get("type", "text") == "text" else ""
-
-
-def _reply(result: dict) -> str:
-    """The PM's answer in a finished step: its last message's text or, when that is empty,
-    the last text it wrote since the person's message (some models write the answer and then
-    end with an empty turn)."""
-    for message in reversed(result.get("messages") or []):
-        if getattr(message, "type", None) == "human" and not _is_follow_up(message):
-            break
-        if getattr(message, "type", None) == "ai" and (text := _text(message.content).strip()):
-            return text
-    return ""
-
-
-def _is_follow_up(message: Any) -> bool:
-    return bool((getattr(message, "additional_kwargs", None) or {}).get(FOLLOW_UP_MARK))
-
-
-def _follow_up(result: dict) -> dict:
-    """Graph input asking for the missing reply, dropping the empty turn: an empty model turn
-    in the history can itself be refused by the provider."""
-    messages: list[Any] = []
-    last = (result.get("messages") or [None])[-1]
-    if getattr(last, "type", None) == "ai" and getattr(last, "id", None) and not _text(last.content).strip():
-        messages.append(RemoveMessage(id=last.id))
-    messages.append(HumanMessage(NO_REPLY_FOLLOW_UP, additional_kwargs={FOLLOW_UP_MARK: True}))
-    return {"messages": messages}
-
-
 class AgentRunner:
     """Starts, resumes, and stops runs, and executes them.
 
@@ -255,14 +190,12 @@ class AgentRunner:
         self,
         *,
         session_factory: SessionFactory,
-        checkpointer: Any,
-        model_factory: ModelFactory,
+        model_factory: Any = None,  # injected provider connection in tests; production uses personal keys
         inline: bool = False,
         queue: RunQueue | None = None,
         stop_reasons: RunQueue | None = None,
         outbox: RunQueue | None = None,
         streams: Streams | None = None,
-        summarize_after_tokens: int | None = None,
         embedder: Any = None,
         web: WebResearch | None = None,
         checkouts: CodeCheckouts | None = None,
@@ -286,11 +219,8 @@ class AgentRunner:
         self.checkouts = checkouts
         # Agents' web tools (search, reading pages, sources); None: only the model's own search.
         self.web = web
-        # None uses the engine's own summarisation.
-        self.summarize_after_tokens = summarize_after_tokens
         # The search index's embedding model (None: agents search by keywords only).
         self.embedder = embedder
-        self.checkpointer = checkpointer
         self.model_factory = model_factory
         self.inline = inline
         self.queue = queue
@@ -580,19 +510,15 @@ class AgentRunner:
         if across:
             await self._execute_across(run_id, payload, operation, retry_operation)
             return
-        resuming = payload["kind"] == "resume"
-        approved_by_id = uuid.UUID(payload["approved_by_id"]) if resuming and payload.get("approved_by_id") else None
         # Every model call of this step, subagents' included; recorded on the run when the step
         # ends (finished, paused, failed, or stopped). Known gap: in worker mode, a cut-off
         # attempt's tokens are lost when its job is retried.
         usage = TokenUsage()
-        results: list[tuple[str, list[dict[str, Any]]]] = []  # what the leading agent submitted
         specialist_results: list[dict[str, Any]] = []
         admitted = False
         run_web: RunWeb | None = None
         executing = False
         recording: RecordingStream | None = None
-        graph_token = None
         try:
             async with self.session_factory() as session:
                 query = select(AgentRun).where(AgentRun.id == run_id)
@@ -610,8 +536,6 @@ class AgentRunner:
                     # the same as a lapsed lease. It runs in Manual, and unanswered tool calls
                     # aren't run again unasked.
                     payload = {**payload, "recovered": True}
-                # A previous attempt was cut off, or the person continues one that stopped at a limit.
-                retry = run.status is RunStatus.RUNNING or payload["kind"] == "continue" or bool(payload.get("recovered"))
                 project = await ProjectRepository(session).get(run.workspace_id, run.project_id)
                 assert project is not None
                 instructor = await MembershipRepository(session).get(run.workspace_id, run.requested_by_id) if run.requested_by_id else None
@@ -661,25 +585,10 @@ class AgentRunner:
                 await session.commit()
                 executing = True
                 holder = self._hold_lease(run_id, token)
-                fx_preview = run.chat_runtime is ChatRuntime.FX
-                from .skill_snapshots import for_role, pin
-
-                skill_snapshot = await pin(session, run, self.secrets)
-                rules = {} if fx_preview else await self._rules(session, project.id, list(resolved), workspace_id=project.workspace_id,
-                                                               skill_snapshot=skill_snapshot)
-                context = "" if fx_preview else await build_context_pack(session, project, run, self.embedder)
+                if run.chat_runtime is not ChatRuntime.FX:
+                    raise Conflict("This run used a retired chat runtime; start a new conversation")
                 kind, thread_id = run.kind, run.thread_id
                 workspace_id, project_id, instructed_by = run.workspace_id, run.project_id, run.requested_by_id
-                name, description, project_key = project.name, project.description, project.key
-                keys = (await run_keys(
-                    session, self.secrets, run.workspace_id, run.requested_by_id
-                )).keys
-                # A scheduled specialist has its own pinned model and cannot delegate further.
-                # Its summaries must use that model too, without requiring a key for a project
-                # specialist model which may have changed since the task was submitted.
-                model_project = (SimpleNamespace(model=project.model, specialist_model=None)
-                                 if run.parent_run_id is not None else project)
-                choice = None if fx_preview else self.model_factory(model_project, run.model, keys=keys)
                 lead = run.agent  # None: Auto (the Project Manager)
                 mode = run.mode
                 work_mode = run.work_mode
@@ -737,259 +646,78 @@ class AgentRunner:
                     )
                     return
 
-            if fx_preview:
-                from .fx_pilot import run_fx_nova_pilot
+            from .fx_pilot import run_fx_nova_pilot
 
-                # A start (or a recovered attempt of one), a decision, specialists' results, or Continue:
-                # each resumes the same journaled turn (fx_pilot.py).
-                if payload["kind"] not in ("start", "resume", "delegation_ready", "continue"):
-                    raise Conflict("This fx turn cannot use that continuation")
-                # libfx reports a turn's usage when the turn ends, so fx checks the run's token budget
-                # (if one is set) before each step, not before each model call.
-                if usage.budget is not None and usage.used >= usage.budget:
-                    raise TokenBudgetExceeded(usage.used, usage.budget)
-                speaker = lead or PM_ROLE
-                briefing = kind is RunKind.BRIEFING
-                recording = await self._record(run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child)
-                if payload["kind"] == "delegation_ready":
-                    await recording.activity(WEIGHING_SPECIALISTS)
-                if not briefing and self.web is not None:
-                    run_web = await self.web.for_run(self.session_factory, workspace_id=workspace_id,
-                        project_id=project_id, run_id=run_id, prior=prior_web)
-                    usage.web = run_web.usage
-                fx_code_tools, fx_code_context = (None, "") if briefing else await self._code(workspace_id, project_id, "")
-                extra_tools = self._repo_mode_tools(workspace_id, project_id, run_id, fx_code_tools) if mode == REPO_MODE else None
+            # A start (or a recovered attempt of one), a decision, specialists' results, or Continue:
+            # each resumes the same journaled turn (fx_pilot.py).
+            if payload["kind"] not in ("start", "resume", "delegation_ready", "continue"):
+                raise Conflict("This fx turn cannot use that continuation")
+            # libfx reports a turn's usage when the turn ends, so fx checks the run's token budget
+            # (if one is set) before each step, not before each model call.
+            if usage.budget is not None and usage.used >= usage.budget:
+                raise TokenBudgetExceeded(usage.used, usage.budget)
+            speaker = lead or PM_ROLE
+            briefing = kind is RunKind.BRIEFING
+            recording = await self._record(run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child)
+            if payload["kind"] == "delegation_ready":
+                await recording.activity(WEIGHING_SPECIALISTS)
+            if not briefing and self.web is not None:
+                run_web = await self.web.for_run(self.session_factory, workspace_id=workspace_id,
+                    project_id=project_id, run_id=run_id, prior=prior_web)
+                usage.web = run_web.usage
+            fx_code_tools, fx_code_context = (None, "") if briefing else await self._code(workspace_id, project_id, "")
+            extra_tools = self._repo_mode_tools(workspace_id, project_id, run_id, fx_code_tools) if mode == REPO_MODE else None
 
-                async def save_fx_output(schema: str, items: list[dict[str, Any]]) -> None:
-                    await self._save_outputs(run_id, speaker, [(schema, items)])
+            async def save_fx_output(schema: str, items: list[dict[str, Any]]) -> None:
+                await self._save_outputs(run_id, speaker, [(schema, items)])
 
-                turn = await run_fx_nova_pilot(
-                    self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
-                    secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
-                    delegation=DelegationService(self) if durable and not child and not briefing else None,
-                    code_tools=fx_code_tools, code_context=fx_code_context,
-                    web_tools=run_web.tools if run_web is not None else None,
-                    effective=(policy.spec(speaker), policy, unattended),
-                    scripts=scripts_enabled and not child and kind is RunKind.CHAT,
-                    script_calls=_script_activity(recording),
-                    mode_context=None if (child or briefing) else ModeContext(
-                        self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
-                        approval=approval, jobs=self.jobs, github=self.github, lease_token=token,
-                    ),
-                    extra_tools=extra_tools,
-                    result_sink=save_fx_output,  # type: ignore[arg-type]
-                    stage_sink=usage.enter_stage,
-                    checkpoints=approval is not ApprovalMode.AUTO,
-                    specialist_history_prefix=specialist_history_prefix,
-                    specialist_results=specialist_results,
-                    e2e_models=bool(getattr(self.settings, "e2e_models", False)),
-                )
-                reported = turn.usage or {}
-                if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
-                    usage.input_tokens = int(reported.get("input_tokens", 0))
-                    usage.output_tokens = int(reported.get("output_tokens", 0))
-                    usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
-                    await recording.flush()
-                    await self._finish(run_id, {"messages": []}, usage, speaker=speaker, fx_usage_fields=list(reported))
-                    return
-                if turn.handoff:
-                    if not durable or child or briefing:
-                        raise Conflict("This fx turn cannot delegate")
-                    await recording.flush()
-                    await DelegationService(self).wait(workspace_id, run_id, token, {"fx": turn.handoff},
-                                                       require_live_lease=True)
-                    return
+            turn = await run_fx_nova_pilot(
+                self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
+                secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
+                delegation=DelegationService(self) if durable and not child and not briefing else None,
+                code_tools=fx_code_tools, code_context=fx_code_context,
+                web_tools=run_web.tools if run_web is not None else None,
+                effective=(policy.spec(speaker), policy, unattended),
+                scripts=scripts_enabled and not child and kind is RunKind.CHAT,
+                script_calls=_script_activity(recording),
+                mode_context=None if (child or briefing) else ModeContext(
+                    self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
+                    approval=approval, jobs=self.jobs, github=self.github, lease_token=token,
+                ),
+                extra_tools=extra_tools,
+                result_sink=save_fx_output,  # type: ignore[arg-type]
+                stage_sink=usage.enter_stage,
+                checkpoints=approval is not ApprovalMode.AUTO,
+                specialist_history_prefix=specialist_history_prefix,
+                specialist_results=specialist_results,
+                e2e_models=bool(getattr(self.settings, "e2e_models", False)), model_factory=self.model_factory,
+            )
+            reported = turn.usage or {}
+            if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
                 usage.input_tokens = int(reported.get("input_tokens", 0))
                 usage.output_tokens = int(reported.get("output_tokens", 0))
                 usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
                 await recording.flush()
-                await self._finish(
-                    run_id, {"messages": [AIMessage(content=turn.text)]}, usage, speaker=speaker,
-                    specialist_result=specialist_results[-1] if specialist_results else None,
-                    fx_usage_fields=list(reported),
-                )
+                await self._finish(run_id, None, usage, speaker=speaker, fx_usage_fields=list(reported))
                 return
-
-            assert choice is not None
-            # A briefing is one call with no tools: it doesn't read code.
-            code_tools, context = (
-                (None, context) if kind is RunKind.BRIEFING else await self._code(workspace_id, project_id, context)
-            )
-
-            knowledge_backend = PlatformKnowledgeBackend(
-                self.session_factory,
-                workspace_id=workspace_id,
-                project_id=project_id,
-                instructed_by_id=instructed_by,
-                approved_by_id=approved_by_id,
-                policy=policy,
-                unattended=unattended,
-                write_prefix="docs/wiki/" if mode == "docs.repository" else None,
-                write_paths=run.repository_write_paths if mode == "docs.repository" else None,
-                run_id=run_id,
-            )
-            backend = CompositeBackend(default=StateBackend(), routes={"/dotrix/": knowledge_backend})
-            board_context = BoardContext(
-                session_factory=self.session_factory,
-                workspace_id=workspace_id,
-                project_id=project_id,
-                instructed_by_id=instructed_by,
-                approved_by_id=approved_by_id,
-                policy=policy,
-                unattended=unattended,
-                coding=codes(work_mode),  # only Build engages Kai
-                mode_context=ModeContext(
-                    self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
-                    approval=approval, jobs=self.jobs, github=self.github, lease_token=token,
-                ) if work_mode == "build" and not child and not read_only_run else None,
-            )
-            read_tools, pm_write_tools, _ = build_board_tools(board_context)
-            mode_tools = lead_tools(work_mode, ModeContext(
-                self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
-                approval=approval, jobs=self.jobs, github=self.github, lease_token=token,
-            ))
-            if read_only_run or child:
-                mode_tools = []
-            if durable and not child and not read_only_run and policy.spec(PM_ROLE).can("delegate"):
-                mode_tools.append(delegation_tool(self, workspace_id, run_id, token))
-            if child:
-                async def submit_specialist_result(**fields):
-                    saved = SpecialistResult(**fields).model_dump(mode="json")
-                    async with self.session_factory() as session:
-                        task = await session.scalar(select(AgentRun).where(
-                            AgentRun.workspace_id == workspace_id, AgentRun.id == run_id,
-                        ).with_for_update())
-                        if task is None or task.status is not RunStatus.RUNNING or task.lease_token != token:
-                            raise Conflict("This specialist no longer owns the task")
-                        task.task_result = saved
-                        await session.commit()
-                    specialist_results.append(saved)
-                    return {"saved": True}
-                mode_tools.append(StructuredTool.from_function(
-                    coroutine=submit_specialist_result, name="submit_specialist_result", args_schema=SpecialistResult,
-                    description="Return your structured findings, evidence, artifacts, risks and actual completion status.",
-                ))
-                context += "\n\nReturn the task's result with submit_specialist_result before your final summary."
-            if mode == REPO_MODE:  # explaining the repository: its inventory, to read and to cite
-                mode_tools = [*mode_tools, *self._repo_mode_tools(workspace_id, project_id, run_id, code_tools)]
-            if self.web is not None:
-                run_web = await self.web.for_run(
-                    self.session_factory, workspace_id=workspace_id, project_id=project_id, run_id=run_id,
-                    prior=prior_web,
-                )
-                usage.web = run_web.usage
-            from .chat_inputs import ChatSteering
-
-            knowledge = [
-                *build_knowledge_tools(
-                    self.session_factory,
-                    workspace_id=workspace_id,
-                    project_id=project_id,
-                    embedder=self.embedder,
-                    skill_snapshot=for_role(skill_snapshot, run.agent or PM_ROLE),
-                    resource_snapshot={name: item.get("resources", {}) for name, item in (run.skill_snapshot or {}).items()
-                                       if name in for_role(skill_snapshot, run.agent or PM_ROLE)},
-                ),
-                *build_graph_tools(board_context),
-            ]
-            agent = build_team(
-                name,
-                description,
-                choice.model,
-                backend,
-                checkpointer=self.checkpointer,
-                web_search=choice.web_search,
-                web_tools=run_web.tools if run_web is not None else None,
-                rules=rules,
-                task_tools=(read_tools, pm_write_tools),
-                # Every agent's board changes come from the same tools; each gets the ones its
-                # contract lists, and the issue service checks the contract again on every change.
-                subagent_task_tools=pm_write_tools,
-                agents=specs,
-                models=lambda name: self.model_factory(project, name, keys=keys).model,
-                board_instructions=board_instructions(project_key) + KNOWLEDGE_TOOLS_GUIDE + GRAPH_TOOLS_GUIDE,
-                context=context,
-                knowledge_tools=knowledge,
-                code_tools=code_tools,
-                specialist_model=choice.specialist_model,
-                summarize_after_tokens=self.summarize_after_tokens,
-                lead=lead,
-                mode=mode,
-                work_mode=work_mode.value if work_mode else None,
-                lead_tools=mode_tools,
-                checkpoints=approval is not ApprovalMode.AUTO,
-                platform_delegation=True,
-                delegated=child,
-                lead_middleware=[ChatSteering(self.session_factory, workspace_id, run_id, token)]
-                    if not child and kind is RunKind.CHAT and original.source == "user" else None,
-                result_sink=lambda schema, items: results.append((schema, items)),
-                # Stages show as live activity from the `stage` calls themselves (activity.py);
-                # here they split the run's tokens by stage.
-                stage_sink=usage.enter_stage,
-            )
-            graph_token = _GRAPH.set((run_id, agent))
-            config = {
-                "configurable": {"thread_id": str(thread_id)},
-                "recursion_limit": RECURSION_LIMIT,
-                "callbacks": [usage],  # inherited by tools and the subagents they start
-            }
-            graph_input: Any = (
-                hitl.resume_command(
-                    [{"interrupt_id": i} for i in payload["interrupt_ids"]],
-                    [tuple(d) for d in payload["decisions"]],
-                )
-                if resuming
-                else {"messages": [{"role": "user", "content": payload["message"]}]}
-            )
-            expected_message = payload.get("message")
-            if payload["kind"] == "delegation_ready":
-                graph_input = Command(resume=payload["interrupts"])
-            elif read_only_run and not child and payload["kind"] == "start":
-                graph_input = {"messages": [SystemMessage(payload["message"])]}
-            if specialist_history_prefix:
-                expected_message = f"{specialist_history_prefix}\n\nCurrent task:\n{payload['message']}"
-                graph_input = {"messages": [{"role": "user", "content": expected_message}]}
-            stream = recording = await self._record(
-                run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child,
-            )
-            if payload["kind"] == "delegation_ready":
-                await stream.activity(WEIGHING_SPECIALISTS)
-            result = None
-            if retry:
-                graph_input, result = await _continue_from_checkpoint(
-                    agent, config, payload, graph_input, expected_message=expected_message,
-                )
-            speaker = lead or PM_ROLE  # whose words are streamed to the person
-            if result is None and kind is RunKind.BRIEFING and not resuming:
-                # One model call with no tools: the context pack already says what happened.
-                system = briefing_system_prompt(name, description, rules=rules, context=context)
-                result = await _brief(agent, choice.model, system, payload["message"], config, stream)
-            if result is None:
-                result = await _run_graph(agent, graph_input, config, stream, speaker)
-            if waits := task_interrupts(result):
+            if turn.handoff:
+                if not durable or child or briefing:
+                    raise Conflict("This fx turn cannot delegate")
                 await recording.flush()
-                async with self.session_factory() as session:
-                    held = await session.get(AgentRun, run_id, with_for_update=True)
-                    if held is not None and not _fenced_off(held):
-                        _add_tokens(held, usage)
-                        await session.commit()
-                await DelegationService(self).wait(workspace_id, run_id, token, waits)
+                await DelegationService(self).wait(workspace_id, run_id, token, {"fx": turn.handoff},
+                                                   require_live_lease=True)
                 return
-            result = await self._settle(agent, kind, config, stream, result)
-            if not hitl.has_pending(result) and not _reply(result):
-                logger.warning("agent run %s: no reply; asking once more", run_id)
-                result = await _run_graph(agent, _follow_up(result), config, stream, speaker)
-                result = await self._settle(agent, kind, config, stream, result)
-                if not hitl.has_pending(result) and not _reply(result):
-                    await self._fail(
-                        run_id, NO_REPLY_AFTER_DECISIONS_ERROR if resuming else NO_REPLY_ERROR, usage
-                    )
-                    return
-            await recording.flush()  # the reply's last words before its outcome
-            if results:
-                await self._save_outputs(run_id, speaker, results)
-            await self._finish(run_id, result, usage, speaker,
-                               specialist_results[-1] if specialist_results else None)
+            usage.input_tokens = int(reported.get("input_tokens", 0))
+            usage.output_tokens = int(reported.get("output_tokens", 0))
+            usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
+            await recording.flush()
+            await self._finish(
+                run_id, turn.text, usage, speaker=speaker,
+                specialist_result=specialist_results[-1] if specialist_results else None,
+                fx_usage_fields=list(reported),
+            )
+            return
+
         except asyncio.CancelledError:
             if recording is not None:
                 await recording.flush()
@@ -1036,8 +764,6 @@ class AgentRunner:
                 await self.streams.close(run_id)
                 await self._release_lease(run_id, token, holder)
             _LEASE.set(None)
-            if graph_token is not None:
-                _GRAPH.reset(graph_token)
             if original.orchestration and admitted:
                 await DelegationService(self).completed(original.workspace_id, run_id)
             if admitted and not original.parent_run_id:
@@ -1069,7 +795,6 @@ class AgentRunner:
                     # the same as a lapsed lease. It runs in Manual, and unanswered tool calls
                     # aren't run again unasked.
                     payload = {**payload, "recovered": True}
-                retry = run.status is RunStatus.RUNNING or payload["kind"] == "continue" or bool(payload.get("recovered"))
                 member = await MembershipRepository(session).get(run.workspace_id, run.requested_by_id) \
                     if run.requested_by_id else None
                 if member is None:
@@ -1086,14 +811,12 @@ class AgentRunner:
                     await session.rollback()
                     await self._fail(run_id, "You can no longer see every project in this conversation", usage)
                     return
-                projects = [by_id[i] for i in wanted]
                 resolved = {a.spec.handle: a for a in await AgentDefinitionRepository(session).resolve(run.workspace_id)}
                 lead_agent = resolved.get(run.agent or PM_ROLE)
                 if lead_agent is None:
                     await session.rollback()
                     await self._fail(run_id, f"The @{run.agent} agent no longer exists; pick another agent", usage)
                     return
-                specs = [read_only(a.spec) for a in resolved.values()]
                 run.status, run.updated_at = RunStatus.RUNNING, _now()
                 token = self._take_lease(run)
                 run.model = run.conversation_model
@@ -1103,110 +826,48 @@ class AgentRunner:
                 await session.commit()
                 executing = True
                 holder = self._hold_lease(run_id, token)
-                fx_preview = run.chat_runtime is ChatRuntime.FX
-                workspace_id, thread_id, instructed_by = run.workspace_id, run.thread_id, member.user_id
-                lead = run.agent
-                if fx_preview:
-                    rules, context, choice, names = {}, "", None, ""
-                else:
-                    workspace_rules = await WorkspaceRules(session).texts(run.workspace_id)
-                    rules = layered({h: t for h, t in workspace_rules.items() if h in ("base", *resolved)}, {})
-                    context = await build_workspace_pack(session, projects, visible)
-                    stand_in = SimpleNamespace(model=run.conversation_model, specialist_model=None)
-                    keys = (await run_keys(session, self.secrets, run.workspace_id, run.requested_by_id)).keys
-                    choice = self.model_factory(stand_in, run.conversation_model, keys=keys)  # type: ignore[arg-type]
-                    names = ", ".join(p.key for p in projects) or "no particular project"
+                if run.chat_runtime is not ChatRuntime.FX:
+                    raise Conflict("This run used a retired chat runtime; start a new conversation")
+                workspace_id, lead = run.workspace_id, run.agent
 
-            if fx_preview:
-                from .fx_pilot import run_fx_workspace_turn
+            from .fx_pilot import run_fx_workspace_turn
 
-                if payload["kind"] not in ("start", "resume", "continue"):
-                    raise Conflict("This fx workspace turn cannot use that continuation")
-                if usage.budget is not None and usage.used >= usage.budget:
-                    raise TokenBudgetExceeded(usage.used, usage.budget)
-                recording = await self._record(run_id, workspace_id, token, payload, observe_nova=True)
-                turn = await run_fx_workspace_turn(
-                    self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
-                    secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
-                    e2e_models=bool(getattr(self.settings, "e2e_models", False)),
-                )
-                reported = turn.usage or {}
-                usage.input_tokens = int(reported.get("input_tokens", 0))
-                usage.output_tokens = int(reported.get("output_tokens", 0))
-                usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
-                await recording.flush()
-                speaker = lead or PM_ROLE
-                async with self.session_factory() as session:
-                    run = await session.get(AgentRun, run_id, with_for_update=True)
-                    assert run is not None
-                    if _fenced_off(run):
-                        return
-                    tokens = _add_tokens(run, usage)
-                    fields = list(reported)
-                    run.usage = {**(run.usage or {}), "fx_usage_fields": fields}
-                    tokens = {name: value for name, value in tokens.items() if name in fields}
-                    run.reply, run.status = turn.text, RunStatus.COMPLETED
-                    run.updated_at = run.finished_at = _now()
-                    await add_event(session, run, RunEventKind.STATUS, {"status": "completed", "pending": 0})
-                    AuditLog(session).record(
-                        workspace_id=run.workspace_id, action="agent_run.completed", target=str(run.id),
-                        actor_type=AuthorType.AGENT, agent=speaker, instructed_by_id=run.requested_by_id,
-                        details=tokens,
-                    )
-                    await session.commit()
-                return
-
-            assert choice is not None
-            backend = CompositeBackend(default=StateBackend(), routes={
-                f"/dotrix/{p.key}/": PlatformKnowledgeBackend(
-                    self.session_factory, workspace_id=workspace_id, project_id=p.id, instructed_by_id=instructed_by,
-                )
-                for p in projects
-            })
-            read_tools, search_tools = build_workspace_tools(
-                self.session_factory, workspace_id=workspace_id, projects=projects, instructed_by_id=instructed_by,
-                embedder=self.embedder,
+            if payload["kind"] not in ("start", "resume", "continue"):
+                raise Conflict("This fx workspace turn cannot use that continuation")
+            if usage.budget is not None and usage.used >= usage.budget:
+                raise TokenBudgetExceeded(usage.used, usage.budget)
+            recording = await self._record(run_id, workspace_id, token, payload, observe_nova=True)
+            turn = await run_fx_workspace_turn(
+                self.session_factory, workspace_id=workspace_id, run_id=run_id, token=token,
+                secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
+                e2e_models=bool(getattr(self.settings, "e2e_models", False)), model_factory=self.model_factory,
             )
-            agent = build_team(
-                "this workspace", f"A conversation about {names}", choice.model, backend,
-                checkpointer=self.checkpointer, web_search=choice.web_search, rules=rules,
-                task_tools=(read_tools if projects else [], []), subagent_task_tools=[], agents=specs,
-                models=lambda name: self.model_factory(stand_in, name, keys=keys).model,  # type: ignore[arg-type]
-                board_instructions=(WORKSPACE_GUIDE if projects else "General chat: answer without project context. Project work requires selecting a project."), context=context,
-                knowledge_tools=search_tools if projects else [], lead=lead, platform_delegation=True,
-            )
-            config = {"configurable": {"thread_id": str(thread_id)}, "recursion_limit": RECURSION_LIMIT,
-                      "callbacks": [usage]}
-            graph_input: Any = {"messages": [{"role": "user", "content": payload["message"]}]}
-            stream = recording = await self._record(run_id, workspace_id, token, payload, observe_nova=True)
-            result = None
-            if retry:
-                graph_input, result = await _continue_from_checkpoint(agent, config, payload, graph_input)
-            speaker = lead or PM_ROLE
-            if result is None:
-                result = await _run_graph(agent, graph_input, config, stream, speaker)
-            result = await self._settle(agent, RunKind.BRIEFING, config, stream, result)  # refuse any write
-            if not _reply(result):
-                result = await _run_graph(agent, _follow_up(result), config, stream, speaker)
-                result = await self._settle(agent, RunKind.BRIEFING, config, stream, result)
-            if not _reply(result):
-                await self._fail(run_id, NO_REPLY_ERROR, usage)
-                return
+            reported = turn.usage or {}
+            usage.input_tokens = int(reported.get("input_tokens", 0))
+            usage.output_tokens = int(reported.get("output_tokens", 0))
+            usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
             await recording.flush()
+            speaker = lead or PM_ROLE
             async with self.session_factory() as session:
                 run = await session.get(AgentRun, run_id, with_for_update=True)
                 assert run is not None
                 if _fenced_off(run):
                     return
                 tokens = _add_tokens(run, usage)
-                run.reply, run.status = _reply(result), RunStatus.COMPLETED
+                fields = list(reported)
+                run.usage = {**(run.usage or {}), "fx_usage_fields": fields}
+                tokens = {name: value for name, value in tokens.items() if name in fields}
+                run.reply, run.status = turn.text, RunStatus.COMPLETED
                 run.updated_at = run.finished_at = _now()
                 await add_event(session, run, RunEventKind.STATUS, {"status": "completed", "pending": 0})
                 AuditLog(session).record(
                     workspace_id=run.workspace_id, action="agent_run.completed", target=str(run.id),
-                    actor_type=AuthorType.AGENT, agent=speaker, instructed_by_id=run.requested_by_id, details=tokens,
+                    actor_type=AuthorType.AGENT, agent=speaker, instructed_by_id=run.requested_by_id,
+                    details=tokens,
                 )
                 await session.commit()
+            return
+
         except asyncio.CancelledError:
             if recording is not None:
                 await recording.flush()
@@ -1244,17 +905,7 @@ class AgentRunner:
                 await self._release_lease(run_id, token, holder)
             _LEASE.set(None)
 
-    async def _settle(self, agent: Any, kind: RunKind, config: dict, stream: Stream, result: dict) -> dict:
-        """A briefing is read-only: any write it attempts is rejected so it can carry on."""
-        if kind is RunKind.BRIEFING:
-            for _ in range(MAX_AUTO_REJECTIONS):
-                if not hitl.has_pending(result):
-                    break
-                command = hitl.resume_command(result, "reject", READ_ONLY_REJECTION)
-                result = await _run_graph(agent, command, config, stream)
-        return result
-
-    async def _finish(self, run_id: uuid.UUID, result: dict, usage: TokenUsage, speaker: str = PM_ROLE,
+    async def _finish(self, run_id: uuid.UUID, reply: str | None, usage: TokenUsage, speaker: str = PM_ROLE,
                       specialist_result: dict | None = None, fx_usage_fields: list[str] | None = None) -> None:
         async with self.session_factory() as session:
             run = await session.get(AgentRun, run_id, with_for_update=True)
@@ -1274,42 +925,16 @@ class AgentRunner:
                 fields = fx_usage_fields or []
                 run.usage = {**(run.usage or {}), "fx_usage_fields": fields}
                 tokens = {name: value for name, value in tokens.items() if name in fields}
-            pending = hitl.pending_actions(result)
-            saved: list[AgentApproval] = []
-            if run.chat_runtime is ChatRuntime.FX:
-                # fx's changes saved their own approvals as they asked (fx_tools.py).
-                saved = list(await session.scalars(select(AgentApproval).where(
-                    AgentApproval.workspace_id == run.workspace_id, AgentApproval.run_id == run.id,
-                    AgentApproval.status == ApprovalStatus.PENDING,
-                ).order_by(AgentApproval.position)))
-                pending = [{"tool": a.tool, "agent": a.agent, "args": a.args} for a in saved]
+            saved = list(await session.scalars(select(AgentApproval).where(
+                AgentApproval.workspace_id == run.workspace_id, AgentApproval.run_id == run.id,
+                AgentApproval.status == ApprovalStatus.PENDING,
+            ).order_by(AgentApproval.position)))
+            pending = [{"tool": a.tool, "agent": a.agent, "args": a.args} for a in saved]
             if pending:
-                files = {} if saved else {
-                    f"/dotrix/{f.path}": f.content
-                    for f in await KnowledgeRepository(session).list_files(run.project_id)
-                }
-                for position, action in enumerate([] if saved else pending):
-                    target, diff = _preview(action, files)
-                    session.add(
-                        AgentApproval(
-                            workspace_id=run.workspace_id,
-                            run_id=run.id,
-                            project_id=run.project_id,
-                            position=position,
-                            interrupt_id=action["interrupt_id"],
-                            tool=action["tool"] or "?",
-                            agent=action.get("agent"),
-                            args=_jsonable(action["args"]),
-                            target=target,
-                            diff=diff,
-                            status=ApprovalStatus.PENDING,
-                            created_at=now,
-                        )
-                    )
                 run.status = RunStatus.AWAITING_APPROVAL
                 action_name = "agent_run.awaiting_approval"
             else:
-                run.reply = _reply(result)
+                run.reply = reply
                 if run.parent_run_id:
                     await seal_history(session, run)
                     run.task_result = specialist_result or run.task_result or SpecialistResult(
@@ -1320,7 +945,7 @@ class AgentRunner:
                 action_name = "agent_run.completed"
                 await _changes_approved(session, run)
             from .chat_inputs import finish_steering
-            await finish_steering(session, run, result.get("messages", ()))
+            await finish_steering(session, run)
             run.updated_at = now
             await add_event(session, run, RunEventKind.STATUS, {"status": run.status.value, "pending": len(pending)})
             await _notify(session, run, pending, speaker, now)
@@ -1378,7 +1003,7 @@ class AgentRunner:
         logger.info("agent run %s: %s limit reached: %s", run_id, label, said)
         await self._fail(run_id, MODEL_LIMIT_ERROR.format(provider=label, said=said), usage,
                          discard_specialist_result=discard_specialist_result, error_kind="model_limit")
-        # DeepAgents can continue from where it stopped (`continue_run`); tell whoever asked.
+        # FX can continue from its journal (`continue_run`); tell whoever asked.
         wait = limit_resets_in(exc)
         async with self.session_factory() as session:
             run = await session.get(AgentRun, run_id)
@@ -1443,10 +1068,9 @@ class AgentRunner:
                 instructed_by_id=run.requested_by_id,
                 details={"error": run.error, **tokens},
             )
-            from .chat_inputs import reconcile_failed_steering
-            current = _GRAPH.get()
-            graph = current[1] if current is not None and current[0] == run.id else None
-            await reconcile_failed_steering(session, run, self.checkpointer, graph=graph)
+            from .chat_inputs import finish_steering
+
+            await finish_steering(session, run)
             await session.commit()
 
     async def _save_outputs(
@@ -1625,135 +1249,9 @@ def _jsonable(value: Any) -> dict[str, Any]:
     return {"value": str(value)}
 
 
-async def _run_graph(agent: Any, graph_input: Any, config: dict, stream: Stream, speaker: str = PM_ROLE) -> dict:
-    """What `agent.ainvoke` returns (the final state, plus `__interrupt__` when actions wait for
-    approval), collected from the graph's stream so the Project Manager's words can be
-    published as they're written. Subagents' words aren't streamed: only the PM speaks to you."""
-    latest: Any = None
-    interrupts: list[Any] = []
-    calls: dict[str, tuple[str, Any]] = {}  # this step's tool calls, to say what's done with their results
-    writing = False  # "Writing the reply" said since the last other activity
-    async for mode, payload in agent.astream(graph_input, config, stream_mode=["updates", "values", "messages"]):
-        if mode == "updates" and isinstance(payload, dict):
-            if (found := payload.get("__interrupt__")) is not None:
-                interrupts.extend(found)
-            for label in _activities(payload, calls):
-                await stream.activity(label)
-                writing = False
-        elif mode == "values":
-            latest = payload
-        elif mode == "messages":
-            chunk, metadata = payload
-            if getattr(chunk, "type", "") == "AIMessageChunk" and role_for_agent_name(
-                (metadata or {}).get("lc_agent_name")
-            ) == speaker:
-                await stream.think(thinking_of(chunk.content))
-                if (delta := text_of(chunk.content)) and not writing:
-                    await stream.activity(WRITING)
-                    writing = True
-                await stream.publish(delta)
-    if interrupts:
-        return {**latest, "__interrupt__": interrupts} if isinstance(latest, dict) else {"__interrupt__": interrupts}
-    return latest if isinstance(latest, dict) else {}
-
-
-async def _brief(agent: Any, model: Any, system: str, message: str, config: dict, stream: Stream) -> dict:
-    """A briefing: the PM's reply from one streamed model call, then saved into the
-    conversation (as the PM's turn), so a follow-up in the same thread goes to the whole team
-    with the briefing in its history."""
-    reply = ""
-    async for chunk in model.astream(
-        [SystemMessage(system), HumanMessage(message)], config={"callbacks": config["callbacks"]}
-    ):
-        if delta := text_of(chunk.content):
-            reply += delta
-            await stream.publish(delta)
-    messages = [HumanMessage(message), AIMessage(reply)]
-    await agent.aupdate_state(config, {"messages": messages}, as_node="model")
-    return {"messages": messages}
-
-
-def _activities(update: dict, calls: dict[str, tuple[str, Any]] | None = None) -> list[str]:
-    """Labels for the tool calls the PM just decided to make (graph updates are the PM's own
-    steps; subagents run inside the `task` tool, which gets one label: "Asking …"), and for what
-    it does with their results ("Weighing what the research agent found"), from `calls`: the
-    calls seen so far this step, by id."""
-    calls = {} if calls is None else calls
-    labels = []
-    for name, output in update.items():
-        # Only the model's own steps. Middleware hooks ("HumanInTheLoopMiddleware.after_model")
-        # re-send tool calls on resume, including ones a person just rejected.
-        if name == "__interrupt__" or "." in name or not isinstance(output, dict):
-            continue
-        messages = output.get("messages")
-        messages = getattr(messages, "value", messages)  # (an Overwrite wraps the list)
-        for message in messages if isinstance(messages, list) else []:
-            if getattr(message, "type", None) == "tool" and (call := calls.get(getattr(message, "tool_call_id", ""))):
-                if (label := result_label(*call)) and label not in labels:
-                    labels.append(label)
-                continue
-            for call in getattr(message, "tool_calls", None) or []:
-                if call.get("id"):
-                    calls[call["id"]] = (call.get("name", ""), call.get("args"))
-                if label := activity_label(call.get("name", ""), call.get("args")):
-                    labels.append(label)
-    return labels
-
-
 def _script_activity(recording: RecordingStream) -> OnCall:
     """Report a script's tool calls with the same activity labels as ordinary calls."""
     async def on_call(name: str, args: dict[str, Any]) -> None:
         if label := activity_label(name, args):
             await recording.activity(label)
     return on_call
-
-
-def _unanswered_calls(values: dict) -> list[dict]:
-    """The last model message's tool calls that have no result yet."""
-    messages = list(values.get("messages") or [])
-    answered = set()
-    for message in reversed(messages):
-        if getattr(message, "type", None) == "tool":
-            answered.add(message.tool_call_id)
-        elif getattr(message, "type", None) == "ai":
-            return [c for c in (message.tool_calls or []) if c.get("id") not in answered]
-    return []
-
-
-def _last_user_message(values: dict) -> str | None:
-    from .chat_inputs import STEERING_MARK
-
-    for message in reversed(values.get("messages") or []):
-        if (getattr(message, "type", None) == "human" and not _is_follow_up(message)
-                and not (getattr(message, "additional_kwargs", {}) or {}).get(STEERING_MARK)):
-            return _text(message.content)
-    return None
-
-
-async def _continue_from_checkpoint(
-    agent: Any, config: dict, payload: dict[str, Any], graph_input: Any, *, expected_message: str | None = None,
-) -> tuple[Any, dict | None]:
-    """A retried step whose previous attempt was cut off: (input to send, or the result if the
-    step already finished). Never sends the person's message twice."""
-    state = await agent.aget_state(config)
-    if payload["kind"] == "resume" and state.interrupts:
-        return graph_input, None  # the decisions weren't applied yet: apply them
-    if state.next:
-        if payload.get("recovered") and "tools" in state.next:
-            # Its worker stopped while tools ran: one may have taken effect already. Rather than
-            # running them again unasked, each unanswered call says so; the agent checks, and any
-            # change it repeats asks for approval (a recovered attempt runs in Manual).
-            cut = _unanswered_calls(state.values)
-            if cut and not any(call.get("name") == "delegate_tasks" for call in cut):
-                await agent.aupdate_state(config, {"messages": [
-                    ToolMessage(content=CUT_OFF_TOOL, tool_call_id=call["id"], name=call.get("name"))
-                    for call in cut if call.get("name") != "delegate_tasks"
-                ]}, as_node="tools")
-        return None, None  # continue the pending steps from the last checkpoint
-    if payload["kind"] == "start" and _last_user_message(state.values) != (expected_message or payload["message"]):
-        return graph_input, None  # the message never reached the graph: send it now
-    # The step had finished; only recording its outcome was cut off.
-    result = dict(state.values)
-    if state.interrupts:
-        result["__interrupt__"] = list(state.interrupts)
-    return None, result

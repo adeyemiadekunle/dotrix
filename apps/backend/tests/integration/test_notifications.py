@@ -2,10 +2,9 @@
 counts as unread; and only projects you can still see."""
 import pytest
 from httpx import AsyncClient
-from langchain_core.messages import AIMessage
 
 from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from dotrix_engine.testing import assistant_message, tool_call
 
 
 @pytest.fixture
@@ -235,7 +234,7 @@ async def test_emails_as_it_happens_and_the_decision_back(
     await _verify(db_session, ada, cat)  # Bob's address isn't verified: no email for him
     # Two changes in one turn: they wait together, as one batch.
     agent_script.say(
-        AIMessage(content="", tool_calls=[
+        assistant_message(content="", tool_calls=[
             {"name": "write_file", "args": {"file_path": "/dotrix/roadmap.md", "content": "# Roadmap\n"},
              "id": "w1", "type": "tool_call"},
             {"name": "write_file", "args": {"file_path": "/dotrix/vision.md", "content": "# Vision\n"},

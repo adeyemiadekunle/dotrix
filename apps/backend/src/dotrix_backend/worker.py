@@ -12,7 +12,6 @@ import asyncio
 import logging
 import sys
 import uuid
-from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from typing import Any
 
@@ -44,8 +43,6 @@ from .modules.execution.coding.recovery import recover_uncertain_runs
 from .modules.execution.coding.runner import build_coding_worker, needs_worker
 from .modules.execution.coordinator import RunCoordinator
 from .modules.execution.service import load_operation
-from .modules.intelligence.agents.checkpoints import open_checkpointer
-from .modules.intelligence.agents.llm import settings_model_factory
 from .modules.intelligence.agents.queue import RunQueue
 from .modules.intelligence.agents.runner import AgentRunner
 from .modules.intelligence.agents.streams import RedisRunStreams
@@ -65,7 +62,6 @@ JOB_MAX_TRIES = 5  # e.g. the email provider is briefly down: retried after 10s,
 async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
-    stack = ctx["stack"] = AsyncExitStack()
     engine = ctx["engine"] = create_engine(settings.database_url, echo=settings.database_echo)
     redis = ctx["redis"]
     operations = ctx["operations"] = Operations(redis)
@@ -73,11 +69,10 @@ async def startup(ctx: dict[str, Any]) -> None:
     sessionmaker = create_sessionmaker(engine)
     embedder = build_embedder(settings)
     checkouts = build_checkouts(settings)
-    checkpointer = await open_checkpointer(settings.database_url, stack)
     # Jobs that start runs (automations) queue them, as the API does, rather than running them
     # inside a job that has to finish within a minute.
     dispatcher = AgentRunner(
-        session_factory=sessionmaker, checkpointer=checkpointer, model_factory=settings_model_factory(settings),
+        session_factory=sessionmaker, settings=settings,
         queue=RunQueue(redis), secrets=Secrets.from_settings(settings),
     )
     storage = build_storage(settings)
@@ -92,12 +87,9 @@ async def startup(ctx: dict[str, Any]) -> None:
     runs = RunQueue(redis)
     ctx["runner"] = AgentRunner(
         session_factory=sessionmaker,
-        checkpointer=checkpointer,
-        model_factory=settings_model_factory(settings),
         embedder=embedder,
         web=build_web_research(settings),
         checkouts=checkouts,
-        summarize_after_tokens=settings.summarize_after_tokens,
         unattended_limits=(settings.unattended_changes_per_run, settings.unattended_changes_per_day),
         secrets=Secrets.from_settings(settings),
         settings=settings,
@@ -121,7 +113,6 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     if task := ctx.get("process_stats_task"):
         task.cancel()
         await ctx["process_stats"].withdraw(ctx["redis"])
-    await ctx["stack"].aclose()
     await ctx["engine"].dispose()
 
 
@@ -270,9 +261,6 @@ def main() -> None:
         # arq's job log lines use arrows and bullets that Windows' console codepage can't encode.
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")  # type: ignore[union-attr]
-    if sys.platform == "win32":
-        # psycopg (the Postgres checkpointer) can't run on Windows' default Proactor loop.
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     run_worker(WorkerSettings, redis_settings=redis_connection_settings(get_settings()))  # type: ignore[arg-type]
 
 
