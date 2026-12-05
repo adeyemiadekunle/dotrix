@@ -7,7 +7,6 @@ import uuid
 from typing import Any
 
 from arq.jobs import Job
-from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.jobs import QUEUE_NAME
 
@@ -22,25 +21,16 @@ class RunQueue:
         return f"{self.queue_name}:run:{run_id}:{what}"
 
     async def enqueue(
-        self, run_id: uuid.UUID, payload: dict[str, Any] | None, *,
-        operation_id: uuid.UUID | None = None, workspace_id: uuid.UUID | None = None,
+        self, run_id: uuid.UUID, *,
+        operation_id: uuid.UUID, workspace_id: uuid.UUID,
         delivery_generation: int = 0,
     ) -> None:
-        """Queue one step of a run (its start, or its resumption after decisions)."""
-        if operation_id is not None and workspace_id is None:
-            raise ValueError("A durable dispatch requires a workspace")
-        job_id = (
-            f"dispatch:{operation_id}:{delivery_generation}"
-            if operation_id is not None else f"{run_id}:{uuid7().hex}"
-        )
-        references = (
-            {"dispatch_id": str(operation_id), "workspace_id": str(workspace_id)}
-            if operation_id is not None else {}
-        )
+        """Queue a reference to a committed dispatch."""
+        job_id = f"dispatch:{operation_id}:{delivery_generation}"
         await self.redis.set(self._key(run_id, "job"), job_id, ex=KEY_TTL_SECONDS)
         await self.redis.enqueue_job(
-            "run_agent", str(run_id), payload, _job_id=job_id, _queue_name=self.queue_name,
-            **references,
+            "run_agent", str(run_id), _job_id=job_id, _queue_name=self.queue_name,
+            dispatch_id=str(operation_id), workspace_id=str(workspace_id),
         )
 
     async def stop(self, run_id: uuid.UUID, reason: str, timeout: float = 10) -> bool:

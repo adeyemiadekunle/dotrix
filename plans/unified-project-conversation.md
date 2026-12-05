@@ -1,6 +1,6 @@
 # Dotrix: One project conversation, one run model
 
-**Status:** Active implementation plan (PR 1 merged `991fdb67`; PR 2 merged `09d1b332`; PR 3 in review; PR 4 implemented)  
+**Status:** PRs 1–4 merged into staging. Staging parity and deployed rollout evidence remain open.
 **Suggested repository path:** `plans/unified-project-conversation.md`  
 **Starting point:** Architecture V2 completed on `staging` at `580e8a81`.
 
@@ -132,6 +132,7 @@ Keep the current worker → Redis → FastAPI SSE → UI flow. Start by adapting
 ### PR 4: Retire legacy chat orchestration
 
 - Move remaining callers to the shared lifecycle. Keep Nova's lightweight executor, historical messages, and necessary compatibility adapters for legacy clients and URLs.
+- Worker jobs from before the transactional outbox are converted into durable dispatches while still queued. Jobs for already running or superseded work cannot start a new attempt through this compatibility path.
 - Turn the unified flow on for staging projects, then opt-in production projects. Observe at least one normal release cycle before deleting a legacy path.
 - **Gate:** no live users or supported clients depend on legacy-only endpoints, in-flight runs are drained, staging parity passes, and rollback to the prior route has been rehearsed.
 

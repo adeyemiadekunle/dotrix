@@ -133,7 +133,8 @@ async def run_agent(
     if dispatch_id is None:
         if payload is None:
             raise ValueError("A legacy agent job requires a payload")
-        await runner.execute(uuid.UUID(run_id), payload)
+        queue = runner.outbox or RunQueue(ctx["redis"])
+        await RunCoordinator.adopt_queued_job(runner.session_factory, queue, uuid.UUID(run_id), "agent", payload)
         return
     if workspace_id is None:
         raise ValueError("A durable agent job requires its workspace")
@@ -167,6 +168,11 @@ def job_function(name: str, job: JobFunction, backoff_seconds: float = 10) -> Fu
 async def coding_run(
     ctx: dict[str, Any], *, run_id: str, workspace_id: str | None = None, dispatch_id: str | None = None,
 ) -> None:
+    if dispatch_id is None:
+        await RunCoordinator.adopt_queued_job(
+            ctx["jobs"].session_factory, RunQueue(ctx["redis"]), uuid.UUID(run_id), "coding", {},
+        )
+        return
     await JOBS["run_coding"](
         ctx["jobs"], run_id=run_id, workspace_id=workspace_id, dispatch_id=dispatch_id,
     )

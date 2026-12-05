@@ -968,10 +968,11 @@ class CodingService:
         """After the commit: wake the worker, or run it here (a local turn: its runner claims it)."""
         if not needs_worker(run):
             return
-        if dispatch is not None:
+        if isinstance(self.jobs, QueuedJobs):
             # The service's transaction is complete; use a fresh session for the
             # best-effort publication. The worker sweep recovers any missed wake-up.
-            assert isinstance(self.jobs, QueuedJobs)
+            if dispatch is None or dispatch.coding_run_id != run.id:
+                raise ValueError("Worker runs require dispatch intent committed with their state")
             if self.jobs.session_factory is not None:
                 from dotrix_backend.modules.execution.coordinator import RunCoordinator
 
