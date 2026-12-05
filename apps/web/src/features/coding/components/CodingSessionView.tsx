@@ -1,6 +1,7 @@
 import { Markdown } from "@/components/markdown";
 import { modelName } from "@/lib/agent";
 import {
+  codingDraftHref,
   isActive as isOpenTurn,
   statusLabel,
   useCancelCodingInput,
@@ -720,7 +721,7 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
           className="dotrix-chat-layout"
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
-            readOnly ? (
+            cs.draft_workspace && !busy ? null : readOnly ? (
               <p className="faint chat-input">Past coding session · read only</p>
             ) : (
               <div className="chat-input kt-input dotrix-composer-wrap">
@@ -1036,6 +1037,15 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
                       </>
                     )}
                   </div>
+                </div>
+              )}
+              {latest?.status === "draft_ready" && scope && (
+                <div className="change-f row">
+                  <span>Private draft · nothing published</span>
+                  <span className="sp" />
+                  <a className="btn btn-sm btn-secondary" href={codingDraftHref(scope, latest.id)}>
+                    Download patch
+                  </a>
                 </div>
               )}
               {latest?.status === "changes_ready" && (

@@ -22985,6 +22985,91 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/draft.patch": {
+      "get": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Export Coding Draft",
+        "description": "Download the exact Git patch for an unpublished draft. Only its requester may export it.",
+        "operationId": "export_coding_draft",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "coding_run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Coding Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private draft patch",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/tree": {
       "get": {
         "tags": [
@@ -33387,6 +33472,12 @@
           "status": {
             "$ref": "#/components/schemas/CodingRunStatus"
           },
+          "draft_workspace": {
+            "type": "boolean",
+            "title": "Draft Workspace",
+            "description": "Private workspace from an empty Git tree; not publishable",
+            "default": false
+          },
           "brief": {
             "type": "string",
             "title": "Brief",
@@ -33966,6 +34057,7 @@
           "queued",
           "running",
           "changes_ready",
+          "draft_ready",
           "pr_opened",
           "no_changes",
           "failed",
@@ -34337,6 +34429,12 @@
           },
           "status": {
             "$ref": "#/components/schemas/CodingRunStatus"
+          },
+          "draft_workspace": {
+            "type": "boolean",
+            "title": "Draft Workspace",
+            "description": "Private workspace from an empty Git tree; not publishable",
+            "default": false
           },
           "turns": {
             "type": "integer",
@@ -42156,6 +42254,11 @@
               }
             ],
             "title": "Reason"
+          },
+          "empty": {
+            "type": "boolean",
+            "title": "Empty",
+            "default": false
           }
         },
         "type": "object",

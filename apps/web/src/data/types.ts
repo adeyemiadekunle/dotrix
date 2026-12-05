@@ -235,7 +235,18 @@ export interface CodingSession {
   project: string;
   task: string;
   tool: "claude-code" | "codex" | "opencode" | "fx" | "antigravity";
-  status: "awaiting_approval" | "queued" | "running" | "changes_ready" | "pr_opened" | "no_changes" | "failed" | "recovery_required" | "stopped" | "rejected";
+  status:
+    | "awaiting_approval"
+    | "queued"
+    | "running"
+    | "changes_ready"
+    | "pr_opened"
+    | "draft_ready"
+    | "no_changes"
+    | "failed"
+    | "recovery_required"
+    | "stopped"
+    | "rejected";
   by: string;
   at: number;
   /** A name of its own (else its issue's title), pinned first, archived out of the list. */

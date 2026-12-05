@@ -115,6 +115,8 @@ class TurnFiles:
 
     async def _prepared(self, run: CodingRun) -> tuple[Path, str, str]:
         """The checkout, the turn's base commit (in it), and the tree the turn leaves."""
+        if run.draft_workspace:
+            raise TurnFilesUnavailable("Use Changes or download the patch for this private draft")
         if self.checkouts is None:
             raise TurnFilesUnavailable("Reading code isn't set up on this server")
         if not run.base_sha:

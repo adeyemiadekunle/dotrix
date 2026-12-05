@@ -174,7 +174,7 @@ class ConnectorService:
 
     # -- a project's repo --------------------------------------------------------------
 
-    async def readiness(self, project: Project, *, branch: str | None = None) -> RepositoryReadiness:
+    async def readiness(self, project: Project, *, branch: str | None = None, check_empty: bool = False) -> RepositoryReadiness:
         row = await self.session.scalar(select(ConnectedRepo).where(
             ConnectedRepo.workspace_id == project.workspace_id, ConnectedRepo.project_id == project.id,
         ))
@@ -189,6 +189,8 @@ class ConnectorService:
         sha = await self.app.branch_head(repo.full_name, branch or repo.default_branch, token=token)
         return RepositoryReadiness(
             ready=bool(sha), full_name=repo.full_name, default_branch=repo.default_branch, commit_sha=sha,
+            empty=bool(check_empty and branch is None and sha is None
+                       and not await self.app.has_branches(repo.full_name, token=token)),
             reason=None if sha else (f"Choose an existing branch with a commit in {repo.full_name}." if branch else f"Create an initial commit (for example, a README) on {repo.default_branch} in "
             f"{repo.full_name}, or choose an existing default branch on GitHub, then check again before starting Kai."),
         )

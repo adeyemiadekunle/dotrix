@@ -5,23 +5,26 @@ import { EmbeddedCodingRunCard } from "./EmbeddedCodingRunCard";
 
 const decideMutate = vi.fn();
 const stopMutate = vi.fn();
+const draftMode = vi.hoisted(() => ({ active: false }));
 
 vi.mock("@/components/markdown", () => ({ Markdown: ({ children }: { children: string }) => <div>{children}</div> }));
 vi.mock("@/lib/coding", () => ({
+  codingDraftHref: () => "/v1/draft.patch",
   isActive: (run: { status: string }) => ["awaiting_approval", "queued", "running", "changes_ready"].includes(run.status),
-  statusLabel: (run: { status: string }) => (run.status === "changes_ready" ? "Changes ready" : run.status),
+  statusLabel: (run: { status: string }) => (run.status === "changes_ready" ? "Changes ready" : run.status === "draft_ready" ? "Draft ready" : run.status),
   useCodingSession: () => ({
     data: [
       {
         id: "run-1",
         turn: 1,
-        status: "changes_ready",
+        status: draftMode.active ? "draft_ready" : "changes_ready",
+        draft_workspace: draftMode.active,
         location: "cloud",
         note: "Fix flaky checkout test",
         summary: "Updated async wait cleanly.",
         error: null,
         files_changed: [{ path: "src/checkout.ts", added: 8, removed: 2 }],
-        can_decide: true,
+        can_decide: !draftMode.active,
         can_stop: false,
         can_recover: false,
         can_revert: false,
@@ -82,4 +85,25 @@ it("keeps approval actions and a details link when there is no inline inspector"
   expect(html).not.toContain("src/checkout.ts");
   expect(html).not.toContain(">Terminal<");
   expect(html).not.toContain(">Review<");
+});
+
+it("lets the requester download a draft without offering a push or a follow-up", () => {
+  draftMode.active = true;
+  try {
+    const html = renderToStaticMarkup(
+      <EmbeddedCodingRunCard
+        cs={{ ...sampleSession, status: "draft_ready", branch: null, pr_number: null, pr_url: null }}
+        onInspect={vi.fn()}
+        onWorkWithKai={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain("Draft ready");
+    expect(html).toContain("Download patch");
+    expect(html).toContain('href="/v1/draft.patch"');
+    expect(html).not.toContain("Accept and push");
+    expect(html).not.toContain("Work with Kai");
+  } finally {
+    draftMode.active = false;
+  }
 });

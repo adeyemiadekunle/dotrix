@@ -4693,6 +4693,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/draft.patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Coding Draft
+         * @description Download the exact Git patch for an unpublished draft. Only its requester may export it.
+         */
+        get: operations["export_coding_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/tree": {
         parameters: {
             query?: never;
@@ -7855,6 +7875,12 @@ export interface components {
             origin: components["schemas"]["CodingOrigin"];
             status: components["schemas"]["CodingRunStatus"];
             /**
+             * Draft Workspace
+             * @description Private workspace from an empty Git tree; not publishable
+             * @default false
+             */
+            draft_workspace: boolean;
+            /**
              * Brief
              * @description Exactly what the agent is told
              */
@@ -8067,7 +8093,7 @@ export interface components {
          * CodingRunStatus
          * @enum {string}
          */
-        CodingRunStatus: "awaiting_approval" | "rejected" | "queued" | "running" | "changes_ready" | "pr_opened" | "no_changes" | "failed" | "recovery_required" | "stopped";
+        CodingRunStatus: "awaiting_approval" | "rejected" | "queued" | "running" | "changes_ready" | "draft_ready" | "pr_opened" | "no_changes" | "failed" | "recovery_required" | "stopped";
         /** CodingRunnerCreate */
         CodingRunnerCreate: {
             /**
@@ -8252,6 +8278,12 @@ export interface components {
             issue_title: string;
             agent: components["schemas"]["CodingAgent"];
             status: components["schemas"]["CodingRunStatus"];
+            /**
+             * Draft Workspace
+             * @description Private workspace from an empty Git tree; not publishable
+             * @default false
+             */
+            draft_workspace: boolean;
             /** Turns */
             turns: number;
             /** Branch */
@@ -11654,6 +11686,11 @@ export interface components {
             commit_sha?: string | null;
             /** Reason */
             reason?: string | null;
+            /**
+             * Empty
+             * @default false
+             */
+            empty: boolean;
         };
         /** RestoreRequest */
         RestoreRequest: {
@@ -28232,6 +28269,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodingDiff"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    export_coding_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                coding_run_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private draft patch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
                 };
             };
             /** @description Missing, invalid, or expired credentials */

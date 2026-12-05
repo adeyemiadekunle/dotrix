@@ -20,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import type { Run } from "@/lib/agent";
 import { api, unwrap } from "@/lib/api";
-import { useCodingDiff, useCodingSession, type CodingRun, type CodingSession } from "@/lib/coding";
+import { codingDraftHref, useCodingDiff, useCodingSession, type CodingRun, type CodingSession } from "@/lib/coding";
 import { useCreateIssue, type Scope } from "@/lib/issues";
 import { useReviewRunQueries } from "@/lib/team";
 import { Markdown } from "@/components/markdown";
@@ -694,27 +694,36 @@ function CodingPanel({
     >
       <div className={`side-panel-body ${view === "files" ? "is-files" : ""}`}>
         {view === "review" ? (
-          <ReviewPanel
-            scope={scope}
-            reviews={reviews}
-            run={review}
-            onSelectReview={setSelectedReview}
-            latestTurn={latestChanged?.id}
-            sessionId={cs.session_id}
-            loading={reviewQueries.some((result) => result.isLoading)}
-            failed={reviewQueries.some((result) => result.isError)}
-            onRetry={() => reviewQueries.filter((result) => result.isError).forEach((result) => void result.refetch())}
-            onAskFix={
-              onAskFix
-                ? (message) => {
-                    onAskFix(message);
-                    if (narrowCodePanes()) (onCloseAll ?? onClose)();
-                  }
-                : undefined
-            }
-            fixLabel={fixLabel}
-            onReference={openReference}
-          />
+          turn?.status === "draft_ready" && scope ? (
+            <div className="review-panel">
+              <p>Private draft · nothing published</p>
+              <a className="btn btn-sm btn-secondary" href={codingDraftHref(scope, turn.id)}>
+                Download patch
+              </a>
+            </div>
+          ) : (
+            <ReviewPanel
+              scope={scope}
+              reviews={reviews}
+              run={review}
+              onSelectReview={setSelectedReview}
+              latestTurn={latestChanged?.id}
+              sessionId={cs.session_id}
+              loading={reviewQueries.some((result) => result.isLoading)}
+              failed={reviewQueries.some((result) => result.isError)}
+              onRetry={() => reviewQueries.filter((result) => result.isError).forEach((result) => void result.refetch())}
+              onAskFix={
+                onAskFix
+                  ? (message) => {
+                      onAskFix(message);
+                      if (narrowCodePanes()) (onCloseAll ?? onClose)();
+                    }
+                  : undefined
+              }
+              fixLabel={fixLabel}
+              onReference={openReference}
+            />
+          )
         ) : !turn ? (
           <NoTurn query={turnsQuery} />
         ) : (
@@ -738,7 +747,7 @@ function CodingPanel({
                 initialFile={initialFile}
                 initialLine={initialLine}
                 referenceVersion={reference?.version ?? (Number(query.get("ref")) || undefined)}
-                enabled={view === "files"}
+                enabled={view === "files" && !turn.draft_workspace}
               />
             </div>
             <div hidden={view !== "terminal"}>

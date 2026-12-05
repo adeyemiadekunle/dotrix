@@ -1,6 +1,7 @@
 import { Markdown } from "@/components/markdown";
 import { modelName } from "@/lib/agent";
 import {
+  codingDraftHref,
   isActive as isOpenTurn,
   statusLabel,
   useCodingLive,
@@ -62,6 +63,7 @@ export function EmbeddedCodingRunCard({
   const label = latest ? statusLabel(latest) : label0;
   const files = latest?.files_changed ?? [];
   const ready = latest?.status === "changes_ready";
+  const draft = latest?.draft_workspace ?? cs.draft_workspace;
   const streamingReply = latest ? liveReplies[latest.id] : undefined;
 
   const openCodeSearch = new URLSearchParams({ session: cs.session_id });
@@ -131,7 +133,7 @@ export function EmbeddedCodingRunCard({
         )}
       </div>
 
-      {onInspect && files.length > 0 && (
+      {onInspect && !draft && files.length > 0 && (
         <div className="change-b embedded-coding-files" aria-label="Changed files">
           {files.slice(0, PREVIEW_FILES).map((file) => {
             const path = typeof file.path === "string" ? file.path : "";
@@ -229,16 +231,23 @@ export function EmbeddedCodingRunCard({
         )}
         {onInspect && (
           <div className="row" style={{ gap: 4 }}>
-            {panelButtons.map(([view, tabLabel, icon]) => (
-              <ActionButton key={view} className="btn btn-xs btn-ghost" onClick={() => onInspect(cs, view, latest ? { turn: latest.id } : undefined)}>
-                <Ic n={icon} s={12} />
-                {tabLabel}
-              </ActionButton>
-            ))}
+            {panelButtons
+              .filter(([view]) => !draft || view !== "files")
+              .map(([view, tabLabel, icon]) => (
+                <ActionButton key={view} className="btn btn-xs btn-ghost" onClick={() => onInspect(cs, view, latest ? { turn: latest.id } : undefined)}>
+                  <Ic n={icon} s={12} />
+                  {tabLabel}
+                </ActionButton>
+              ))}
           </div>
         )}
         <span className="sp" />
-        {onWorkWithKai && (
+        {latest?.status === "draft_ready" && scope && (
+          <a className="btn btn-sm btn-secondary" href={codingDraftHref(scope, latest.id)}>
+            Download patch
+          </a>
+        )}
+        {onWorkWithKai && !draft && (
           <ActionButton className="btn btn-sm btn-secondary" onClick={() => onWorkWithKai(cs)}>
             Work with Kai
           </ActionButton>

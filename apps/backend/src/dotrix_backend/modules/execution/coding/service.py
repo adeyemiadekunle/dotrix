@@ -68,6 +68,7 @@ from .models import (
     ACTIVE,
     ACTIVE_CODING_AGENTS,
     CODING_AGENT_NAME,
+    DRAFT_SANDBOXES,
     RETIRED_CODING_AGENTS,
     WAITING,
     CodingAgent,
@@ -122,7 +123,7 @@ STATUS_WORDS = {
     CodingRunStatus.NO_CHANGES: "It changed nothing.", CodingRunStatus.FAILED: "It failed.",
     CodingRunStatus.RECOVERY_REQUIRED: "Its result needs reconciliation.",
     CodingRunStatus.STOPPED: "It was stopped.", CodingRunStatus.REJECTED: "It was rejected.",
-    CodingRunStatus.PR_OPENED: "It opened the PR.",
+    CodingRunStatus.PR_OPENED: "It opened the PR.", CodingRunStatus.DRAFT_READY: "Its private draft is ready.",
 }
 
 
@@ -172,22 +173,35 @@ class CodingService:
         if origin_run_id is not None and handoff_paused(self.settings):
             raise CodingUnavailable(NOVA_KAI_PAUSED)
 
-    async def _require_base(self, project: Project, branch: str | None = None) -> str:
+    async def _starting_workspace(
+        self, project: Project, branch: str | None = None, *, allow_draft: bool = False,
+    ) -> tuple[str | None, bool]:
         repo = await self._repo(project, for_update=True)
         if repo is None:
+            if allow_draft and branch is None:
+                return None, True
             raise CodingUnavailable("Connect the project's GitHub repository before starting Kai.")
         try:
-            ready = await ConnectorService(self.session, self.github).readiness(project, branch=branch)
+            ready = await ConnectorService(self.session, self.github).readiness(
+                project, branch=branch, check_empty=allow_draft and branch is None,
+            )
         except DomainError as exc:
             raise CodingUnavailable(f"Couldn't verify the repository's {branch or 'default'} branch: {exc.detail}. "
                                     "Check GitHub App access and try again before starting Kai.") from exc
-        if not ready.ready:
+        if not ready.ready and not ready.empty:
             raise CodingUnavailable(ready.reason or "Check the connected repository before starting Kai")
-        assert ready.full_name and ready.default_branch and ready.commit_sha
-        # Snapshot the current name and default branch into the new run, including a
-        # default-branch change made since this repository was connected.
+        assert ready.full_name and ready.default_branch and (ready.commit_sha or ready.empty)
+        # Snapshot the current remote identity, but never turn an empty repo into a publish target.
         repo.full_name, repo.default_branch = ready.full_name, ready.default_branch
-        return ready.commit_sha
+        return ready.commit_sha, ready.empty
+
+    async def _require_base(self, project: Project, branch: str | None = None) -> str:
+        sha, draft = await self._starting_workspace(project, branch)
+        assert sha and not draft
+        return sha
+
+    def _may_start_draft(self, location: CodingLocation, mode: str) -> bool:
+        return location is CodingLocation.CLOUD and mode == "build" and self.settings.coding_sandbox in DRAFT_SANDBOXES
 
     async def _effort(self, user_id: uuid.UUID, model: str | None, effort: str | None, agent: CodingAgent) -> str | None:
         """The effort level a turn asks for: one of its model's levels for this person that its engine can send, or
@@ -272,10 +286,11 @@ class CodingService:
             reason = "Coding runs aren't set up on this server (DOTRIX_CODING_SANDBOX)"
         elif agent is None:
             reason = "Connect your own model provider in Account → Your models"
+        elif await self._repo(project) is None:
+            if sandbox not in DRAFT_SANDBOXES:
+                reason = "Connect the project's GitHub repository first (project settings → Repository)"
         elif not GitHubAppClient(self.settings).configured:
             reason = "The dotrix GitHub App isn't set up on this server"
-        elif await self._repo(project) is None:
-            reason = "Connect the project's GitHub repository first (project settings → Repository)"
         runner, local_reason = await self.local_availability(project, user_id)
         # What a new session offers: every model you can code on, starting from your default model.
         models = kai_models(self.settings, providers)
@@ -342,6 +357,8 @@ class CodingService:
         snapshot = {"id": str(plan.id), "version": plan.version, "title": plan.title, "summary": plan.summary,
                     "tasks": plan.tasks, "acceptance_criteria": plan.acceptance_criteria,
                     "open_questions": plan.open_questions, "execution": plan.execution}
+        if run.draft_workspace and plan.execution:
+            raise Unprocessable("This implementation plan requires a Git revision; select a plan without a repository dependency")
         run.execution_plan = {"execution": plan.execution, "tasks": plan.tasks} if plan.execution else None
         run.plan_id = plan.id
         run.brief = with_task(run.brief, "## Selected implementation plan\n" + html.escape(json.dumps(snapshot, ensure_ascii=False)))
@@ -399,9 +416,11 @@ class CodingService:
             if busy:
                 raise CodingBusy("Kai already has an active turn in this conversation")
         issue = await self._codable(access.project, access.member, key, location=data.location)
-        await self._require_base(access.project)
+        _, draft = await self._starting_workspace(
+            access.project, allow_draft=self._may_start_draft(data.location, data.work_mode),
+        )
         run = await self._create(access.project, access.member, issue, data.note, CodingOrigin.START,
-                                 approval=data.approval_mode, location=data.location,
+                                 approval=data.approval_mode, location=data.location, draft_workspace=draft,
                                  requested_agent=data.agent, requested_model=data.model, effort=data.effort)
         run.work_mode = data.work_mode
         self._ask_helper(run, data.helper)
@@ -445,13 +464,15 @@ class CodingService:
             if busy:
                 raise CodingBusy("Kai already has an active turn in this conversation")
         await self._require_location(access.project, access.member.user_id, data.location)
-        source_sha = await self._require_base(access.project, data.base_branch)
+        source_sha, draft = await self._starting_workspace(
+            access.project, data.base_branch, allow_draft=self._may_start_draft(data.location, data.work_mode),
+        )
         note = data.note.strip()
         run = await self._create(
             access.project, access.member, None, note, CodingOrigin.START,
             approval=data.approval_mode, location=data.location, requested_agent=data.agent,
             requested_model=data.model, effort=data.effort, task_title=" ".join(note.splitlines()[0].split())[:200],
-            base_branch=data.base_branch, source_sha=source_sha,
+            base_branch=data.base_branch, source_sha=source_sha, draft_workspace=draft,
         )
         run.work_mode = data.work_mode
         run.thread_id, run.plan_id = effective_thread_id, plan_id
@@ -658,6 +679,8 @@ class CodingService:
         turns = await self._turns(access, session_id)
         if turns[0].requested_by_id != access.member.user_id:
             raise Forbidden("Only whoever started this session can continue it")
+        if turns[0].draft_workspace:
+            raise CodingUnavailable("Export this draft to continue it in a Git repository")
         if any(t.status in ACTIVE for t in turns):
             raise CodingBusy("This session has a turn waiting or working; follow up once it's done")
         issue = None
@@ -743,7 +766,7 @@ class CodingService:
         selection: tuple[CodingAgent, str | None] | None = None,
         session_environment: tuple[dict | None, str | None] | None = None,
         task_title: str | None = None, base_branch: str | None = None, source_sha: str | None = None,
-        effort: str | None = None, keep_effort: bool = False,
+        effort: str | None = None, keep_effort: bool = False, draft_workspace: bool = False,
     ) -> CodingRun:
         model: str | None = None
         if agent is not None:  # a revert: the session's engine, on record only (nothing runs it)
@@ -763,18 +786,21 @@ class CodingService:
         pinned_skills = await with_resources(self.session, project.id,
             for_role(await resolve(self.session, project.workspace_id, project.id), "coding"))
         repo = await self._repo(project)
-        assert repo is not None
+        if repo is None and not draft_workspace:
+            raise CodingUnavailable("Connect the project's GitHub repository before starting Kai.")
         run_id = uuid7()
         run = CodingRun(
             id=run_id, session_id=session_id or run_id,  # a new session is named after its first turn
             workspace_id=project.workspace_id, project_id=project.id,
             issue_id=issue.id if issue else None, issue_key=issue.key if issue else "",
-            task_title=task_title, source_sha=source_sha, source_repo_id=repo.github_repo_id if issue is None else None,
+            task_title=task_title, source_sha=source_sha, draft_workspace=draft_workspace,
+            source_repo_id=repo.github_repo_id if repo is not None and (draft_workspace or issue is None) else None,
             turn=turn, origin=origin, agent=agent, model=model, location=location,
             status=CodingRunStatus.AWAITING_APPROVAL,
             brief=await build_brief(self.session, project, issue, note, earlier, user_id=member.user_id,
                                     inline_skills=location is CodingLocation.LOCAL),
-            note=note, repo_full_name=repo.full_name, base_branch=base_branch or repo.default_branch,
+            note=note, repo_full_name=repo.full_name if repo is not None else "",
+            base_branch=base_branch or (repo.default_branch if repo is not None else "main"),
             skill_snapshot=pinned_skills,
             requested_by_id=member.user_id, created_at=datetime.now(UTC),
             # The mode this turn was asked in, as far as the workspace and the person allow.
@@ -786,7 +812,7 @@ class CodingService:
             if not keep_effort:
                 raise
             run.effort = None  # the session's level is no longer offered (another key, say): the provider's own
-        if location is CodingLocation.CLOUD:
+        if location is CodingLocation.CLOUD and not draft_workspace:
             from .environments import profile, require_approved_image
 
             await self.session.refresh(project, ["coding_environment"])
@@ -818,12 +844,15 @@ class CodingService:
 
             catalog = catalog_brief(pinned_skills)
         run.brief = with_task(run.brief, catalog)
+        if draft_workspace:
+            run.brief = with_task(run.brief, "## Private draft workspace\nStart from an empty Git tree. Build and test in "
+                                  "this sandbox. Save changes for private export only; no GitHub branch or pull request will be written.")
         if carry is not None:  # the session's branch and PR: this turn builds on them
             run.branch, run.pr_number, run.pr_url, run.pr_state = carry.branch, carry.pr_number, carry.pr_url, carry.pr_state
             run.base_branch = carry.base_branch
         run.network_snapshot = await self._session_network(project, session_id)
         run.workers_snapshot = await self._session_workers(project, session_id, member.user_id, agent, model)
-        run.secret_snapshot = await self._session_secrets(project, session_id)
+        run.secret_snapshot = None if draft_workspace else await self._session_secrets(project, session_id)
         if location is CodingLocation.CLOUD and run.secret_snapshot:
             from .secrets import brief_note
 
@@ -901,6 +930,8 @@ class CodingService:
     async def _queue(self, access: ProjectAccess, run: CodingRun) -> RunDispatch | None:
         """Queue an approved run and stage its audit and dispatch in the current transaction."""
         # The run codes on its requester's keys (or computer), not the approver's; a revert codes nowhere.
+        if run.draft_workspace and not self._may_start_draft(run.location, run.work_mode):
+            raise CodingUnavailable("A private draft requires an isolated cloud sandbox")
         if run.revert_of is not None:
             if why := await self._publishable(access.project):
                 raise CodingUnavailable(why)
@@ -1026,6 +1057,19 @@ class CodingService:
             query = query.where(CodingRun.issue_key == issue_key.strip().upper())
         runs = await self.session.scalars(query.order_by(CodingRun.created_at.desc()).limit(MAX_LISTED))
         return [self._read(run, access) for run in runs]
+
+    async def export_draft(self, access: ProjectAccess, run_id: uuid.UUID) -> bytes:
+        run = await self._get(access, run_id)
+        if (not run.draft_workspace or run.status is not CodingRunStatus.DRAFT_READY
+                or run.requested_by_id != access.member.user_id):
+            raise NotFound("Coding draft not found")
+        patch = await self.session.scalar(select(CodingRun.draft_patch).where(
+            CodingRun.id == run.id, CodingRun.workspace_id == run.workspace_id,
+            CodingRun.project_id == access.project.id,
+        ))
+        if patch is None:
+            raise NotFound("Coding draft not found")
+        return patch
 
     async def run_for(self, access: ProjectAccess, run_id: uuid.UUID) -> CodingRun:
         """A run you may see (as for every read: yours, or one waiting on your decision)."""
@@ -1182,7 +1226,7 @@ class CodingService:
                 sessions[run.session_id] = CodingSessionRead(
                     session_id=run.session_id, project_id=run.project_id, project_key=project_key,
                     project_name=project_name, issue_key=run.issue_key, issue_title=issue_title or run.task_title or run.issue_key, agent=run.agent,
-                    status=run.status, turns=run.turn, branch=run.branch, pr_number=run.pr_number,
+                    status=run.status, draft_workspace=run.draft_workspace, turns=run.turn, branch=run.branch, pr_number=run.pr_number,
                     pr_url=run.pr_url, pr_state=run.pr_state, started_at=run.created_at, location=run.location,
                     updated_at=run.finished_at or run.started_at or run.created_at,
                 )
@@ -1245,7 +1289,7 @@ class CodingService:
             environment_image_id=run.environment_image_id,
             id=run.id, project_id=run.project_id, issue_key=run.issue_key, agent=run.agent, model=run.model, effort=run.effort,
             session_id=run.session_id, turn=run.turn, origin=run.origin, pr_state=run.pr_state,
-            status=run.status, brief=run.brief, note=run.note, repo_full_name=run.repo_full_name,
+            status=run.status, draft_workspace=run.draft_workspace, brief=run.brief, note=run.note, repo_full_name=run.repo_full_name,
             base_branch=run.base_branch, base_sha=run.base_sha, branch=run.branch, commit_sha=run.commit_sha,
             pr_number=run.pr_number, pr_url=run.pr_url, files_changed=list(run.files_changed or []),
             ci_sensitive=guard.ci_sensitive([f["path"] for f in run.files_changed or [] if f.get("path")]),
