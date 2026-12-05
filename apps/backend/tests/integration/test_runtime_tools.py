@@ -72,7 +72,7 @@ from dotrix_engine.runtimes import (
     RuntimeToolContext,
     fx_configuration_digest,
 )
-from dotrix_engine.testing import tool_call
+from dotrix_engine.testing import ScriptedModel, ScriptedServer, tool_call
 
 
 @pytest.fixture
@@ -1036,7 +1036,7 @@ async def test_fx_nova_pilot_uses_admitted_run_and_personal_credentials(nova_pil
         exposed = {tool["function"]["name"] for tool in first["tools"]}
         assert exposed == {"read_section", "read_skill", "document_outline", "search_knowledge",
                            "read_file", "ls", "glob", "grep", "list_issues", "get_issue",
-                           "graph_neighbors", "graph_impact", "graph_path"}
+                           "graph_neighbors", "graph_impact", "graph_path", "suggest_next_prompts"}
         assert "Project context: Runtime (FXT)" in str(first["messages"])
         assert any(event.type == "text_delta" for event in events)
         async with sessions() as session:
@@ -1048,6 +1048,28 @@ async def test_fx_nova_pilot_uses_admitted_run_and_personal_credentials(nova_pil
         )
         assert again.repeated and again.text == turn.text
         assert len(requests) == 2
+
+
+async def test_fx_replays_the_text_only_retry_without_repeating_model_calls(nova_pilot_world, monkeypatch):
+    from dotrix_engine.runtimes.fx import _HOST
+
+    if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
+        pytest.skip("Install the optional fx host to exercise the real libfx runtime")
+    run, sessions, secrets = nova_pilot_world
+    model = ScriptedModel.of("", "Recovered reply.")
+    server = ScriptedServer(lambda _: model, default_usage={"input_tokens": 10, "output_tokens": 2})
+    monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", server.url)
+    try:
+        opts = dict(workspace_id=run.workspace_id, run_id=run.id, token=1, secrets=secrets)
+        first = await fx_pilot.run_fx_nova_pilot(sessions, **opts)
+        assert first.text == "Recovered reply."
+        assert len(model.received) == 2
+        # run_fx_nova_pilot closes the host each time; only the persisted journal remains.
+        replay = await fx_pilot.run_fx_nova_pilot(sessions, **opts)
+        assert replay.repeated and replay.text == first.text
+        assert len(model.received) == 2
+    finally:
+        server.close()
 
 
 async def test_fx_nova_pilot_requires_a_personal_key_and_supported_run(nova_pilot_world):
@@ -1154,7 +1176,7 @@ async def test_live_fx_chat_on_anthropic_reads_project_knowledge(
 
 
 async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,
 ):
     """Exercise public chat with real libfx, real tools, and separate database connections."""
     from dotrix_engine.runtimes.fx import _HOST
@@ -1171,7 +1193,7 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, model_factory=agent_script.factory,
+        session_factory=sessions,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
@@ -1235,7 +1257,6 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
             continued = await client.post(f"{base}/runs/{pending.json()['id']}/continue", headers=headers, json={})
             assert continued.status_code == 409 and "can be continued" in continued.text  # stopped, not cut off
         runner.inline = True
-        runner.model_factory = None
         with model_server() as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             fx_default = await client.post(f"{base}/runs", headers=headers, json={"message": "Default on fx?"})
@@ -1265,7 +1286,7 @@ async def test_fx_queued_run_fails_if_project_access_was_removed_before_it_start
 
 
 async def test_fx_chat_delegates_through_real_child_runner_and_returns_the_saved_result(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,
+    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts,
 ):
     """Public chat runs Nova in fx and a cheaper specialist through Dotrix's scheduler."""
     from dotrix_engine.runtimes.fx import _HOST
@@ -1289,26 +1310,28 @@ async def test_fx_chat_delegates_through_real_child_runner_and_returns_the_saved
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
     runner.jobs = app.state.jobs
-    agent_script.say(tool_call("submit_specialist_result", summary="Saved specialist evidence", evidence=["runtime.md"]),
-                     "Research complete.")
+    agent_script.specialists_say(
+        tool_call("submit_specialist_result", summary="Saved specialist evidence", evidence=["runtime.md"]),
+        "Research complete.",
+    )
     token = create_access_token(existing.requested_by_id, secret=settings.jwt_secret.get_secret_value(),
                                 issuer=settings.jwt_issuer, ttl=timedelta(minutes=10))
     headers = {"Authorization": f"Bearer {token}"}
     base = f"/v1/workspaces/{existing.workspace_id}/projects/{existing.project_id}/agent"
     args = {"tasks": [{"key": "research", "agent": "research", "brief": "Review the evidence",
                        "expected_result": "Evidence"}]}
+    parent = agent_script.say(tool_call("delegate_tasks", **args), "Saved specialist evidence.")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        with model_server(tool_name="delegate_tasks", tool_args=args) as url:
-            monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
-            response = await client.post(f"{base}/runs", headers=headers, json={
-                "message": "Ask the research specialist", "chat_runtime": "fx", "work_mode": "discuss",
-            })
+        response = await client.post(f"{base}/runs", headers=headers, json={
+            "message": "Ask the research specialist", "chat_runtime": "fx", "work_mode": "discuss",
+        })
         assert response.status_code == 202, response.text
         root = response.json()
         assert root["status"] == "completed" and "Saved specialist evidence" in root["reply"], response.text
         tasks = await client.get(f"{base}/runs/{root['id']}/tasks", headers=headers)
         assert tasks.status_code == 200 and len(tasks.json()) == 1
         assert tasks.json()[0]["task_result"]["summary"] == "Saved specialist evidence"
+        assert "Saved specialist evidence" in str(parent.received[-1])
         assert "openai:cheap-model" in agent_script.models_used
 
 

@@ -115,9 +115,12 @@ async def test_tokens_are_split_by_stage(world, db_client: AsyncClient, agent_sc
     stage = tool_call("stage", current="classify")
     stage.usage_metadata = usage
     reply = assistant_message(content="It's a question.", usage_metadata={"input_tokens": 200, "output_tokens": 20, "total_tokens": 220})
-    agent_script.say(stage, reply)
-    run = (await db_client.post(f"{base}/agent/runs", json={"message": "What is this?"}, headers=ada.headers)).json()
-    assert run["status"] == "completed"
+    model = agent_script.say(stage, reply)
+    response = await db_client.post(f"{base}/agent/triage", json={"report": "What is this?"}, headers=ada.headers)
+    assert response.status_code == 202, response.text
+    run = response.json()
+    assert run["status"] == "completed", run
+    assert "stage" in model.tools_received[0]
     # The call that names the stage belongs to what came before; the next call is in it.
     assert run["breakdown"]["by_stage"] == [
         {"agent": "project-manager", "stage": "classify", "input_tokens": 200, "output_tokens": 20, "model_calls": 1}

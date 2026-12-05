@@ -277,10 +277,33 @@ async def test_text_before_an_empty_final_turn_is_the_reply(
 
 async def test_no_reply_even_when_asked_again_fails(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
-    agent_script.say(empty_turn(), assistant_message(content=""))
+    model = agent_script.say(empty_turn(), assistant_message(content=""))
     done = await run(db_client, base, ada.headers, "Hello?")
     assert done["status"] == "failed" and not done["reply"]
     assert "did not complete a reply" in done["error"]
+    assert len(model.received) == 2
+
+
+async def test_fx_keeps_a_real_done_reply(project, db_client: AsyncClient, agent_script) -> None:
+    ada, _, base = await project()
+    model = agent_script.say("Done.")
+    done = await run(db_client, base, ada.headers, "Reply with Done.")
+    assert done["status"] == "completed" and done["reply"] == "Done."
+    assert len(model.received) == 1
+
+
+async def test_fx_empty_reply_retry_cannot_apply_changes(project, db_client: AsyncClient, agent_script) -> None:
+    ada, _, base = await project()
+    original = await read(db_client, base, "roadmap.md", ada.headers)
+    model = agent_script.say(
+        empty_turn(),
+        tool_call("write_file", file_path="/dotrix/roadmap.md", content="Not authorised"),
+        "Must not send another request",
+    )
+    done = await run(db_client, base, ada.headers, "Summarise the project")
+    assert done["status"] == "failed" and not done["approvals"]
+    assert len(model.received) == 2
+    assert await read(db_client, base, "roadmap.md", ada.headers) == original
 
 
 # -- approvals --------------------------------------------------------------------------

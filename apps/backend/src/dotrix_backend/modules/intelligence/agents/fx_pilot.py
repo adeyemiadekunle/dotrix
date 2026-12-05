@@ -348,7 +348,8 @@ async def _run_fx_session(
         await journal.prepare_meter(legacy=existing is not None)
         runtime = await FxRuntime.create(config, model=connection.model, base_url=connection.base_url,
                                          api_key=connection.api_key, journal=journal,
-                                         engine_session=session_id, model_meter=journal.meter_model)
+                                         engine_session=session_id, model_meter=journal.meter_model,
+                                         tool_meter=journal.record_tool)
         try:
             # Safe to run again on resume: reads, delegation (its batch is checked), and changes (fx_tools.py's ledger).
             allowed = tuple(tool.name for tool in config.tools if tool.idempotent or tool.hands_off or tool.name == "delegate_tasks")
@@ -402,6 +403,18 @@ async def _run_fx_session(
         if denied is not None:
             raise denied
         await authorize_fn()
+        if result.stop_reason == "end_turn" and not result.text.strip() and not result.tools:
+            # An empty provider response is not a completed reply. One further
+            # prompt may answer it, but may not repeat or add any tool effects.
+            # The stable turn ID makes an interrupted retry replayable.
+            result = await runtime.prompt(
+                session_id, "Give a brief text reply to the previous message. Do not call tools.",
+                message_id=f"{run_id}.empty-reply", correlation_id=str(run_id),
+                on_event=observe, reply_only=True,
+            )
+            if denied is not None:
+                raise denied
+            await authorize_fn()
         if result.stop_reason == "handoff" and result.handoff:
             return result
         if result.stop_reason != "end_turn" or not result.text.strip():

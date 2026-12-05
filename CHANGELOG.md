@@ -26,6 +26,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Recheck the coding requester's project access and permissions before Kai executes or publishes, including recovery.
 
 ### Fixed
+- Preserve actual Nova replies when the provider returns no final text. Report usage by agent and tool without counting replayed tool calls twice.
 - Nova and specialists start with a 250,000-token budget per run. Change it or clear it for no limit in Settings → Agents. Existing overrides are preserved.
 - Enforce Nova and specialist token budgets before each FX model request. Keep reported usage across approval, delegation and worker recovery, and stop budgeted runs when earlier usage is unconfirmed.
 - Keep Nova's FX specialist mentions in the model request without altering the saved chat message.
