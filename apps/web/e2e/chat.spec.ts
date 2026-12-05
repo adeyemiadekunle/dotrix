@@ -310,8 +310,31 @@ test("selected chat outcomes preview project visibility, retry safely and retain
   await page.getByLabel("Message", { exact: true }).fill("Private discussion about database choices");
   await page.getByLabel("Message", { exact: true }).press("Enter");
   await page.getByRole("button", { name: "Save reply to project", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Save reply to project", exact: true })).toBeVisible();
-  const panel = page.getByRole("region", { name: "Publish selected outcome", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Save reply to project", exact: true });
+  await expect(dialog).toBeVisible();
+  const panel = dialog.getByRole("region", { name: "Publish selected outcome", exact: true });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const desktop = page.viewportSize()!;
+  for (const viewport of [desktop, { width: 390, height: 740 }]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(() =>
+        dialog.evaluate((el) => {
+          const bounds = el.getBoundingClientRect();
+          const heading = el.querySelector("h2")!.getBoundingClientRect();
+          const destination = el.querySelector('[aria-label="Destination"]')!.getBoundingClientRect();
+          const title = el.querySelector("input")!.getBoundingClientRect();
+          return {
+            padded: heading.x - bounds.x >= 16,
+            aligned: Math.abs(heading.x - destination.x) < 1,
+            spaced: title.y - destination.bottom >= 14,
+            fits: bounds.left >= 8 && bounds.right <= window.innerWidth - 8 && el.scrollWidth <= el.clientWidth + 1,
+          };
+        }),
+      )
+      .toEqual({ padded: true, aligned: true, spaced: true, fits: true });
+  }
+  await page.setViewportSize(desktop);
   await panel.getByLabel("Outcome title", { exact: true }).fill("Database decision");
   await panel.getByLabel("Selected content", { exact: true }).fill("Use PostgreSQL. Rationale: transactions. Open question: hosting.");
   await panel.getByRole("button", { name: "Preview publication", exact: true }).click();

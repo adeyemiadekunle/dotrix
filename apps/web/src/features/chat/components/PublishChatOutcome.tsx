@@ -1,5 +1,5 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@dotrix/ui/components/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
 import { Ic } from "../../../core/icons";
 import { SelectField } from "@dotrix/ui/components/select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -97,8 +97,8 @@ export function PublishChatOutcome({ scope, runId, reply, compact = false }: { s
     save.reset();
   };
   const form = (
-    <section className={compact ? undefined : "panel"} aria-label="Publish selected outcome">
-      <div className="panel-b">
+    <section className={compact ? "publish-outcome" : "panel publish-outcome"} aria-label="Publish selected outcome">
+      <div className={compact ? "publish-outcome-fields" : "panel-b publish-outcome-fields"}>
         {!preview ? (
           <>
             <div className="field">
@@ -128,7 +128,7 @@ export function PublishChatOutcome({ scope, runId, reply, compact = false }: { s
               <textarea
                 aria-label="Selected content"
                 className="textarea"
-                rows={10}
+                rows={5}
                 maxLength={100000}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -175,23 +175,6 @@ export function PublishChatOutcome({ scope, runId, reply, compact = false }: { s
             {(document.isError || predecessor.isError || files.isError || issues.isError) && (
               <p role="alert">Could not load shared context. Reload it before selecting a link.</p>
             )}
-            <button
-              className="btn btn-sm btn-primary"
-              disabled={
-                !title.trim() ||
-                !content.trim() ||
-                (!!relatedPath && (!document.data || document.isFetching || document.isError)) ||
-                (!!supersedesPath && (!predecessor.data || predecessor.isFetching || predecessor.isError))
-              }
-              onClick={() => {
-                setReviewed({ document: relatedPath ? document.data : undefined, predecessor: supersedesPath ? predecessor.data : undefined });
-                setPreview(true);
-                setAcknowledged(false);
-                save.reset();
-              }}
-            >
-              Preview publication
-            </button>
           </>
         ) : (
           <>
@@ -221,28 +204,50 @@ export function PublishChatOutcome({ scope, runId, reply, compact = false }: { s
               content and want to share it with the project.
             </label>
             {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
-            <div className="row" style={{ gap: 8, marginTop: 12 }}>
-              <button
-                className="btn btn-sm btn-secondary"
-                disabled={save.isPending}
-                onClick={() => {
-                  setPreview(false);
-                  setAcknowledged(false);
-                  if (relatedPath) void document.refetch();
-                  if (supersedesPath) void predecessor.refetch();
-                }}
-              >
-                Edit selection
-              </button>
-              <button className="btn btn-sm btn-primary" disabled={!acknowledged || save.isPending} onClick={publish}>
-                {save.isPending ? "Publishing…" : "Publish to project"}
-              </button>
-            </div>
           </>
         )}
+      </div>
+      <div className={compact ? "publish-outcome-actions" : "panel-b publish-outcome-actions"}>
         <button className="btn btn-sm btn-ghost" disabled={save.isPending} onClick={() => setOpen(false)}>
           Close
         </button>
+        {preview ? (
+          <>
+            <button
+              className="btn btn-sm btn-secondary"
+              disabled={save.isPending}
+              onClick={() => {
+                setPreview(false);
+                setAcknowledged(false);
+                if (relatedPath) void document.refetch();
+                if (supersedesPath) void predecessor.refetch();
+              }}
+            >
+              Edit selection
+            </button>
+            <button className="btn btn-sm btn-primary" disabled={!acknowledged || save.isPending} onClick={publish}>
+              {save.isPending ? "Publishing…" : "Publish to project"}
+            </button>
+          </>
+        ) : (
+          <button
+            className="btn btn-sm btn-primary"
+            disabled={
+              !title.trim() ||
+              !content.trim() ||
+              (!!relatedPath && (!document.data || document.isFetching || document.isError)) ||
+              (!!supersedesPath && (!predecessor.data || predecessor.isFetching || predecessor.isError))
+            }
+            onClick={() => {
+              setReviewed({ document: relatedPath ? document.data : undefined, predecessor: supersedesPath ? predecessor.data : undefined });
+              setPreview(true);
+              setAcknowledged(false);
+              save.reset();
+            }}
+          >
+            Preview publication
+          </button>
+        )}
       </div>
     </section>
   );
@@ -262,9 +267,11 @@ export function PublishChatOutcome({ scope, runId, reply, compact = false }: { s
         )}
         {shared}
         <Dialog open={open} onOpenChange={(next) => !next && !save.isPending && setOpen(false)}>
-          <DialogContent showCloseButton={false}>
-            <DialogTitle>Save reply to project</DialogTitle>
-            <DialogDescription>Publish an excerpt as a project document or task. The rest of this chat stays private.</DialogDescription>
+          <DialogContent className="publish-outcome-dialog" showCloseButton={false}>
+            <DialogHeader className="text-left">
+              <DialogTitle>Save reply to project</DialogTitle>
+              <DialogDescription>Publish an excerpt as a project document or task. The rest of this chat stays private.</DialogDescription>
+            </DialogHeader>
             {form}
           </DialogContent>
         </Dialog>
