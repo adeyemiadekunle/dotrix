@@ -136,7 +136,7 @@ Keep the current worker → Redis → FastAPI SSE → UI flow. Start by adapting
 - Turn the unified flow on for staging projects, then opt-in production projects. Observe at least one normal release cycle before deleting a legacy path.
 - **Gate:** no live users or supported clients depend on legacy-only endpoints, in-flight runs are drained, staging parity passes, and rollback to the prior route has been rehearsed.
 
-**Rollback:** disable the unified UI or dispatch flag for new runs. Preserve additive schema and links, let existing runs finish on the backend that owns them, and keep the old handlers through the rollout window. Do not roll back by deleting run history.
+**Rollback:** use the [Kai runtime rollback runbook](../docs/runbooks/kai-runtime-rollback.md) to pause new Nova-to-Kai handoffs. The project UI default is not a backend switch. Preserve existing runs, schema and history.
 
 ## 7. Definition of done
 

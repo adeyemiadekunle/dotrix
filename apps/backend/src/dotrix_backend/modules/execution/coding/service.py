@@ -61,6 +61,7 @@ from dotrix_backend.modules.workspace.workspaces.permissions import (
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from . import guard
+from .admission import NOVA_KAI_PAUSED, handoff_paused
 from .brief import build_brief, with_task
 from .inputs import accepts_steering, queue_plan_tasks
 from .models import (
@@ -164,6 +165,12 @@ class CodingService:
         self.session, self.settings, self.jobs = session, settings, jobs
         self.secrets = secrets or Secrets.from_settings(settings)
         self.github = github or GitHubAppClient(settings)
+
+    def _require_handoff_enabled(self, origin_run_id: uuid.UUID | None) -> None:
+        # Only an explicit server-side origin denotes a Nova tool call. A user's
+        # direct coding request may also be linked to a conversation later.
+        if origin_run_id is not None and handoff_paused(self.settings):
+            raise CodingUnavailable(NOVA_KAI_PAUSED)
 
     async def _require_base(self, project: Project, branch: str | None = None) -> str:
         repo = await self._repo(project, for_update=True)
@@ -363,6 +370,7 @@ class CodingService:
         """Ask for a coding run on an issue: a new session, waiting for an approval (or started at
         once, when the person's approval mode lets it go through). From a conversation in Build mode:
         that conversation, and the plan version it builds from."""
+        self._require_handoff_enabled(origin_run_id)
         if data.work_mode == "plan" and data.location is CodingLocation.LOCAL:
             raise Unprocessable("Plan mode requires a platform sandbox with read-only enforcement")
         effective_thread_id = thread_id or data.thread_id
@@ -409,6 +417,7 @@ class CodingService:
         idempotency_key: str | None = None,
         spawn_context_refs: list[dict[str, Any]] | None = None,
     ) -> CodingRunRead:
+        self._require_handoff_enabled(origin_run_id)
         if data.work_mode == "plan" and data.location is CodingLocation.LOCAL:
             raise Unprocessable("Plan mode requires a platform sandbox with read-only enforcement")
         await ProjectRepository(self.session).get(access.project.workspace_id, access.project.id, for_update=True)
@@ -472,6 +481,7 @@ class CodingService:
                         origin_run_id: uuid.UUID | None = None, plan_id: uuid.UUID | None = None) -> CodingRunRead:
         """Another turn in a session: the same agent, on the session's branch, pushing to its PR
         (or opening one, if no turn has yet). It waits for an approval like the first."""
+        self._require_handoff_enabled(origin_run_id)
         # Where the session codes, unless told: its latest turn that coded (a revert codes nowhere).
         location = data.location or next(
             (t.location for t in reversed(await self._turns(access, session_id)) if t.revert_of is None),

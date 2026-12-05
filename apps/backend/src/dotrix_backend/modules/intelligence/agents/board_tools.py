@@ -16,6 +16,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from dotrix_backend.core.errors import DomainError
+from dotrix_backend.modules.execution.coding.admission import NOVA_KAI_PAUSED, handoff_paused
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.planning.issues.models import AgentAssignee, IssueStatus, IssueType
@@ -78,6 +79,12 @@ class BoardContext:
 
 
 CODING_REFUSED = "Assigning Kai starts coding, which needs Build mode: say so, and that the person can switch to Build"
+
+
+def _coding_refusal(ctx: BoardContext) -> str | None:
+    if ctx.mode_context is not None and handoff_paused(ctx.mode_context.settings):
+        return NOVA_KAI_PAUSED
+    return None if ctx.coding else CODING_REFUSED
 
 
 def _assignee(value: str | None) -> dict[str, Any]:
@@ -222,8 +229,8 @@ def build_board_tools(ctx: BoardContext) -> tuple[list[Callable], list[Callable]
             assignee: A user ID, or "coding-agent" in a Personal workspace.
         """
 
-        if assignee in {a.value for a in AgentAssignee} and not ctx.coding:
-            return {"error": CODING_REFUSED}
+        if assignee in {a.value for a in AgentAssignee} and (refusal := _coding_refusal(ctx)):
+            return {"error": refusal}
 
         async def fn(service: IssueService, project: Any, actor: IssueActor) -> Any:
             data = IssueCreate(
@@ -276,8 +283,8 @@ def build_board_tools(ctx: BoardContext) -> tuple[list[Callable], list[Callable]
             if value is not None
         }
         fields.update(_assignee(assignee))
-        if fields.get("assignee_agent") and not ctx.coding:
-            return {"error": CODING_REFUSED}
+        if fields.get("assignee_agent") and (refusal := _coding_refusal(ctx)):
+            return {"error": refusal}
 
         async def fn(service: IssueService, project: Any, actor: IssueActor) -> Any:
             return _detail(await service.update(project, key, actor, IssueUpdate(**fields)))
