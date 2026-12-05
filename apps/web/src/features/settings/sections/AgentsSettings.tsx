@@ -141,17 +141,18 @@ function LiveAgent({ handle }: { handle: string }) {
       )}
       {handle !== "coding-agent" && (
         <>
-          <SRow t="Token budget">
+          <SRow t="Token budget per run">
             <DesignInput
               className="input"
               inputMode="numeric"
               style={{ width: 140 }}
               value={v.budget_tokens ?? ""}
+              placeholder="No limit"
               onChange={(e) => {
                 const n = Number.parseInt(e.target.value.replace(/\D/g, ""), 10);
                 set({ budget_tokens: Number.isFinite(n) ? n : null });
               }}
-              aria-label="Token budget"
+              aria-label="Token budget per run"
             />
           </SRow>
           <div className="sblock">

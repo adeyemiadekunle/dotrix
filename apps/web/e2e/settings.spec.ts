@@ -130,6 +130,34 @@ test("agents: change a built-in's contract, then reset it; workspace rules are s
   await expect(page.getByRole("region", { name: "Notifications" }).getByText("Rules saved (v1)")).toBeVisible();
 });
 
+test("agents: a per-run token budget defaults to no limit and can be set and cleared", async ({ page }) => {
+  await signUp(page);
+  const openNova = async () => {
+    await settings(page, "agents");
+    await page.locator("#main-content .mini", { hasText: "@auto" }).click();
+  };
+  const input = page.getByRole("textbox", { name: "Token budget per run", exact: true });
+  const save = async () => {
+    const written = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/agents/project-manager"));
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const response = await written;
+    expect(response.ok()).toBe(true);
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    return response.json();
+  };
+  await openNova();
+  await expect(input).toHaveAttribute("placeholder", "No limit");
+  await expect(input).toHaveValue("");
+  await input.fill("25000");
+  expect(await save()).toMatchObject({ budget_tokens: 25000 });
+  await openNova();
+  await expect(input).toHaveValue("25000");
+  await input.clear();
+  expect(await save()).toMatchObject({ budget_tokens: null });
+  await openNova();
+  await expect(input).toHaveValue("");
+});
+
 test("agents: an owner lets one write documents without asking, and the workspace can pause it", async ({ page }) => {
   await signUp(page);
   await settings(page, "agents");
