@@ -15,7 +15,17 @@ const MODELS = ["my-models", "model-access", "models", "project-readiness", "cha
 const PEOPLE = ["members", "projects", "issues", "notifications", "audit"];
 const WORKSPACE = ["workspaces", "members", "projects", "approvals", "agents", "builtin-team", "model-access", "chat-runtime-options", "audit"];
 const AGENTS = ["agents", "builtin-team", "chat-runtime-options", "model-access", "audit"];
-const REPOSITORY = ["projects", "project-readiness", "repository-readiness", "repo-knowledge", "coding", "coding-sessions", "onboarding-repos", "audit"];
+const REPOSITORY = [
+  "projects",
+  "project-readiness",
+  "repository-readiness",
+  "repo-knowledge",
+  "coding",
+  "coding-sessions",
+  "onboarding-repos",
+  "project-repo-options",
+  "audit",
+];
 
 /** A Settings save: sent, then the kinds of query it can change refetched. (Settings' own sections reload what they show.) */
 const send = <T>(p: Promise<{ data?: T; error?: unknown; response: Response }>, kinds: readonly string[]) =>
@@ -400,8 +410,10 @@ export const skillFetchedFromGitHub = (source: string) =>
 
 /* ---------- GitHub ---------- */
 
-export const githubStatus = () => unwrap(api.GET("/v1/workspaces/{workspace_id}/github", wsPath()));
-export const githubRepos = () => unwrap(api.GET("/v1/workspaces/{workspace_id}/github/repos", wsPath()));
+export const githubStatus = (workspaceId = live.ws!.id) =>
+  unwrap(api.GET("/v1/workspaces/{workspace_id}/github", { params: { path: { workspace_id: workspaceId } } }));
+export const githubRepos = (workspaceId = live.ws!.id) =>
+  unwrap(api.GET("/v1/workspaces/{workspace_id}/github/repos", { params: { path: { workspace_id: workspaceId } } }));
 export const installationRemoved = (ref: string) =>
   unwrap(
     api.DELETE("/v1/workspaces/{workspace_id}/github/installations/{installation_ref}", {
@@ -413,17 +425,18 @@ export function installGitHub(status: Schemas["GitHubStatus"], workspaceId = liv
   const params = new URLSearchParams({ workspace: workspaceId, install_url: status.install_url, next });
   location.assign(`/api/github/install?${params}`);
 }
-export async function repoConnected(pid: string, r: Schemas["RepoOption"] | null) {
-  const params = { params: { path: { workspace_id: live.ws!.id, project_id: pid } } };
+export async function repoConnected(pid: string, r: Schemas["RepoOption"] | null, workspaceId = live.ws!.id) {
+  const params = { params: { path: { workspace_id: workspaceId, project_id: pid } } };
   if (!r) {
     await send(api.DELETE("/v1/workspaces/{workspace_id}/projects/{project_id}/repository", params), REPOSITORY);
     return null;
   }
-  return unwrap(
+  return send(
     api.PUT("/v1/workspaces/{workspace_id}/projects/{project_id}/repository", {
       ...params,
       body: { installation_ref: r.installation_ref, github_repo_id: r.github_repo_id },
     }),
+    REPOSITORY,
   );
 }
 

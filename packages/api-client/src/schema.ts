@@ -2455,6 +2455,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chat Suggestions
+         * @description Read this person's recent Nova suggestions for the project without starting a model.
+         */
+        get: operations["list_chat_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runtime-options": {
         parameters: {
             query?: never;
@@ -2495,10 +2515,9 @@ export interface paths {
          *     Manager with the specialists it needs, or one specialist, who leads and may ask the others).
          *     It runs in the background: poll the run until `status` is `completed`, `failed`, or
          *     `awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write
-         *     pauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its
-         *     `model` from its requester's connected providers. A conversation keeps that model
-         *     (409 `model_locked` for a different model on follow-up). A model outside the requester's
-         *     available choices returns 422 `model_not_available`.
+         *     pauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select
+         *     a new `model` on a follow-up; legacy conversations retain their model. A model outside the
+         *     requester's available choices returns 422 `model_not_available`.
          */
         post: operations["create_run"];
         delete?: never;
@@ -3185,7 +3204,8 @@ export interface paths {
         /**
          * List Workspace Threads
          * @description The workspace's conversations with the agents, most recently active first, each with its
-         *     project, title, and whether it waits for a decision. Only projects you can see. Read one
+         *     project, title, and whether it waits for a decision. A project-scoped list reserves the
+         *     first slot for your primary conversation. Only projects you can see. Read one
          *     with `GET .../projects/{project_id}/agent/runs?thread_id=`.
          */
         get: operations["list_workspace_threads"];
@@ -6468,6 +6488,12 @@ export interface components {
             title?: string | null;
             /** Reply */
             reply: string | null;
+            /**
+             * Has Trace
+             * @description Whether this run has kept activity or thinking events
+             * @default false
+             */
+            has_trace: boolean;
             /** Error */
             error: string | null;
             /**
@@ -7208,6 +7234,11 @@ export interface components {
              * @description Compatible providers; the requesting person must connect their own key
              */
             fx_providers: string[];
+        };
+        /** ChatSuggestions */
+        ChatSuggestions: {
+            /** Prompts */
+            prompts: string[];
         };
         /**
          * ChecklistItem
@@ -11701,9 +11732,15 @@ export interface components {
             message: string;
             /**
              * Thread Id
-             * @description Continue a conversation. Omit to start a new thread.
+             * @description Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread.
              */
             thread_id?: string | null;
+            /**
+             * New Thread
+             * @description Start a separate private Project Chat; do not include a thread ID
+             * @default false
+             */
+            new_thread: boolean;
             /**
              * Agent
              * @description `auto` lets Nova advise and coordinate, or name a built-in specialist to involve. Nova remains the coordinator. `coding-agent` requests Kai's involvement in Build mode. Unsupported handles return 422 `unknown_agent`
@@ -11712,7 +11749,7 @@ export interface components {
             agent: string;
             /**
              * Model
-             * @description For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default.
+             * @description The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). FX project chat can switch between turns without changing threads. Omit to keep the last model or use your preference or the project default on the first turn.
              */
             model?: string | null;
             /** @description For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. A conversation keeps its runtime; omit on follow-up. */
@@ -13460,6 +13497,18 @@ export interface components {
              * @description A run in it waits for a decision
              */
             waiting: boolean;
+            /**
+             * Is Primary
+             * @description The viewer's home on a project-scoped list
+             * @default false
+             */
+            is_primary: boolean;
+            /**
+             * Can Resume
+             * @description A private FX project chat the viewer can keep using
+             * @default false
+             */
+            can_resume: boolean;
         };
         /**
          * WorkspaceUpdate
@@ -20751,6 +20800,65 @@ export interface operations {
             };
         };
     };
+    list_chat_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSuggestions"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     chat_runtime_options: {
         parameters: {
             query?: never;
@@ -21370,6 +21478,7 @@ export interface operations {
                 /** @description The last `seq` you have (0: from the start) */
                 after?: number;
                 limit?: number;
+                trace_only?: boolean;
             };
             header?: never;
             path: {

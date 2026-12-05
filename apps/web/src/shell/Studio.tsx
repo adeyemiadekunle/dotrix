@@ -182,7 +182,8 @@ export function Studio() {
     let t = routeName(route) || "Not found";
     if (route === "project") {
       const p = projByKey(params.id);
-      if (p) t = `${params.tab ? params.tab[0]!.toUpperCase() + params.tab.slice(1) : "Board"} · ${p.name}`;
+      const tab = params.tab;
+      if (p) t = `${!tab || tab === "conversation" ? "Chat" : tab[0]!.toUpperCase() + tab.slice(1)} · ${p.name}`;
     }
     if (route === "member") t = D().members.find((m) => m.id === params.id)?.name ?? t;
     document.title = `${t} · ${D().ws.name}`;

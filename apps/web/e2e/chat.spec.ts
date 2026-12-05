@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 
 import { expectComposerMode, pickSelect, signUp } from "./helpers";
 
@@ -26,9 +26,11 @@ async function addProject(page: Page, name: string, key: string) {
   );
 }
 
-async function openChat(page: Page, search = "") {
-  await page.goto(`/w/${slugOf(page)}/chat${search}`);
-  await expect(page.locator("#main-content h1").first()).toContainText(/Good|Chat/, { timeout: 30_000 });
+async function openChat(page: Page, search = "?project=KUM") {
+  const params = new URLSearchParams(search);
+  const project = params.get("project") ?? "KUM";
+  await page.goto(`/w/${slugOf(page)}/p/${project}/chat`);
+  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
 }
 
 async function pickChatOption(page: Page, label: "Approvals", name: string | RegExp) {
@@ -91,19 +93,20 @@ test("the agents answer, and a change waits for approval before it happens", asy
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("What's open?");
   await box.press("Enter");
-  await expect(page).toHaveURL(/thread=.*project=KUM/);
+  await expect(page).toHaveURL(/\/p\/KUM\/chat\?thread=/);
   await expect(page.locator('[data-sender="assistant"] [data-slot="chat-message-bubble"]').getByText("Test model reply: What's open?")).toBeVisible({
     timeout: 30_000,
   });
-  // What the agents did stays with the reply (kept after the run), folded until asked for.
-  await page.getByRole("button", { name: "Steps" }).first().click();
-  await expect(page.getByRole("list", { name: "Steps" })).toBeVisible();
-  const conversations = page.getByRole("navigation", { name: "Chat tabs" });
-  await expect(conversations.getByText("What's open", { exact: true })).toBeVisible();
+  const ask = page.locator('[data-sender="user"]');
+  await expect(ask.getByRole("img", { name: "Read by Nova", exact: true })).toBeVisible();
+  await expect(ask.getByText("Read by Nova", { exact: true })).toHaveCount(0);
+  await expect(ask.getByText("Discuss", { exact: true })).toHaveCount(0);
+  await expectComposerMode(page, "Discuss");
+  await expect(page.getByRole("button", { name: "Steps", exact: true })).toHaveCount(0);
 
-  // A new conversation for the change: it waits, and nothing happens until it's approved.
+  // A second instruction continues in the same project thread.
   await openChat(page, "?project=KUM");
-  await expect(page).not.toHaveURL(/thread=/);
+  await expect(page.getByText("Test model reply: What's open?", { exact: true })).toBeVisible();
   await pickChatOption(page, "Approvals", "Manual"); // a personal workspace starts on Accept edits
   await page.getByLabel("Message", { exact: true }).fill("Create issue: Add dark mode");
   await page.getByLabel("Message", { exact: true }).press("Enter");
@@ -114,7 +117,7 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await change.getByRole("button", { name: "Approve" }).click();
   expect((await decision).ok()).toBe(true);
   await expect(page.getByText("Waiting for your decision", { exact: true })).toHaveCount(0);
-  await expect(conversations.getByText("Create issue: Add dark mode", { exact: true })).toBeVisible();
+  await expect(page.getByText("Create issue: Add dark mode", { exact: true })).toBeVisible();
 
   // The run resumes in the background and creates the issue; the board shows it once it exists.
   await expect(async () => {
@@ -143,13 +146,8 @@ test("in Accept edits what you ask for goes through, approved by you", async ({ 
 test("a specialist mention keeps Nova as the adviser", async ({ page }) => {
   await signUp(page);
   await addProject(page, "Kumove", "KUM");
-  await openChat(page, "?project=KUM&agent=research");
-
-  await expect(page.getByRole("button", { name: "Chat options", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Chat options", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Remove request to involve Vega" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByLabel("Message", { exact: true }).fill("Who else ships multi-zone?");
+  await openChat(page, "?project=KUM");
+  await page.getByLabel("Message", { exact: true }).fill("@Vega Who else ships multi-zone?");
   await page.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.getByText(/Who else ships multi-zone/).last()).toBeVisible();
   await expect(page.locator('.dotrix-message[data-sender="assistant"] .who b').last()).toHaveText("Nova", { timeout: 30_000 });
@@ -180,7 +178,7 @@ test("the + menu opens and cancels without touching the draft", async ({ page })
 
   // A typed @ still opens the same list, and a pick removes the trigger.
   await box.fill("Ship it @");
-  const suggestions = page.getByRole("listbox", { name: "Projects and modes" });
+  const suggestions = page.getByRole("listbox", { name: "Modes" });
   await expect(suggestions).toBeVisible();
   await suggestions.getByRole("option", { name: "Plan", exact: true }).click();
   await expect(box).toHaveText("Ship it ");
@@ -192,11 +190,14 @@ test("one conversation moves from Discuss to Plan to Build, and the plan is kept
   await addProject(page, "Kumove", "KUM");
   await openChat(page, "?project=KUM");
 
+  const recorded: Response[] = [];
+  page.on("response", (response) => {
+    if (response.request().method() === "POST" && response.url().endsWith("/agent/runs") && response.status() === 202) recorded.push(response);
+  });
   await expectComposerMode(page, "Discuss");
   await page.getByLabel("Message", { exact: true }).fill("How would refunds work?");
   await page.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.getByText("Test model reply: How would refunds work?")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.dotrix-message[data-sender="user"] .badge').last()).toHaveText("Discuss");
   // Sent at once: the reply can show before the page sees the run end; the message still goes as a new one.
 
   await pickMode(page, "Plan");
@@ -211,47 +212,23 @@ test("one conversation moves from Discuss to Plan to Build, and the plan is kept
   // Building from the plan says which version, in Build mode; the conversation then stays in Build.
   await card.getByRole("button", { name: "Build this plan" }).click();
   await expect(page.getByText("Test model reply: Build plan version 1: Refunds")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.dotrix-message[data-sender="user"] .badge').last()).toHaveText("Build");
+  const runs = await Promise.all(recorded.map((response) => response.json()));
+  expect(runs.map((run) => run.work_mode)).toEqual(["discuss", "plan", "build"]);
+  expect(runs[0]?.thread_id).toBeTruthy();
+  expect(runs.map((run) => run.thread_id)).toEqual([runs[0].thread_id, runs[0].thread_id, runs[0].thread_id]);
+  await expect(page.locator('.dotrix-message[data-sender="user"] .badge')).toHaveCount(0);
   await expectComposerMode(page, "Build");
 });
 
-test("general chat excludes project context", async ({ page }) => {
+test("old workspace Chat and Code routes offer history but no way to start work", async ({ page }) => {
   await signUp(page);
-  await addProject(page, "Kumove", "KUM");
-  await addProject(page, "Alpha", "ALP");
-  await openChat(page);
-  await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await page.getByRole("combobox", { name: "Chat context", exact: true }).click();
-  await page.getByRole("listbox", { name: "Chat context" }).getByRole("option", { name: "General", exact: true }).click();
-  await expect(page.getByText("All projects", { exact: true })).toHaveCount(0);
-  await page.getByLabel("Message", { exact: true }).fill("Hello Nova");
-  await page.getByLabel("Message", { exact: true }).press("Enter");
-  await expect(page).toHaveURL(/thread=.*across=1/);
-  await expect(page.getByText("Test model reply: Hello Nova")).toBeVisible({ timeout: 30_000 });
-});
-
-test("Chat and Code are separate pages, Code right below Chat in the sidebar", async ({ page }) => {
-  await signUp(page);
-  await addProject(page, "Kumove", "KUM");
-  await openChat(page);
-  const side = page.getByRole("navigation", { name: "Main" });
-  const items = await side.locator(".sitem").allInnerTexts();
-  const chatAt = items.findIndex((t) => t.trim() === "Chat");
-  expect(items[chatAt + 1]?.trim()).toBe("Code");
-  await expect(page.getByRole("navigation", { name: "Sessions" })).toHaveCount(0); // Chat lists conversations only
-  await side.getByRole("button", { name: "Code", exact: true }).click();
-  await expect(page).toHaveURL(/\/codes$/);
-  await expect(page.getByRole("heading", { name: "Start a session" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "New session" })).toBeVisible();
-  await page.getByRole("button", { name: "Browse sessions" }).click();
-  await expect(page.getByRole("navigation", { name: "Sessions" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Conversations" })).toHaveCount(0);
-  // An older link to a new coding session in Chat opens Codes.
-  await page.goto(`/w/${slugOf(page)}/chat?tab=coding`);
-  await expect(page).toHaveURL(/\/codes\?new=1$/);
-  await expect(page.getByRole("heading", { name: "Start a session" })).toBeVisible();
-  await page.goto(`/w/${slugOf(page)}/chat`);
-  await expect(page.getByLabel("Message", { exact: true })).toBeVisible();
+  const slug = slugOf(page);
+  await page.goto(`/w/${slug}/chat`);
+  await expect(page.getByText("Past conversations. Open a project to brief Nova.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New chat", exact: true })).toHaveCount(0);
+  await page.goto(`/w/${slug}/codes?new=1`);
+  await expect(page.getByText("Past coding sessions. Open a project and ask Nova to start new work.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "New session", exact: true })).toHaveCount(0);
 });
 
 test("active project chat can queue, cancel, and steer without losing a failed draft", async ({ page }) => {
@@ -339,8 +316,32 @@ test("selected chat outcomes preview project visibility, retry safely and retain
   await openChat(page, "?project=PUB");
   await page.getByLabel("Message", { exact: true }).fill("Private discussion about database choices");
   await page.getByLabel("Message", { exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Share to project…", exact: true }).click();
-  const panel = page.getByRole("region", { name: "Publish selected outcome", exact: true });
+  await page.getByRole("button", { name: "Save reply to project", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save reply to project", exact: true });
+  await expect(dialog).toBeVisible();
+  const panel = dialog.getByRole("region", { name: "Publish selected outcome", exact: true });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const desktop = page.viewportSize()!;
+  for (const viewport of [desktop, { width: 390, height: 740 }]) {
+    await page.setViewportSize(viewport);
+    await expect
+      .poll(() =>
+        dialog.evaluate((el) => {
+          const bounds = el.getBoundingClientRect();
+          const heading = el.querySelector("h2")!.getBoundingClientRect();
+          const destination = el.querySelector('[aria-label="Destination"]')!.getBoundingClientRect();
+          const title = el.querySelector("input")!.getBoundingClientRect();
+          return {
+            padded: heading.x - bounds.x >= 16,
+            aligned: Math.abs(heading.x - destination.x) < 1,
+            spaced: title.y - destination.bottom >= 14,
+            fits: bounds.left >= 8 && bounds.right <= window.innerWidth - 8 && el.scrollWidth <= el.clientWidth + 1,
+          };
+        }),
+      )
+      .toEqual({ padded: true, aligned: true, spaced: true, fits: true });
+  }
+  await page.setViewportSize(desktop);
   await panel.getByLabel("Outcome title", { exact: true }).fill("Database decision");
   await panel.getByLabel("Selected content", { exact: true }).fill("Use PostgreSQL. Rationale: transactions. Open question: hosting.");
   await panel.getByRole("button", { name: "Preview publication", exact: true }).click();
@@ -370,7 +371,7 @@ test("selected chat outcomes preview project visibility, retry safely and retain
   await expect(page.getByRole("button", { name: "Open shared requirements", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Open shared requirements", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Share to project…", exact: true }).click();
+  await page.getByRole("button", { name: "Save reply to project", exact: true }).click();
   await pickSelect(page, panel.getByLabel("Destination", { exact: true }), "Task");
   await panel.getByLabel("Outcome title", { exact: true }).fill("Implement database");
   await panel.getByLabel("Selected content", { exact: true }).fill("Add the schema. Acceptance: migrations run. Hosting remains open.");
@@ -403,7 +404,7 @@ test("decision publication pins the reviewed predecessor and shares versioned su
   await openChat(page, "?project=DEC");
   await page.getByLabel("Message", { exact: true }).fill("Discuss a replacement decision");
   await page.getByLabel("Message", { exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Share to project…", exact: true }).click();
+  await page.getByRole("button", { name: "Save reply to project", exact: true }).click();
   const panel = page.getByRole("region", { name: "Publish selected outcome", exact: true });
   await pickSelect(page, panel.getByLabel("Destination", { exact: true }), "Decisions");
   await panel.getByLabel("Outcome title", { exact: true }).fill("Replacement choice");

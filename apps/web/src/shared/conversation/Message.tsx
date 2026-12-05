@@ -63,6 +63,18 @@ function refsOf(
   return { tasks, docs };
 }
 
+export function ProjectReplyAuthor({ name, role, color, working = false }: { name: string; role?: string; color?: string; working?: boolean }) {
+  return (
+    <div className="who project-reply-author">
+      <span className="project-reply-avatar" aria-hidden="true">
+        <Face c={color ?? "#57544E"} size={20} mood={working ? "working" : "idle"} />
+      </span>
+      <b>{name}</b>
+      {role && <span className="role">{role}</span>}
+    </div>
+  );
+}
+
 export function Message({
   m,
   projectId,
@@ -70,6 +82,8 @@ export function Message({
   receipt,
   sources,
   usage,
+  codeLayout = false,
+  footerActions,
   children,
 }: {
   m: Msg;
@@ -80,6 +94,8 @@ export function Message({
   sources?: Run["sources"];
   /** A reply's tokens, shown to whoever asked for it (and owners and admins). */
   usage?: Usage & { mine: boolean };
+  codeLayout?: boolean;
+  footerActions?: ReactNode;
   children?: ReactNode;
 }) {
   const w = who(m.by);
@@ -100,13 +116,13 @@ export function Message({
           className="chat-msg dotrix-message"
           footer={
             <div className="chat-ask-meta">
-              {tag && <span className="badge">{tag}</span>}
+              {!codeLayout && tag && <span className="badge">{tag}</span>}
               {m.by !== D().me && <span>{w?.name ?? "Someone"} ·</span>}
               <time>{ago(m.at)}</time>
               {receipt && (
-                <span className="row" style={{ gap: 3 }} aria-label={receipt.label}>
+                <span className="row" style={{ gap: 3 }} role="img" aria-label={receipt.label} title={receipt.label}>
                   <Ic n={receipt.read ? "check-check" : "clock"} s={12} />
-                  {receipt.label}
+                  {!codeLayout && receipt.label}
                 </span>
               )}
               <ActionButton
@@ -129,23 +145,27 @@ export function Message({
   return (
     <ChatTranscriptReply
       data-sender="assistant"
-      className="chat-msg dotrix-message"
-      avatar={<Face c={agent?.c ?? "#57544E"} size={24} mood="idle" />}
+      className={codeLayout ? "chat-msg dotrix-message project-reply" : "chat-msg dotrix-message"}
+      avatar={codeLayout ? undefined : <Face c={agent?.c ?? "#57544E"} size={24} mood="idle" />}
       author={
-        <div className="who">
-          <b>{agent?.name ?? agentName(m.by)}</b>
-          {agent && <span className="role">{agent.role}</span>}
-          <time>{ago(m.at)}</time>
-          {tag && <span className="badge">{tag}</span>}
-          {usage && (usage.mine || admin) ? (
-            <ContextUsage usage={usage} />
-          ) : m.tokens && admin ? (
-            <span className="faint">{(m.tokens / 1000).toFixed(1)}k tokens</span>
-          ) : null}
-        </div>
+        codeLayout ? (
+          <ProjectReplyAuthor name={agent?.name ?? agentName(m.by)} role={agent?.role} color={agent?.c} />
+        ) : (
+          <div className="who">
+            <b>{agent?.name ?? agentName(m.by)}</b>
+            {agent && <span className="role">{agent.role}</span>}
+            <time>{ago(m.at)}</time>
+            {tag && <span className="badge">{tag}</span>}
+            {usage && (usage.mine || admin) ? (
+              <ContextUsage usage={usage} />
+            ) : m.tokens && admin ? (
+              <span className="faint">{(m.tokens / 1000).toFixed(1)}k tokens</span>
+            ) : null}
+          </div>
+        )
       }
       beforeBody={m.activity?.length ? <ChainOfThought steps={m.activity} /> : undefined}
-      bubbleProps={{ className: "md" }}
+      bubbleProps={{ className: codeLayout ? "md kt-markdown project-code-reply" : "md" }}
       body={
         m.text ? (
           <Markdown
@@ -182,6 +202,16 @@ export function Message({
         </div>
       )}
       {children}
+      {codeLayout && m.text && (
+        <div className="kt-actions">
+          <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(m.text)} aria-label="Copy reply" data-tip="Copy">
+            <Ic n="copy" s={13} />
+          </ActionButton>
+          {footerActions}
+          <time>{ago(m.at)}</time>
+          {usage && (usage.mine || admin) && <ContextUsage usage={usage} />}
+        </div>
+      )}
     </ChatTranscriptReply>
   );
 }

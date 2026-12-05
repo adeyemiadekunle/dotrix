@@ -2,6 +2,7 @@ import {
   WORK_MODES,
   modelName,
   useModels,
+  useProjectSuggestions,
   useSendMessage,
   useThreadUnifiedRuns,
   useWorkspaceThreads,
@@ -11,11 +12,11 @@ import {
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
-import { SelectField } from "@dotrix/ui/components/select";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
+import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { defaultApproval } from "../../../core/can";
+import { allowed, defaultApproval } from "../../../core/can";
 import { desktopBrowser } from "../../../core/desktop";
 import { Ic } from "../../../core/icons";
 import { go, useRoute } from "../../../core/nav";
@@ -28,8 +29,8 @@ import {
   CODING_VIEWS,
   CodingPanes,
   EmbeddedCodingRunCard,
-  InlineCodingLauncher,
   SAMPLE_COMPOSER_MODELS,
+  Session,
   codingPaneType,
   newCodingPane,
   useActivePane,
@@ -37,13 +38,7 @@ import {
   type CodingView,
 } from "../../coding";
 import { ConversationComposer, ConversationView, DemoConversation } from "./ConversationView";
-
-const PROJECT_SUGGESTIONS = [
-  ["sparkles", "Summarise the project"],
-  ["history", "What changed since yesterday?"],
-  ["compass", "What should we build next?"],
-  ["list-tree", "Turn the requirements into stories"],
-];
+import { ThreadAgentsPanel, threadCodingAnchor, threadRunAnchor, type ThreadRun } from "./ThreadAgentsPanel";
 
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : 0);
 
@@ -56,19 +51,20 @@ const paneList = (value: string | null, catalog: typeof CODING_VIEWS): CodingPan
     .filter((v, i, all) => all.indexOf(v) === i);
 
 /** Primary conversation view inside a project (`Conversation` tab), embedding Kai runs with the right-side <aside> inspector. */
-export function ProjectConversation({ p }: { p: Project }) {
+export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRepositoryLink?: (name: string) => void }) {
   const { search } = useRoute();
   const ws = live.ws?.id;
   const liveMode = isLive();
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: p.id } : undefined), [ws, p.id]);
 
-  const ownThreads = useWorkspaceThreads(liveMode ? ws : undefined, true, p.id);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const ownThreads = useWorkspaceThreads(liveMode ? ws : undefined, true, p.id, liveMode ? D().me : undefined);
   const projectThreads = useMemo(
     () =>
       (ownThreads.data ?? [])
         .filter((t) => t.project_id === p.id)
         .slice()
-        .sort((a, b) => ms(b.updated_at) - ms(a.updated_at)),
+        .sort((a, b) => Number(b.is_primary ?? false) - Number(a.is_primary ?? false) || ms(b.updated_at) - ms(a.updated_at)),
     [ownThreads.data, p.id],
   );
   const demoThreads = useMemo(
@@ -83,23 +79,14 @@ export function ProjectConversation({ p }: { p: Project }) {
   );
 
   const urlThread = search.get("thread");
-  const isNewDraft = urlThread === "new";
-  const defaultThreadId = liveMode ? (projectThreads[0]?.thread_id ?? null) : (demoThreads[0]?.id ?? null);
-  const [pinnedSelection, setPinnedSelection] = useState<{ projectId: string; threadId: string } | null>(null);
-  const pinnedThreadId = pinnedSelection?.projectId === p.id ? pinnedSelection.threadId : null;
-  const validPinnedThreadId =
-    pinnedThreadId && (liveMode ? projectThreads.some((t) => t.thread_id === pinnedThreadId) : demoThreads.some((t) => t.id === pinnedThreadId))
-      ? pinnedThreadId
-      : null;
+  const primaryThreadId = liveMode ? (projectThreads.find((thread) => thread.is_primary)?.thread_id ?? null) : (demoThreads.at(-1)?.id ?? null);
+  const newDraft = liveMode && urlThread === "new";
+  const activeThreadId = newDraft ? null : urlThread && urlThread !== "new" ? urlThread : primaryThreadId;
+  const activeChat = projectThreads.find((thread) => thread.thread_id === activeThreadId);
+  const canChat = liveMode && allowed("agents:chat");
 
-  useEffect(() => {
-    if (urlThread || validPinnedThreadId || !defaultThreadId) return;
-    setPinnedSelection({ projectId: p.id, threadId: defaultThreadId });
-  }, [p.id, urlThread, validPinnedThreadId, defaultThreadId]);
-
-  const activeThreadId = isNewDraft ? null : (urlThread ?? validPinnedThreadId ?? defaultThreadId);
-
-  const codingSessionsData = useCodingSessions(ws, liveMode).data;
+  const codingSessions = useCodingSessions(ws, liveMode);
+  const codingSessionsData = codingSessions.data;
   const projectSessions = useMemo(
     () => (codingSessionsData ?? []).filter((c) => c.project_id === p.id).sort((a, b) => ms(b.updated_at) - ms(a.updated_at)),
     [codingSessionsData, p.id],
@@ -120,19 +107,14 @@ export function ProjectConversation({ p }: { p: Project }) {
       ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status) ||
       (s.status === "pr_opened" && s.pr_state === "open"),
   );
-  const unifiedRuns = useThreadUnifiedRuns(
-    liveMode && p.unifiedConversation ? scope : undefined,
-    activeThreadId,
-    Boolean(liveMode && p.unifiedConversation && activeThreadId),
-    linkedCodingActive,
-  );
-  const activeEscalations = unifiedRuns.data?.active_escalations ?? [];
-  const fallbackSessionId = threadSessions[0]?.session_id ?? projectSessions[0]?.session_id ?? null;
-  const inspectedSession = p.unifiedConversation ? (projectSessions.find((s) => s.session_id === (urlCodingId || fallbackSessionId)) ?? null) : null;
-  const panes = useMemo(
-    () => (p.unifiedConversation && inspectedSession ? paneList(search.get("panel") ?? (search.has("file") ? "files" : null), panesCatalog) : []),
-    [p.unifiedConversation, inspectedSession, search, panesCatalog],
-  );
+  const unifiedRuns = useThreadUnifiedRuns(liveMode ? scope : undefined, activeThreadId, Boolean(liveMode && activeThreadId), linkedCodingActive);
+  const [workingWithKaiId, setWorkingWithKaiId] = useState<string | null>(null);
+  const kaiDialogTrigger = useRef<HTMLElement | null>(null);
+  const canWorkWithKai = canChat && activeChat?.can_resume === true && allowed("agents:code");
+  const workingWithKai = canWorkWithKai ? (threadSessions.find((session) => session.session_id === workingWithKaiId) ?? null) : null;
+  const fallbackSessionId = threadSessions[0]?.session_id ?? null;
+  const inspectedSession = projectSessions.find((s) => s.session_id === (urlCodingId || fallbackSessionId)) ?? null;
+  const panes = useMemo(() => paneList(search.get("panel") ?? (search.has("file") ? "files" : null), panesCatalog), [search, panesCatalog]);
   const [activePane, setActivePane] = useActivePane(panes);
 
   const updatePanelUrl = (sessionId: string | null, nextPanes: CodingPaneId[], extra: Record<string, string> = {}) => {
@@ -140,12 +122,9 @@ export function ProjectConversation({ p }: { p: Project }) {
     for (const key of !nextPanes.length || Object.keys(extra).length ? ["panel", "file", "line", "turn", "ref"] : ["panel"]) {
       query.delete(key);
     }
-    if (nextPanes.length && sessionId) {
-      query.set("coding", sessionId);
-      query.set("panel", nextPanes.join(","));
-    } else {
-      query.delete("coding");
-    }
+    if (nextPanes.length) query.set("panel", nextPanes.join(","));
+    if (nextPanes.length && sessionId) query.set("coding", sessionId);
+    else query.delete("coding");
     for (const [key, value] of Object.entries(extra)) query.set(key, value);
     go("project", { id: p.key, tab: "conversation" }, { replace: true, search: query.toString() });
   };
@@ -163,33 +142,29 @@ export function ProjectConversation({ p }: { p: Project }) {
   };
 
   const addPane = (view: CodingView) => {
-    if (!inspectedSession) return;
     const id = newCodingPane(view, panes);
     setActivePane(id);
-    if (!panes.includes(id)) updatePanelUrl(inspectedSession.session_id, [...panes, id]);
+    if (!panes.includes(id)) updatePanelUrl(urlCodingId, [...panes, id]);
   };
 
-  const closePane = (view: CodingPaneId) => {
-    if (!inspectedSession) return;
+  const closePane = (view: CodingPaneId) =>
     updatePanelUrl(
-      inspectedSession.session_id,
+      urlCodingId,
       panes.filter((v) => v !== view),
     );
-  };
+  const closeAllPanes = () => updatePanelUrl(null, []);
 
-  const closeAllPanes = () => updatePanelUrl(inspectedSession?.session_id ?? null, []);
-
-  const sessionsRef = useRef({ projectSessions, openInspect });
-  sessionsRef.current = { projectSessions, openInspect };
+  const sessionsRef = useRef({ projectSessions, openInspect, dialogId: workingWithKai?.session_id });
+  sessionsRef.current = { projectSessions, openInspect, dialogId: workingWithKai?.session_id };
   useEffect(() => {
-    if (!p.unifiedConversation) return;
     return desktopBrowser()?.onKai((request) => {
+      if (sessionsRef.current.dialogId === request.sessionId) return; // The dialog owns its Browser pane.
       const target = sessionsRef.current.projectSessions.find((s) => s.session_id === request.sessionId);
       if (target) sessionsRef.current.openInspect(target, "browser");
     });
-  }, [p.unifiedConversation]);
+  }, []);
 
-  const [mode, setMode] = useState<WorkMode>("discuss");
+  const [mode, setMode] = useState<WorkMode>(() => (search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : "discuss"));
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const [chosenModel, setModel] = useState<string | null>(null);
 
@@ -199,121 +174,186 @@ export function ProjectConversation({ p }: { p: Project }) {
     : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
   const model = modelOptions.find(([id]) => id === chosenModel)?.[0] ?? modelOptions[0]?.[0] ?? "";
   const send = useSendMessage(scope);
+  const suggestionScope = canChat && model && !activeThreadId ? scope : undefined;
+  const suggestions = useProjectSuggestions(suggestionScope, D().me);
 
   const openThread = (threadId: string) => {
-    setPinnedSelection(threadId === "new" ? null : { projectId: p.id, threadId });
-    go("project", { id: p.key, tab: "conversation" }, { search: `thread=${threadId}` });
+    // Keep the dock open, but never carry a previous chat’s session, turn or file into another chat.
+    const query = new URLSearchParams({ thread: threadId });
+    if (panes.length) query.set("panel", panes.join(","));
+    go("project", { id: p.key, tab: "conversation" }, { search: query.toString() });
   };
 
-  const startBrief = (text: string, agent: string) => {
-    if (!liveMode) return;
-    return send
-      .mutateAsync({
+  const starting = useRef(false);
+  const startBrief = async (text: string, agent: string) => {
+    if (!canChat || starting.current) return;
+    starting.current = true;
+    try {
+      const run = await send.mutateAsync({
         message: text,
         threadId: null,
+        newThread: newDraft,
         agent: agent as AgentId,
         model: model || null,
         workMode: mode,
         approvalMode: approval,
-      })
-      .then((run) => openThread(run.thread_id));
+      });
+      openThread(run.thread_id);
+    } finally {
+      starting.current = false;
+    }
   };
 
-  if (liveMode && !urlThread && ownThreads.isLoading) {
+  const newChat = canChat && activeThreadId && (
+    <ActionButton
+      className="btn btn-xs btn-ghost"
+      onClick={() => {
+        setMode("discuss");
+        setModel(null);
+        setApproval(defaultApproval());
+        openThread("new");
+      }}
+    >
+      <Ic n="plus" s={13} />
+      New chat
+    </ActionButton>
+  );
+
+  if (liveMode && ownThreads.isLoading) {
     return <Pending text="Loading project conversation…" loading />;
   }
 
-  const threadPicker =
-    liveMode && projectThreads.length > 0 ? (
-      <SelectField
-        size="sm"
-        aria-label="Conversation history"
-        value={activeThreadId ?? "new"}
-        onValueChange={(value) => openThread(value)}
-        options={[
-          ...projectThreads.map((t) => ({
-            value: t.thread_id,
-            label: t.waiting ? `${t.title} · waiting` : t.title,
-          })),
-          { value: "new", label: "New brief…" },
-        ]}
-      />
-    ) : !liveMode && demoThreads.length > 0 ? (
-      <SelectField
-        size="sm"
-        aria-label="Conversation history"
-        value={activeThreadId ?? "new"}
-        onValueChange={(value) => openThread(value)}
-        options={[...demoThreads.map((t) => ({ value: t.id, label: t.title })), { value: "new", label: "New brief…" }]}
-      />
-    ) : null;
+  if (liveMode && ownThreads.isError && !ownThreads.data && (!urlThread || urlThread === "new")) {
+    return (
+      <div className="row" role="alert">
+        Couldn’t load the project conversation.
+        <ActionButton className="btn btn-xs btn-ghost" onClick={() => void ownThreads.refetch()}>
+          Retry
+        </ActionButton>
+      </div>
+    );
+  }
 
-  const inspectToggle =
-    p.unifiedConversation && inspectedSession ? (
-      <ActionButton
-        className={`cs-view cs-pane-toggle ${panes.length ? "on" : ""}`}
-        onClick={() => (panes.length ? closeAllPanes() : openInspect(inspectedSession, "changes"))}
-        aria-pressed={panes.length > 0}
-        aria-label={panes.length ? "Hide inspection panel" : "Show inspection panel"}
-        data-tip={panes.length ? "Hide panel" : "Show panel"}
-      >
-        <Ic n="panel-right" s={16} />
-      </ActionButton>
-    ) : null;
+  const historyItems = liveMode
+    ? projectThreads.map((t) => ({ value: t.thread_id, label: t.title, archived: !t.can_resume }))
+    : demoThreads.map((t) => ({ value: t.id, label: t.title, archived: false }));
+  const threadHistory = (
+    <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
+      <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Chat history</PopoverTrigger>
+      <PopoverPopup aria-label="Chat history" align="start" className="session-tab-popup">
+        {liveMode && ownThreads.isError && !ownThreads.data ? (
+          <div className="session-list-empty">
+            Couldn’t load chat history.
+            <ActionButton className="btn btn-xs btn-ghost" onClick={() => void ownThreads.refetch()}>
+              Retry
+            </ActionButton>
+          </div>
+        ) : historyItems.length === 0 ? (
+          <p className="session-list-empty">No chats in this project yet.</p>
+        ) : (
+          <div className="chat-list">
+            {historyItems.map((item) => (
+              <ActionButton
+                key={item.value}
+                className="sitem"
+                aria-current={activeThreadId === item.value ? "page" : undefined}
+                onClick={() => {
+                  setHistoryOpen(false);
+                  openThread(item.value);
+                }}
+              >
+                {item.label}
+              </ActionButton>
+            ))}
+          </div>
+        )}
+      </PopoverPopup>
+    </Popover>
+  );
+
+  const inspectorOpen = panes.length > 0;
+  const inspectToggle = (
+    <ActionButton
+      className={`cs-view cs-pane-toggle ${inspectorOpen ? "on" : ""}`}
+      onClick={() => {
+        if (inspectorOpen) closeAllPanes();
+        else if (inspectedSession) openInspect(inspectedSession, "changes");
+        else updatePanelUrl(null, ["changes"]);
+      }}
+      aria-pressed={inspectorOpen}
+      aria-label={inspectorOpen ? "Hide work panel" : "Show work panel"}
+      data-tip={inspectorOpen ? "Hide work panel" : "Show work panel"}
+    >
+      <Ic n="square-padding-right" s={16} />
+    </ActionButton>
+  );
+
+  const focusRun = (run: ThreadRun) => {
+    const session = run.session_id && threadSessions.find((item) => item.session_id === run.session_id);
+    const target =
+      (session && document.getElementById(threadCodingAnchor(session.session_id))) ||
+      document.getElementById(threadRunAnchor(run.run_id)) ||
+      document.getElementById(threadRunAnchor(run.parent_run_id ?? run.run_id));
+    if (target) {
+      requestAnimationFrame(() => {
+        if (target.hasAttribute("data-specialist-task")) {
+          target.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+        }
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "nearest" });
+      });
+    } else if (session) {
+      // If an older coding turn isn't in the message window, its work still opens here.
+      openInspect(session, "changes", { turn: run.run_id });
+    }
+  };
+  const threadAgents = (
+    <ThreadAgentsPanel
+      key={activeThreadId ?? p.id}
+      activity={unifiedRuns.data?.thread_id === activeThreadId ? unifiedRuns.data : undefined}
+      loading={unifiedRuns.isLoading}
+      failed={unifiedRuns.isError}
+      onRetry={() => void unifiedRuns.refetch()}
+      onSelect={focusRun}
+    />
+  );
 
   const otherCodingSection =
     otherSessions.length > 0 ? (
-      <div className="project-other-coding" style={{ marginTop: 12 }}>
-        <div className="faint" style={{ fontSize: 12, marginBottom: 6 }}>
-          Other coding runs in {p.name}
-        </div>
+      <details className="project-other-coding" style={{ marginTop: 12 }}>
+        <summary className="faint" style={{ fontSize: 12, marginBottom: 6 }}>
+          Past coding sessions ({otherSessions.length})
+        </summary>
         {otherSessions.map((c) => (
           <EmbeddedCodingRunCard
             key={c.session_id}
             cs={c}
-            onInspect={p.unifiedConversation ? openInspect : undefined}
+            onInspect={openInspect}
             inspected={panes.length > 0 && inspectedSession?.session_id === c.session_id}
           />
         ))}
-      </div>
+      </details>
     ) : null;
 
   const content = !activeThreadId ? (
     <div className="project-conv-shell">
-      <div className="project-conv-top row" style={{ gap: 8 }}>
-        {threadPicker}
-        <InlineCodingLauncher workspaceId={ws} projectId={p.id} threadId={null} />
+      <div className="row project-chat-toolbar">
+        {threadHistory}
         <span className="sp" />
-        {isNewDraft && (projectThreads[0] ?? demoThreads[0]) && (
-          <ActionButton className="btn btn-xs btn-ghost" onClick={() => openThread(projectThreads[0]?.thread_id ?? demoThreads[0]!.id)}>
-            Back to primary conversation
-          </ActionButton>
-        )}
+        {newChat}
+        {threadAgents}
         {inspectToggle}
       </div>
       {otherCodingSection}
-      <div className="conv new-conversation">
+      <div className="conv new-conversation project-code-chat">
         <div className="ns">
           <div className="ns-mid">
             <h2 className="ns-title">Brief Nova on {p.name}</h2>
           </div>
           <div className="ns-bottom">
-            <Suggestions
-              className="mb-3 justify-center"
-              items={PROJECT_SUGGESTIONS.map(([i, s]) => ({
-                key: s!,
-                value: s!,
-                content: (
-                  <>
-                    <Ic n={i!} s={13} />
-                    {s}
-                  </>
-                ),
-              }))}
-              onSelect={(value) => void startBrief(value, "auto")}
-            />
             <ConversationComposer
-              placeholder={`Ask anything about ${p.name}`}
+              codeLayout
+              placeholder={`Ask Nova about ${p.name}`}
               agent="auto"
               model={model}
               setModel={setModel}
@@ -325,8 +365,11 @@ export function ProjectConversation({ p }: { p: Project }) {
               approval={approval}
               setApproval={setApproval}
               onSend={startBrief}
+              suggestions={suggestionScope ? suggestions.data?.prompts : undefined}
+              onRepositoryLink={onRepositoryLink}
               autoFocus
-              draftOnly={!liveMode}
+              draftOnly={!canChat}
+              initial={search.get("q") ?? undefined}
             />
           </div>
         </div>
@@ -334,8 +377,12 @@ export function ProjectConversation({ p }: { p: Project }) {
     </div>
   ) : !liveMode ? (
     <div className="project-conv-shell">
-      <div className="project-conv-top row" style={{ gap: 8 }}>
-        {threadPicker}
+      <div className="row project-chat-toolbar">
+        {threadHistory}
+        <span className="sp" />
+        {newChat}
+        {threadAgents}
+        {inspectToggle}
       </div>
       <DemoConversation id={activeThreadId} embeddedInProject />
     </div>
@@ -346,29 +393,31 @@ export function ProjectConversation({ p }: { p: Project }) {
         id={activeThreadId}
         projectId={p.id}
         embeddedInProject
-        onInspectCoding={p.unifiedConversation ? openInspect : undefined}
+        readOnly={!canChat || activeChat?.can_resume === false || (ownThreads.isError && !ownThreads.data)}
+        singleProjectThread
+        onRepositoryLink={onRepositoryLink}
+        initialDraft={search.get("q") ?? undefined}
+        initialMode={search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : undefined}
+        onInspectCoding={openInspect}
+        kaiDialogSessionId={workingWithKai?.session_id}
+        onWorkWithKai={
+          canWorkWithKai
+            ? (session) => {
+                kaiDialogTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setWorkingWithKaiId(session.session_id);
+              }
+            : undefined
+        }
         inspectedCodingSessionId={panes.length > 0 ? inspectedSession?.session_id : null}
         headerExtra={
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            {threadPicker}
-            {p.unifiedConversation && activeEscalations.length > 0 && (
-              <span className="pill" data-testid="unified-escalation-badge">
-                {activeEscalations.length === 1 ? "1 needs attention" : `${activeEscalations.length} need attention`}
-              </span>
-            )}
-            <ActionButton className="btn btn-xs btn-ghost" onClick={() => openThread("new")}>
-              <Ic n="plus" s={12} />
-              New brief
-            </ActionButton>
-            {inspectToggle}
+          <div className="row project-chat-toolbar-start">
+            {threadHistory}
+            {newChat}
           </div>
         }
-        betweenMessagesAndComposer={
-          <>
-            <InlineCodingLauncher workspaceId={ws} projectId={p.id} threadId={activeThreadId} />
-            {otherCodingSection}
-          </>
-        }
+        headerActions={inspectToggle}
+        participantsControl={threadAgents}
+        betweenMessagesAndComposer={otherCodingSection}
       />
     </div>
   );
@@ -376,10 +425,40 @@ export function ProjectConversation({ p }: { p: Project }) {
   return (
     <div className="project-conv-layout">
       <div className="project-conv-main">{content}</div>
-      {p.unifiedConversation && inspectedSession && panes.length > 0 && (
+      <Dialog open={!!workingWithKai} onOpenChange={(open) => !open && setWorkingWithKaiId(null)}>
+        {workingWithKai && (
+          <DialogContent
+            className="project-kai-dialog"
+            onCloseAutoFocus={(event) => {
+              if (kaiDialogTrigger.current?.isConnected) {
+                event.preventDefault();
+                kaiDialogTrigger.current.focus();
+              }
+            }}
+          >
+            <DialogHeader className="project-kai-dialog-head text-left">
+              <DialogTitle>Work with Kai</DialogTitle>
+              <DialogDescription>{workingWithKai.title || workingWithKai.issue_title || "Coding session"}</DialogDescription>
+            </DialogHeader>
+            <div className="project-kai-dialog-body">
+              <Session key={workingWithKai.session_id} cs={workingWithKai} inProjectDialog />
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
+      {inspectorOpen && (
         <CodingPanes
           scope={scope}
           cs={inspectedSession}
+          emptyMessage={
+            codingSessions.isLoading
+              ? "Loading coding sessions…"
+              : codingSessions.isError
+                ? "Couldn’t load coding sessions."
+                : urlCodingId
+                  ? "This session is unavailable here."
+                  : undefined
+          }
           active={activePane}
           views={panes}
           items={panesCatalog}

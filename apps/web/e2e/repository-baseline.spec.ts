@@ -82,7 +82,12 @@ test("baseline reviews retain drafts, retry safely and require a fresh acknowled
     if (request.method() === "POST" && request.url().endsWith("/agent/runs")) modelCalls.push(request.url());
   });
   await page.goto(`/w/${slug}/p/BASE/overview`);
-  await page.getByRole("button", { name: "Review repository baseline", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Repository baseline", exact: true })).toHaveCount(0);
+  const readiness = page.getByRole("region", { name: "Project readiness", exact: true });
+  await readiness.getByText("Readiness details", { exact: true }).click();
+  // An unlinked baseline is optional and stays out of the remaining setup steps.
+  await readiness.getByText(/Completed and optional checks/).click();
+  await readiness.getByRole("link", { name: "Open repository coverage", exact: true }).click();
   await expect(page).toHaveURL(/knowledge\?view=coverage/);
   const panel = page.getByRole("region", { name: "Repository baseline", exact: true });
   await expect(panel).toContainText("Not yet confirmed by a person");

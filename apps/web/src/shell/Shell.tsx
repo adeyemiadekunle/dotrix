@@ -293,7 +293,7 @@ function Sidebar() {
           </button>
           {sideCollapsed() ? (
             <button className="ibtn ibtn-sm side-expand-btn" onClick={toggleSide} data-tip="Expand sidebar  [" data-tip-pos="right" aria-label="Expand sidebar">
-              <Ic n="panel-left" s={15} />
+              <Ic n="square-padding-left" s={15} />
             </button>
           ) : (
             // In the drawer (narrow screens) it closes the drawer; collapsing to icons is for wide screens.
@@ -303,7 +303,7 @@ function Sidebar() {
               data-tip={narrow() ? "Close menu" : "Collapse sidebar  ["}
               aria-label={narrow() ? "Close menu" : "Collapse sidebar"}
             >
-              <Ic n="panel-left" s={15} />
+              <Ic n="square-padding-left" s={15} />
             </button>
           )}
         </div>
@@ -312,8 +312,6 @@ function Sidebar() {
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
-        <SItem route="chat" label="Chat" icon="message-square" />
-        <SItem route="codes" label="Code" icon="code" />
         <SItem route="projects" label="Projects" icon="folder-kanban" />
         <SItem route="activity" label="Activity" icon="activity" />
         <SItem route="skills" label="Skills" icon="scroll-text" />
@@ -336,8 +334,8 @@ function Sidebar() {
                   className={`sitem ${on ? "on" : ""}`}
                   role="link"
                   tabIndex={0}
-                  onClick={() => go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
-                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
+                  onClick={() => go("project", { id: p.key })}
+                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key })}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     openPop(e.currentTarget, "ctx", { ctx: "project", id: p.id });
@@ -346,16 +344,7 @@ function Sidebar() {
                   data-tip-pos="right"
                   aria-label={sideCollapsed() ? p.name : undefined}
                 >
-                  <span
-                    className="pico"
-                    style={css({ "--c": pColor(p) })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      u.expanded[p.id] = !open;
-                      rerender();
-                    }}
-                    aria-label="Toggle sub-pages"
-                  >
+                  <span className="pico" style={css({ "--c": pColor(p) })} aria-hidden="true">
                     <Ic n={p.icon} s={12} />
                   </span>
                   <span className="trunc">{p.name}</span>
@@ -397,7 +386,7 @@ function Sidebar() {
                 <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
                   {(
                     [
-                      ...(p.unifiedConversation ? ([["conversation", "Conversation", "message-square"]] as const) : []),
+                      ["conversation", "Chat", "messages-square"],
                       ["board", "Board", "square-kanban"],
                       ["list", "List", "list"],
                       ["knowledge", "Knowledge", "book-open"],
@@ -476,7 +465,7 @@ function Crumbs() {
       out.push(
         c(
           p.name,
-          () => go("project", { id: p.key, tab: "overview" }),
+          () => go("project", { id: p.key }),
           true,
           <span
             className="pico"

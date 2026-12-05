@@ -3,7 +3,11 @@ from __future__ import annotations
 
 import uuid
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import pytest
+
+from dotrix_backend.core.errors import Conflict
 from dotrix_backend.modules.intelligence.agents.schemas import ThreadCompactRequest
 from dotrix_backend.modules.intelligence.agents.service import AgentService, compact_thread_summary
 from dotrix_backend.modules.workspace.workspaces.models import Role
@@ -54,7 +58,7 @@ async def test_compact_thread_starts_fresh_thread_with_new_model() -> None:
     service._check_thread = fake_check  # type: ignore[method-assign]
     service.start_run = fake_start  # type: ignore[method-assign]
     access = SimpleNamespace(
-        project=SimpleNamespace(id=uuid.uuid4(), model="anthropic:claude-sonnet-4-6"),
+        project=SimpleNamespace(id=uuid.uuid4(), model="anthropic:claude-sonnet-4-6", unified_conversation=False),
         member=SimpleNamespace(user_id=uuid.uuid4(), role=Role.OWNER),
     )
     out = await service.compact_thread(
@@ -64,3 +68,17 @@ async def test_compact_thread_starts_fresh_thread_with_new_model() -> None:
     assert captured["data"].model == "openai:gpt-5.4"
     assert captured["title"] == "API auth design (compacted)"
     assert "How should we design OAuth?" in captured["data"].message
+
+
+async def test_compact_thread_rejects_unified_project_chat() -> None:
+    service = AgentService.__new__(AgentService)
+    service._check_thread = AsyncMock()  # type: ignore[method-assign]
+    start_run = AsyncMock()
+    service.start_run = start_run  # type: ignore[method-assign]
+    access = SimpleNamespace(
+        project=SimpleNamespace(id=uuid.uuid4(), unified_conversation=True),
+        member=SimpleNamespace(user_id=uuid.uuid4(), role=Role.OWNER),
+    )
+    with pytest.raises(Conflict, match="Compaction is disabled for Project Chat"):
+        await service.compact_thread(access, uuid.uuid4(), ThreadCompactRequest())  # type: ignore[arg-type]
+    start_run.assert_not_awaited()

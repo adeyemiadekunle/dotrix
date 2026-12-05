@@ -21,8 +21,9 @@ class RunCreate(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     thread_id: uuid.UUID | None = Field(
         default=None,
-        description="Continue a conversation. Omit to start a new thread.",
+        description="Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread.",
     )
+    new_thread: bool = Field(default=False, description="Start a separate private Project Chat; do not include a thread ID")
     agent: AgentChoice = Field(
         default="auto",
         description="`auto` lets Nova advise and coordinate, or name a built-in specialist to involve. "
@@ -32,9 +33,9 @@ class RunCreate(BaseModel):
     model: str | None = Field(
         default=None,
         max_length=100,
-        description="For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; "
-        "available through your connected provider). Fixed for the conversation. Omit to use your preference "
-        "or the project default.",
+        description="The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your "
+        "connected provider). FX project chat can switch between turns without changing threads. "
+        "Omit to keep the last model or use your preference or the project default on the first turn.",
     )
     chat_runtime: ChatRuntime | None = Field(
         default=None,
@@ -144,6 +145,8 @@ class WorkspaceThread(BaseModel):
     kind: str = Field(description="`chat`, or `briefing` for a summary the platform wrote")
     updated_at: datetime
     waiting: bool = Field(description="A run in it waits for a decision")
+    is_primary: bool = Field(default=False, description="The viewer's home on a project-scoped list")
+    can_resume: bool = Field(default=False, description="A private FX project chat the viewer can keep using")
 
 
 class AgentRunCount(BaseModel):
@@ -349,6 +352,7 @@ class AgentRunRead(BaseModel):
         default=None, description="The conversation's title; set on the first run of a thread"
     )
     reply: str | None
+    has_trace: bool = Field(default=False, description="Whether this run has kept activity or thinking events")
     error: str | None
     error_kind: str | None = Field(
         default=None, description="`model_limit`: it stopped at its model's limit; `interrupted`: its worker stopped "

@@ -120,6 +120,71 @@ async def test_workspace_conversations(project, db_client: AsyncClient, agent_sc
     assert len((await db_client.get(f"{ws}/threads", headers=ada.headers)).json()) == 2  # not Bob's
 
 
+async def test_project_home_is_private_resumable_and_stable(
+    project, db_client: AsyncClient, db_session, agent_script, signup, add_member,
+) -> None:
+    from sqlalchemy import update
+
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, ChatRuntime
+
+    ada, team, base = await project()
+    ws = f"/v1/workspaces/{team['id']}"
+    project_id = base.rsplit("/", 1)[1]
+    bob = await signup(email="home-bob@example.com")
+    await add_member(team["id"], bob.id, Role.MEMBER)
+    agent_script.say("Legacy.", "Home.", "Recent.", "Bob's.", "Another.", "Out of scope.")
+    legacy = await run(db_client, base, ada.headers, "Historical DeepAgents")
+    home = await run(db_client, base, ada.headers, "Ada's home")
+    recent = await run(db_client, base, ada.headers, "Ada's newer brief")
+    bob_home = await run(db_client, base, bob.headers, "Bob's home")
+    other = (await db_client.post(
+        f"{ws}/projects", json={"key": "OTH", "name": "Other"}, headers=ada.headers,
+    )).json()
+    cross_project = await run(db_client, f"{ws}/projects/{other['id']}", ada.headers, "Other home")
+    ids = [uuid.UUID(r["id"]) for r in (home, recent, bob_home, cross_project)]
+    # The scripted fixture uses historical DeepAgents. Retag the target rows after execution
+    # to exercise the project home selector without using any external model.
+    await db_session.execute(update(AgentRun).where(AgentRun.id.in_(ids)).values(chat_runtime=ChatRuntime.FX))
+    await db_session.commit()
+
+    response = await db_client.get(f"{ws}/threads", params={"project_id": project_id}, headers=ada.headers)
+    assert response.status_code == 200, response.text
+    assert [(t["thread_id"], t["is_primary"]) for t in response.json()] == [
+        (home["thread_id"], True), (recent["thread_id"], False), (legacy["thread_id"], False),
+    ]
+    assert [t["can_resume"] for t in response.json()] == [True, True, False]
+    await db_client.patch(base, json={"unified_conversation": True}, headers=ada.headers)
+    cross_user = await db_client.post(
+        f"{base}/agent/runs", json={"message": "Not mine", "thread_id": bob_home["thread_id"]}, headers=ada.headers,
+    )
+    assert cross_user.status_code == 404
+    archived = await db_client.post(
+        f"{base}/agent/runs", json={"message": "Old runtime", "thread_id": legacy["thread_id"]}, headers=ada.headers,
+    )
+    assert archived.status_code == 409
+    conflicting = await db_client.post(
+        f"{base}/agent/runs",
+        json={"message": "Ambiguous start", "thread_id": home["thread_id"], "new_thread": True}, headers=ada.headers,
+    )
+    assert conflicting.status_code == 422
+
+    # A tight history cap must not push the home out of the response.
+    limited = (await db_client.get(
+        f"{ws}/threads", params={"project_id": project_id, "limit": 1}, headers=ada.headers,
+    )).json()
+    assert [t["thread_id"] for t in limited] == [home["thread_id"]]
+    owned = (await db_client.get(f"{ws}/threads", params={"project_id": project_id}, headers=bob.headers)).json()
+    assert [(t["thread_id"], t["is_primary"]) for t in owned] == [(bob_home["thread_id"], True)]
+    assert (await db_client.get(
+        f"{base}/agent/runs", params={"thread_id": legacy["thread_id"]}, headers=ada.headers,
+    )).json()[0]["id"] == legacy["id"]
+    workspace = (await db_client.get(f"{ws}/threads", headers=ada.headers)).json()
+    assert workspace[0]["thread_id"] == cross_project["thread_id"]
+    assert not any(t["is_primary"] for t in workspace)
+    await db_client.patch(base, json={"access": "restricted"}, headers=ada.headers)
+    assert (await db_client.get(f"{ws}/threads", params={"project_id": project_id}, headers=bob.headers)).json() == []
+
+
 async def test_workspace_agent_usage(project, db_client: AsyncClient, agent_script, signup, add_member) -> None:
     ada, team, base = await project()
     ws = f"/v1/workspaces/{team['id']}"
@@ -187,6 +252,30 @@ async def test_thinking_alone_is_not_a_reply(project, db_client: AsyncClient, ag
     )
     done = await run(db_client, base, ada.headers, "Summarise")
     assert done["reply"] == "Here's the summary."
+
+
+async def test_thread_trace_present_only_for_kept_steps(project, db_client, db_session, agent_script) -> None:
+    from dotrix_backend.modules.intelligence.agents.events import add_event
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunEventKind
+
+    ada, _, base = await project()
+    agent_script.say("A plain answer.")
+    done = await run(db_client, base, ada.headers, "A plain question")
+    run_url = f"{base}/agent/runs/{done['id']}"
+    thread_url = f"{base}/agent/runs?thread_id={done['thread_id']}"
+    assert not (await db_client.get(run_url, headers=ada.headers)).json()["has_trace"]
+    assert not (await db_client.get(thread_url, headers=ada.headers)).json()[0]["has_trace"]
+    row = await db_session.get(AgentRun, uuid.UUID(done["id"]))
+    assert row is not None
+    await add_event(db_session, row, RunEventKind.ACTIVITY, {"label": "Read project overview"})
+    await db_session.commit()
+    assert (await db_client.get(run_url, headers=ada.headers)).json()["has_trace"]
+    assert (await db_client.get(thread_url, headers=ada.headers)).json()[0]["has_trace"]
+    saved = await db_client.get(f"{run_url}/events?trace_only=true", headers=ada.headers)
+    assert saved.status_code == 200, saved.text
+    assert [(event["kind"], event["data"]) for event in saved.json()["events"]] == [
+        ("activity", {"label": "Read project overview"}),
+    ]
 
 
 async def test_text_before_an_empty_final_turn_is_the_reply(

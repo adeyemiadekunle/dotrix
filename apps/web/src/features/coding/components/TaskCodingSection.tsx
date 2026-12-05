@@ -40,7 +40,14 @@ export function CodingSection({ t }: { t: Task }) {
   const start = () => {
     S.ui.pop = null;
     if (isLive()) {
-      go("codes", {}, { search: new URLSearchParams({ new: "1", issue: t.key }).toString() });
+      closeDrawer();
+      go(
+        "project",
+        { id: D().projects.find((project) => project.id === t.project)?.key ?? t.key.split("-")[0] },
+        {
+          search: new URLSearchParams({ mode: "build", q: `Work on issue ${t.key}` }).toString(),
+        },
+      );
       return;
     }
     if (!startCoding(t, "fx")) return;
@@ -67,7 +74,7 @@ export function CodingSection({ t }: { t: Task }) {
           {canStart && (
             <button className="btn btn-sm btn-ghost" onClick={start}>
               <Ic n="bot" s={13} />
-              Start coding
+              Ask Nova to build
             </button>
           )}
         </div>

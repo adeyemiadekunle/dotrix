@@ -7,7 +7,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useEffect } from "react";
 
 import { Ic } from "../core/icons";
-import { go } from "../core/nav";
+import { go, routeOf } from "../core/nav";
 import { presence, today, type Presence } from "../core/presence";
 import { D, S, demoRuntime, me, render } from "../data/store";
 import { Face } from "../ui/face";
@@ -19,9 +19,11 @@ function toggleAgents() {
   S.ui.agentsSheet = !S.ui.agentsSheet;
   render();
 }
-/** Chat and Codes already focus on active session/conversation surfaces, so keep the floating launcher off them
- * (the bell and corner notices still surface approvals waiting). */
-export const inSessionArea = () => /^\/w\/[^/]+\/(?:chat|codes)\/?$/.test(location.pathname);
+/** Keep the floating agent launcher off project Chat and the historical session views. */
+export const inSessionArea = () => {
+  const { route, params } = routeOf(location.pathname);
+  return route === "chat" || route === "codes" || (route === "project" && params.tab === "conversation");
+};
 export const agentsShown = () => !inSessionArea() && S.ui.agentsSheet;
 
 const LABEL: Record<Presence["state"], string> = { needs: "Needs you", working: "Working", blocked: "Blocked", idle: "Idle" };
@@ -34,7 +36,7 @@ function openWork(p: Presence) {
   }
   if (p.thread) go("chat", {}, { search: `thread=${p.thread}${p.project ? `&project=${p.project}` : ""}` });
   else if (p.session) go("codes", {}, { search: `session=${p.session}${p.review ? "&panel=review" : ""}` });
-  else go("chat", {}, { search: `new=1&agent=${p.id}` });
+  else go("projects");
 }
 
 function Row({ p }: { p: Presence }) {
@@ -160,7 +162,7 @@ export function AgentsPanel() {
         </button>
       </div>
       <div className="ap-body">
-        <p className="ap-team-note">7 built-in agents · {D().ws.kind === "team" ? "Tools for Chat and Codes" : "Nova leads your agent team"}</p>
+        <p className="ap-team-note">7 built-in agents · {D().ws.kind === "team" ? "Workspace activity" : "Nova leads your agent team"}</p>
         <Group title="Needs you" list={by(["needs", "blocked"])} />
         <Group title="Working" list={by(["working"])} />
         <Group title="Free" list={by(["idle"])} />

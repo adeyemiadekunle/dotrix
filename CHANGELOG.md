@@ -10,6 +10,8 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Changed
+- Give project Chat the Code transcript layout and a per-turn FX model picker. Old project conversation links now open at the canonical Chat URL.
+- Make one Nova conversation the home for each project viewer. Move new work out of standalone Chat and Code and keep older links readable.
 - Added an operator switch to pause new Nova-to-Kai handoffs without disabling direct Code or existing runs.
 - Routed older queued conversation and coding jobs through the durable run coordinator before execution. New worker jobs carry a dispatch reference.
 - Moved AgentScript and selected engine scenarios to the Kai runtime (`fx`), removed the legacy AgentScript adapter and the unused LangGraph SQLite checkpoint dependency, and added an opt-in Gemini streaming and tool-call smoke test.
