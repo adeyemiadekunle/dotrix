@@ -61,7 +61,8 @@ async def test_a_specialist_mention_keeps_nova_as_coordinator(project, db_client
     assert done["status"] == "completed" and done["agent"] == "auto"
     assert done["reply"] == "Three competitors ship multi-zone already."
     system = str(model.received[0][0].content)
-    assert "You are Nova" in system and "You're in the project's chat" in system
+    assert "You are Nova" in system and "with delegate_tasks" in system
+    assert "delegate_tasks" in model.tools_received[0]
     assert "involve research" in str(model.received[0][-1].content)
     assert [a["agent"] for a in done["breakdown"]["by_agent"]] == ["project-manager"]
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", headers=ada.headers)).json()
@@ -98,24 +99,29 @@ async def test_a_specialists_writes_are_its_own(project, db_client: AsyncClient,
 
 async def test_a_specialist_stays_in_its_folders(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
-    agent_script.say(
+    model = agent_script.say(
         tool_call("delegate_tasks", tasks=[{"key": "architecture", "agent": "research", "brief": "Change the architecture",
                                           "expected_result": "Report", "changes_project": True}]),
-        tool_call("write_file", file_path="/dotrix/architecture/overview.md", content="# Changed"),
-        "Couldn't change architecture.",
         "Research could not change architecture.",
     )
-    paused = (await send(db_client, base, ada.headers, "Change the architecture", agent="research")).json()
-    tasks = (await db_client.get(f"{base}/agent/runs/{paused['id']}/tasks", headers=ada.headers)).json()
+    specialist = agent_script.specialists_say(
+        tool_call("write_file", file_path="/dotrix/architecture/overview.md", content="# Changed"),
+        tool_call("submit_specialist_result", summary="Couldn't change architecture."),
+        "Couldn't change architecture.",
+    )
+    parent = (await send(db_client, base, ada.headers, "Change the architecture", agent="research")).json()
+    tasks = (await db_client.get(f"{base}/agent/runs/{parent['id']}/tasks", headers=ada.headers)).json()
+    assert len(tasks) == 1 and tasks[0]["agent"] == "research", tasks
     child = (await db_client.get(f"{base}/agent/runs/{tasks[0]['id']}", headers=ada.headers)).json()
-    done = (
-        await db_client.post(
-            f"{base}/agent/runs/{child['id']}/decisions",
-            json={"decisions": [{"approval_id": child["approvals"][0]["id"], "decision": "approve"}]},
-            headers=ada.headers,
-        )
-    ).json()
-    assert done["status"] == "completed"
+    assert child["status"] == "completed" and not child["approvals"], child
+    assert "write_file" in specialist.tools_received[0]
+    assert any(
+        "Permission denied" in str(message.content) and "/dotrix/architecture/overview.md" in str(message.content)
+        for request in specialist.received[1:]
+        for message in request
+        if message.type == "tool"
+    )
+    assert len(model.received) >= 2  # Nova received the specialist's result.
     overview = (await db_client.get(f"{base}/knowledge/files/architecture/overview.md", headers=ada.headers)).json()
     assert overview["content"] != "# Changed"  # research doesn't own architecture/, approved or not
 

@@ -93,7 +93,8 @@ async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
     name = f"dotrix_case_{uuid.uuid4().hex}"
     url = template.set(database=name).render_as_string(hide_password=False)
     await _admin(url, f'CREATE DATABASE "{name}" TEMPLATE "{template.database}"')
-    engine = create_async_engine(url)
+    # A test accidentally holding an open transaction must fail rather than hang CI.
+    engine = create_async_engine(url, connect_args={"server_settings": {"lock_timeout": "10s"}})
     try:
         yield engine
     finally:
