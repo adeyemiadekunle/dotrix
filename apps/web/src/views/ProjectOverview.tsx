@@ -209,7 +209,7 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
               <h2>Ask the agents</h2>
               <div className="acts">
                 <button className="btn btn-sm btn-secondary" onClick={() => go("project", { id: p.key })}>
-                  <Ic n="message-square" s={13} />
+                  <Ic n="messages-square" s={13} />
                   Ask in Chat
                 </button>
               </div>
@@ -223,7 +223,7 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
                     style={{ height: 32, fontSize: 13, cursor: "pointer" }}
                     onClick={() => go("project", { id: p.key }, { search: `thread=${t.id}` })}
                   >
-                    <Ic n="message-square" s={13} />
+                    <Ic n="messages-square" s={13} />
                     <span className="grow trunc">{t.title}</span>
                     <span className="faint" style={{ fontSize: 11.5 }}>
                       {ago(t.at)}

@@ -67,7 +67,7 @@ export function SessionTabs({
       <div ref={strip} className="session-tab-strip" role="navigation" aria-label={chat ? "Chat tabs" : "Code tabs"}>
         {(!activeId || !current) && (
           <span className="session-tab draft" aria-current="page">
-            <Ic n={chat ? "message-square" : "code"} s={14} />
+            <Ic n={chat ? "messages-square" : "code"} s={14} />
             {activeId ? (chat ? "Conversation" : "Session") : onNew ? newLabel : chat ? "Past conversations" : "Past coding sessions"}
           </span>
         )}
@@ -79,7 +79,7 @@ export function SessionTabs({
             title={tab.title}
             onClick={tab.id === activeId ? undefined : tab.onSelect}
           >
-            <Ic n={chat ? "message-square" : "code"} s={14} />
+            <Ic n={chat ? "messages-square" : "code"} s={14} />
             <span className="trunc">{tab.title}</span>
             {tab.waiting && <span className="sdot" aria-label="Waiting for a decision" />}
           </ActionButton>

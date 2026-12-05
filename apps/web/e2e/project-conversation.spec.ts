@@ -50,7 +50,11 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await page.keyboard.press("Escape");
 
   await expect(reply("What is the mobile release plan?")).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
+  const chatTab = page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true });
+  await expect(chatTab).toBeVisible();
+  await expect(chatTab.locator("svg path")).toHaveCount(2); // Two overlapping Lucide chat bubbles.
+  await expect(mainNav.getByRole("button", { name: /^(Expand|Collapse) sidebar$/ }).locator("svg path")).toHaveAttribute("d", "M7 16V8");
+  await expect(page.getByRole("button", { name: "Show work panel" }).locator("svg path")).toHaveAttribute("d", "M17 16V8");
   await expect(mainNav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(New brief|Start Kai run|Compact conversation)$/ })).toHaveCount(0);
   // The copy tooltip sits at the right edge of the chat header. Hovering it

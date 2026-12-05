@@ -144,7 +144,7 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
             <Empty icon="book-open" title="No documents yet" text="Upload files or create documents in Chat.">
               <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
                 <ActionButton className="btn btn-primary btn-sm" onClick={() => go("project", { id: p.key })}>
-                  <Ic n="message-square" s={13} />
+                  <Ic n="messages-square" s={13} />
                   Ask in Chat
                 </ActionButton>
                 <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("project", { id: p.key, tab: "knowledge" }, { search: "view=files" })}>

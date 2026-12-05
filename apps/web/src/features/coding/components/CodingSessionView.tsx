@@ -698,7 +698,7 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
             aria-label={panes.length ? "Hide the panes" : "Show the panes"}
             data-tip={panes.length ? "Hide panes" : "Show panes"}
           >
-            <Ic n="panel-right" s={16} />
+            <Ic n="square-padding-right" s={16} />
           </button>
         </SessionHeader>
         {shot && (

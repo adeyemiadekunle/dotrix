@@ -71,7 +71,7 @@ function commands(): (Item & { id: string })[] {
         run: toggleDark,
       },
       { id: "c-inv", name: "Invite member", icon: "user-plus", run: invite },
-      { id: "c-side", name: "Toggle sidebar", icon: "panel-left", kbd: "[", run: toggleSide },
+      { id: "c-side", name: "Toggle sidebar", icon: "square-padding-left", kbd: "[", run: toggleSide },
       { id: "c-keys", name: "Keyboard shortcuts", icon: "keyboard", kbd: "?", run: shortcuts },
       { id: "c-out", name: "Sign out", icon: "log-out", run: signOut },
     ] as (Item & { id: string })[]

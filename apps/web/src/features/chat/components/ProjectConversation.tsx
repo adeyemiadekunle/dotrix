@@ -284,7 +284,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       aria-label={inspectorOpen ? "Hide work panel" : "Show work panel"}
       data-tip={inspectorOpen ? "Hide work panel" : "Show work panel"}
     >
-      <Ic n="panel-right" s={16} />
+      <Ic n="square-padding-right" s={16} />
     </ActionButton>
   );
 

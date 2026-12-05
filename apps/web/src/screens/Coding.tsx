@@ -334,7 +334,7 @@ function DemoSession({ id }: { id: string }) {
             aria-label={showPanel ? "Hide the panes" : "Show the panes"}
             data-tip={showPanel ? "Hide panes" : "Show panes"}
           >
-            <Ic n="panel-right" s={16} />
+            <Ic n="square-padding-right" s={16} />
           </button>
         </SessionHeader>
         {detailsPop && (

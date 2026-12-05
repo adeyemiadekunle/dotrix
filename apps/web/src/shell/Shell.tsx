@@ -293,7 +293,7 @@ function Sidebar() {
           </button>
           {sideCollapsed() ? (
             <button className="ibtn ibtn-sm side-expand-btn" onClick={toggleSide} data-tip="Expand sidebar  [" data-tip-pos="right" aria-label="Expand sidebar">
-              <Ic n="panel-left" s={15} />
+              <Ic n="square-padding-left" s={15} />
             </button>
           ) : (
             // In the drawer (narrow screens) it closes the drawer; collapsing to icons is for wide screens.
@@ -303,7 +303,7 @@ function Sidebar() {
               data-tip={narrow() ? "Close menu" : "Collapse sidebar  ["}
               aria-label={narrow() ? "Close menu" : "Collapse sidebar"}
             >
-              <Ic n="panel-left" s={15} />
+              <Ic n="square-padding-left" s={15} />
             </button>
           )}
         </div>
@@ -386,7 +386,7 @@ function Sidebar() {
                 <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
                   {(
                     [
-                      ["conversation", "Chat", "message-square"],
+                      ["conversation", "Chat", "messages-square"],
                       ["board", "Board", "square-kanban"],
                       ["list", "List", "list"],
                       ["knowledge", "Knowledge", "book-open"],
