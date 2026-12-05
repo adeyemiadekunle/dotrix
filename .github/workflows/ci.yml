@@ -102,11 +102,12 @@ jobs:
         run: npm ci --prefix packages/engine/src/dotrix_engine/runtimes/fx_host
       - run: uv run ruff check apps packages
       - name: Test affected Python packages
+        timeout-minutes: 35
         env:
           PYTHON_TARGETS: ${{ needs.changes.outputs.python_targets }}
         run: |
           read -r -a targets <<< "$PYTHON_TARGETS"
-          uv run pytest "${targets[@]}"
+          uv run pytest -v -o faulthandler_timeout=90 "${targets[@]}"
       - name: fx delegation handoff
         if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
         run: node --test packages/engine/src/dotrix_engine/runtimes/fx_host/handoff.test.mjs

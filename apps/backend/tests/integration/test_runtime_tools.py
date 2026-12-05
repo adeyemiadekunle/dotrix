@@ -1353,7 +1353,11 @@ async def test_fx_nova_pilot_stops_returning_results_after_revocation(nova_pilot
             sessions, workspace_id=run.workspace_id, run_id=run.id, token=1, secrets=secrets, on_event=observe,
         ))
         try:
-            assert await asyncio.wait_for(asyncio.to_thread(started.wait), 15)
+            # Cancelling to_thread alone does not release the waiting executor thread.
+            if not await asyncio.to_thread(started.wait, 15):
+                if task.done():
+                    await task  # preserve the runtime's original startup error
+                pytest.fail("The FX model request did not start")
             async with sessions() as session:
                 if revoked == "membership":
                     await session.execute(update(Membership).where(Membership.workspace_id == run.workspace_id,
@@ -1387,7 +1391,11 @@ async def test_fx_nova_pilot_cancellation_does_not_silently_replay(nova_pilot_wo
             sessions, workspace_id=run.workspace_id, run_id=run.id, token=1, secrets=secrets,
         ))
         try:
-            assert await asyncio.wait_for(asyncio.to_thread(started.wait), 15)
+            # Cancelling to_thread alone does not release the waiting executor thread.
+            if not await asyncio.to_thread(started.wait, 15):
+                if task.done():
+                    await task  # preserve the runtime's original startup error
+                pytest.fail("The FX model request did not start")
             with pytest.raises(Conflict, match="already running"):
                 await fx_pilot.run_fx_nova_pilot(
                     sessions, workspace_id=run.workspace_id, run_id=run.id, token=1, secrets=secrets,

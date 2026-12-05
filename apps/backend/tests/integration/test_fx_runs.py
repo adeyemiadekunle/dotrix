@@ -512,7 +512,11 @@ async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_re
             run_id=ws_run.id, token=1, secrets=fx.secrets,
         ))
         try:
-            assert await asyncio.wait_for(asyncio.to_thread(started.wait), 15)
+            # Cancelling to_thread alone does not release the waiting executor thread.
+            if not await asyncio.to_thread(started.wait, 15):
+                if task.done():
+                    await task  # preserve the runtime's original startup error
+                pytest.fail("The FX model request did not start")
             async with fx.sessions() as session:
                 await session.execute(
                     update(Membership)
