@@ -12,6 +12,7 @@ import {
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -30,6 +31,7 @@ import {
   CodingPanes,
   EmbeddedCodingRunCard,
   SAMPLE_COMPOSER_MODELS,
+  Session,
   codingPaneType,
   newCodingPane,
   useActivePane,
@@ -106,6 +108,10 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       (s.status === "pr_opened" && s.pr_state === "open"),
   );
   const unifiedRuns = useThreadUnifiedRuns(liveMode ? scope : undefined, activeThreadId, Boolean(liveMode && activeThreadId), linkedCodingActive);
+  const [workingWithKaiId, setWorkingWithKaiId] = useState<string | null>(null);
+  const kaiDialogTrigger = useRef<HTMLElement | null>(null);
+  const canWorkWithKai = canChat && activeChat?.can_resume === true && allowed("agents:code");
+  const workingWithKai = canWorkWithKai ? (threadSessions.find((session) => session.session_id === workingWithKaiId) ?? null) : null;
   const fallbackSessionId = threadSessions[0]?.session_id ?? null;
   const inspectedSession = projectSessions.find((s) => s.session_id === (urlCodingId || fallbackSessionId)) ?? null;
   const panes = useMemo(() => paneList(search.get("panel") ?? (search.has("file") ? "files" : null), panesCatalog), [search, panesCatalog]);
@@ -152,10 +158,11 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
 
   const closeAllPanes = () => updatePanelUrl(inspectedSession?.session_id ?? null, []);
 
-  const sessionsRef = useRef({ projectSessions, openInspect });
-  sessionsRef.current = { projectSessions, openInspect };
+  const sessionsRef = useRef({ projectSessions, openInspect, dialogId: workingWithKai?.session_id });
+  sessionsRef.current = { projectSessions, openInspect, dialogId: workingWithKai?.session_id };
   useEffect(() => {
     return desktopBrowser()?.onKai((request) => {
+      if (sessionsRef.current.dialogId === request.sessionId) return; // The dialog owns its Browser pane.
       const target = sessionsRef.current.projectSessions.find((s) => s.session_id === request.sessionId);
       if (target) sessionsRef.current.openInspect(target, "browser");
     });
@@ -392,6 +399,15 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         initialDraft={search.get("q") ?? undefined}
         initialMode={search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : undefined}
         onInspectCoding={openInspect}
+        kaiDialogSessionId={workingWithKai?.session_id}
+        onWorkWithKai={
+          canWorkWithKai
+            ? (session) => {
+                kaiDialogTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setWorkingWithKaiId(session.session_id);
+              }
+            : undefined
+        }
         inspectedCodingSessionId={panes.length > 0 ? inspectedSession?.session_id : null}
         headerExtra={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
@@ -409,6 +425,27 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   return (
     <div className="project-conv-layout">
       <div className="project-conv-main">{content}</div>
+      <Dialog open={!!workingWithKai} onOpenChange={(open) => !open && setWorkingWithKaiId(null)}>
+        {workingWithKai && (
+          <DialogContent
+            className="project-kai-dialog"
+            onCloseAutoFocus={(event) => {
+              if (kaiDialogTrigger.current?.isConnected) {
+                event.preventDefault();
+                kaiDialogTrigger.current.focus();
+              }
+            }}
+          >
+            <DialogHeader className="project-kai-dialog-head text-left">
+              <DialogTitle>Work with Kai</DialogTitle>
+              <DialogDescription>{workingWithKai.title || workingWithKai.issue_title || "Coding session"}</DialogDescription>
+            </DialogHeader>
+            <div className="project-kai-dialog-body">
+              <Session key={workingWithKai.session_id} cs={workingWithKai} inProjectDialog />
+            </div>
+          </DialogContent>
+        )}
+      </Dialog>
       {inspectorOpen && !inspectedSession && (
         <CodePaneAside expanded={false}>
           <div className="project-inspector-empty">

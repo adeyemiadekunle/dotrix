@@ -1,4 +1,5 @@
 import { Markdown } from "@/components/markdown";
+import { modelName } from "@/lib/agent";
 import {
   isActive as isOpenTurn,
   statusLabel,
@@ -32,11 +33,15 @@ const PREVIEW_FILES = 5;
 export function EmbeddedCodingRunCard({
   cs,
   onInspect,
+  onWorkWithKai,
   inspected = false,
+  followedInDialog = false,
 }: {
   cs: CodingSession;
   onInspect?: (cs: CodingSession, view: CodingView, extra?: Record<string, string>) => void;
+  onWorkWithKai?: (cs: CodingSession) => void;
   inspected?: boolean;
+  followedInDialog?: boolean;
 }) {
   const ws = live.ws?.id;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: cs.project_id } : undefined), [ws, cs.project_id]);
@@ -44,7 +49,7 @@ export function EmbeddedCodingRunCard({
   const turns = turnsQuery.data ?? [];
   const latest = turns.at(-1);
   const liveRun = turns.find(isOpenTurn) ?? (isOpenTurn(cs) ? latest : undefined);
-  useCodingSessionStream(scope, cs.session_id, Boolean(liveRun));
+  useCodingSessionStream(scope, cs.session_id, Boolean(liveRun) && !followedInDialog);
   const liveReplies = useCodingLive(cs.session_id);
   const [showTurns, setShowTurns] = useState(false);
 
@@ -102,6 +107,7 @@ export function EmbeddedCodingRunCard({
         <span>
           Turn {cs.turns} · {ago(ms(cs.updated_at))}
         </span>
+        {latest?.model && <span aria-label="Kai model">{modelName(latest.model)}</span>}
         {cs.branch && (
           <span className="row" style={{ gap: 4 }}>
             <Ic n="git-branch" s={12} />
@@ -232,6 +238,11 @@ export function EmbeddedCodingRunCard({
           </div>
         )}
         <span className="sp" />
+        {onWorkWithKai && (
+          <ActionButton className="btn btn-sm btn-secondary" onClick={() => onWorkWithKai(cs)}>
+            Work with Kai
+          </ActionButton>
+        )}
         {!onInspect && (
           <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCoding(openCodeSearch.toString())}>
             View session details

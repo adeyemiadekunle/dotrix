@@ -381,7 +381,7 @@ const paneList = (value: string | null, PANES: typeof CODING_VIEWS): CodingPaneI
     .filter((v) => PANES.some((p) => p.id === codingPaneType(v)))
     .filter((v, i, all) => all.indexOf(v) === i);
 
-export function Session({ cs, readOnly = false }: { cs: CodingSession; readOnly?: boolean }) {
+export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs: CodingSession; readOnly?: boolean; inProjectDialog?: boolean }) {
   const ws = live.ws?.id;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: cs.project_id } : undefined), [ws, cs.project_id]);
   const turnsQuery = useCodingSession(scope, cs.session_id);
@@ -405,12 +405,19 @@ export function Session({ cs, readOnly = false }: { cs: CodingSession; readOnly?
   const search = useRoute().search;
   // The open panes: the address's (`panel=`, Files for a `file=` link), else the ones last open in this browser.
   const [lastPanes, setLastPanes] = useStoredText("dotrix.coding.panes", "");
-  const asked = search.get("panel");
+  const [dialogPanes, setDialogPanes] = useState("");
+  const [dialogLink, setDialogLink] = useState<Record<string, string>>({});
+  const asked = inProjectDialog ? dialogPanes : search.get("panel");
   // Browser is a pane only in the desktop app, and only while it's on there (Settings → Browser).
   const browserOff = useBrowserSettings()?.enabled === false;
   const PANES = useMemo(() => CODING_VIEWS.filter((view) => view.id !== "browser" || !browserOff), [browserOff]);
   const panes = paneList(asked ?? (search.has("file") ? "files" : lastPanes), PANES);
   const setPanes = (next: CodingPaneId[], extra: Record<string, string> = {}) => {
+    if (inProjectDialog) {
+      setDialogPanes(next.join(","));
+      if (!next.length || Object.keys(extra).length) setDialogLink(extra);
+      return;
+    }
     const query = new URLSearchParams(search);
     // Opening a file or a turn sets them; closing the last pane lets them go.
     for (const key of !next.length || Object.keys(extra).length ? ["panel", "file", "line", "turn", "ref"] : ["panel"]) query.delete(key);
@@ -433,7 +440,7 @@ export function Session({ cs, readOnly = false }: { cs: CodingSession; readOnly?
   const togglePane = (view: CodingView) => (panes.includes(view) ? closePane(view) : openPane(view));
   // The address always says which panes are open (the list beside the session folds for them: screens/Coding.tsx).
   useEffect(() => {
-    if (panes.length && !search.has("panel")) setPanes(panes);
+    if (!inProjectDialog && panes.length && !search.has("panel")) setPanes(panes);
   });
   // The session's details (environment, background tasks, PR, outputs, usage): a popover anchored under its button across viewports.
   const [detailsPop, setDetailsPop] = useState(false);
@@ -1161,6 +1168,7 @@ export function Session({ cs, readOnly = false }: { cs: CodingSession; readOnly?
           cs={cs}
           active={activePane}
           views={panes}
+          linkSearch={inProjectDialog ? new URLSearchParams(dialogLink) : undefined}
           items={PANES}
           onAdd={addPane}
           onSelect={setActivePane}

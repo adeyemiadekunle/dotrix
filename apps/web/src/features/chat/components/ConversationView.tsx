@@ -569,6 +569,8 @@ export function ConversationView({
   initialDraft,
   initialMode,
   onInspectCoding,
+  onWorkWithKai,
+  kaiDialogSessionId,
   inspectedCodingSessionId = null,
   headerExtra,
   headerActions,
@@ -584,6 +586,8 @@ export function ConversationView({
   initialDraft?: string;
   initialMode?: WorkMode;
   onInspectCoding?: (cs: CodingSession, view: CodingView, extra?: Record<string, string>) => void;
+  onWorkWithKai?: (session: CodingSession) => void;
+  kaiDialogSessionId?: string;
   inspectedCodingSessionId?: string | null;
   headerExtra?: ReactNode;
   headerActions?: ReactNode;
@@ -890,7 +894,13 @@ export function ConversationView({
                     .filter((c) => anchorOf(c) === r.id)
                     .map((c) => (
                       <div key={c.session_id} id={threadCodingAnchor(c.session_id)} tabIndex={-1} className="thread-run-anchor">
-                        <EmbeddedCodingRunCard cs={c} onInspect={onInspectCoding} inspected={inspectedCodingSessionId === c.session_id} />
+                        <EmbeddedCodingRunCard
+                          cs={c}
+                          onInspect={onInspectCoding}
+                          onWorkWithKai={onWorkWithKai}
+                          followedInDialog={kaiDialogSessionId === c.session_id}
+                          inspected={inspectedCodingSessionId === c.session_id}
+                        />
                       </div>
                     ))}
                 </div>

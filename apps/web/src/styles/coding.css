@@ -1364,3 +1364,30 @@
   display: inline-flex;
   flex: none;
 }
+
+.modal.project-kai-dialog {
+  top: max(16px, calc(50dvh - 390px));
+  width: min(1100px, calc(100% - 32px));
+  max-width: none;
+  height: min(780px, calc(100dvh - 32px));
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.project-kai-dialog-head {
+  padding: 16px 44px 12px 16px;
+  border-bottom: 1px solid var(--divider);
+}
+.project-kai-dialog-body {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.project-kai-dialog-body > .conv {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}

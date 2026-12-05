@@ -392,6 +392,7 @@ export function CodingPanes({
   active,
   views,
   items,
+  linkSearch,
   onAdd,
   onSelect,
   onOpen,
@@ -405,6 +406,7 @@ export function CodingPanes({
   active: CodingPaneId | null;
   views: CodingPaneId[];
   items: typeof CODING_VIEWS;
+  linkSearch?: URLSearchParams;
   onAdd: (view: CodingView) => void;
   onSelect: (view: CodingPaneId) => void;
   onOpen: (view: CodingView, extra?: Record<string, string>) => void;
@@ -480,6 +482,7 @@ export function CodingPanes({
                     scope={scope}
                     cs={cs}
                     view={view}
+                    linkSearch={linkSearch}
                     onView={(next, extra) => onOpen(next, extra)}
                     onClose={() => onClose(id)}
                     onAskFix={onAskFix}
@@ -572,6 +575,7 @@ function CodingPanel({
   scope,
   cs,
   view,
+  linkSearch,
   onView,
   onClose,
   onAskFix,
@@ -585,6 +589,7 @@ function CodingPanel({
   scope: Scope | undefined;
   cs: CodingSession;
   view: Exclude<CodingView, "browser">;
+  linkSearch?: URLSearchParams;
   onView: (view: CodingView, extra?: Record<string, string>) => void;
   onClose: () => void;
   onAskFix?: (message: string) => void;
@@ -595,7 +600,8 @@ function CodingPanel({
   onExpand?: () => void;
   onCloseAll?: () => void;
 }) {
-  const query = useRoute().search;
+  const routeSearch = useRoute().search;
+  const query = linkSearch ?? routeSearch;
   const queryTurn = query.get("turn");
   const { turnsQuery, turns, turn, setPicked, diff, files } = useTurn(scope, cs, queryTurn);
   // A link that names a turn (a file path in the transcript, a review reference) picks it.
