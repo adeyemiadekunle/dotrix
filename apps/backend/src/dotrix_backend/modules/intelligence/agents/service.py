@@ -1103,7 +1103,11 @@ def read_run(member: Membership, run: AgentRun) -> AgentRunRead:
     if run.chat_runtime is ChatRuntime.FX:
         reported = set((run.usage or {}).get("fx_usage_fields", []))
         missing = {name: None for name in ("input_tokens", "output_tokens", "cached_input_tokens") if name not in reported}
-        read = read.model_copy(update={**missing, "model_calls": None, "usage_complete": False})
+        meter = (run.usage or {}).get("fx_meter")
+        complete = (meter is not None and not meter["incomplete"] and not meter.get("pending")
+                    and {"input_tokens", "output_tokens"} <= reported)
+        read = read.model_copy(update={**missing, "model_calls": run.model_calls if meter is not None else None,
+                                       "usage_complete": complete})
     if not can(member, Permission.VIEW_USAGE):
         return read.model_copy(
             update={
@@ -1112,6 +1116,7 @@ def read_run(member: Membership, run: AgentRun) -> AgentRunRead:
                 "output_tokens": None,
                 "cached_input_tokens": None,
                 "model_calls": None,
+                "usage_complete": None,
             }
         )
     return read.model_copy(update={"breakdown": _breakdown(run)})

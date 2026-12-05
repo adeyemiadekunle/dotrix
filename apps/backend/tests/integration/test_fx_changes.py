@@ -67,7 +67,7 @@ pytestmark = pytest.mark.skipif(not _has_fx(), reason="Install the optional fx h
 
 @contextmanager
 def scripted_model(tool: str | None, args: dict, *, requests: list | None = None, hold: threading.Event | None = None,
-                   reached: threading.Event | None = None):
+                   reached: threading.Event | None = None, usage: dict | None = None):
     """Answers directly or calls one tool and echoes its result. `hold` blocks the answer (the
     request after the tool result) until set, with `reached` set when it arrives."""
     class Handler(BaseHTTPRequestHandler):
@@ -94,6 +94,8 @@ def scripted_model(tool: str | None, args: dict, *, requests: list | None = None
             base = {"id": "test", "object": "chat.completion.chunk", "created": 1, "model": request["model"]}
             chunks = [{**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
                       {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}]
+            if usage is not None:
+                chunks[-1]["usage"] = usage
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -260,7 +262,8 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
 
         monkeypatch.setattr(fx.runner, "start", start)
         requests = []
-        with scripted_model("write_file", PLAN, requests=requests) as url:
+        with scripted_model("write_file", PLAN, requests=requests,
+                            usage={"prompt_tokens": 180, "completion_tokens": 20}) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             monkeypatch.setattr(KnowledgeService, "write", write_then_die)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
@@ -300,6 +303,7 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
             async with sessions() as session:
                 cut = await session.get(AgentRun, run_id)
                 assert cut.status is RunStatus.RUNNING
+                assert (cut.input_tokens, cut.output_tokens, cut.model_calls) == (180, 20, 1)
                 cut.lease_expires_at = datetime.now(UTC) - timedelta(seconds=5)
                 if recovery == "sweep":
                     # What a lapsed lease sweep does for a run with a dispatch: queue a recovery.
@@ -321,6 +325,8 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
         done = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
         assert done["status"] == "completed", done
         assert "Cut off" in done["reply"]
+        assert (done["input_tokens"], done["output_tokens"], done["model_calls"]) == (360, 40, 2)
+        assert done["usage_complete"] is True
         file = await _file(sessions, existing.project_id)
         assert file.content == PLAN["content"] and file.version == 1  # written once
         async with sessions() as session:
@@ -447,17 +453,15 @@ async def test_fx_runs_with_a_token_budget_and_stops_at_its_next_step_once_used(
         saved = await fx.client.put(nova, json={"agent": {**fields, "budget_tokens": 10_000}}, headers=fx.headers)
         assert saved.status_code == 200, saved.text
         requests = []
-        with scripted_model("write_file", PLAN, requests=requests) as url:
+        with scripted_model("write_file", PLAN, requests=requests,
+                            usage={"prompt_tokens": 9_000, "completion_tokens": 2_000}) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
                 "message": "Write the plan document", "chat_runtime": "fx", "work_mode": "build",
             })
             assert asked.status_code == 202 and asked.json()["status"] == "awaiting_approval", asked.text
             run = asked.json()
-            async with sessions() as session:  # what the first step used, as a provider might report it
-                await session.execute(update(AgentRun).where(AgentRun.id == uuid.UUID(run["id"])).values(
-                    input_tokens=9_000, output_tokens=2_000))
-                await session.commit()
+            assert (run["input_tokens"], run["output_tokens"], run["model_calls"]) == (9_000, 2_000, 1)
             asked_model = len(requests)
             decided = await fx.client.post(f"{fx.base}/runs/{run['id']}/decisions", headers=fx.headers, json={
                 "decisions": [{"approval_id": run["approvals"][0]["id"], "decision": "approve"}],

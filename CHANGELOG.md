@@ -26,6 +26,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Recheck the coding requester's project access and permissions before Kai executes or publishes, including recovery.
 
 ### Fixed
+- Enforce Nova and specialist token budgets before each FX model request. Keep reported usage across approval, delegation and worker recovery, and stop budgeted runs when earlier usage is unconfirmed.
 - Keep Nova's FX specialist mentions in the model request without altering the saved chat message.
 - Nova prefers an available local runner, requires approval before delegated cloud work starts, and serializes Kai handoffs with cancellation using the Nova turn's lease.
 - Release idle `coding_sessions`' sandboxes (`state="idle"`, clearing `sandbox_handle` and `sandbox_slept_at` while keeping the session open for follow-ups) when GitHub `pull_request` webhooks record `merged` or `closed`, and guard `issue_events` insertion for standalone repo-first PRs without an `issue_id` in `modules/integrations/connectors/webhook.py`.

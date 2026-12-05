@@ -237,6 +237,39 @@ async def journal_world(nova_pilot_world):
     )
 
 
+async def test_model_meter_fences_an_inflight_request_after_worker_recovery(journal_world):
+    run, sessions, secrets, identity, journal = journal_world
+    async with sessions() as session:
+        saved = await session.get(AgentRun, run.id)
+        saved.token_budget = 10_000
+        await session.commit()
+    await journal.prepare_meter(legacy=False)
+    prior_id, unknown_id, new_id = (str(uuid7()) for _ in range(3))
+    fields = {"inputTokens": 30, "outputTokens": 4}
+    await journal.meter_model("model_begin", prior_id, None)
+    with pytest.raises(Conflict, match="already been reserved"):
+        await journal.meter_model("model_begin", prior_id, None)
+    await journal.meter_model("model_end", prior_id, fields)
+    await journal.meter_model("model_end", prior_id, fields)
+    await journal.meter_model("model_begin", unknown_id, None)
+    async with sessions() as session:
+        saved = await session.get(AgentRun, run.id)
+        saved.lease_token = 2
+        await session.commit()
+
+    recovered = RuntimeJournal(sessions, secrets, workspace_id=run.workspace_id, run_id=run.id, token=2,
+                               identity=identity, session_id="journal-session")
+    await recovered.prepare_meter(legacy=True)
+    with pytest.raises(Conflict, match="no longer owns"):
+        await journal.meter_model("model_end", unknown_id, fields)
+    with pytest.raises(Conflict, match="unconfirmed usage"):
+        await recovered.meter_model("model_begin", new_id, None)
+    async with sessions() as session:
+        saved = await session.get(AgentRun, run.id)
+        assert (saved.input_tokens, saved.output_tokens, saved.model_calls) == (30, 4, 2)
+        assert saved.usage["fx_meter"]["pending"] == unknown_id
+
+
 async def test_runtime_journal_persists_encrypted_records_and_checkpoints(journal_world):
     run, sessions, _, _, journal = journal_world
     assert (await journal.load()).records == ()
@@ -1160,7 +1193,7 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
             first_run = first.json()
             assert first_run["status"] == "completed", first.text
             assert first_run["chat_runtime"] == "fx" and "Private project evidence" in first_run["reply"]
-            assert first_run["model_calls"] is None and first_run["usage_complete"] is False
+            assert first_run["model_calls"] == 2 and first_run["usage_complete"] is False
             assert first_run["input_tokens"] is None and first_run["output_tokens"] is None
             events = await client.get(f"{base}/runs/{first_run['id']}/events", headers=headers)
             assert events.status_code == 200 and "Private project evidence" in events.text

@@ -582,6 +582,7 @@ class AgentRunner:
                     used=(run.input_tokens or 0) + (run.output_tokens or 0),
                     stages=(run.usage or {}).get("stages"),
                 )
+                usage.fx_baseline = {name: getattr(run, name) or 0 for name in usage.details()}
                 await session.commit()
                 executing = True
                 holder = self._hold_lease(run_id, token)
@@ -652,8 +653,8 @@ class AgentRunner:
             # each resumes the same journaled turn (fx_pilot.py).
             if payload["kind"] not in ("start", "resume", "delegation_ready", "continue"):
                 raise Conflict("This fx turn cannot use that continuation")
-            # libfx reports a turn's usage when the turn ends, so fx checks the run's token budget
-            # (if one is set) before each step, not before each model call.
+            # The host also checks before each model call. This early check avoids
+            # rebuilding a runtime for an already exhausted run.
             if usage.budget is not None and usage.used >= usage.budget:
                 raise TokenBudgetExceeded(usage.used, usage.budget)
             speaker = lead or PM_ROLE
@@ -694,13 +695,9 @@ class AgentRunner:
                 start_message=payload.get("message") if payload["kind"] == "start" else None,
                 e2e_models=bool(getattr(self.settings, "e2e_models", False)), model_factory=self.model_factory,
             )
-            reported = turn.usage or {}
             if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
-                usage.input_tokens = int(reported.get("input_tokens", 0))
-                usage.output_tokens = int(reported.get("output_tokens", 0))
-                usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
                 await recording.flush()
-                await self._finish(run_id, None, usage, speaker=speaker, fx_usage_fields=list(reported))
+                await self._finish(run_id, None, usage, speaker=speaker)
                 return
             if turn.handoff:
                 if not durable or child or briefing:
@@ -709,14 +706,10 @@ class AgentRunner:
                 await DelegationService(self).wait(workspace_id, run_id, token, {"fx": turn.handoff},
                                                    require_live_lease=True)
                 return
-            usage.input_tokens = int(reported.get("input_tokens", 0))
-            usage.output_tokens = int(reported.get("output_tokens", 0))
-            usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
             await recording.flush()
             await self._finish(
                 run_id, turn.text, usage, speaker=speaker,
                 specialist_result=specialist_results[-1] if specialist_results else None,
-                fx_usage_fields=list(reported),
             )
             return
 
@@ -825,6 +818,7 @@ class AgentRunner:
                 run.agent_version = lead_agent.version
                 run.token_budget = lead_agent.spec.budget_tokens
                 usage = TokenUsage(budget=run.token_budget, used=(run.input_tokens or 0) + (run.output_tokens or 0))
+                usage.fx_baseline = {name: getattr(run, name) or 0 for name in usage.details()}
                 await session.commit()
                 executing = True
                 holder = self._hold_lease(run_id, token)
@@ -844,10 +838,6 @@ class AgentRunner:
                 secrets=self.secrets, embedder=self.embedder, on_event=_fx_event_handler(recording),
                 e2e_models=bool(getattr(self.settings, "e2e_models", False)), model_factory=self.model_factory,
             )
-            reported = turn.usage or {}
-            usage.input_tokens = int(reported.get("input_tokens", 0))
-            usage.output_tokens = int(reported.get("output_tokens", 0))
-            usage.cached_input_tokens = int(reported.get("cached_input_tokens", 0))
             await recording.flush()
             speaker = lead or PM_ROLE
             async with self.session_factory() as session:
@@ -856,9 +846,6 @@ class AgentRunner:
                 if _fenced_off(run):
                     return
                 tokens = _add_tokens(run, usage)
-                fields = list(reported)
-                run.usage = {**(run.usage or {}), "fx_usage_fields": fields}
-                tokens = {name: value for name, value in tokens.items() if name in fields}
                 run.reply, run.status = turn.text, RunStatus.COMPLETED
                 run.updated_at = run.finished_at = _now()
                 await add_event(session, run, RunEventKind.STATUS, {"status": "completed", "pending": 0})
@@ -908,7 +895,7 @@ class AgentRunner:
             _LEASE.set(None)
 
     async def _finish(self, run_id: uuid.UUID, reply: str | None, usage: TokenUsage, speaker: str = PM_ROLE,
-                      specialist_result: dict | None = None, fx_usage_fields: list[str] | None = None) -> None:
+                      specialist_result: dict | None = None) -> None:
         async with self.session_factory() as session:
             run = await session.get(AgentRun, run_id, with_for_update=True)
             assert run is not None
@@ -923,10 +910,6 @@ class AgentRunner:
                 await admit_runtime_run(session, run.workspace_id, run.id, token)
             now = _now()
             tokens = _add_tokens(run, usage)
-            if run.chat_runtime is ChatRuntime.FX:
-                fields = fx_usage_fields or []
-                run.usage = {**(run.usage or {}), "fx_usage_fields": fields}
-                tokens = {name: value for name, value in tokens.items() if name in fields}
             saved = list(await session.scalars(select(AgentApproval).where(
                 AgentApproval.workspace_id == run.workspace_id, AgentApproval.run_id == run.id,
                 AgentApproval.status == ApprovalStatus.PENDING,
@@ -1055,9 +1038,6 @@ class AgentRunner:
             if discard_specialist_result:
                 run.task_result = None
             tokens = _add_tokens(run, usage)
-            if run.chat_runtime is ChatRuntime.FX:
-                run.usage = {**(run.usage or {}), "fx_usage_fields": []}
-                tokens = {}
             run.status, run.error, run.error_kind = RunStatus.FAILED, error[:2000], error_kind
             run.updated_at = run.finished_at = _now()
             await add_event(session, run, RunEventKind.STATUS, {"status": "failed", "error": run.error})
@@ -1198,7 +1178,14 @@ def _add_tokens(run: AgentRun, usage: TokenUsage) -> dict[str, int]:
     run.output_tokens = (run.output_tokens or 0) + tokens["output_tokens"]
     run.cached_input_tokens = (run.cached_input_tokens or 0) + tokens["cached_input_tokens"]
     run.model_calls = (run.model_calls or 0) + tokens["model_calls"]
-    run.usage = merge_breakdown(run.usage, breakdown)
+    run.usage = {**(run.usage or {}), **merge_breakdown(run.usage, breakdown)}
+    if run.chat_runtime is ChatRuntime.FX:
+        # The host already persisted each call before proceeding, including
+        # calls before an approval or an interrupted attempt.
+        fields = set((run.usage or {}).get("fx_usage_fields", []))
+        if (run.usage or {}).get("fx_meter") is not None:
+            fields.add("model_calls")
+        return {name: (getattr(run, name) or 0) - usage.fx_baseline.get(name, 0) for name in fields}
     return tokens
 
 

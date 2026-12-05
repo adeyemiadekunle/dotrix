@@ -10,6 +10,7 @@ import json
 import os
 import re
 import stat
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -32,6 +33,7 @@ from .contracts import (
 
 _HOST = Path(__file__).with_name("fx_host")
 _TOOL_ERROR_CHARS = 1_000
+ModelMeter = Callable[[str, str, dict | None], Awaitable[None]]
 # Each libfx artifact this host may run, with the earlier artifacts whose saved journals it was shown
 # to resume through this host (tests/integration/test_fx_cross_version.py, with both installed). The
 # host runs only the version its package.json pins, and only when that version is listed here; a run
@@ -151,13 +153,16 @@ class FxRuntime:
     capabilities = RuntimeCapabilities(streaming=True, cancellation=True, steering=True)
 
     def __init__(self, config: AgentRuntimeConfig, process: asyncio.subprocess.Process, *, local: bool = False,
-                 journal: RuntimeJournalStore | None = None, engine_session: str | None = None):
+                 journal: RuntimeJournalStore | None = None, engine_session: str | None = None,
+                 model_meter: ModelMeter | None = None):
         self.process = process
         durable = local or journal is not None
         self.capabilities = RuntimeCapabilities(persistent_sessions=durable, streaming=True, cancellation=True,
                                                 resume=durable, steering=True)
         self._local = local
         self._journal = journal
+        self._model_meter = model_meter
+        self._meter_error: Exception | None = None
         self._engine_session = engine_session
         self._tools = {tool.name: tool for tool in config.tools}
         self._sequence = itertools.count(1)
@@ -175,8 +180,10 @@ class FxRuntime:
         cls, config: AgentRuntimeConfig, *, model: str, base_url: str | None = None, api_key: str | None = None,
         effort: str | None = None, context_window: int = 128_000, node: str = "node", local_dir: Path | None = None,
         journal: RuntimeJournalStore | None = None, engine_session: str | None = None,
-        ephemeral_engine: bool = False,
+        ephemeral_engine: bool = False, model_meter: ModelMeter | None = None,
     ) -> FxRuntime:
+        if model_meter is not None and (journal is None or base_url is None):
+            raise ValueError("FX metering requires a bound journal and provider")
         if base_url is not None:
             parsed = urlparse(base_url)
             if not parsed.hostname or parsed.username or parsed.password or (parsed.scheme != "https" and not (
@@ -212,13 +219,15 @@ class FxRuntime:
             node, *node_flags, str(_HOST / "worker.mjs"), stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, limit=16 * 1024 * 1024, env=host_env(),
         )
-        runtime = cls(config, process, local=local_dir is not None, journal=journal, engine_session=engine_session)
+        runtime = cls(config, process, local=local_dir is not None, journal=journal, engine_session=engine_session,
+                      model_meter=model_meter)
         try:
             await runtime._request({
                 "op": "init", "libfxVersion": expected, "name": config.name, "instructions": config.instructions, "model": model,
                 "baseUrl": base_url, "apiKey": api_key, "effort": effort, "contextWindow": context_window,
                 "localDir": str(local_dir) if local_dir is not None else None,
                 "persistence": journal is not None, "ephemeralEngine": ephemeral_engine, "sessionId": engine_session,
+                "metered": model_meter is not None,
                 "tools": [{"name": tool.name, "description": tool.description, "inputSchema": tool.input_schema,
                            "idempotent": tool.idempotent, "writes": tool.writes, "handsOff": tool.hands_off}
                           for tool in config.tools],
@@ -306,7 +315,18 @@ class FxRuntime:
             if self._journal is None:
                 raise ValueError("No host journal")
             op = event.get("op")
-            if op == "load":
+            if op in ("model_begin", "model_end"):
+                try:
+                    if self._model_meter is None:
+                        raise ValueError("No model usage meter")
+                    if self._meter_error is not None:
+                        raise self._meter_error
+                    await self._model_meter(op, event["callId"], event.get("usage"))
+                except Exception as exc:
+                    self._meter_error = exc
+                    raise
+                result = {}
+            elif op == "load":
                 snapshot = await self._journal.load()
                 checkpoint = ({"through": snapshot.checkpoint[0], "data": base64.b64encode(snapshot.checkpoint[1]).decode()}
                               if snapshot.checkpoint else None)
@@ -419,7 +439,14 @@ class FxRuntime:
                 raise RuntimeError("Runtime is closed")
             self._active.add(session_id)
             try:
-                result = await self._request({**command, "sessionId": session_id}, session=session_id, on_event=on_event)
+                try:
+                    result = await self._request({**command, "sessionId": session_id}, session=session_id, on_event=on_event)
+                except RuntimeError:
+                    if self._meter_error is not None:
+                        raise self._meter_error from None
+                    raise
+                if self._meter_error is not None:
+                    raise self._meter_error
             except asyncio.CancelledError:
                 with contextlib.suppress(Exception):
                     await asyncio.shield(self._request({"op": "cancel", "sessionId": session_id}))

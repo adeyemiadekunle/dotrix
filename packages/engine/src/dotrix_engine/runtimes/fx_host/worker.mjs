@@ -16,11 +16,60 @@ let handedOff;
 let engineSession;
 let restoredAnswers = new Map();
 let restoredJournal = false;
+let currentModel;
+let pendingModel;
+let modelCommit = Promise.resolve();
+let meterFailed = false;
+
+// The SDK's hook observes completed usage, but does not await the callback.
+// Gate the next fetch, host tool, and turn result on the durable write.
+async function flushMeter() {
+  await modelCommit;
+  if (meterFailed) throw new Error("Model usage gate refused this turn");
+}
+
+function stopMeteredTurn() {
+  meterFailed = true;
+  activeTurn?.cancel();
+}
+
+function observeModel(event) {
+  if (event.type !== "model.start" && event.type !== "model.end") return;
+  const model = `${event.executionId}:${event.data.modelCallId}`;
+  if (event.type === "model.start") {
+    currentModel = model;
+    return;
+  }
+  if (currentModel === model) currentModel = undefined;
+  if (pendingModel?.model !== model) return;
+  const { callId } = pendingModel;
+  pendingModel = undefined;
+  modelCommit = callStorage("model_end", { callId, usage: event.data.usage ?? null }).catch(stopMeteredTurn);
+}
+
+async function meteredFetch(input, init) {
+  const method = String(init?.method ?? input?.method ?? "GET").toUpperCase();
+  if (method !== "POST") return fetch(input, init);
+  await flushMeter();
+  const callId = crypto.randomUUID();
+  const model = currentModel;
+  try {
+    if (!model) throw new Error("Missing model request identity");
+    // Reserve under the current run lease before the outbound request.
+    await callStorage("model_begin", { callId });
+  } catch (error) {
+    stopMeteredTurn();
+    throw error;
+  }
+  pendingModel = { callId, model };
+  return fetch(input, init);
+}
 // Host tools that may end the turn to finish outside this process (delegation, approvals).
 let handoffTools = new Set(["delegate_tasks"]);
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 async function callHost(name, args, context) {
+  await flushMeter();
   const id = String(++toolSequence);
   const reply = await new Promise((resolve, reject) => {
     pendingTools.set(id, { resolve, reject });
@@ -147,6 +196,10 @@ async function handle(command) {
       };
       if (command.apiKey) options.credentials = async () => ({ apiKey: command.apiKey });
     } else if (command.apiKey) options.apiKey = command.apiKey;
+    if (command.metered) {
+      options.hooks = { onEvent: observeModel };
+      options.fetch = meteredFetch;
+    }
     if (command.persistence || command.ephemeralEngine) {
       engineSession = command.sessionId;
       delete options.name;
@@ -205,6 +258,7 @@ async function handle(command) {
           if (!handedOff) throw error;
         }
         const outcome = await settled;
+        await flushMeter();
         if (outcome.error && !handedOff) throw outcome.error;
         const result = outcome.value;
         let repeated = false;

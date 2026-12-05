@@ -22,6 +22,7 @@ from dotrix_engine.runtimes.contracts import RuntimeJournalSnapshot, validate_se
 from .models import AgentRun, AgentRuntimeBinding, AgentRuntimeCheckpoint, AgentRuntimeJournal
 from .runtime_sessions import RuntimeIdentity, admit_runtime_run, admit_workspace_runtime_run
 from .storage_backend import SessionFactory
+from .usage import TokenBudgetExceeded
 
 MAX_RECORD_BYTES = 2 * 1024 * 1024
 MAX_CHECKPOINT_BYTES = 8 * 1024 * 1024
@@ -86,6 +87,62 @@ class RuntimeJournal:
                 or binding.runtime_version != self.identity.version or binding.config_digest != self.identity.config_digest):
             raise Forbidden("The runtime journal is not bound to this run and configuration")
         return run, binding
+
+    async def prepare_meter(self, *, legacy: bool) -> None:
+        """Tag a new bound run before its first provider call."""
+        async with self.sessions() as session:
+            run, _ = await self._binding(session)
+            if "fx_meter" not in (run.usage or {}):
+                run.usage = {**(run.usage or {}), "fx_meter": {"incomplete": legacy}}
+                await session.commit()
+
+    async def meter_model(self, operation: str, call_id: str, fields: dict | None) -> None:
+        """Serialize the outbound reservation and settlement with cancellation and lease changes."""
+        try:
+            if not isinstance(call_id, str) or str(uuid.UUID(call_id)) != call_id:
+                raise ValueError
+        except ValueError:
+            raise Unprocessable("Invalid model request identifier") from None
+        async with self.sessions() as session:
+            run, _ = await self._binding(session)
+            usage = dict(run.usage or {})
+            meter = dict(usage["fx_meter"])
+            if operation == "model_begin":
+                if call_id in (meter.get("pending"), meter.get("last")):
+                    raise Conflict("This model request has already been reserved")
+                used = (run.input_tokens or 0) + (run.output_tokens or 0)
+                if run.token_budget and used >= run.token_budget:
+                    raise TokenBudgetExceeded(used, run.token_budget)
+                if run.token_budget and (meter.get("pending") or meter["incomplete"]):
+                    raise Conflict("The previous model request has unconfirmed usage; this run cannot safely use more tokens")
+                if meter.get("pending"):
+                    meter["incomplete"] = True
+                meter["pending"] = call_id
+                run.model_calls = (run.model_calls or 0) + 1
+            elif operation == "model_end":
+                if meter.get("last") == call_id:
+                    return
+                if meter.get("pending") != call_id:
+                    raise Conflict("The model request is no longer pending")
+                meter.update(pending=None, last=call_id)
+                source = fields if isinstance(fields, dict) else {}
+                reported = set(usage.get("fx_usage_fields", []))
+                present = set()
+                for key, field in (("input_tokens", "inputTokens"), ("output_tokens", "outputTokens"),
+                                   ("cached_input_tokens", "cacheReadTokens")):
+                    value = source.get(field)
+                    if type(value) is int and 0 <= value < 2**31:
+                        setattr(run, key, (getattr(run, key) or 0) + value)
+                        present.add(key)
+                if not {"input_tokens", "output_tokens"} <= present:
+                    meter["incomplete"] = True
+                usage["fx_usage_fields"] = sorted(reported | present)
+            else:
+                raise Unprocessable("Invalid model usage operation")
+            usage["fx_meter"] = meter
+            run.usage = usage
+            self._lease(run)
+            await session.commit()
 
     async def _state(self, session: AsyncSession, binding: AgentRuntimeBinding) -> tuple[int, int, AgentRuntimeCheckpoint | None]:
         """The journal's head, the bytes of the records still stored, and the checkpoint.

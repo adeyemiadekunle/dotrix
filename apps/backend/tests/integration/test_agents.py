@@ -610,8 +610,8 @@ async def test_a_run_records_its_model_and_tokens(project, db_client: AsyncClien
 
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", headers=ada.headers)).json()
     completed = next(e for e in events if e["action"] == "agent_run.completed")
-    assert "model_calls" not in completed["details"]  # FX does not report the count.
-    assert done["usage_complete"] is False
+    assert completed["details"]["model_calls"] == done["model_calls"] == 2
+    assert done["usage_complete"] is True
 
 
 async def test_tokens_add_up_across_an_approval(project, db_client: AsyncClient, agent_script) -> None:
@@ -665,6 +665,21 @@ async def test_a_failed_run_keeps_its_tokens(project, db_client: AsyncClient, ag
     assert failed["details"]["input_tokens"] == 170 and failed["details"]["output_tokens"] == 0
 
 
+async def test_fx_keeps_reported_usage_when_a_later_provider_request_fails(project, db_client, agent_script) -> None:
+    ada, team, base = await project()
+    agent_script.say(
+        used(tool_call("read_file", file_path="/dotrix/project.md"), 140, 12),
+        ScriptedReply(status_code=400),
+    )
+    failed = await run(db_client, base, ada.headers, "Read the project")
+    assert failed["status"] == "failed"
+    assert (failed["input_tokens"], failed["output_tokens"]) == (140, 12)
+    assert failed["model_calls"] >= 2 and failed["usage_complete"] is False
+    events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", headers=ada.headers)).json()
+    event = next(e for e in events if e["action"] == "agent_run.failed")
+    assert (event["details"]["input_tokens"], event["details"]["output_tokens"]) == (140, 12)
+
+
 async def test_owners_see_where_the_tokens_went(
     project, db_client: AsyncClient, agent_script, signup, add_member
 ) -> None:
@@ -715,6 +730,17 @@ async def test_a_run_stops_at_its_token_budget(project, db_client: AsyncClient, 
     assert next(e for e in events if e["action"] == "agent_run.failed")["details"]["input_tokens"] == 11_000
 
 
+async def test_budgeted_fx_run_does_not_retry_when_usage_is_missing(project, db_client: AsyncClient, agent_script) -> None:
+    ada, _, base = await project()
+    await budget(db_client, base, ada.headers, 10_000)
+    model = agent_script.say(tool_call("read_file", file_path="/dotrix/project.md"), "never reached")
+    done = await run(db_client, base, ada.headers, "Read everything")
+    assert done["status"] == "failed"
+    assert "unconfirmed usage" in done["error"]
+    assert done["model_calls"] == len(model.received) == 1
+    assert done["input_tokens"] is None and done["usage_complete"] is False
+
+
 async def test_a_specialists_own_budget_stops_its_task(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     await budget(db_client, base, ada.headers, 10_000, agent="research")
@@ -733,16 +759,21 @@ async def test_a_specialists_own_budget_stops_its_task(project, db_client: Async
 async def test_the_budget_counts_every_step_of_a_run(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     await budget(db_client, base, ada.headers, 10_000)
-    agent_script.say(
+    original = await read(db_client, base, "roadmap.md", ada.headers)
+    model = agent_script.say(
         used(tool_call("write_file", file_path="/dotrix/roadmap.md", content="New"), 10_500, 0),
         "never reached",
     )
     paused = await run(db_client, base, ada.headers, "Update the roadmap")
     assert paused["status"] == "awaiting_approval"
+    assert (paused["input_tokens"], paused["output_tokens"]) == (10_500, 0)
     done = (await decide(db_client, base, paused, ada.headers, ("approve",))).json()
     assert done["status"] == "failed" and "token budget" in done["error"]
-    # The approved change was still made.
-    assert await read(db_client, base, "roadmap.md", ada.headers) == "New"
+    assert len(model.received) == done["model_calls"] == 1
+    assert (done["input_tokens"], done["output_tokens"]) == (10_500, 0)
+    # FX resumes the approval's pending tool from the journal. Its exhausted
+    # run stops before resuming, so a decided but unapplied change stays unapplied.
+    assert await read(db_client, base, "roadmap.md", ada.headers) == original
 
 
 async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncClient, agent_script, db_session, monkeypatch) -> None:

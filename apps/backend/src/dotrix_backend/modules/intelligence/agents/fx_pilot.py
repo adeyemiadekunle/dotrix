@@ -345,9 +345,10 @@ async def _run_fx_session(
         await authorize_fn()
         journal = RuntimeJournal(sessions, secrets, workspace_id=workspace_id, run_id=run_id, token=token,
                                  identity=identity, session_id=session_id, workspace_scope=workspace_scope)
+        await journal.prepare_meter(legacy=existing is not None)
         runtime = await FxRuntime.create(config, model=connection.model, base_url=connection.base_url,
                                          api_key=connection.api_key, journal=journal,
-                                         engine_session=session_id)
+                                         engine_session=session_id, model_meter=journal.meter_model)
         try:
             # Safe to run again on resume: reads, delegation (its batch is checked), and changes (fx_tools.py's ledger).
             allowed = tuple(tool.name for tool in config.tools if tool.idempotent or tool.hands_off or tool.name == "delegate_tasks")
