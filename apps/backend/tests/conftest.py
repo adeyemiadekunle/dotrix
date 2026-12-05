@@ -5,9 +5,8 @@ if set, otherwise DOTRIX_DATABASE_URL (from .env) with the database name
 swapped to `dotrix_test`. Each run creates its own database named after that one
 (`dotrix_test_<random>`) and drops it at the end, so runs in different checkouts (or
 side by side in one) never drop each other's database mid-test. The schema is migrated
-once per session with Alembic, and each test runs inside a transaction that is rolled
-back, so tests never see each other's data. Service code may call commit(): the
-session joins the outer transaction via savepoints.
+once per session with Alembic and cloned into a fresh database per test. Clones
+isolate tests while still letting the app, runner, and test use independent sessions.
 """
 from __future__ import annotations
 
@@ -29,6 +28,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
+from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.email import OutboxEmailSender, get_email_sender
 from dotrix_backend.core.jobs import InlineJobs, JobContext
 from dotrix_backend.core.settings import Settings, get_database_settings
@@ -253,6 +253,12 @@ async def db_client(
             yield c
         finally:
             await app.state.runner.shutdown()
+
+
+@pytest.fixture
+def admin_without_two_factor(db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """These admin tests exercise the unencrypted setup; dedicated MFA tests use app encryption."""
+    monkeypatch.setattr(db_client._transport.app.state, "secrets", Secrets(None))
 
 
 class SignedUp:

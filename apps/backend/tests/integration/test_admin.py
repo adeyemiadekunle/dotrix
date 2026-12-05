@@ -22,6 +22,9 @@ from dotrix_backend.modules.operations.admin.schemas import (
 
 from .test_observe import _chat_run, _coding_run
 
+pytestmark = pytest.mark.usefixtures("admin_without_two_factor")
+
+
 ADMIN = {"email": "admin@example.com", "name": "Admin", "password": "admin secret 123"}
 
 

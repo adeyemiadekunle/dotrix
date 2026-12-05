@@ -9,7 +9,7 @@ import shutil
 import threading
 import uuid
 from contextlib import asynccontextmanager, contextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -26,6 +26,7 @@ from dotrix_backend.core.security import create_access_token
 from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
+from dotrix_backend.modules.execution.service import expire_agent_leases
 from dotrix_backend.modules.governance.audit.models import AuditEvent
 from dotrix_backend.modules.intelligence.agents import fx_pilot
 from dotrix_backend.modules.intelligence.agents.fx_tools import (
@@ -224,8 +225,9 @@ async def test_fx_plan_mode_saves_the_conversations_plan(
         assert [p.title for p in saved] == ["Ship"]
 
 
+@pytest.mark.parametrize("recovery", ["sweep", "queue-retry", "continue"])
 async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_project_twice(
-    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts, recovery,  # noqa: F811
 ):
     """The worker dies while a change it made is unrecorded: the recovered attempt is told so, never redoes it."""
     existing, sessions, _ = nova_pilot_world
@@ -277,27 +279,45 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
 
             monkeypatch.setattr(FxRuntime, "create", remember)
             attempt = asyncio.create_task(fx.runner.execute(run_id, payload))
-            await asyncio.wait_for(written.wait(), 30)
-            from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
+            try:
+                await asyncio.wait_for(written.wait(), 30)
+                from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
 
-            async with sessions() as session:
-                binding = await session.scalar(select(AgentRuntimeBinding).where(
-                    AgentRuntimeBinding.workspace_id == existing.workspace_id, AgentRuntimeBinding.run_id == run_id,
-                ))
-                snapshot = json.loads(nova_pilot_world[2].decrypt(binding.encrypted_context))
-                assert "Lyra → product" in snapshot["specialist_directory"]
-            hosts[0].process.kill()  # the worker dies: no cancellation reaches libfx's journal
-            attempt.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await attempt
+                async with sessions() as session:
+                    binding = await session.scalar(select(AgentRuntimeBinding).where(
+                        AgentRuntimeBinding.workspace_id == existing.workspace_id, AgentRuntimeBinding.run_id == run_id,
+                    ))
+                    snapshot = json.loads(nova_pilot_world[2].decrypt(binding.encrypted_context))
+                    assert "Lyra → product" in snapshot["specialist_directory"]
+                # Killing the native host models the process ending, unlike a synthetic exception
+                # raised in a background tool callback; its unanswered tool call stays journaled.
+                hosts[0].process.kill()
+            finally:
+                attempt.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(attempt, 10)
             monkeypatch.setattr(KnowledgeService, "write", original)
             async with sessions() as session:
                 cut = await session.get(AgentRun, run_id)
                 assert cut.status is RunStatus.RUNNING
-                # What the dispatch sweep does with a lapsed lease (expire_agent_leases): queue a recovered attempt.
-                cut.status, cut.lease_expires_at = RunStatus.QUEUED, None
+                cut.lease_expires_at = datetime.now(UTC) - timedelta(seconds=5)
+                if recovery == "sweep":
+                    # What a lapsed lease sweep does for a run with a dispatch: queue a recovery.
+                    cut.status, cut.lease_expires_at = RunStatus.QUEUED, None
                 await session.commit()
-            await asyncio.wait_for(fx.runner.execute(run_id, {**payload, "recovered": True, "attempt": 2}), 60)
+            if recovery == "continue":
+                await expire_agent_leases(sessions, queue_name="q")
+                stopped = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
+                assert stopped["error_kind"] == "interrupted"
+                fx.runner.inline = True
+                resumed = await asyncio.wait_for(
+                    fx.client.post(f"{fx.base}/runs/{run_id}/continue", headers=fx.headers, json={}), 60
+                )
+                assert resumed.status_code == 200, resumed.text
+            elif recovery == "queue-retry":
+                await asyncio.wait_for(fx.runner.execute(run_id, payload, retry_operation=True), 60)
+            else:
+                await asyncio.wait_for(fx.runner.execute(run_id, {**payload, "recovered": True, "attempt": 2}), 60)
         done = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
         assert done["status"] == "completed", done
         assert "Cut off" in done["reply"]

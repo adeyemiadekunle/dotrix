@@ -13,6 +13,9 @@ from dotrix_backend.modules.operations.admin.models import AdminInvite, AdminSes
 
 from .test_admin import ADMIN, _admin
 
+pytestmark = pytest.mark.usefixtures("admin_without_two_factor")
+
+
 HEALTH = "/v1/admin/observe/health"
 PASSWORD = "a viewer's own password"
 URL = "https://admin.example.com"
@@ -121,6 +124,7 @@ async def test_unknown_expired_and_revoked_invites_are_refused(
     await db_session.execute(
         update(AdminInvite).where(AdminInvite.email == "old@example.com").values(expires_at=datetime.now(UTC) - timedelta(minutes=1))
     )
+    await db_session.commit()
     assert (await anon.post("/v1/admin/invites/preview", json={"token": expired})).status_code == 400
     accept = {"token": expired, "name": "Old", "password": PASSWORD}
     assert (await anon.post("/v1/admin/invites/accept", json=accept)).status_code == 400
