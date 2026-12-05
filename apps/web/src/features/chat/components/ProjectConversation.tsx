@@ -62,13 +62,13 @@ export function ProjectConversation({ p }: { p: Project }) {
   const liveMode = isLive();
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: p.id } : undefined), [ws, p.id]);
 
-  const ownThreads = useWorkspaceThreads(liveMode ? ws : undefined, true, p.id);
+  const ownThreads = useWorkspaceThreads(liveMode ? ws : undefined, true, p.id, liveMode ? D().me : undefined);
   const projectThreads = useMemo(
     () =>
       (ownThreads.data ?? [])
         .filter((t) => t.project_id === p.id)
         .slice()
-        .sort((a, b) => ms(b.updated_at) - ms(a.updated_at)),
+        .sort((a, b) => Number(b.is_primary ?? false) - Number(a.is_primary ?? false) || ms(b.updated_at) - ms(a.updated_at)),
     [ownThreads.data, p.id],
   );
   const demoThreads = useMemo(
@@ -84,20 +84,8 @@ export function ProjectConversation({ p }: { p: Project }) {
 
   const urlThread = search.get("thread");
   const isNewDraft = urlThread === "new";
-  const defaultThreadId = liveMode ? (projectThreads[0]?.thread_id ?? null) : (demoThreads[0]?.id ?? null);
-  const [pinnedSelection, setPinnedSelection] = useState<{ projectId: string; threadId: string } | null>(null);
-  const pinnedThreadId = pinnedSelection?.projectId === p.id ? pinnedSelection.threadId : null;
-  const validPinnedThreadId =
-    pinnedThreadId && (liveMode ? projectThreads.some((t) => t.thread_id === pinnedThreadId) : demoThreads.some((t) => t.id === pinnedThreadId))
-      ? pinnedThreadId
-      : null;
-
-  useEffect(() => {
-    if (urlThread || validPinnedThreadId || !defaultThreadId) return;
-    setPinnedSelection({ projectId: p.id, threadId: defaultThreadId });
-  }, [p.id, urlThread, validPinnedThreadId, defaultThreadId]);
-
-  const activeThreadId = isNewDraft ? null : (urlThread ?? validPinnedThreadId ?? defaultThreadId);
+  const primaryThreadId = liveMode ? (projectThreads.find((thread) => thread.is_primary)?.thread_id ?? null) : (demoThreads.at(-1)?.id ?? null);
+  const activeThreadId = isNewDraft ? null : (urlThread ?? primaryThreadId);
 
   const codingSessionsData = useCodingSessions(ws, liveMode).data;
   const projectSessions = useMemo(
@@ -201,9 +189,16 @@ export function ProjectConversation({ p }: { p: Project }) {
   const send = useSendMessage(scope);
 
   const openThread = (threadId: string) => {
-    setPinnedSelection(threadId === "new" ? null : { projectId: p.id, threadId });
     go("project", { id: p.key, tab: "conversation" }, { search: `thread=${threadId}` });
   };
+
+  const backToPrimary = () => go("project", { id: p.key, tab: "conversation" });
+  const primaryLink =
+    primaryThreadId && activeThreadId !== primaryThreadId ? (
+      <ActionButton className="btn btn-xs btn-ghost" onClick={backToPrimary}>
+        Back to primary conversation
+      </ActionButton>
+    ) : null;
 
   const startBrief = (text: string, agent: string) => {
     if (!liveMode) return;
@@ -223,6 +218,17 @@ export function ProjectConversation({ p }: { p: Project }) {
     return <Pending text="Loading project conversation…" loading />;
   }
 
+  if (liveMode && !urlThread && ownThreads.isError && !ownThreads.data) {
+    return (
+      <div className="row" role="alert">
+        Couldn’t load the project conversation.
+        <ActionButton className="btn btn-xs btn-ghost" onClick={() => void ownThreads.refetch()}>
+          Retry
+        </ActionButton>
+      </div>
+    );
+  }
+
   const threadPicker =
     liveMode && projectThreads.length > 0 ? (
       <SelectField
@@ -233,7 +239,7 @@ export function ProjectConversation({ p }: { p: Project }) {
         options={[
           ...projectThreads.map((t) => ({
             value: t.thread_id,
-            label: t.waiting ? `${t.title} · waiting` : t.title,
+            label: [t.is_primary && "Primary", t.title, t.waiting && "waiting"].filter(Boolean).join(" · "),
           })),
           { value: "new", label: "New brief…" },
         ]}
@@ -284,11 +290,7 @@ export function ProjectConversation({ p }: { p: Project }) {
         {threadPicker}
         <InlineCodingLauncher workspaceId={ws} projectId={p.id} threadId={null} />
         <span className="sp" />
-        {isNewDraft && (projectThreads[0] ?? demoThreads[0]) && (
-          <ActionButton className="btn btn-xs btn-ghost" onClick={() => openThread(projectThreads[0]?.thread_id ?? demoThreads[0]!.id)}>
-            Back to primary conversation
-          </ActionButton>
-        )}
+        {primaryLink}
         {inspectToggle}
       </div>
       {otherCodingSection}
@@ -336,6 +338,7 @@ export function ProjectConversation({ p }: { p: Project }) {
     <div className="project-conv-shell">
       <div className="project-conv-top row" style={{ gap: 8 }}>
         {threadPicker}
+        {primaryLink}
       </div>
       <DemoConversation id={activeThreadId} embeddedInProject />
     </div>
@@ -351,6 +354,7 @@ export function ProjectConversation({ p }: { p: Project }) {
         headerExtra={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {threadPicker}
+            {primaryLink}
             {p.unifiedConversation && activeEscalations.length > 0 && (
               <span className="pill" data-testid="unified-escalation-badge">
                 {activeEscalations.length === 1 ? "1 needs attention" : `${activeEscalations.length} need attention`}

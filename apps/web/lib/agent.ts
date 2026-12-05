@@ -133,10 +133,10 @@ export function useThread(scope: Scope | undefined, threadId: string | null) {
   });
 }
 
-/** Every conversation in the workspace's projects you can see (optionally scoped to one project), most recently active first. */
-export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true, projectId?: string) {
+/** Recent conversations; a project-scoped list also identifies the signed-in viewer's home. */
+export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true, projectId?: string, viewerId?: string) {
   return useQuery({
-    queryKey: projectId ? ["threads", workspaceId, projectId] : ["threads", workspaceId],
+    queryKey: projectId ? ["threads", workspaceId, projectId, viewerId] : ["threads", workspaceId],
     queryFn: () =>
       unwrap(
         api.GET("/v1/workspaces/{workspace_id}/threads", {

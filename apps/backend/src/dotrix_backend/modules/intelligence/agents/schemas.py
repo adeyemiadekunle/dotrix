@@ -144,6 +144,7 @@ class WorkspaceThread(BaseModel):
     kind: str = Field(description="`chat`, or `briefing` for a summary the platform wrote")
     updated_at: datetime
     waiting: bool = Field(description="A run in it waits for a decision")
+    is_primary: bool = Field(default=False, description="The viewer's home on a project-scoped list")
 
 
 class AgentRunCount(BaseModel):

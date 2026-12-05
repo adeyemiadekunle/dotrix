@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Project } from "../../../data/types";
 import { ProjectConversation } from "./ProjectConversation";
 
+let mockSearch = "thread=thread-1";
+let mockThreadError = false;
 const mockEscalations: Array<{ run_id: string; escalation: string }> = [];
 
 vi.mock("@/lib/agent", () => ({
@@ -16,16 +18,28 @@ vi.mock("@/lib/agent", () => ({
   useModels: () => ({ data: [] }),
   useSendMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useWorkspaceThreads: () => ({
-    data: [
-      {
-        thread_id: "thread-1",
-        project_id: "proj-1",
-        title: "Primary project thread",
-        waiting: false,
-        updated_at: "2026-12-04T08:00:00Z",
-      },
-    ],
+    data: mockThreadError
+      ? undefined
+      : [
+          {
+            thread_id: "thread-2",
+            project_id: "proj-1",
+            title: "Recently active history",
+            is_primary: false,
+            waiting: false,
+            updated_at: "2026-12-05T08:00:00Z",
+          },
+          {
+            thread_id: "thread-1",
+            is_primary: true,
+            project_id: "proj-1",
+            title: "Primary project thread",
+            waiting: false,
+            updated_at: "2026-12-04T08:00:00Z",
+          },
+        ],
     isLoading: false,
+    isError: mockThreadError,
   }),
   useThreadUnifiedRuns: () => ({
     data: {
@@ -50,7 +64,7 @@ vi.mock("../../../core/desktop", () => ({
 
 vi.mock("../../../core/nav", () => ({
   go: vi.fn(),
-  useRoute: () => ({ search: new URLSearchParams("thread=thread-1") }),
+  useRoute: () => ({ search: new URLSearchParams(mockSearch) }),
 }));
 
 vi.mock("../../../data/live", () => ({
@@ -71,7 +85,7 @@ vi.mock("../../coding", () => ({
 
 vi.mock("./ConversationView", () => ({
   ConversationComposer: () => null,
-  ConversationView: ({ headerExtra }: { headerExtra?: React.ReactNode }) => <div data-testid="conv-view">{headerExtra}</div>,
+  ConversationView: ({ id, headerExtra }: { id: string; headerExtra?: React.ReactNode }) => <div data-thread={id}>{headerExtra}</div>,
   DemoConversation: () => null,
 }));
 
@@ -97,5 +111,53 @@ describe("ProjectConversation unified escalations", () => {
     expect(html).toContain("unified-escalation-badge");
     expect(html).toContain("2 need attention");
     expect(html).not.toMatch(/claude-code|codex|opencode|\bfx\b/i);
+  });
+});
+
+describe("ProjectConversation primary selection", () => {
+  it("uses the server-selected home instead of the most recently active history", () => {
+    mockSearch = "";
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).toContain('data-thread="thread-1"');
+      expect(html).not.toContain("Back to primary conversation");
+    } finally {
+      mockSearch = "thread=thread-1";
+    }
+  });
+
+  it("honors an explicit history link without replacing the primary", () => {
+    mockSearch = "thread=thread-2";
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).toContain('data-thread="thread-2"');
+      expect(html).toContain("Back to primary conversation");
+    } finally {
+      mockSearch = "thread=thread-1";
+    }
+  });
+
+  it("keeps New brief separate from the project home", () => {
+    mockSearch = "thread=new";
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).not.toContain("data-thread=");
+      expect(html).toContain("Back to primary conversation");
+    } finally {
+      mockSearch = "thread=thread-1";
+    }
+  });
+
+  it("does not offer to create a default thread when loading fails", () => {
+    mockSearch = "";
+    mockThreadError = true;
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).toContain("Couldn’t load the project conversation.");
+      expect(html).not.toContain("Brief Nova on");
+    } finally {
+      mockSearch = "thread=thread-1";
+      mockThreadError = false;
+    }
   });
 });

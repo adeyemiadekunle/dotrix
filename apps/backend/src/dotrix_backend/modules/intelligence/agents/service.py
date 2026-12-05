@@ -535,15 +535,35 @@ class AgentService:
     async def workspace_threads(
         self, member: Membership, *, limit: int, project_id: uuid.UUID | None = None
     ) -> list[WorkspaceThread]:
-        """The most recently active conversations in the workspace's projects you can see."""
+        """Recent conversations, with the viewer's stable home reserved on a project-scoped list."""
         filters = [
             Project.workspace_id == member.workspace_id,
             visible_to(member.user_id, member.role),
             AgentRun.parent_run_id.is_(None),
             runs_visible_to(member),
         ]
+        primary_id = None
         if project_id is not None:
             filters.append(AgentRun.project_id == project_id)
+            # Creation order anchors the first resumable personal Nova conversation. Other
+            # members, automations, briefings, specialist tasks and read-only legacy history
+            # never become someone's project home.
+            primary_id = await self.session.scalar(
+                select(AgentRun.thread_id)
+                .join(Project, Project.id == AgentRun.project_id)
+                .where(
+                    *filters,
+                    AgentRun.requested_by_id == member.user_id,
+                    AgentRun.kind == RunKind.CHAT,
+                    AgentRun.chat_runtime == ChatRuntime.FX,
+                    AgentRun.automation_id.is_(None),
+                    AgentRun.mode.is_(None),
+                    AgentRun.source == "user",
+                    AgentRun.specialist_session_id.is_(None),
+                )
+                .order_by(AgentRun.created_at, AgentRun.id)
+                .limit(1)
+            )
         latest = (
             select(
                 AgentRun.thread_id,
@@ -556,9 +576,10 @@ class AgentService:
             .join(Project, Project.id == AgentRun.project_id)
             .where(*filters)
             .group_by(AgentRun.thread_id, AgentRun.project_id, Project.key, Project.name)
-            .order_by(func.max(AgentRun.updated_at).desc())
-            .limit(limit)
         )
+        if primary_id is not None:
+            latest = latest.order_by((AgentRun.thread_id == primary_id).desc())
+        latest = latest.order_by(func.max(AgentRun.updated_at).desc(), AgentRun.thread_id).limit(limit)
         rows = (await self.session.execute(latest)).all()
         if not rows:
             return []
@@ -569,7 +590,7 @@ class AgentService:
                 select(AgentRun)
                 .where(AgentRun.thread_id.in_([row.thread_id for row in rows]))
                 .ext(distinct_on(AgentRun.thread_id))
-                .order_by(AgentRun.thread_id, AgentRun.created_at)
+                .order_by(AgentRun.thread_id, AgentRun.created_at, AgentRun.id)
             )
         }
         return [
@@ -582,6 +603,7 @@ class AgentService:
                 kind=firsts[row.thread_id].kind.value,
                 updated_at=row.updated_at,
                 waiting=bool(row.waiting),
+                is_primary=row.thread_id == primary_id,
             )
             for row in rows
         ]

@@ -3185,7 +3185,8 @@ export interface paths {
         /**
          * List Workspace Threads
          * @description The workspace's conversations with the agents, most recently active first, each with its
-         *     project, title, and whether it waits for a decision. Only projects you can see. Read one
+         *     project, title, and whether it waits for a decision. A project-scoped list reserves the
+         *     first slot for your primary conversation. Only projects you can see. Read one
          *     with `GET .../projects/{project_id}/agent/runs?thread_id=`.
          */
         get: operations["list_workspace_threads"];
@@ -13460,6 +13461,12 @@ export interface components {
              * @description A run in it waits for a decision
              */
             waiting: boolean;
+            /**
+             * Is Primary
+             * @description The viewer's home on a project-scoped list
+             * @default false
+             */
+            is_primary: boolean;
         };
         /**
          * WorkspaceUpdate

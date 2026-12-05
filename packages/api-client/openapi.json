@@ -14378,7 +14378,7 @@
           "agents"
         ],
         "summary": "List Workspace Threads",
-        "description": "The workspace's conversations with the agents, most recently active first, each with its\nproject, title, and whether it waits for a decision. Only projects you can see. Read one\nwith `GET .../projects/{project_id}/agent/runs?thread_id=`.",
+        "description": "The workspace's conversations with the agents, most recently active first, each with its\nproject, title, and whether it waits for a decision. A project-scoped list reserves the\nfirst slot for your primary conversation. Only projects you can see. Read one\nwith `GET .../projects/{project_id}/agent/runs?thread_id=`.",
         "operationId": "list_workspace_threads",
         "security": [
           {
@@ -46309,6 +46309,12 @@
             "type": "boolean",
             "title": "Waiting",
             "description": "A run in it waits for a decision"
+          },
+          "is_primary": {
+            "type": "boolean",
+            "title": "Is Primary",
+            "description": "The viewer's home on a project-scoped list",
+            "default": false
           }
         },
         "type": "object",
