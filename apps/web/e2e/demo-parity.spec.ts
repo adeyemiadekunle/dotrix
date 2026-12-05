@@ -9,10 +9,10 @@ test("sample Chat and Codes use the shared lists and message presentation withou
     if (new URL(request.url()).pathname.startsWith("/v1/")) apiCalls.push(request.url());
   });
   await page.goto("/w/dotrix/chat");
-  await expect(page.getByLabel("Work mode: Discuss", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Approvals", exact: true })).toBeVisible();
-  await page.getByRole("combobox", { name: "Chat context", exact: true }).click();
-  await page.getByRole("option", { name: "Website Redesign", exact: true }).click();
+  await expect(page.getByText("Past conversations. Open a project to brief Nova.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Chat tabs" }).getByRole("button").first().click();
+  await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Work mode: Discuss", exact: true })).toHaveCount(0);
   const modeBadge = page.getByLabel("Work mode: Discuss", { exact: true });
   await expect(modeBadge).toBeVisible();
@@ -34,7 +34,7 @@ test("sample Chat and Codes use the shared lists and message presentation withou
   await expect(chatApprovals).toContainText("Auto");
   const chatModel = page.getByRole("combobox", { name: "Model" });
   await chatModel.click();
-  await page.getByRole("option", { name: "Sonnet 5.5" }).click();
+  await page.getByRole("option", { name: "Sonnet 5.5", exact: true }).click();
   await expect(chatModel).toContainText("Sonnet 5.5");
   const chatComposer = page.locator(".compact-composer");
   const message = page.getByRole("textbox", { name: "Message" });
@@ -45,8 +45,6 @@ test("sample Chat and Codes use the shared lists and message presentation withou
   await message.fill("Help me plan the release\nInclude migration steps\nVerify rollback plan");
   expect((await message.boundingBox())!.height).toBeGreaterThan(compact);
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
-  await page.getByRole("navigation", { name: "Chat tabs" }).getByRole("button").first().click();
-  await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Chat options", exact: true })).toBeVisible();
   await expect(page.getByLabel("Work mode: Discuss", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Approvals", exact: true })).toBeVisible();
@@ -123,7 +121,7 @@ test("sample Chat and Codes use the shared lists and message presentation withou
   expect(apiCalls).toEqual([]);
 });
 
-test("sample workspace switches on Home and previews the repository-first Code composer", async ({ page }) => {
+test("sample workspace switches on Home and keeps Code work panes readable", async ({ page }) => {
   await page.setViewportSize({ width: 1179, height: 812 });
   await page.goto("/w/dotrix");
   const switcher = page.getByRole("button", { name: "Switch workspace" });
@@ -133,71 +131,13 @@ test("sample workspace switches on Home and previews the repository-first Code c
   await expect(page).toHaveURL(/\/w\/dotrix$/);
 
   await page.goto("/w/dotrix/codes");
-  const repository = page.getByRole("combobox", { name: "Repository" });
-  await expect(repository).toBeInViewport();
-  await repository.click();
-  await expect(page.getByRole("listbox", { name: "Repository" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox", { name: "Repository" })).toHaveCount(0);
-  await expect(page.getByRole("option", { name: "Cloud sandbox" })).toBeInViewport();
-  await expect(page.getByRole("textbox", { name: "What should it do" })).toBeInViewport();
-  await expect(page.getByRole("link", { name: "Sign in to start coding" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Start coding" })).toBeDisabled();
-  await expect(page.getByRole("navigation", { name: "Code tabs" }).locator("[aria-current=page]")).toHaveText("New session");
+  await expect(page.getByText("Past coding sessions. Open a project and ask Nova to start new work.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start coding", exact: true })).toHaveCount(0);
   const browse = page.getByRole("button", { name: "Browse sessions" });
   await browse.click();
   await expect(page.getByRole("textbox", { name: "Find a session" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(browse).toBeFocused();
-  const model = page.getByRole("combobox", { name: "Model", exact: true });
-  await model.click();
-  await page.getByRole("option", { name: "Sonnet 5.5" }).click();
-  await expect(model).toContainText("Sonnet 5.5");
-
-  const composer = page.locator(".compact-composer");
-  const prompt = page.getByRole("textbox", { name: "What should it do" });
-  const plus = page.getByRole("button", { name: "Code options" });
-  const compact = (await composer.boundingBox())!.height;
-  const position = await plus.boundingBox();
-  await prompt.focus();
-  expect((await composer.boundingBox())!.height).toBe(compact);
-  expect(await plus.boundingBox()).toEqual(position);
-  await prompt.fill("Fix navigation\nAdd regression test\nCheck mobile header\nVerify dark mode");
-  const expanded = (await composer.boundingBox())!.height;
-  expect(expanded).toBeGreaterThan(compact);
-  await expect(composer).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  await page.getByRole("heading", { name: "Start a session" }).click();
-  expect((await composer.boundingBox())!.height).toBe(expanded);
-  await expect(prompt).toHaveValue("Fix navigation\nAdd regression test\nCheck mobile header\nVerify dark mode");
-  await prompt.fill("");
-  await page.getByRole("heading", { name: "Start a session" }).click();
-  expect((await composer.boundingBox())!.height).toBe(compact);
-
-  await expect(page.getByRole("button", { name: "Coding mode: Build", exact: true })).toHaveCount(0);
-  const codeModeBadge = page.getByLabel("Coding mode: Build", { exact: true });
-  await expect(codeModeBadge).toBeVisible();
-  await codeModeBadge.click();
-  const options = page.getByRole("dialog", { name: "Code options" });
-  await expect(options).toHaveCount(0);
-
-  const approvalsSelect = page.getByRole("combobox", { name: "Approvals", exact: true });
-  await approvalsSelect.click();
-  const approvalsList = page.getByRole("listbox", { name: "Approvals" });
-  await expect(approvalsList).toBeVisible();
-  await approvalsList.getByRole("option", { name: "Auto", exact: true }).click();
-  await expect(approvalsSelect).toContainText("Auto");
-
-  await plus.click();
-  await expect(options).toBeInViewport({ ratio: 1 });
-  expect(await plus.boundingBox()).toEqual(position);
-  await expect(options.getByRole("combobox", { name: "Approvals" })).toHaveCount(0);
-  await options.getByRole("button", { name: "Plan (read only)" }).click();
-  await plus.click();
-  await expect(options.getByRole("button", { name: "Plan (read only)" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("Coding mode: Plan", { exact: true })).toBeVisible();
-  await options.getByRole("button", { name: "Pick an issue" }).click();
-  await expect(page.getByRole("listbox", { name: "Issues" })).toBeInViewport({ ratio: 1 });
-  expect(await plus.boundingBox()).toEqual(position);
 
   await page.goto("/w/dotrix/codes?session=cs3");
   const toggle = page.getByRole("button", { name: "Show the panes" });
@@ -226,14 +166,17 @@ test("sample workspace switches on Home and previews the repository-first Code c
   expect(mobilePanelBox.y).toBeGreaterThanOrEqual(mobileHeader.y + mobileHeader.height - 1);
 });
 
-test("a live account uses the same navigation and typography without inheriting sample sessions", async ({ page }) => {
+test("a live account hides legacy navigation and does not inherit sample sessions", async ({ page }) => {
   await page.goto("/w/dotrix/codes");
   const codeTabs = page.getByRole("navigation", { name: "Code tabs" });
   await expect(codeTabs.getByRole("button").first()).toBeVisible();
   const font = await page.locator(".session-tab-bar h1").evaluate((element) => getComputedStyle(element).fontFamily);
   await signUp(page);
   const slug = new URL(page.url()).pathname.split("/")[2]!;
-  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Chat", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Main", exact: true });
+  await expect(nav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
+  await page.goto(`/w/${slug}/chat`);
+  await expect(page.getByText("Past conversations. Open a project to brief Nova.")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Chat tabs" }).getByRole("button")).toHaveCount(0);
   await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toHaveCount(0);
   await page.goto(`/w/${slug}/codes`);

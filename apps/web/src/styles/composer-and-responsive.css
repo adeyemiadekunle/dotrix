@@ -808,7 +808,9 @@
 .code-start .ns-mid {
   padding-block: 24px 16px;
 }
-.code-start .ns-bottom {
+.code-start .ns-bottom,
+.project-code-chat.new-conversation .ns-bottom {
+  /* Keep the full composer in the scrollable area when the draft grows. */
   flex-shrink: 0;
 }
 

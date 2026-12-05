@@ -1193,7 +1193,9 @@
 }
 
 @media (max-width: 640px) {
-  .shell.no-topbar > .main {
+  /* The fixed navigation isn't in the height calculation for viewport-filling chat. */
+  .shell.no-topbar > .main,
+  .shell > .main:has(.project-conv-layout) {
     padding-bottom: var(--bottomnav-h);
   }
 }

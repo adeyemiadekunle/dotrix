@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 
 import { expectComposerMode, pickSelect, signUp } from "./helpers";
 
@@ -190,11 +190,14 @@ test("one conversation moves from Discuss to Plan to Build, and the plan is kept
   await addProject(page, "Kumove", "KUM");
   await openChat(page, "?project=KUM");
 
+  const recorded: Response[] = [];
+  page.on("response", (response) => {
+    if (response.request().method() === "POST" && response.url().endsWith("/agent/runs") && response.status() === 202) recorded.push(response);
+  });
   await expectComposerMode(page, "Discuss");
   await page.getByLabel("Message", { exact: true }).fill("How would refunds work?");
   await page.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.getByText("Test model reply: How would refunds work?")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.dotrix-message[data-sender="user"] .badge').last()).toHaveText("Discuss");
   // Sent at once: the reply can show before the page sees the run end; the message still goes as a new one.
 
   await pickMode(page, "Plan");
@@ -209,7 +212,11 @@ test("one conversation moves from Discuss to Plan to Build, and the plan is kept
   // Building from the plan says which version, in Build mode; the conversation then stays in Build.
   await card.getByRole("button", { name: "Build this plan" }).click();
   await expect(page.getByText("Test model reply: Build plan version 1: Refunds")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('.dotrix-message[data-sender="user"] .badge').last()).toHaveText("Build");
+  const runs = await Promise.all(recorded.map((response) => response.json()));
+  expect(runs.map((run) => run.work_mode)).toEqual(["discuss", "plan", "build"]);
+  expect(runs[0]?.thread_id).toBeTruthy();
+  expect(runs.map((run) => run.thread_id)).toEqual([runs[0].thread_id, runs[0].thread_id, runs[0].thread_id]);
+  await expect(page.locator('.dotrix-message[data-sender="user"] .badge')).toHaveCount(0);
   await expectComposerMode(page, "Build");
 });
 
