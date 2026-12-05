@@ -95,8 +95,8 @@ test("Project Chat stays in one place, with private history you can resume", asy
   const agents = page.getByRole("button", { name: "Agents in this thread", exact: true });
   await agents.click();
   const agentPanel = page.getByRole("dialog", { name: "Agents in this thread" });
-  await expect(agentPanel.getByText("Nova coordinates work here.", { exact: false })).toBeVisible();
-  await expect(agentPanel.getByRole("region", { name: "Recent activity" })).toBeVisible();
+  const recentActivity = agentPanel.getByRole("region", { name: "Recent activity" });
+  await expect(recentActivity.getByRole("button", { name: /What is our launch checklist/ })).toBeVisible();
   await expect(agentPanel.getByText("What is the mobile release plan", { exact: false })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
