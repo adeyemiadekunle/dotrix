@@ -276,3 +276,42 @@ test("New Chat opens the Code dock before Kai has a session", async ({ page }) =
   await expect(dock.getByRole("tabpanel")).toContainText("Kai’s work will appear here");
   await expect(page).toHaveURL((next) => next.searchParams.get("thread") !== "new" && !next.searchParams.has("coding"));
 });
+
+test("project chrome is compact and the project title scales down on phones", async ({ page }) => {
+  const name = "Docker UI Smoke Test";
+  const { workspace, project, key } = await signUpWithProject(page, name, "SMOKE");
+  const run = await sendBeforeRollout(page, `/v1/workspaces/${workspace.id}/projects/${project.id}`, "Show the project");
+  const home = `/w/${workspace.slug}/p/${key}/chat`;
+  await page.setViewportSize({ width: 924, height: 812 });
+  await page.goto(`${home}?thread=${run.thread_id}`);
+  const title = page.getByRole("heading", { name, exact: true });
+  const header = page.locator(".proj-h");
+  const toolbar = page.locator(".project-chat-toolbar");
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(title).toHaveCSS("font-size", "19px");
+  await expect(toolbar).toBeVisible();
+  expect((await header.boundingBox())!.height).toBeLessThan(90);
+  const wideToolbarHeight = (await toolbar.boundingBox())!.height;
+  expect(wideToolbarHeight).toBeLessThan(38);
+  await expect(toolbar).toHaveCSS("column-gap", "4px");
+
+  for (const width of [518, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(title).toHaveCSS("font-size", "16px");
+    await expect(composer).toBeVisible();
+    const layout = await toolbar.evaluate((el) => {
+      const buttons = [...el.querySelectorAll("button")].filter((button) => button.getBoundingClientRect().width > 0);
+      return {
+        rightEdge: el.getBoundingClientRect().right,
+        rightmostButton: Math.max(...buttons.map((button) => button.getBoundingClientRect().right)),
+        pageWidth: document.documentElement.scrollWidth,
+      };
+    });
+    expect(layout.rightmostButton).toBeLessThanOrEqual(layout.rightEdge);
+    expect(layout.pageWidth).toBeLessThanOrEqual(width);
+  }
+  const mobileToolbarHeight = (await toolbar.boundingBox())!.height;
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(toolbar.getByRole("button", { name: "Show work panel", exact: true })).toBeVisible();
+  expect((await toolbar.boundingBox())!.height).toBe(mobileToolbarHeight);
+});

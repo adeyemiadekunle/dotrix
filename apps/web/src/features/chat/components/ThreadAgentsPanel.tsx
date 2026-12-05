@@ -106,7 +106,7 @@ export function ThreadAgentsPanel({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost thread-agents-trigger" />} aria-label="Agents in this thread">
         <Face c={lead?.c ?? "#E0A92E"} size={18} mood="idle" />
-        <span>Agents</span>
+        <span className="thread-agents-label">Agents</span>
         {attention.length > 0 && (
           <span className="pill" data-testid="unified-escalation-badge">
             <span aria-hidden="true">{attention.length}</span>

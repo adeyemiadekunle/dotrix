@@ -396,6 +396,43 @@
     padding: 4px 12px;
   }
 }
+/* Project Chat uses the same toolbar density in a draft and an existing thread. */
+.project-chat-toolbar,
+.cs-head.cs-meta.project-chat-toolbar {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--s-8);
+  padding: 2px calc(var(--gutter) - var(--s-2));
+  border-bottom: 1px solid var(--border);
+  gap: 0 var(--s-1);
+}
+.project-chat-toolbar-start {
+  gap: var(--s-1);
+  flex-wrap: wrap;
+}
+.project-chat-toolbar .btn {
+  padding-inline: var(--s-1);
+}
+.project-chat-toolbar > .sp {
+  display: block;
+}
+@media (max-width: 640px) {
+  .project-chat-toolbar,
+  .cs-head.cs-meta.project-chat-toolbar {
+    min-height: var(--h-lg);
+  }
+  .project-chat-toolbar button {
+    min-height: var(--h-md);
+  }
+}
+@media (max-width: 360px) {
+  /* Keep the toolbar in one row without removing the accessible Agents label. */
+  .project-chat-toolbar .thread-agents-label {
+    display: none;
+  }
+}
 .session-tab {
   display: flex;
   flex: 0 0 auto;

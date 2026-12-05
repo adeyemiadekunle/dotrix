@@ -337,7 +337,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
 
   const content = !activeThreadId ? (
     <div className="project-conv-shell">
-      <div className="project-conv-top row" style={{ gap: 8 }}>
+      <div className="row project-chat-toolbar">
         {threadHistory}
         <span className="sp" />
         {newChat}
@@ -377,8 +377,9 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     </div>
   ) : !liveMode ? (
     <div className="project-conv-shell">
-      <div className="project-conv-top row" style={{ gap: 8 }}>
+      <div className="row project-chat-toolbar">
         {threadHistory}
+        <span className="sp" />
         {newChat}
         {threadAgents}
         {inspectToggle}
@@ -409,7 +410,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         }
         inspectedCodingSessionId={panes.length > 0 ? inspectedSession?.session_id : null}
         headerExtra={
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <div className="row project-chat-toolbar-start">
             {threadHistory}
             {newChat}
           </div>

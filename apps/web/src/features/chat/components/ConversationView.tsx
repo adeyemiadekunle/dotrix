@@ -714,7 +714,7 @@ export function ConversationView({
   return (
     <div className="conv">
       <div className="conv-main">
-        <SessionHeader className="cs-meta">
+        <SessionHeader className={singleProjectThread ? "cs-meta project-chat-toolbar" : "cs-meta"}>
           {!embeddedInProject &&
             (p ? (
               <button className="pillbtn" onClick={() => go("project", { id: p.key })}>
