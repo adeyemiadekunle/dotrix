@@ -22,6 +22,7 @@ import { desktopBrowser } from "../../../core/desktop";
 import { Ic } from "../../../core/icons";
 import { go, useRoute } from "../../../core/nav";
 import { CODING_AGENT } from "../../../core/team";
+import { ago } from "../../../core/utils";
 import { isLive, live } from "../../../data/live";
 import { D } from "../../../data/store";
 import type { Project } from "../../../data/types";
@@ -66,7 +67,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       (ownThreads.data ?? [])
         .filter((t) => t.project_id === p.id)
         .slice()
-        .sort((a, b) => Number(b.is_primary ?? false) - Number(a.is_primary ?? false) || ms(b.updated_at) - ms(a.updated_at)),
+        .sort((a, b) => ms(b.updated_at) - ms(a.updated_at)),
     [ownThreads.data, p.id],
   );
   const demoThreads = useMemo(
@@ -242,8 +243,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   }
 
   const historyItems = liveMode
-    ? projectThreads.map((t) => ({ value: t.thread_id, label: t.title, archived: !t.can_resume }))
-    : demoThreads.map((t) => ({ value: t.id, label: t.title, archived: false }));
+    ? projectThreads.map((t) => ({ value: t.thread_id, label: t.title, updatedAt: ms(t.updated_at) }))
+    : demoThreads.map((t) => ({ value: t.id, label: t.title, updatedAt: t.at }));
   const threadHistory = (
     <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
       <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Chat history</PopoverTrigger>
@@ -269,7 +270,12 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
                   openThread(item.value);
                 }}
               >
-                {item.label}
+                <span className="trunc grow">{item.label}</span>
+                {item.updatedAt > 0 && (
+                  <time className="faint shrink-0" dateTime={new Date(item.updatedAt).toISOString()} title={new Date(item.updatedAt).toLocaleString()}>
+                    {ago(item.updatedAt)}
+                  </time>
+                )}
               </ActionButton>
             ))}
           </div>

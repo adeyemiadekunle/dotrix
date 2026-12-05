@@ -5,7 +5,7 @@ its approval, as in every conversation (each change to documents or the board wa
 or an owner's standing rule). What the platform enforces by mode is execution intent: only Build
 engages Kai (`start_coding`, and assigning an issue to Kai through the board tools), so asking
 how something would be done never starts coding. Plan saves versions of the conversation's plan
-(`save_plan`); Review reads this conversation's coding runs (`coding_evidence`). These tools are
+(`save_plan`); Build and Review can read current coding runs (`coding_evidence`). These tools are
 the leading agent's alone. No mode (the CLI, older clients): as before, every tool.
 """
 from __future__ import annotations
@@ -98,6 +98,11 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             coroutine=lambda **kw: _save_plan(ctx, SavePlan(**kw)), name="save_plan", args_schema=SavePlan,
             description="Save the plan as the conversation's next version (the person builds from it).",
         )]
+    async def coding_evidence() -> dict[str, Any]:
+        """Get current status, including pending approval, of your coding runs in this conversation."""
+        return await _coding_evidence(ctx)
+
+    evidence_tool = [StructuredTool.from_function(coroutine=coding_evidence, name="coding_evidence")]
     if mode is WorkMode.BUILD and ctx.settings is not None and not handoff_paused(ctx.settings):
         from .spawn import SpawnCoding
         from .spawn import spawn_coding as run_spawn_coding
@@ -136,14 +141,10 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
                             "or starts locally at once in Auto. Cloud always waits for approval.",
             ),
             spawn_coding_tool,
+            *evidence_tool,
         ]
-    if mode is WorkMode.REVIEW:
-        async def coding_evidence() -> dict[str, Any]:
-            """This conversation's coding runs, latest first: status, branch, PR, files changed, what Kai
-            reported, and errors."""
-            return await _coding_evidence(ctx)
-
-        return [StructuredTool.from_function(coroutine=coding_evidence, name="coding_evidence")]
+    if mode in (WorkMode.BUILD, WorkMode.REVIEW, WorkMode.DISCUSS):
+        return evidence_tool
     return []
 
 
@@ -334,16 +335,18 @@ async def _coding_evidence(ctx: ModeContext) -> dict[str, Any]:
         # Every turn of the sessions this conversation started: follow-ups (from the Code tab, say)
         # build on the same branch and PR.
         sessions = select(CodingRun.session_id).where(
-            CodingRun.workspace_id == ctx.workspace_id, CodingRun.thread_id == ctx.thread_id,
+            CodingRun.workspace_id == ctx.workspace_id, CodingRun.project_id == ctx.project_id,
+            CodingRun.thread_id == ctx.thread_id, CodingRun.requested_by_id == ctx.instructed_by_id,
         )
         runs = list(await session.scalars(select(CodingRun).where(
             CodingRun.workspace_id == ctx.workspace_id, CodingRun.project_id == ctx.project_id,
-            CodingRun.session_id.in_(sessions),
+            CodingRun.session_id.in_(sessions), CodingRun.requested_by_id == ctx.instructed_by_id,
         ).order_by(CodingRun.created_at.desc()).limit(EVIDENCE_RUNS)))
     if not runs:
         return {"runs": [], "said": "No coding has been started from this conversation"}
     return {"runs": [{
-        "issue_key": r.issue_key, "turn": r.turn, "status": r.status.value, "branch": r.branch,
+        "coding_run_id": str(r.id), "session_id": str(r.session_id),
+        "issue_key": r.issue_key, "task_title": r.task_title, "turn": r.turn, "status": r.status.value, "branch": r.branch,
         "commit": r.commit_sha, "pr": r.pr_url, "pr_state": r.pr_state.value if r.pr_state else None,
         "files_changed": [f"{f['path']} (+{f.get('added', 0)} -{f.get('removed', 0)})" for f in r.files_changed[:60]],
         "kai_reported": (r.summary or "")[:3000] or None, "error": r.error,

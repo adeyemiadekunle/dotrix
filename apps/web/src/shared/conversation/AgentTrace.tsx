@@ -146,53 +146,55 @@ function Subagent({ task, children }: { task: SpecialistTask; children?: ReactNo
   const result = task.task_result;
   const waiting = task.status === "awaiting_approval";
   return (
-    <TraceCollapsible id={`chat-run-${task.id}`} tabIndex={-1} className="thread-run-anchor" data-specialist-task defaultOpen={waiting}>
-      <TraceCollapsibleTrigger>
-        <TraceLine status={status}>
-          <TraceIcon>{status === "running" ? <Spinner /> : <Face c={agent?.c ?? "#57544E"} size={16} mood="idle" />}</TraceIcon>
-          <TraceTitle>
-            {status === "running" ? `${name} is working` : name}
-            {agent?.role ? <span className="agent-trace-role"> · {agent.role}</span> : null}
-          </TraceTitle>
-          {status === "running" ? null : <TraceDescription>{said}</TraceDescription>}
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="agent-trace-sub">
-        {task.task_key ? <span className="badge mono">{task.task_key}</span> : null}
-        {task.message ? <p className="agent-trace-brief">{task.message}</p> : null}
-        {result?.summary ? <p className="agent-trace-result">{result.summary}</p> : task.error ? <p className="agent-trace-error">{task.error}</p> : null}
-        {result?.findings?.length || result?.risks?.length ? (
-          <Trace aria-label="Findings">
-            {result.findings?.map((f, i) => (
-              <TraceLine key={`f${i}`}>
-                <TraceIcon>
-                  <Ic n="magnifying-glass" />
-                </TraceIcon>
-                <TraceTitle className="agent-trace-wrap">{f}</TraceTitle>
-              </TraceLine>
-            ))}
-            {result.risks?.map((r, i) => (
-              <TraceLine key={`r${i}`}>
-                <TraceIcon>
-                  <Ic n="warning-circle" />
-                </TraceIcon>
-                <TraceTitle className="agent-trace-wrap">{r}</TraceTitle>
-              </TraceLine>
-            ))}
-          </Trace>
-        ) : null}
-        {result?.evidence?.length ? (
-          <div className="agent-trace-sources" aria-label="Evidence">
-            {result.evidence.map((ref, i) => (
-              <span key={i} className="agent-trace-source mono" title={ref}>
-                {ref}
-              </span>
-            ))}
-          </div>
-        ) : null}
-        {children}
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
+    <>
+      <TraceCollapsible id={`chat-run-${task.id}`} tabIndex={-1} className="thread-run-anchor" data-specialist-task defaultOpen={waiting}>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={status}>
+            <TraceIcon>{status === "running" ? <Spinner /> : <Face c={agent?.c ?? "#57544E"} size={16} mood="idle" />}</TraceIcon>
+            <TraceTitle>
+              {status === "running" ? `${name} is working` : name}
+              {agent?.role ? <span className="agent-trace-role"> · {agent.role}</span> : null}
+            </TraceTitle>
+            {status === "running" ? null : <TraceDescription>{said}</TraceDescription>}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="agent-trace-sub">
+          {task.task_key ? <span className="badge mono">{task.task_key}</span> : null}
+          {task.message ? <p className="agent-trace-brief">{task.message}</p> : null}
+          {result?.summary ? <p className="agent-trace-result">{result.summary}</p> : task.error ? <p className="agent-trace-error">{task.error}</p> : null}
+          {result?.findings?.length || result?.risks?.length ? (
+            <Trace aria-label="Findings">
+              {result.findings?.map((f, i) => (
+                <TraceLine key={`f${i}`}>
+                  <TraceIcon>
+                    <Ic n="magnifying-glass" />
+                  </TraceIcon>
+                  <TraceTitle className="agent-trace-wrap">{f}</TraceTitle>
+                </TraceLine>
+              ))}
+              {result.risks?.map((r, i) => (
+                <TraceLine key={`r${i}`}>
+                  <TraceIcon>
+                    <Ic n="warning-circle" />
+                  </TraceIcon>
+                  <TraceTitle className="agent-trace-wrap">{r}</TraceTitle>
+                </TraceLine>
+              ))}
+            </Trace>
+          ) : null}
+          {result?.evidence?.length ? (
+            <div className="agent-trace-sources" aria-label="Evidence">
+              {result.evidence.map((ref, i) => (
+                <span key={i} className="agent-trace-source mono" title={ref}>
+                  {ref}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+      {waiting ? children : null}
+    </>
   );
 }
 

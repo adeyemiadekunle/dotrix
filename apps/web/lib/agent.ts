@@ -192,6 +192,8 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
       await queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
+      await queryClient.invalidateQueries({ queryKey: ["review-run"] });
+      await queryClient.invalidateQueries({ queryKey: ["specialist-tasks"] });
       // Approved actions may have changed issues or files.
       for (const queryKey of issueQueriesOf(scope)) await queryClient.invalidateQueries({ queryKey });
     },
@@ -316,6 +318,8 @@ export function useRunStream(scope: Scope | undefined, runId: string, active: bo
       void queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
       void queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ["coding-sessions", scope.workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ["specialist-tasks", runId] });
       void queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
       for (const queryKey of issueQueriesOf(scope)) void queryClient.invalidateQueries({ queryKey });
     },

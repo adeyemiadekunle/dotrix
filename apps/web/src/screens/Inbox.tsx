@@ -15,6 +15,8 @@ import type { Notif, NotifType } from "../data/types";
 import { isLive, live, liveCommentsOf, notifsRead } from "../data/live";
 import { useCodingRun, useDecideCoding } from "../../lib/coding";
 import { useIssue } from "../../lib/issues";
+import { useReviewRunQueries } from "../../lib/team";
+import { RunApprovals } from "../features/chat";
 import { CellAssignee, CellDue, CellPrio, CellStatus, CommentBox, CommentItem } from "../features/tasks";
 import { Av, CommentText, Empty } from "../ui/helpers";
 
@@ -242,6 +244,12 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   );
   const t = n.task ? task(n.task) : null;
   const p = projOf(n);
+  const linkedScope = n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
+  const linkedRun = useCodingRun(linkedScope, n.codingRun ?? "").data;
+  const agentApprovalScope =
+    isLive() && n.type === "approval" && n.run && !n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
+  const [agentApproval] = useReviewRunQueries(agentApprovalScope, agentApprovalScope && n.run ? [n.run] : []);
+  const pending = agentApproval?.data?.approvals?.filter((approval) => approval.status === "pending") ?? [];
   const changes = th?.messages.flatMap((m) => m.changes ?? []) ?? [];
   return (
     <>
@@ -265,9 +273,9 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </ActionButton>
         )}
         {cs && (
-          <ActionButton className="btn btn-sm btn-secondary" onClick={() => go("codes", {}, { search: `session=${cs.id}` })}>
+          <ActionButton className="btn btn-sm btn-secondary" onClick={() => openCodingFromInbox(cs.id, p?.key, linkedRun?.thread_id)}>
             <Ic n="code" s={14} />
-            Open the session
+            {p && linkedRun?.thread_id ? "Open Project Chat" : "Open the session"}
           </ActionButton>
         )}
         {n.type === "stale" && p && (
@@ -302,7 +310,20 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
             onContinue={(w) => continueLimited({ thread: n.thread, project: n.project, run: n.run, notif: n.id }, w)}
           />
         )}
-        {th && n.type !== "limit" && (
+        {agentApprovalScope &&
+          agentApproval &&
+          (agentApproval.data && pending.length > 0 ? (
+            <RunApprovals run={{ ...agentApproval.data, approvals: pending }} scope={agentApprovalScope} />
+          ) : (
+            <p className="muted" role="status">
+              {agentApproval.isPending
+                ? "Loading approval…"
+                : agentApproval.isError
+                  ? "This approval isn’t available."
+                  : "This change no longer needs approval."}
+            </p>
+          ))}
+        {th && n.type !== "limit" && !agentApprovalScope && (
           <>
             <div className="eyebrow" style={{ marginBottom: 2 }}>
               {n.type === "checkpoint" ? "The plan" : "Changes"}
@@ -344,7 +365,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </div>
         )}
         {!cs && n.codingRun && p && live.ws && <CodingDecision workspaceId={live.ws.id} projectId={p.id} runId={n.codingRun} />}
-        {!th && !cs && !n.codingRun && (
+        {!th && !cs && !n.codingRun && !agentApprovalScope && (
           <div className="alert info">
             <Ic n={TYPE_IC[n.type] ?? "bell"} s={16} />
             <div>
@@ -364,12 +385,27 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   );
 }
 
+function openCodingFromInbox(sessionId: string, projectKey?: string, threadId?: string | null) {
+  if (projectKey && threadId) {
+    go(
+      "project",
+      { id: projectKey, tab: "conversation" },
+      {
+        search: new URLSearchParams({ thread: threadId, coding: sessionId, panel: "changes" }).toString(),
+      },
+    );
+  } else {
+    go("codes", {}, { search: `session=${sessionId}` });
+  }
+}
+
 /** A turn of Kai's a notification is about, as it is now: approve it to start, or accept its changes. */
 function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string; projectId: string; runId: string }) {
   const scope = { workspaceId, projectId };
   const run = useCodingRun(scope, runId);
   const decide = useDecideCoding(scope, run.data?.issue_key ?? "");
   const r = run.data;
+  const projectKey = proj(projectId)?.key;
   if (run.isError) return <p className="muted">This coding turn isn't one you can see any more.</p>;
   if (!r) return <p className="muted">Loading the coding turn…</p>;
   const decision = (approve: boolean) => decide.mutate({ runId: r.id, decision: approve ? "approve" : "reject" });
@@ -383,8 +419,8 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
           {r.issue_key} · turn {r.turn}
         </b>
         <span className="sp" />
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("codes", {}, { search: `session=${r.session_id}` })}>
-          Open the session
+        <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCodingFromInbox(r.session_id, projectKey, r.thread_id)}>
+          {projectKey && r.thread_id ? "Open Project Chat" : "Open the session"}
         </ActionButton>
       </div>
       {r.note && <div className="change-b">{r.note}</div>}

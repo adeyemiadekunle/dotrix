@@ -104,6 +104,11 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await expectComposerMode(page, "Discuss");
   await expect(page.getByRole("button", { name: "Steps", exact: true })).toHaveCount(0);
 
+  await page.getByRole("button", { name: "Chat history", exact: true }).click();
+  const history = page.getByLabel("Chat history", { exact: true }).filter({ has: page.locator("time") });
+  await expect(history.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+  await page.keyboard.press("Escape");
+
   // A second instruction continues in the same project thread.
   await openChat(page, "?project=KUM");
   await expect(page.getByText("Test model reply: What's open?", { exact: true })).toBeVisible();
@@ -113,11 +118,17 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await expect(page.getByText("1 change waits for your approval")).toBeVisible();
   const change = page.locator(".change", { hasText: "Create issue" });
   await expect(change.getByText("Waiting for your decision")).toBeVisible();
+  const projectChat = page.url();
+  await page.goto(`/w/${slugOf(page)}/inbox`);
+  await page.locator("#inbox-list").getByRole("button").filter({ hasText: "Add dark mode" }).click();
+  const inboxChange = page.locator(".change", { hasText: "Create issue" });
+  await expect(inboxChange.getByText("Waiting for your decision")).toBeVisible();
   const decision = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/decisions"));
-  await change.getByRole("button", { name: "Approve" }).click();
+  await inboxChange.getByRole("button", { name: "Approve" }).click();
   expect((await decision).ok()).toBe(true);
-  await expect(page.getByText("Waiting for your decision", { exact: true })).toHaveCount(0);
+  await page.goto(projectChat);
   await expect(page.getByText("Create issue: Add dark mode", { exact: true })).toBeVisible();
+  await expect(page.getByText("Waiting for your decision", { exact: true })).toHaveCount(0);
 
   // The run resumes in the background and creates the issue; the board shows it once it exists.
   await expect(async () => {

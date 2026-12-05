@@ -38,7 +38,7 @@ import { extractTurnPlan } from "../../../core/turnPlan";
 import { ago } from "../../../core/utils";
 import { skillRegistry, useApi } from "../../../data/account";
 import { isLive, live } from "../../../data/live";
-import { D, S, who } from "../../../data/store";
+import { D, S, proj, who } from "../../../data/store";
 import {
   ChatComposer,
   ChatLayout,
@@ -385,6 +385,7 @@ const paneList = (value: string | null, PANES: typeof CODING_VIEWS): CodingPaneI
 export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs: CodingSession; readOnly?: boolean; inProjectDialog?: boolean }) {
   const ws = live.ws?.id;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: cs.project_id } : undefined), [ws, cs.project_id]);
+  const project = proj(cs.project_id);
   const turnsQuery = useCodingSession(scope, cs.session_id);
   const turns = turnsQuery.data ?? [];
   const latest = turns.at(-1);
@@ -721,7 +722,19 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
           className="dotrix-chat-layout"
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
-            cs.draft_workspace && !busy ? null : readOnly ? (
+            cs.draft_workspace && !busy ? (
+              <div className="chat-input row" style={{ gap: 8, justifyContent: "space-between" }}>
+                <span className="faint">This private draft can’t take follow-ups.</span>
+                {project && cs.thread_id && !inProjectDialog && (
+                  <ActionButton
+                    className="btn btn-sm btn-secondary"
+                    onClick={() => go("project", { id: project.key, tab: "conversation" }, { search: `thread=${cs.thread_id}` })}
+                  >
+                    Back to Project Chat
+                  </ActionButton>
+                )}
+              </div>
+            ) : readOnly ? (
               <p className="faint chat-input">Past coding session · read only</p>
             ) : (
               <div className="chat-input kt-input dotrix-composer-wrap">

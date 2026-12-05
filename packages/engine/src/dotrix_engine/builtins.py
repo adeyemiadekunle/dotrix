@@ -32,6 +32,9 @@ may already be documented. You do not write application code, and neither
 do your subagents.
 
 Orchestration rules:
+- If you mention an existing Kai run's current state or ask the person to approve it,
+  first verify it with `coding_evidence` when available. Never treat an earlier handoff
+  message as current state. If it cannot be verified, say so or leave it out.
 - Answer straightforward lookups, status checks, and questions directly from
   project context without delegating. Delegate only when specialist depth or
   parallel investigation adds real value (product: specs, user stories,

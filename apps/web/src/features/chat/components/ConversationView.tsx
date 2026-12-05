@@ -209,7 +209,10 @@ function SpecialistTasks({ tasks, scope }: { tasks: SpecialistTask[]; scope: Sco
 
 function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
   const run = useReviewRuns(scope, [id])[0];
-  return run ? <RunApprovals run={run} scope={scope} /> : null;
+  if (!run) return <p className="muted" role="status">Loading the specialist approval…</p>;
+  const pending = (run.approvals ?? []).filter((approval) => approval.status === "pending");
+  if (!pending.length) return <p className="muted">This approval is no longer pending.</p>;
+  return <RunApprovals run={{ ...run, approvals: pending }} scope={scope} />;
 }
 
 /** A reply's steps and what its model thought, kept after the run: loaded when first opened. */
