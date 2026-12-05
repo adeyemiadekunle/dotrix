@@ -193,13 +193,13 @@ async def dispatch_runs(ctx: dict[str, Any]) -> None:
 
 
 async def reconcile_coding_runs(ctx: dict[str, Any]) -> None:
-    """Surface coding runs whose worker ended without a result (its queue job ended, or its lease ran
-    out), then settle each from what GitHub shows, once; the rest wait for a person's Recover."""
+    """Settle interrupted coding runs once their lease ends. Private drafts can retry directly.
+    Runs that could have published are reconciled with GitHub."""
     runner: AgentRunner = ctx["runner"]
     queue = RunQueue(ctx["redis"])
     await RunCoordinator.reconcile_coding_tick(runner.session_factory, queue, operations=ctx.get("operations"))
     coding = ctx["jobs"].coding
-    if coding is not None and coding.app is not None:
+    if coding is not None:
         async def requeue(session: AsyncSession, run: CodingRun) -> None:
             if needs_worker(run):  # a local turn waits for its runner to claim it again
                 RunCoordinator.prepare_dispatch(session, run, {}, queue_name=queue.queue_name)  # the dispatch sweep publishes it

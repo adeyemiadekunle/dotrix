@@ -1364,10 +1364,17 @@ async def test_recovery_waits_for_a_live_lease_and_gives_up_after_two_attempts(
     assert failed["status"] == "failed" and failed["error"].startswith("Cut off 2 times")
 
 
-async def test_the_sweep_settles_each_uncertain_run_once(db_client: AsyncClient, coding, github, origin: Path) -> None:
+@pytest.mark.parametrize("draft", [False, True])
+async def test_the_sweep_settles_each_uncertain_run_once(
+    db_client: AsyncClient, coding, github, origin: Path, draft: bool,
+) -> None:
     github.branch_heads = _heads(origin)
-    _, run = await _asked(db_client, coding)
-    await _set_run(db_client, run["id"], status=CodingRunStatus.RECOVERY_REQUIRED, lease_token=1)
+    base, run = await _asked(db_client, coding)
+    if draft:
+        removed = await db_client.delete(f"{base}/repository", headers=coding[0].headers)
+        assert removed.status_code == 204
+    await _set_run(db_client, run["id"], status=CodingRunStatus.RECOVERY_REQUIRED, lease_token=1,
+                   draft_workspace=draft)
     app = db_client._transport.app  # type: ignore[attr-defined]
     factory, worker = app.state.jobs.ctx.session_factory, app.state.jobs.ctx.coding
     queued: list[uuid.UUID] = []
@@ -1375,14 +1382,22 @@ async def test_the_sweep_settles_each_uncertain_run_once(db_client: AsyncClient,
     async def requeue(session, row) -> None:
         queued.append(row.id)
 
-    assert await recover_uncertain_runs(factory, worker.app, worker.settings, requeue) == 1
+    assert await recover_uncertain_runs(factory, None if draft else worker.app, worker.settings, requeue) == 1
     assert queued == [uuid.UUID(run["id"])]
     async with factory() as session:
         row = await session.get(CodingRun, uuid.UUID(run["id"]))
         assert row is not None and row.status is CodingRunStatus.QUEUED and row.recovery_checked_at is not None
         row.status = CodingRunStatus.RECOVERY_REQUIRED  # cut off again: a person settles it this time
+        row.lease_token = 2
         await session.commit()
-    assert await recover_uncertain_runs(factory, worker.app, worker.settings, requeue) == 0
+    assert await recover_uncertain_runs(factory, None if draft else worker.app, worker.settings, requeue) == 0
+    if draft:
+        failed = await db_client.post(f"{base}/coding/runs/{run['id']}/recover", json={"action": "check"},
+                                      headers=coding[0].headers)
+        assert failed.status_code == 200, failed.text
+        assert failed.json()["status"] == "failed"
+        assert failed.json()["error"].startswith("Cut off 2 times")
+        assert not github.pulls
 
 
 async def test_a_worker_that_lost_its_lease_is_fenced_off(db_client: AsyncClient, coding, github) -> None:

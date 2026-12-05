@@ -300,6 +300,7 @@ def test_coding_service_read_hides_origin_run_id_from_other_members() -> None:
         status=CodingRunStatus.AWAITING_APPROVAL,
         brief="Brief",
         note="Fix",
+        draft_workspace=False,
         repo_full_name="acme/repo",
         base_branch="main",
         base_sha=None,

@@ -148,7 +148,7 @@ async def test_thread_linked_coding_runs_bind_origin_run_id(monkeypatch: pytest.
 
     monkeypatch.setattr(service, "_verify_thread_access", AsyncMock(return_value=origin_run_id))
     monkeypatch.setattr(service, "_codable", AsyncMock(return_value=SimpleNamespace(id=uuid.uuid4())))
-    monkeypatch.setattr(service, "_require_base", AsyncMock(return_value="a" * 40))
+    monkeypatch.setattr(service, "_starting_workspace", AsyncMock(return_value=("a" * 40, False)))
     monkeypatch.setattr(service, "_require_location", AsyncMock(return_value=None))
     monkeypatch.setattr(service, "_create", fake_create)
     monkeypatch.setattr(service, "_ask_helper", lambda *_args, **_kwargs: None)
