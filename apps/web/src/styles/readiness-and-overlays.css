@@ -232,6 +232,14 @@
   background: var(--surface);
   overflow: hidden;
 }
+.readiness-settled {
+  border-top: 1px solid var(--divider);
+}
+.readiness-nothing {
+  padding: 10px 12px;
+  margin: 0;
+  color: var(--text-2);
+}
 .readiness-summary {
   list-style: none;
   display: flex;
@@ -256,10 +264,12 @@
   color: var(--text-3);
   transition: transform var(--dur) var(--ease);
 }
-.readiness-details[open] .readiness-chev {
+.readiness-details[open] > .readiness-summary .readiness-chev,
+.readiness-settled[open] > .readiness-summary .readiness-chev {
   transform: rotate(90deg);
 }
-.readiness-details[open] .readiness-summary {
+.readiness-details[open] > .readiness-summary,
+.readiness-settled[open] > .readiness-summary {
   border-bottom: 1px solid var(--divider);
 }
 .readiness-meta {

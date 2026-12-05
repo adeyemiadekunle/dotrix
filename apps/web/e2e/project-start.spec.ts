@@ -48,7 +48,9 @@ test("an idea needs only a working title and opens an editable Nova discussion w
   await expect(connection).toBeVisible();
   await expect(page).toHaveURL(/\/p\/IDEA\/overview$/);
   await connection.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("link", { name: "Repository setup", exact: true }).click();
+  // GitHub is optional for this project, so readiness does not ask to set it up.
+  await expect(page.getByRole("link", { name: "Repository setup", exact: true })).toHaveCount(0);
+  await page.goto(`/w/${slug}/p/IDEA/overview?repository=1`);
   await expect(connection).toBeVisible();
   await expect(page).toHaveURL(/\/p\/IDEA\/overview\?repository=1$/);
   await connection.getByRole("button", { name: "Cancel", exact: true }).click();

@@ -24,11 +24,19 @@ test("saved readiness agrees across onboarding, overview and an empty board with
     await expect(panel.getByRole("heading", { name: "Capture the first useful scope", exact: true })).toBeVisible();
     // The details are initially expanded only on onboarding.
     if (path.endsWith("/overview")) {
-      await expect(panel.locator("details")).not.toHaveAttribute("open");
+      await expect(panel.locator("details.readiness-details")).not.toHaveAttribute("open");
       await expect(panel.getByRole("link", { name: "Open project tasks", exact: true })).toHaveCount(0);
     }
     if (!(await panel.getByText("Your model access (private)", { exact: true }).isVisible()))
       await panel.getByText("Readiness details", { exact: true }).click();
+    if (path.endsWith("/overview")) {
+      await expect(panel.getByText("GitHub is optional", { exact: false })).toBeHidden();
+      await expect(panel.getByText("Project purpose", { exact: true })).toBeHidden();
+      await panel.getByText(/Completed and optional checks/).click();
+      await expect(panel.getByText("GitHub is optional", { exact: false })).toBeVisible();
+      await expect(panel.getByText("A project goal is saved.", { exact: true })).toBeVisible();
+      await expect(panel.getByRole("link", { name: "Edit project purpose", exact: true })).toHaveCount(0);
+    }
     await expect(panel).toContainText("GitHub is optional");
     await expect(panel).toContainText("no usable personal connection");
     await expect(panel).toContainText("Default agent guidance does not count");

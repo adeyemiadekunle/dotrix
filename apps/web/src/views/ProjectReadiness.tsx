@@ -17,11 +17,11 @@ const labels: Record<Action, string> = {
 };
 
 const states: Record<CheckState, string> = {
-  ready: "Saved evidence available",
+  ready: "Done",
   missing: "Not prepared",
   optional: "Optional",
   review: "Review needed",
-  unverified: "Not verified live",
+  unverified: "Set up · not checked",
   blocked: "Needs attention",
 };
 
@@ -86,6 +86,38 @@ export function ProjectReadiness({
   const readyCount = data ? data.checks.filter((c) => c.state === "ready").length : 0;
   const optionalCount = data ? data.checks.filter((c) => c.state === "optional").length : 0;
   const trackedCount = data ? data.checks.length - optionalCount : 0;
+  const noAction = (state: CheckState) => state === "ready" || state === "optional" || state === "unverified";
+  const pending = data?.checks.filter((check) => !noAction(check.state)) ?? [];
+  const settled = data?.checks.filter((check) => noAction(check.state)) ?? [];
+  const row = (check: NonNullable<typeof data>["checks"][number]) => {
+    const icon = stateIcon[check.state];
+    const showAction = check.allowed && (!noAction(check.state) || (check.key === "baseline" && check.state === "optional"));
+    return (
+      <div key={check.key} className="readiness-row">
+        <span className="readiness-row-ic" style={{ color: icon.color }} aria-hidden="true">
+          <Ic n={icon.name} s={15} />
+        </span>
+        <div className="readiness-row-main">
+          <div className="readiness-row-top">
+            <b>{check.title}</b>
+            <span className={badgeTone[check.state]}>{states[check.state]}</span>
+          </div>
+          <p>{check.detail}</p>
+          {check.key === "model" && data?.model_success_at && (
+            <p className="faint readiness-stamp">Recorded {new Date(data.model_success_at).toLocaleString()}.</p>
+          )}
+          {!noAction(check.state) && !check.allowed && check.restriction && <p className="muted readiness-stamp">{check.restriction}</p>}
+        </div>
+        {showAction && (
+          <div className="readiness-row-act">
+            <a className="btn btn-secondary btn-sm" href={check.key === "baseline" ? `${root}/knowledge?view=coverage` : links[check.action]}>
+              {check.key === "baseline" ? "Open repository coverage" : labels[check.action]}
+            </a>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <section className={`panel readiness-panel ${compact ? "compact" : ""}`} aria-label="Project readiness">
@@ -163,36 +195,24 @@ export function ProjectReadiness({
                       {readyCount} ready{optionalCount > 0 ? ` · ${optionalCount} optional` : ""}
                     </span>
                   </summary>
-                  <div className="readiness-list">
-                    {data.checks.map((check) => {
-                      const icon = stateIcon[check.state];
-                      return (
-                        <div key={check.key} className="readiness-row">
-                          <span className="readiness-row-ic" style={{ color: icon.color }} aria-hidden="true">
-                            <Ic n={icon.name} s={15} />
-                          </span>
-                          <div className="readiness-row-main">
-                            <div className="readiness-row-top">
-                              <b>{check.title}</b>
-                              <span className={badgeTone[check.state]}>{states[check.state]}</span>
-                            </div>
-                            <p>{check.detail}</p>
-                            {check.key === "model" && data.model_success_at && (
-                              <p className="faint readiness-stamp">Recorded {new Date(data.model_success_at).toLocaleString()}.</p>
-                            )}
-                            {!check.allowed && check.restriction && <p className="muted readiness-stamp">{check.restriction}</p>}
-                          </div>
-                          {check.allowed && (
-                            <div className="readiness-row-act">
-                              <a className="btn btn-secondary btn-sm" href={check.key === "baseline" ? `${root}/knowledge?view=coverage` : links[check.action]}>
-                                {check.key === "baseline" ? "Open repository coverage" : labels[check.action]}
-                              </a>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {overview ? (
+                    <>
+                      <div className="readiness-list">{pending.length ? pending.map(row) : <p className="readiness-nothing">Nothing needs setup here.</p>}</div>
+                      {settled.length > 0 && (
+                        <details className="readiness-settled">
+                          <summary className="readiness-summary">
+                            <span className="readiness-chev" aria-hidden="true">
+                              <Ic n="chevron-right" s={14} />
+                            </span>
+                            Completed and optional checks ({settled.length})
+                          </summary>
+                          <div className="readiness-list">{settled.map(row)}</div>
+                        </details>
+                      )}
+                    </>
+                  ) : (
+                    <div className="readiness-list">{data.checks.map(row)}</div>
+                  )}
                 </details>
               </>
             )}
