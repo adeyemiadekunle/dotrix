@@ -28,8 +28,7 @@ import { SharedSecrets } from "../components/SharedSecrets";
 import { Av, PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { SRow, Tog, errText } from "../primitives";
-import { SearchableRepositoryPicker } from "../../repositories/RepositorySearch";
-import { repoOptionId } from "../../repositories/repositoryLink";
+import { repoOptionId, SearchableRepositoryPicker } from "../../repositories";
 
 function LiveGitHub() {
   const st = useApi(githubStatus);

@@ -1,4 +1,4 @@
-import { repositoryLinkHint } from "../../repositories/repositoryLink";
+import { repositoryLinkHint } from "../../repositories";
 import {
   APPROVAL_MODES,
   WORK_MODES,

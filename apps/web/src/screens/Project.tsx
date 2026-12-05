@@ -23,7 +23,7 @@ import { ProjectActivity, ProjectOverview } from "../views/ProjectOverview";
 import { Knowledge } from "./Knowledge";
 import { GitHubIssueImport } from "../views/GitHubIssueImport";
 import { ProjectReadiness } from "../views/ProjectReadiness";
-import { ProjectRepositoryDialog } from "../features/repositories/ProjectRepositoryDialog";
+import { ProjectRepositoryDialog } from "../features/repositories";
 
 const PTABS: [string, string, string][] = [
   ["overview", "Overview", "layout-dashboard"],
