@@ -73,7 +73,11 @@ async def submit(session: AsyncSession, access: ProjectAccess, thread_id: uuid.U
         ChatInput.workspace_id == project.workspace_id, ChatInput.project_id == project.id,
         ChatInput.owner_id == access.member.user_id, ChatInput.client_id == data.client_id,
     ))
-    payload = data.model_dump(mode="json", exclude={"client_id", "kind", "message"})
+    omit = {"client_id", "kind", "message"}
+    if data.kind == "steer" or data.coding_location is None:
+        # Keep old queue retry identities intact. Steering cannot change a running turn's destination.
+        omit.add("coding_location")
+    payload = data.model_dump(mode="json", exclude=omit)
     if existing:
         if (existing.project_id != project.id or existing.thread_id != thread_id or existing.kind != data.kind
                 or existing.message != data.message.strip() or existing.payload != payload):

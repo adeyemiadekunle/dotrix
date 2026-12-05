@@ -6537,6 +6537,8 @@ export interface components {
              * @default manual
              */
             approval_mode: components["schemas"]["ApprovalMode"];
+            /** Coding Location */
+            coding_location?: "auto" | components["schemas"]["CodingLocation"] | null;
             /**
              * Conversation Model
              * @description The model the conversation runs on (fixed when it started); null on older conversations, which use the project's model
@@ -7146,6 +7148,11 @@ export interface components {
             work_mode: components["schemas"]["WorkMode"];
             /** @default manual */
             approval_mode: components["schemas"]["ApprovalMode"];
+            /**
+             * Coding Location
+             * @description Environment for a queued follow-up, not active steering
+             */
+            coding_location?: "auto" | components["schemas"]["CodingLocation"] | null;
         };
         /** ChatInputRead */
         ChatInputRead: {
@@ -7329,6 +7336,11 @@ export interface components {
              * @description Why not, when it isn't available
              */
             reason: string | null;
+            /**
+             * Cloud Environment Name
+             * @description Name of the project's enabled cloud environment
+             */
+            cloud_environment_name?: string | null;
             /**
              * Local Available
              * @description Whether you can code here on your own computer
@@ -11758,6 +11770,11 @@ export interface components {
             work_mode?: components["schemas"]["WorkMode"] | null;
             /** @description How much goes through without waiting: `manual` (every change waits for a yes; the default), `accept_edits` (what you ask for goes through, recorded as approved by you, and coding starts at once), `auto` (the same, and checkpoints don't pause). Never above the workspace's cap, and Manual for people who may not approve agent changes */
             approval_mode?: components["schemas"]["ApprovalMode"] | null;
+            /**
+             * Coding Location
+             * @description Where Kai may run if this turn hands off coding: auto, local or cloud. This does not start a coding run or change where Nova answers.
+             */
+            coding_location?: "auto" | components["schemas"]["CodingLocation"] | null;
             /**
              * Plan Id
              * @description Exact private plan version to build in this conversation

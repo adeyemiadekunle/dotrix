@@ -20,6 +20,7 @@ import {
   useThreadPlans,
   wasStopped,
   type ApprovalMode,
+  type ChatCodingLocation,
   type Plan,
   type Run,
   type RunStreamState,
@@ -77,6 +78,7 @@ import { Face } from "../../../ui/face";
 import { PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { ComposerModel, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView } from "../../coding";
+import { ChatEnvironmentPicker } from "./ChatEnvironmentPicker";
 import { PublishChatOutcome } from "./PublishChatOutcome";
 import { RunApprovals } from "./RunApprovals";
 import { threadCodingAnchor, threadRunAnchor } from "./ThreadAgentsPanel";
@@ -328,6 +330,7 @@ export function ConversationComposer({
   disabled = false,
   draftOnly = false,
   codeLayout = false,
+  environmentPicker,
   suggestions,
   onRepositoryLink,
 }: {
@@ -353,6 +356,7 @@ export function ConversationComposer({
   disabled?: boolean;
   draftOnly?: boolean;
   codeLayout?: boolean;
+  environmentPicker?: ReactNode;
   suggestions?: string[];
   onRepositoryLink?: (name: string) => void;
 }) {
@@ -538,6 +542,7 @@ export function ConversationComposer({
                   <span>{APPROVAL_MODES.find(([v]) => v === approval)?.[1] ?? approval}</span>
                 </span>
               ))}
+            {environmentPicker}
           </div>
         }
         sendActions={<ComposerModel model={model} models={models} onChange={setModel} empty={setModel ? "No models connected" : "Model not recorded"} />}
@@ -568,6 +573,7 @@ export function ConversationView({
   singleProjectThread = false,
   initialDraft,
   initialMode,
+  canPickEnvironment = false,
   onInspectCoding,
   onWorkWithKai,
   kaiDialogSessionId,
@@ -585,6 +591,7 @@ export function ConversationView({
   singleProjectThread?: boolean;
   initialDraft?: string;
   initialMode?: WorkMode;
+  canPickEnvironment?: boolean;
   onInspectCoding?: (cs: CodingSession, view: CodingView, extra?: Record<string, string>) => void;
   onWorkWithKai?: (session: CodingSession) => void;
   kaiDialogSessionId?: string;
@@ -648,6 +655,11 @@ export function ConversationView({
   const [pickedApproval, setApproval] = useState<ApprovalMode | null>(null);
   const lastApproval = lastUser?.approval_mode && approvalModes().includes(lastUser.approval_mode) ? lastUser.approval_mode : null;
   const approval = pickedApproval ?? lastApproval ?? defaultApproval();
+  const [pickedEnvironment, setEnvironment] = useState<ChatCodingLocation | null>(null);
+  const codingLocation = canPickEnvironment
+    ? (pickedEnvironment ?? runs.findLast((run) => run.source === "user" && run.requested_by_id === D().me && run.coding_location)?.coding_location ?? "auto")
+    : undefined;
+  const steering = inputBusy && !awaitingApproval && inputKind === "steer";
   const plans = useThreadPlans(scope, projectId ? id : null, runs.filter((r) => !isActive(r)).length).data ?? [];
   // Kai's sessions started from this conversation, each after the message that started it.
   const coded = (useCodingSessions(ws, Boolean(projectId)).data ?? []).filter((c) => c.thread_id === id);
@@ -678,17 +690,18 @@ export function ConversationView({
     if (inputBusy) {
       const kind = awaitingApproval ? "queue" : inputKind;
       const retry = retryInput.current;
-      const signature = JSON.stringify([id, projectId, message, kind, m, approval]);
+      const queuedLocation = kind === "queue" ? codingLocation : undefined;
+      const signature = JSON.stringify([id, projectId, message, kind, m, approval, queuedLocation]);
       const client_id = retry?.signature === signature ? retry.client_id : crypto.randomUUID();
       retryInput.current = { signature, client_id };
-      return submitInput.mutateAsync({ message, kind, client_id, work_mode: m, approval_mode: approval }).then((queued) => {
+      return submitInput.mutateAsync({ message, kind, client_id, work_mode: m, approval_mode: approval, coding_location: queuedLocation }).then((queued) => {
         retryInput.current = null;
         // The turn had just finished: this is a new message, not a follow-up.
-        if (!queued) return send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval }).then(() => {});
+        if (!queued) return send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, codingLocation }).then(() => {});
       });
     }
     return projectId
-      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, model: canSelectModel ? nextModel : null })
+      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, codingLocation, model: canSelectModel ? nextModel : null })
       : sendCross.mutateAsync({ message, thread_id: id, agent });
   };
   const build = (plan: Plan) => {
@@ -700,6 +713,7 @@ export function ConversationView({
       agent,
       workMode: "build",
       approvalMode: approval,
+      codingLocation,
       planId: plan.id,
       model: canSelectModel ? nextModel : null,
     });
@@ -850,6 +864,16 @@ export function ConversationView({
                   modeOptions={WORK_MODES}
                   approval={projectId ? approval : undefined}
                   setApproval={projectId ? setApproval : undefined}
+                  environmentPicker={
+                    scope && codingLocation ? (
+                      <ChatEnvironmentPicker
+                        scope={scope}
+                        value={codingLocation}
+                        onChange={setEnvironment}
+                        disabled={steering || send.isPending || submitInput.isPending}
+                      />
+                    ) : undefined
+                  }
                   onStop={active ? halt : undefined}
                   stopDisabled={stop.isPending || stopCross.isPending}
                   autoFocus

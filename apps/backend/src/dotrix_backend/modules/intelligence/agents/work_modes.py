@@ -205,6 +205,15 @@ def owns_handoff(origin: AgentRun, ctx: ModeContext) -> bool:
     )
 
 
+def requested_coding_location(origin: AgentRun, suggested: CodingLocation | None) -> CodingLocation | None:
+    """The saved user choice wins. Only legacy clients delegate an explicit choice to Nova."""
+    if origin.coding_location is None:
+        return suggested
+    if origin.coding_location == "auto":
+        return None
+    return CodingLocation(origin.coding_location)
+
+
 async def handoff_location(
     service: CodingService, access: ProjectAccess, requested: CodingLocation | None,
 ) -> CodingLocation:
@@ -249,6 +258,7 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
         if origin is None or not owns_handoff(origin, ctx) or origin.parent_run_id is not None or not codes(origin.work_mode):
             return {"error": "The Nova turn no longer owns this coding handoff"}
         plan_id = origin.selected_plan_id
+        requested_location = requested_coding_location(origin, ask.location)
         access = ProjectAccess(project, member)
         try:
             service = CodingService(session, ctx.settings, ctx.jobs or _NO_JOBS, github=ctx.github)
@@ -259,7 +269,7 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
                 CodingSession.archived_at.is_(None),
             ).order_by(CodingRun.created_at.desc()).limit(1).with_for_update(of=CodingRun))
             if previous and previous.status.value in {"awaiting_approval", "queued", "running", "changes_ready", "recovery_required"}:
-                if ask.location is not None and previous.location != ask.location:
+                if requested_location is not None and previous.location != requested_location:
                     return {"error": "Kai already has an active turn in another environment; stop it before switching"}
                 if previous.plan_id != plan_id:
                     return {"error": "Kai already has a turn for a different plan; finish or stop it before changing plans"}
@@ -285,7 +295,7 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
                 return {"coding_run_id": str(previous.id), "issue_key": previous.issue_key,
                         "status": previous.status.value, "said": "Kai already has this handoff; approve it in Inbox if it is waiting"}
             if previous:
-                location = ask.location or previous.location
+                location = requested_location or previous.location
                 approval = (ctx.approval or ApprovalMode.MANUAL) if (
                     location is CodingLocation.LOCAL and ctx.jobs is not None
                 ) else ApprovalMode.MANUAL
@@ -294,7 +304,7 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
                                    location=location, approval_mode=approval),
                     origin_run_id=ctx.run_id, plan_id=plan_id)
             else:
-                location = await handoff_location(service, access, ask.location)
+                location = await handoff_location(service, access, requested_location)
                 run = await service.start(
                     access, ask.issue_key,
                     CodingRunCreate(note=ask.note, location=location, approval_mode=handoff_approval(ctx, location)),

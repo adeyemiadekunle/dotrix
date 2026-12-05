@@ -49,10 +49,10 @@ async def access_for(session, run):
     return ProjectAccess(project, member)
 
 
-async def submit(sessions, run, message="Use self-hosted options only", kind="steer", client_id=None):
+async def submit(sessions, run, message="Use self-hosted options only", kind="steer", client_id=None, coding_location=None):
     async with sessions() as session:
         return await chat_inputs.submit(session, await access_for(session, run), run.thread_id,
-            ChatInputCreate(client_id=client_id or uuid7(), kind=kind, message=message))
+            ChatInputCreate(client_id=client_id or uuid7(), kind=kind, message=message, coding_location=coding_location))
 
 
 async def test_chat_input_api_is_private_idempotent_and_cancellable(runtime_world, db_client, signup):
@@ -172,8 +172,8 @@ async def test_queue_is_ordered_and_dispatch_is_atomic(nova_pilot_world, monkeyp
     async with sessions() as session:
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(chat_runtime=runtime))
         await session.commit()
-    first = await submit(sessions, run, "First follow-up", "queue")
-    second = await submit(sessions, run, "Second follow-up", "queue")
+    first = await submit(sessions, run, "First follow-up", "queue", coding_location="local")
+    second = await submit(sessions, run, "Second follow-up", "queue", coding_location="cloud")
     runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
         model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))
     runner.settings = SimpleNamespace()
@@ -196,10 +196,13 @@ async def test_queue_is_ordered_and_dispatch_is_atomic(nova_pilot_world, monkeyp
         child = await session.get(AgentRun, dispatched[0])
         assert child.message == first.message and child.requested_by_id == run.requested_by_id
         assert child.chat_runtime == run.chat_runtime
+        assert child.coding_location == "local"
         child.status, child.finished_at = RunStatus.COMPLETED, datetime.now(UTC)
         await session.commit()
     assert await chat_inputs.deliver_queued(sessions, runner) == 1
     assert len(dispatched) == 2
+    async with sessions() as session:
+        assert (await session.get(AgentRun, dispatched[1])).coding_location == "cloud"
 
 
 async def test_queue_rejects_revoked_access(nova_pilot_world):
@@ -388,8 +391,8 @@ async def test_only_resumable_failures_keep_follow_ups_waiting(nova_pilot_world,
     from dotrix_backend.modules.intelligence.agents.service import AgentService, ThreadBusy
 
     run, sessions, secrets = nova_pilot_world
-    first = await submit(sessions, run, "First follow-up", "queue")
-    second = await submit(sessions, run, "Second follow-up", "queue")
+    first = await submit(sessions, run, "First follow-up", "queue", coding_location="local")
+    second = await submit(sessions, run, "Second follow-up", "queue", coding_location="cloud")
     async with sessions() as session:
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(
             chat_runtime=runtime, status=RunStatus.FAILED, error_kind=error_kind))

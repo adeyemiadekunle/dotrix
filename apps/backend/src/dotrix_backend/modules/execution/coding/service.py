@@ -288,7 +288,9 @@ class CodingService:
             (await PersonalKeys(self.session, self.secrets).efforts(user_id, models) if user_id else {}).items()
             if (engine := engine_for(self.settings, model, providers)) and takes_effort(engine, model.partition(":")[0])
         }
+        environment = project.coding_environment or {}
         return CodingAvailability(available=reason is None, agent=agent, sandbox=sandbox, reason=reason,
+                                  cloud_environment_name=environment.get("name") if environment.get("enabled") else None,
                                   models=models, default_model=default_model,
                                   efforts={model: effort_read(effort) for model, effort in found.items()},
                                   local_available=local_reason is None, local_runner=runner.name if runner else None,

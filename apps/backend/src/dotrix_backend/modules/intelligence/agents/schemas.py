@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
-from dotrix_backend.modules.execution.coding.models import CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import CodingLocation, CodingRunStatus
 from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
 from dotrix_engine.catalog import action_for
 from dotrix_engine.planning import ExecutionSpec
@@ -15,6 +15,9 @@ from .models import ApprovalStatus, ChatRuntime, RunEventKind, RunKind, RunStatu
 
 # A built-in specialist hint. Nova remains the coordinator for interactive conversations.
 AgentChoice = Annotated[str, Field(pattern=r"^(auto|[a-z][a-z0-9-]{1,30})$")]
+
+
+CodingPreference = Literal["auto"] | CodingLocation
 
 
 class RunCreate(BaseModel):
@@ -55,6 +58,10 @@ class RunCreate(BaseModel):
         "default), `accept_edits` (what you ask for goes through, recorded as approved by you, and coding starts "
         "at once), `auto` (the same, and checkpoints don't pause). Never above the workspace's cap, and Manual for "
         "people who may not approve agent changes",
+    )
+    coding_location: CodingPreference | None = Field(
+        default=None, description="Where Kai may run if this turn hands off coding: auto, local or cloud. "
+        "This does not start a coding run or change where Nova answers.",
     )
     plan_id: uuid.UUID | None = Field(default=None, description="Exact private plan version to build in this conversation")
     mentions: list[uuid.UUID] = Field(
@@ -373,6 +380,7 @@ class AgentRunRead(BaseModel):
     approval_mode: Annotated[ApprovalMode, BeforeValidator(lambda v: v or "manual")] = Field(
         default=ApprovalMode.MANUAL, description="The approval mode in effect when it was sent",
     )
+    coding_location: CodingPreference | None = None
     conversation_model: str | None = Field(
         default=None,
         description="The model the conversation runs on (fixed when it started); null on older conversations, "
@@ -510,6 +518,7 @@ class ChatInputCreate(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     work_mode: WorkMode = WorkMode.DISCUSS
     approval_mode: ApprovalMode = ApprovalMode.MANUAL
+    coding_location: CodingPreference | None = Field(default=None, description="Environment for a queued follow-up, not active steering")
 
 
 class ChatInputRead(BaseModel):

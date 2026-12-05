@@ -1373,3 +1373,30 @@
   min-height: 0;
   min-width: 0;
 }
+
+.cmp-environment-detail {
+  max-width: min(12rem, 40vw);
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-code-composer .cmp-environment-trigger {
+  flex-shrink: 0;
+}
+
+@container (max-width: 620px) {
+  .project-code-composer .cmp-environment-trigger [data-slot="select-value"] {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .project-code-composer .cmp-footer-left:has(.cmp-environment-trigger) .cmp-approval-wrap {
+    flex-shrink: 0;
+  }
+  .project-code-composer .cmp-footer-left:has(.cmp-environment-trigger) .cmp-approval-wrap [data-slot="select-value"] {
+    display: none;
+  }
+}

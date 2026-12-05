@@ -37,6 +37,7 @@ class CodingAvailability(BaseModel):
     )
     sandbox: str | None = Field(description="`docker`, `docker-cloud`, `openshell`, or `local` (development, no isolation)")
     reason: str | None = Field(description="Why not, when it isn't available")
+    cloud_environment_name: str | None = Field(default=None, description="Name of the project's enabled cloud environment")
     local_available: bool = Field(default=False, description="Whether you can code here on your own computer")
     local_runner: str | None = Field(default=None, description="Your computer that would code (the one seen last)")
     local_reason: str | None = Field(default=None, description="Why not on your computer")
