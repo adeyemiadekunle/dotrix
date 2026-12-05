@@ -934,12 +934,14 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
                       ))}
                     </ol>
                   </div>
-                  <div className="change-f">
-                    <span className="sp" />
-                    <ActionButton className="btn btn-sm btn-primary" onClick={() => box.current?.focus()}>
-                      Answer
-                    </ActionButton>
-                  </div>
+                  {!readOnly && (
+                    <div className="change-f">
+                      <span className="sp" />
+                      <ActionButton className="btn btn-sm btn-primary" onClick={() => box.current?.focus()}>
+                        Answer
+                      </ActionButton>
+                    </div>
+                  )}
                 </div>
               )}
               {latest?.plan_result &&

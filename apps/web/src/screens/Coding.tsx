@@ -94,7 +94,7 @@ export function Coding() {
           <DemoSession key={sessionId} id={sessionId} />
         ) : sessionId ? (
           cs ? (
-            <Session key={cs.session_id} cs={cs} readOnly />
+            <Session key={cs.session_id} cs={cs} readOnly={cs.archived || cs.state === "closed" || cs.agent !== "fx"} />
           ) : sessionsQ.isError ? (
             <Pending text="The session couldn't be loaded." onRetry={() => void sessionsQ.refetch()} back={toList()} />
           ) : (

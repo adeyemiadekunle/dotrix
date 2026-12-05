@@ -116,7 +116,6 @@ export function ThreadAgentsPanel({
       </PopoverTrigger>
       <PopoverPopup aria-label="Agents in this thread" align="end" sideOffset={8} collisionPadding={12} className="thread-agents-popup">
         <h2>Agents in this thread</h2>
-        <p className="muted">{lead?.name ?? "Nova"} coordinates work here. Select an item to see it in Chat.</p>
         {loading && (
           <p className="muted" role="status">
             Loading thread activity…
