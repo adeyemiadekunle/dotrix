@@ -355,3 +355,30 @@ test("Project Chat saves the Kai environment without starting a coding session",
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(env("Auto")).toBeVisible();
 });
+
+test("switching Nova's model on idle Chat applies to the next message in the same thread", async ({ page }) => {
+  const { workspace, key, project } = await signUpWithProject(page, "Model switching", "MODEL");
+  const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
+  await switchOn(page, projectUrl);
+  const first = await sendBeforeRollout(page, projectUrl, "Start in the original model.");
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat?thread=${first.thread_id}`);
+
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
+  await expect(model).toContainText(/rules/i);
+  await model.click();
+  await page.getByRole("option", { name: /alternate/i }).click();
+  await expect(model).toContainText(/alternate/i);
+  const response = await page.request.get(`${projectUrl}/agent/runs/${first.id}`);
+  expect((await response.json()).conversation_model).toBe("e2e:rules");
+
+  const sent = page.waitForResponse((r) => r.url().endsWith(`${projectUrl}/agent/runs`) && r.request().method() === "POST");
+  const composer = page.getByLabel("Message", { exact: true });
+  await composer.fill("Reply in the newly selected model.");
+  await composer.press("Enter");
+  const next = await (await sent).json();
+  expect(next.thread_id).toBe(first.thread_id);
+  expect(next.conversation_model).toBe("e2e:alternate");
+  await expect(page.getByText("Test model reply: Reply in the newly selected model.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(model).toContainText(/alternate/i);
+});
