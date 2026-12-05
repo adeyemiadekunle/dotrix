@@ -49,12 +49,14 @@ export function ProjectReadiness({
   slug,
   projectKey,
   compact = false,
+  overview = false,
 }: {
   workspaceId?: string;
   projectId: string;
   slug: string;
   projectKey: string;
   compact?: boolean;
+  overview?: boolean;
 }) {
   const readiness = useQuery({
     queryKey: ["project-readiness", workspaceId, projectId],
@@ -93,7 +95,7 @@ export function ProjectReadiness({
             <Ic n="compass" s={14} />
           </span>
           <h2>Project readiness</h2>
-          {data && (
+          {data && !overview && (
             <span className={`badge ${readyCount === trackedCount && trackedCount > 0 ? "green" : "gray"}`}>
               {readyCount}/{trackedCount || data.checks.length} prepared
             </span>
@@ -129,7 +131,7 @@ export function ProjectReadiness({
               <>
                 <div className="readiness-next">
                   <div className="readiness-next-copy">
-                    <span className="readiness-eyebrow">Recommended next step</span>
+                    <span className="readiness-eyebrow">{overview ? "Next step" : "Recommended next step"}</span>
                     <h3>{data.next_title}</h3>
                     <p>{data.next_detail}</p>
                   </div>
@@ -143,7 +145,7 @@ export function ProjectReadiness({
                         {data.next_restriction}
                       </p>
                     )}
-                    {data.next_action !== "tasks" && (
+                    {!overview && data.next_action !== "tasks" && (
                       <a className="btn btn-secondary btn-sm" href={links.tasks}>
                         Open project tasks
                       </a>
@@ -151,7 +153,7 @@ export function ProjectReadiness({
                   </div>
                 </div>
 
-                <details className="readiness-details" open={!compact}>
+                <details className="readiness-details" open={!compact && !overview}>
                   <summary className="readiness-summary">
                     <span className="readiness-chev" aria-hidden="true">
                       <Ic n="chevron-right" s={14} />
@@ -182,8 +184,8 @@ export function ProjectReadiness({
                           </div>
                           {check.allowed && (
                             <div className="readiness-row-act">
-                              <a className="btn btn-secondary btn-sm" href={links[check.action]}>
-                                {labels[check.action]}
+                              <a className="btn btn-secondary btn-sm" href={check.key === "baseline" ? `${root}/knowledge?view=coverage` : links[check.action]}>
+                                {check.key === "baseline" ? "Open repository coverage" : labels[check.action]}
                               </a>
                             </div>
                           )}

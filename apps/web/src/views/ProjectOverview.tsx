@@ -44,7 +44,7 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
     .slice(0, 3);
   return (
     <div className="page" style={{ maxWidth: 1160, paddingTop: 22 }}>
-      <ProjectReadiness workspaceId={scope?.workspaceId} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} />
+      <ProjectReadiness workspaceId={scope?.workspaceId} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} overview />
       <div className="grid2">
         <div className="stack">
           <section className="panel" id="project-purpose">
@@ -81,16 +81,6 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
               )}
             </div>
           </section>
-          {isLive() && p.repo && (
-            <section className="panel" aria-label="Repository baseline">
-              <div className="panel-b">
-                <h2>Repository baseline</h2>
-                <button className="btn btn-secondary" onClick={() => go("project", { id: p.key, tab: "knowledge" }, { search: "view=coverage" })}>
-                  Review repository baseline
-                </button>
-              </div>
-            </section>
-          )}
           <section className="panel">
             <div className="panel-h">
               <h2>Progress</h2>

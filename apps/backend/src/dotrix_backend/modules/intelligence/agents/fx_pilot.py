@@ -91,6 +91,8 @@ from .runtime_sessions import (
 from .runtime_tools import RuntimeRunScope, readable_failures, scoped_project_tools
 from .scripts import SCRIPT_GUIDE, OnCall, script_runtime_tool
 from .storage_backend import PlatformKnowledgeBackend, SessionFactory, agent_role
+from .suggestions import GUIDE as SUGGESTIONS_GUIDE
+from .suggestions import ChatSuggestions, eligible
 from .unattended import Unattended
 from .work_modes import ModeContext, lead_tools
 from .workspace_runs import (
@@ -573,6 +575,13 @@ async def _turn(
                 + html.escape(snapshot["context"]) + "</data>",
             ) if part)
 
+        # An already-bound run must resume with the previous tool configuration.
+        if (existing is None and eligible(run)
+                and len((instructions + "\n\n" + SUGGESTIONS_GUIDE).encode("utf-8")) <= 64 * 1024):
+            snapshot["composer_suggestions"] = True
+        suggests = snapshot.get("composer_suggestions") is True
+        if suggests:
+            instructions += "\n\n" + SUGGESTIONS_GUIDE
         if len(instructions.encode("utf-8")) > 64 * 1024:
             raise Conflict("The fx project guidance and context exceed the supported 64 KiB instruction size")
         encrypted_context = secrets.encrypt(json.dumps(snapshot))
@@ -709,6 +718,23 @@ async def _turn(
 
             tools.append(RuntimeTool("delegate_tasks", "Ask built-in specialists for work.",
                                      SpecialistBatch.model_json_schema(), execute_scoped=delegate, writes=True))
+
+    if suggests:
+        async def suggest_next_prompts(arguments: dict, _context: RuntimeToolContext):
+            prompts = ChatSuggestions.model_validate(arguments).prompts
+            await authorize()
+            async with sessions() as session:
+                active = await admit_runtime_run(session, workspace_id, run_id, token)
+                if not eligible(active):
+                    raise Forbidden("This run cannot save private composer suggestions")
+                active.next_prompts = prompts
+                await session.commit()
+            return {"saved": len(prompts)}
+
+        tools.append(RuntimeTool(
+            "suggest_next_prompts", "Save up to three optional questions in the requester's private New Chat composer.",
+            ChatSuggestions.model_json_schema(), idempotent=True, writes=False, execute_scoped=suggest_next_prompts,
+        ))
 
     config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
     identity = RuntimeIdentity("fx", _DURABLE_VERSION if durable else _VERSION, fx_configuration_digest(

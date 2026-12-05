@@ -994,3 +994,23 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.nova-chat-suggestions {
+  margin-bottom: 10px;
+  text-align: center;
+}
+.nova-chat-suggestions > span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.nova-chat-suggestions button {
+  max-width: 100%;
+  min-height: 28px;
+  height: auto;
+  padding-block: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

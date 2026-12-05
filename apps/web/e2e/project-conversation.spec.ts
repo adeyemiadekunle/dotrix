@@ -190,3 +190,42 @@ test("the collapsed sidebar project icon opens Project Chat", async ({ page }) =
   await expect(page).toHaveURL(new RegExp(`/p/${key}/chat$`));
   await expect(page.getByRole("heading", { name: "Sidebar project", exact: true })).toBeVisible();
 });
+
+test("Nova suggestions use completed project chats and draft prompts without sending", async ({ page }) => {
+  const { workspace, key, project } = await signUpWithProject(page, "Suggestions project", "SUG");
+  const base = `/v1/workspaces/${workspace.id}/projects/${project.id}/agent`;
+  const chat = `/w/${workspace.slug}/p/${key}/chat`;
+  const panel = page.getByRole("region", { name: "Suggested by Nova" });
+  let sends = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith(base + "/runs")) sends++;
+  });
+  await page.goto(chat);
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await expect(composer).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Summarise the project" })).toHaveCount(0);
+  expect(sends).toBe(0);
+  await composer.fill("Suggest follow-ups: release sign-off");
+  await composer.press("Enter");
+  await expect(page.getByRole("button", { name: "New chat", exact: true })).toBeVisible();
+  const prompt = "What is the next decision for release sign-off?";
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(base + "/chat-suggestions");
+      return (await response.json()).prompts;
+    })
+    .toEqual([prompt]);
+  await expect(page.getByRole("button", { name: prompt, exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  const suggestion = panel.getByRole("button", { name: prompt, exact: true });
+  await expect(suggestion).toBeVisible();
+  await suggestion.click();
+  await expect(composer).toHaveText(prompt);
+  await expect(panel).toHaveCount(0);
+  expect(sends).toBe(1);
+  await composer.press("End");
+  await composer.press("Backspace");
+  await expect(composer).toHaveText(prompt.slice(0, -1));
+  expect(sends).toBe(1);
+});

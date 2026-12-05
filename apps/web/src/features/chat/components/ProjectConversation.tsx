@@ -2,6 +2,7 @@ import {
   WORK_MODES,
   modelName,
   useModels,
+  useProjectSuggestions,
   useSendMessage,
   useThreadUnifiedRuns,
   useWorkspaceThreads,
@@ -11,7 +12,6 @@ import {
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -38,13 +38,6 @@ import {
 } from "../../coding";
 import { ConversationComposer, ConversationView, DemoConversation } from "./ConversationView";
 import { ThreadAgentsPanel, threadCodingAnchor, threadRunAnchor, type ThreadRun } from "./ThreadAgentsPanel";
-
-const PROJECT_SUGGESTIONS = [
-  ["sparkles", "Summarise the project"],
-  ["history", "What changed since yesterday?"],
-  ["compass", "What should we build next?"],
-  ["list-tree", "Turn the requirements into stories"],
-];
 
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : 0);
 
@@ -178,6 +171,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
   const model = modelOptions.find(([id]) => id === chosenModel)?.[0] ?? modelOptions[0]?.[0] ?? "";
   const send = useSendMessage(scope);
+  const suggestionScope = canChat && model && !activeThreadId ? scope : undefined;
+  const suggestions = useProjectSuggestions(suggestionScope, D().me);
 
   const openThread = (threadId: string) => {
     go("project", { id: p.key, tab: "conversation" }, { search: `thread=${threadId}` });
@@ -350,20 +345,6 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
             <h2 className="ns-title">Brief Nova on {p.name}</h2>
           </div>
           <div className="ns-bottom">
-            <Suggestions
-              className="mb-3 justify-center"
-              items={PROJECT_SUGGESTIONS.map(([i, s]) => ({
-                key: s!,
-                value: s!,
-                content: (
-                  <>
-                    <Ic n={i!} s={13} />
-                    {s}
-                  </>
-                ),
-              }))}
-              onSelect={(value) => void startBrief(value, "auto").catch(() => undefined)}
-            />
             <ConversationComposer
               codeLayout
               placeholder={`Ask Nova about ${p.name}`}
@@ -378,6 +359,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               approval={approval}
               setApproval={setApproval}
               onSend={startBrief}
+              suggestions={suggestionScope ? suggestions.data?.prompts : undefined}
               onRepositoryLink={onRepositoryLink}
               autoFocus
               draftOnly={!canChat}

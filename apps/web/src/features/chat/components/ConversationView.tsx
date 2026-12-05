@@ -30,6 +30,7 @@ import { useCrossStream, useCrossThread, useSendCross, useStopCross } from "@/li
 import type { Scope } from "@/lib/issues";
 import { useConversationTasks, useReviewRuns, type SpecialistTask } from "@/lib/team";
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
 import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
 import { SelectField } from "@dotrix/ui/components/select";
@@ -327,6 +328,7 @@ export function ConversationComposer({
   disabled = false,
   draftOnly = false,
   codeLayout = false,
+  suggestions,
   onRepositoryLink,
 }: {
   placeholder: string;
@@ -351,6 +353,7 @@ export function ConversationComposer({
   disabled?: boolean;
   draftOnly?: boolean;
   codeLayout?: boolean;
+  suggestions?: string[];
   onRepositoryLink?: (name: string) => void;
 }) {
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
@@ -400,6 +403,19 @@ export function ConversationComposer({
   };
   return (
     <div className="dotrix-composer-wrap">
+      {!!suggestions?.length && !text.trim() && !submitting && !draftOnly && (
+        <div className="nova-chat-suggestions" role="region" aria-label="Suggested by Nova">
+          <span>Suggested by Nova</span>
+          <Suggestions
+            className="justify-center"
+            items={suggestions}
+            onSelect={(prompt) => {
+              setText(prompt);
+              ref.current?.focus();
+            }}
+          />
+        </div>
+      )}
       {atPicker.menu}
       {repoHint && <RepoConnectionHint name={repoHint} onOpen={() => onRepositoryLink?.(repoHint)} />}
       <ChatComposer

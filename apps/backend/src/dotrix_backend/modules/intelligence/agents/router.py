@@ -5,7 +5,7 @@ import json
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 
 from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
@@ -54,6 +54,7 @@ from .schemas import (
     WorkspaceThread,
 )
 from .service import AgentService
+from .suggestions import ChatSuggestions, latest_suggestions
 from .workspace_runs import WorkspaceRunService
 
 router = APIRouter(
@@ -77,6 +78,13 @@ Agents = Annotated[AgentService, Depends(get_agent_service)]
 Chatter = Annotated[ProjectAccess, Depends(require_project_permission(Permission.CHAT))]
 SetupManager = Annotated[ProjectAccess, Depends(require_project_permission(Permission.MANAGE_PROJECTS))]
 IssueEditor = Annotated[ProjectAccess, Depends(require_project_permission(Permission.EDIT_ISSUES))]
+
+
+@router.get("/chat-suggestions")
+async def list_chat_suggestions(access: Chatter, session: SessionDep, response: Response) -> ChatSuggestions:
+    """Read this person's recent Nova suggestions for the project without starting a model."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await latest_suggestions(session, access)
 
 
 @router.get("/runtime-options")

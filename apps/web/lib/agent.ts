@@ -110,6 +110,18 @@ const agentKeys = {
   workspaceApprovals: (workspaceId: string) => ["approvals", workspaceId] as const,
 };
 
+/** Private saved suggestions. A fresh New Chat reads new evidence, never runs Nova. */
+export function useProjectSuggestions(scope: Scope | undefined, viewerId: string | undefined) {
+  return useQuery({
+    queryKey: ["nova-chat-suggestions", viewerId, scope?.workspaceId, scope?.projectId],
+    enabled: Boolean(scope && viewerId),
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-suggestions", { params: { path: path(scope!) } })),
+  });
+}
+
 /** One conversation, oldest first, polled while the PM is working. */
 export function useThread(scope: Scope | undefined, threadId: string | null) {
   return useQuery({
