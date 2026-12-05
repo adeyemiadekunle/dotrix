@@ -1266,20 +1266,6 @@
   width: 100%;
 }
 
-.project-inspector-empty {
-  padding: 16px;
-}
-
-.project-inspector-empty h2 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.project-inspector-empty p {
-  margin-top: 12px;
-}
-
 .thread-agents-trigger {
   flex: 0 0 auto;
   gap: 5px;

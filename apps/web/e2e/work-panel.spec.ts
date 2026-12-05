@@ -800,4 +800,11 @@ test("project Chat opens Kai changes and files without leaving the conversation"
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+
+  // Keep the Code dock, but do not show the previous chat’s repository contents in a new draft.
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(paneTab(page, "Files")).toHaveAttribute("aria-selected", "true");
+  await expect(dock.getByRole("tabpanel")).toContainText("Kai’s work will appear here");
+  await expect(dock.getByText(path, { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL((next) => next.searchParams.get("thread") === "new" && !next.searchParams.has("coding"));
 });

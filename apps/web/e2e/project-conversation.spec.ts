@@ -72,9 +72,9 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await composer.hover();
 
   await page.getByRole("button", { name: "Show work panel" }).click();
-  await expect(page.getByRole("complementary", { name: "Session panes" })).toContainText("When Kai runs from this chat");
+  await expect(page.getByRole("complementary", { name: "Session panes" })).toContainText("Kai’s work will appear here");
   await page.screenshot({ path: testInfo.outputPath("project-chat-work-panel.png"), animations: "disabled" });
-  await page.getByRole("button", { name: "Close work panel" }).click();
+  await page.getByRole("button", { name: "Close all panes" }).click();
   await expect(page.getByRole("complementary", { name: "Session panes" })).toHaveCount(0);
 
   await composer.fill("Add the launch owner to our checklist");
@@ -228,4 +228,39 @@ test("Nova suggestions use completed project chats and draft prompts without sen
   await composer.press("Backspace");
   await expect(composer).toHaveText(prompt.slice(0, -1));
   expect(sends).toBe(1);
+});
+
+test("New Chat opens the Code dock before Kai has a session", async ({ page }) => {
+  await page.setViewportSize({ width: 924, height: 812 });
+  const { workspace, key } = await signUpWithProject(page, "Launch project", "LCH");
+  const url = `/w/${workspace.slug}/p/${key}/chat?thread=new`;
+  await page.goto(`${url}&panel=changes`);
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  const dock = page.getByRole("complementary", { name: "Session panes" });
+  await expect(dock.getByRole("tab", { name: "Changes" })).toHaveAttribute("aria-selected", "true");
+  await expect(dock.getByRole("tabpanel")).toContainText("Kai’s work will appear here");
+  await expect(composer).toBeVisible();
+
+  for (const name of ["Files", "Terminal", "Review"]) {
+    await dock.getByRole("button", { name: "Open a pane" }).click();
+    await dock.getByRole("button", { name, exact: true }).click();
+    await expect(dock.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+    await expect(dock.getByRole("tabpanel")).toContainText("Kai’s work will appear here");
+  }
+  await dock.getByRole("button", { name: "Close Review", exact: true }).click();
+  await expect(dock.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
+  await expect(page).toHaveURL((next) => next.searchParams.get("thread") === "new" && !next.searchParams.has("coding"));
+  await dock.getByRole("button", { name: "Close all panes" }).click();
+  await expect(dock).toHaveCount(0);
+
+  await page.goto(`${url}&panel=files&coding=unavailable`);
+  await expect(dock.getByRole("tab", { name: "Files" })).toBeVisible();
+  await expect(dock.getByRole("tabpanel")).toContainText("This session is unavailable here.");
+
+  await composer.fill("What should we launch first?");
+  await composer.press("Enter");
+  await expect(page.getByText("Test model reply: What should we launch first?", { exact: true })).toBeVisible();
+  await expect(dock.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
+  await expect(dock.getByRole("tabpanel")).toContainText("Kai’s work will appear here");
+  await expect(page).toHaveURL((next) => next.searchParams.get("thread") !== "new" && !next.searchParams.has("coding"));
 });

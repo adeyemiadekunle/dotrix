@@ -393,6 +393,7 @@ export function CodingPanes({
   views,
   items,
   linkSearch,
+  emptyMessage = "Kai’s work will appear here once it starts in this chat.",
   onAdd,
   onSelect,
   onOpen,
@@ -402,11 +403,12 @@ export function CodingPanes({
   fixLabel,
 }: {
   scope: Scope | undefined;
-  cs: CodingSession;
+  cs: CodingSession | null;
   active: CodingPaneId | null;
   views: CodingPaneId[];
   items: typeof CODING_VIEWS;
   linkSearch?: URLSearchParams;
+  emptyMessage?: string;
   onAdd: (view: CodingView) => void;
   onSelect: (view: CodingPaneId) => void;
   onOpen: (view: CodingView, extra?: Record<string, string>) => void;
@@ -454,7 +456,7 @@ export function CodingPanes({
         onExpand={() => setExpanded((current) => !current)}
       >
         {views
-          .filter((id) => id === active || codingPaneType(id) === "browser")
+          .filter((id) => id === active || (cs && codingPaneType(id) === "browser"))
           .map((id) => {
             const view = codingPaneType(id);
             return (
@@ -467,8 +469,13 @@ export function CodingPanes({
                 id={`${panelId}-panel-${id}`}
                 aria-labelledby={`${panelId}-tab-${id}`}
               >
-                {view === "browser" ? (
+                {!cs ? (
+                  <div className="side-panel-body">
+                    <p className="muted">{emptyMessage}</p>
+                  </div>
+                ) : view === "browser" ? (
                   <BrowserPane
+                    key={cs.session_id}
                     sessionId={cs.session_id}
                     primary={id === "browser"}
                     visible={id === active}
@@ -479,6 +486,7 @@ export function CodingPanes({
                   />
                 ) : (
                   <CodingPanel
+                    key={cs.session_id}
                     scope={scope}
                     cs={cs}
                     view={view}

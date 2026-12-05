@@ -27,7 +27,6 @@ import type { Project } from "../../../data/types";
 import { Pending } from "../../../shared/conversation";
 import {
   CODING_VIEWS,
-  CodePaneAside,
   CodingPanes,
   EmbeddedCodingRunCard,
   SAMPLE_COMPOSER_MODELS,
@@ -86,7 +85,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   const activeChat = projectThreads.find((thread) => thread.thread_id === activeThreadId);
   const canChat = liveMode && allowed("agents:chat");
 
-  const codingSessionsData = useCodingSessions(ws, liveMode).data;
+  const codingSessions = useCodingSessions(ws, liveMode);
+  const codingSessionsData = codingSessions.data;
   const projectSessions = useMemo(
     () => (codingSessionsData ?? []).filter((c) => c.project_id === p.id).sort((a, b) => ms(b.updated_at) - ms(a.updated_at)),
     [codingSessionsData, p.id],
@@ -142,21 +142,17 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   };
 
   const addPane = (view: CodingView) => {
-    if (!inspectedSession) return;
     const id = newCodingPane(view, panes);
     setActivePane(id);
-    if (!panes.includes(id)) updatePanelUrl(inspectedSession.session_id, [...panes, id]);
+    if (!panes.includes(id)) updatePanelUrl(urlCodingId, [...panes, id]);
   };
 
-  const closePane = (view: CodingPaneId) => {
-    if (!inspectedSession) return;
+  const closePane = (view: CodingPaneId) =>
     updatePanelUrl(
-      inspectedSession.session_id,
+      urlCodingId,
       panes.filter((v) => v !== view),
     );
-  };
-
-  const closeAllPanes = () => updatePanelUrl(inspectedSession?.session_id ?? null, []);
+  const closeAllPanes = () => updatePanelUrl(null, []);
 
   const sessionsRef = useRef({ projectSessions, openInspect, dialogId: workingWithKai?.session_id });
   sessionsRef.current = { projectSessions, openInspect, dialogId: workingWithKai?.session_id };
@@ -182,7 +178,10 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   const suggestions = useProjectSuggestions(suggestionScope, D().me);
 
   const openThread = (threadId: string) => {
-    go("project", { id: p.key, tab: "conversation" }, { search: `thread=${threadId}` });
+    // Keep the dock open, but never carry a previous chat’s session, turn or file into another chat.
+    const query = new URLSearchParams({ thread: threadId });
+    if (panes.length) query.set("panel", panes.join(","));
+    go("project", { id: p.key, tab: "conversation" }, { search: query.toString() });
   };
 
   const starting = useRef(false);
@@ -212,7 +211,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         setMode("discuss");
         setModel(null);
         setApproval(defaultApproval());
-        go("project", { id: p.key, tab: "conversation" }, { search: "thread=new" });
+        openThread("new");
       }}
     >
       <Ic n="plus" s={13} />
@@ -446,26 +445,19 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
           </DialogContent>
         )}
       </Dialog>
-      {inspectorOpen && !inspectedSession && (
-        <CodePaneAside expanded={false}>
-          <div className="project-inspector-empty">
-            <div className="row" style={{ gap: 8 }}>
-              <h2>Work panel</h2>
-              <span className="sp" />
-              <ActionButton className="ibtn ibtn-sm" aria-label="Close work panel" onClick={closeAllPanes}>
-                <Ic n="x" s={15} />
-              </ActionButton>
-            </div>
-            <p className="muted">
-              {urlCodingId ? "This session is unavailable here." : "When Kai runs from this chat, its changes, files, terminal and review appear here."}
-            </p>
-          </div>
-        </CodePaneAside>
-      )}
-      {inspectedSession && inspectorOpen && (
+      {inspectorOpen && (
         <CodingPanes
           scope={scope}
           cs={inspectedSession}
+          emptyMessage={
+            codingSessions.isLoading
+              ? "Loading coding sessions…"
+              : codingSessions.isError
+                ? "Couldn’t load coding sessions."
+                : urlCodingId
+                  ? "This session is unavailable here."
+                  : undefined
+          }
           active={activePane}
           views={panes}
           items={panesCatalog}
