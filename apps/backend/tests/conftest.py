@@ -15,7 +15,6 @@ import asyncio
 import os
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -34,7 +33,7 @@ from dotrix_backend.core.email import OutboxEmailSender, get_email_sender
 from dotrix_backend.core.jobs import InlineJobs, JobContext
 from dotrix_backend.core.settings import Settings, get_database_settings
 from dotrix_backend.core.storage import MemoryBlobStorage, get_storage, optional_storage
-from dotrix_backend.db.session import get_session
+from dotrix_backend.db.session import create_sessionmaker
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
 from dotrix_backend.modules.identity.auth.schemas import TermsVersion
@@ -87,25 +86,25 @@ def migrated_database() -> Iterator[str]:
         asyncio.run(_admin(url, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
 async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
-    engine = create_async_engine(migrated_database)
-    yield engine
-    await engine.dispose()
+    """Clone the migrated template per test; FX uses separate concurrent DB sessions."""
+    template = make_url(migrated_database)
+    name = f"dotrix_case_{uuid.uuid4().hex}"
+    url = template.set(database=name).render_as_string(hide_password=False)
+    await _admin(url, f'CREATE DATABASE "{name}" TEMPLATE "{template.database}"')
+    engine = create_async_engine(url)
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+        await _admin(url, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 @pytest.fixture
 async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
-    async with engine.connect() as conn:
-        outer = await conn.begin()
-        session = AsyncSession(
-            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
-        )
-        try:
-            yield session
-        finally:
-            await session.close()
-            await outer.rollback()
+    async with create_sessionmaker(engine)() as session:
+        yield session
 
 
 def make_settings(database_url: str = UNUSED_DATABASE_URL, **overrides: Any) -> Settings:
@@ -221,37 +220,24 @@ def checkouts(tmp_path: Path) -> CodeCheckouts:
 
 @pytest.fixture
 async def db_client(
-    migrated_database: str,
-    db_session: AsyncSession,
+    engine: AsyncEngine,
     outbox: OutboxEmailSender,
     storage: MemoryBlobStorage,
     agent_script: AgentScript,
     checkouts: CodeCheckouts,
 ) -> AsyncIterator[AsyncClient]:
-    """HTTP client whose requests share the test's rolled-back session."""
-    app = create_app(make_settings(migrated_database, encryption_key=Fernet.generate_key().decode()))
-    app.dependency_overrides[get_session] = lambda: db_session
+    """HTTP client and FX runner use independent sessions in the same isolated test database."""
+    app = create_app(make_settings(engine.url.render_as_string(hide_password=False),
+                                   encryption_key=Fernet.generate_key().decode()))
+    app.state.sessionmaker = sessions = create_sessionmaker(engine)
     app.dependency_overrides[get_email_sender] = lambda: outbox
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
 
-    @asynccontextmanager
-    async def shared_session() -> AsyncIterator[AsyncSession]:
-        # Like production, each unit of agent work gets its own session (so a failed tool
-        # call rolls back only its own work), but on the test's connection, inside the
-        # test's rolled-back transaction.
-        session = AsyncSession(
-            bind=db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False
-        )
-        try:
-            yield session
-        finally:
-            await session.close()
-
     # Inline: jobs and runs finish (or pause) before the request that started them returns.
     app.state.checkouts = checkouts
     app.state.runner = runner = AgentRunner(
-        session_factory=shared_session,
+        session_factory=sessions,
         model_factory=agent_script.factory,
         inline=True,
         checkouts=checkouts,
@@ -259,11 +245,14 @@ async def db_client(
         settings=app.state.settings,
     )
     app.state.jobs = InlineJobs(
-        JobContext(shared_session, app.state.settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS
+        JobContext(sessions, app.state.settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS
     )
     runner.jobs = app.state.jobs
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-        yield c
+        try:
+            yield c
+        finally:
+            await app.state.runner.shutdown()
 
 
 class SignedUp:

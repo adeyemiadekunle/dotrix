@@ -649,11 +649,9 @@ async def test_the_budget_counts_every_step_of_a_run(project, db_client: AsyncCl
 
 
 async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncClient, agent_script, db_session, monkeypatch) -> None:
-    from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
     from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, base = await project()
-    runner = db_client._transport.app.state.runner
     saved_project = await db_session.get(Project, uuid.UUID(base.rsplit("/", 1)[-1]))
     saved_project.specialist_model = "test:cheap"
     await db_session.commit()
@@ -663,17 +661,15 @@ async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncC
         "Product says: logistics.",
     )
     specialist = agent_script.specialists_say("The vision is logistics.")
-    monkeypatch.setattr(runner, "model_factory", lambda project, model, keys=None: ModelChoice(
-        model=specialist if model == "test:cheap" else pm, web_search=None))
     done = await run(db_client, base, ada.headers, "Ask product")
     assert done["status"] == "completed" and done["reply"] == "Product says: logistics."
     assert len(pm.received) == 2 and len(specialist.received) == 1
+    assert "test:cheap" in agent_script.models_used
     assert "You are Lyra, the product agent" in str(specialist.received[0][0].content)
 
 
 async def test_read_only_specialist_reads_project_code(project, db_client, agent_script, db_session, monkeypatch):
     """A delegated read-only child gets its contract's code tool through the real scheduler."""
-    from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
     from dotrix_backend.modules.workspace.projects.models import Project
     from dotrix_engine.tools import tool
 
@@ -692,7 +688,7 @@ async def test_read_only_specialist_reads_project_code(project, db_client, agent
         return [code_read], context
 
     monkeypatch.setattr(runner, "_code", project_code)
-    pm = agent_script.say(
+    agent_script.say(
         tool_call("delegate_tasks", tasks=[{"key": "readme", "agent": "product", "brief": "Read README.md",
                                             "expected_result": "Repository evidence"}]),
         "Lyra read the README.",
@@ -702,8 +698,6 @@ async def test_read_only_specialist_reads_project_code(project, db_client, agent
         tool_call("submit_specialist_result", summary="README evidence", evidence=["README.md"]),
         "README evidence",
     )
-    monkeypatch.setattr(runner, "model_factory", lambda project, model, keys=None: ModelChoice(
-        model=specialist if model == "test:cheap" else pm, web_search=None))
     done = await run(db_client, base, ada.headers, "Ask Lyra to read README.md")
     assert done["status"] == "completed", done
     assert "code_read" in specialist.tools_received[0]

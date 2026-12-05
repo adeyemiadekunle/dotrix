@@ -1,18 +1,8 @@
-"""The deepagents storage backend for a project's `.dotrix/` on the platform.
+"""Project document tools for Nova and its specialists.
 
-Agent file tools (ls, read_file, glob, grep, write_file, edit_file) land here.
-Reads come from the knowledge store. Writes go through KnowledgeService, so the
-per-agent folder permissions (FR-41), version history, and audit log all apply:
-each write records which agent made it, who instructed the run, and who
-approved the action.
-
-Which agent is writing comes from LangGraph's run config: deepagents tags each
-subagent's calls with `metadata.lc_agent_name`; anything else is the Project
-Manager. Mounted at `/dotrix/` behind a CompositeBackend, so paths arrive here
-as `/requirements/product.md`.
-
-Built against deepagents 0.7.19 (pinned <0.8): the read/glob/grep helpers are
-the same ones its StateBackend uses, so behaviour matches its other backends.
+Reads come from the knowledge store. Writes retain folder authorization,
+optimistic version checking, and the audit identities for the agent, requester
+and approver. FX binds the active agent before running a scoped tool.
 """
 from __future__ import annotations
 
