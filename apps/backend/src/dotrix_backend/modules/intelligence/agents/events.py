@@ -17,6 +17,7 @@ import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from datetime import UTC, datetime
 from typing import Any
 
@@ -28,7 +29,7 @@ from uuid_utils.compat import uuid7
 from .activity import WRITING
 from .models import AgentRun, AgentRunEvent, RunEventKind, RunStatus
 from .storage_backend import SessionFactory
-from .streams import Stream
+from .streams import Stream, Streams
 
 logger = logging.getLogger(__name__)
 
@@ -198,12 +199,14 @@ async def current_step(session: AsyncSession, run: AgentRun) -> tuple[int, str, 
 
 
 async def follow_kept(
-    session_factory: SessionFactory, workspace_id: uuid.UUID, run_id: uuid.UUID, *, poll_seconds: float = POLL_SECONDS,
+    session_factory: SessionFactory, workspace_id: uuid.UUID, run_id: uuid.UUID, *,
+    poll_seconds: float = POLL_SECONDS, until_live: Streams | None = None,
 ) -> AsyncIterator[tuple[str, str]]:
     """The stream's events from the kept rows, for when the live stream is gone but the run is
     still active (being resumed, or its worker's stream lost): ("text", the step so far), then
     ("delta" | "activity", …) as rows arrive, ("text", …) again when a new step starts over, and
-    ("end", "") once the run isn't active. Ping-free: the caller's heartbeat covers quiet spells."""
+    ("end", "") once the run isn't active. When the live stream becomes available, return the
+    internal ("live", "") marker so the caller can follow it instead."""
     async with session_factory() as session:
         run = await session.scalar(select(AgentRun).where(AgentRun.workspace_id == workspace_id, AgentRun.id == run_id))
         if run is None:
@@ -218,6 +221,9 @@ async def follow_kept(
     quiet = 0.0
     while True:
         await asyncio.sleep(poll_seconds)
+        if until_live is not None and await until_live.is_open(run_id):
+            yield ("live", "")
+            return
         async with session_factory() as session:
             run = await session.scalar(select(AgentRun).where(AgentRun.workspace_id == workspace_id, AgentRun.id == run_id))
             if run is None:
@@ -244,27 +250,33 @@ async def follow_kept(
 
 
 async def follow_run(
-    streams: Any, session_factory: SessionFactory, workspace_id: uuid.UUID, run_id: uuid.UUID,
+    streams: Streams, session_factory: SessionFactory, workspace_id: uuid.UUID, run_id: uuid.UUID,
 ) -> AsyncIterator[tuple[str, str]]:
-    """The live stream while there is one; when there's none, or it was lost, and the run is still
-    active, the kept events (`follow_kept`), so a client never stops at a stream that died with
-    its worker. A live stream that ended cleanly ended its step: nothing more to read."""
-    seen = False
-    async for event, data in streams.follow(run_id):
-        if event == "end":
-            if seen:
-                yield ("end", "")
-                return
-            break  # there was no live stream here
-        if event == "lost":
-            break
-        seen = True
-        yield (event, data)
-    async with session_factory() as session:
-        status = await session.scalar(select(AgentRun.status).where(
-            AgentRun.workspace_id == workspace_id, AgentRun.id == run_id))
-    if status in ACTIVE:
-        async for event, data in follow_kept(session_factory, workspace_id, run_id):
+    """Prefer live deltas. Before dispatch or after a lost worker stream, replay the durable
+    events while the run is active and switch back when a worker opens its stream."""
+    while True:
+        seen = False
+        async for event, data in streams.follow(run_id):
+            if event == "end":
+                if seen:
+                    yield ("end", "")
+                    return
+                break  # no live stream here yet
+            if event == "lost":
+                break
+            seen = True
             yield (event, data)
-        return
-    yield ("end", "")
+        async with session_factory() as session:
+            status = await session.scalar(select(AgentRun.status).where(
+                AgentRun.workspace_id == workspace_id, AgentRun.id == run_id))
+        if status not in ACTIVE:
+            yield ("end", "")
+            return
+        async with aclosing(follow_kept(session_factory, workspace_id, run_id, until_live=streams)) as kept:
+            async for event, data in kept:
+                if event == "live":
+                    # The next live snapshot replaces the kept prefix instead of duplicating it.
+                    break
+                yield (event, data)
+            else:
+                return
