@@ -30,6 +30,14 @@ function NotifText({ n }: { n: Notif }) {
   const t = n.task ? task(n.task) : null;
   const th = !t && n.thread ? D().threads.find((x) => x.id === n.thread) : null;
   const p = projOf(n);
+  if (isLive() && staysUnread(n.type)) {
+    return (
+      <>
+        <b style={{ fontWeight: 600 }}>{who(n.by)?.name ?? (n.codingRun ? "Kai" : "Agent")}</b>{" "}
+        <span className="muted">{n.read ? "approval resolved" : n.type === "checkpoint" ? "needs a plan decision" : "needs your approval"}</span>
+      </>
+    );
+  }
   if (!n.by && p && !t) return <b style={{ fontWeight: 600 }}>{n.text}</b>;
   if (!n.by && t)
     return (
@@ -116,7 +124,7 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <NotifText n={n} />
         </div>
         <div className="trunc muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-          <CommentText text={n.snippet} />
+          <CommentText text={n.snippet || (isLive() && staysUnread(n.type) ? n.text : "")} />
         </div>
         <div className="row" style={{ gap: 6, marginTop: 5, fontSize: 11.5, color: "var(--text-3)" }}>
           <Ic n={TYPE_IC[n.type] ?? "bell"} s={11} />
@@ -249,8 +257,8 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   const linkedScope = n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const linkedRun = useCodingRun(linkedScope, n.codingRun ?? "").data;
   const agentApprovalScope =
-    isLive() && n.type === "approval" && n.run && !n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
-  const [agentApproval] = useReviewRunQueries(agentApprovalScope, agentApprovalScope && n.run ? [n.run] : []);
+    isLive() && staysUnread(n.type) && n.run && !n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
+  const [agentApproval] = useReviewRunQueries(agentApprovalScope, agentApprovalScope && n.run && !n.read ? [n.run] : []);
   const pending = agentApproval?.data?.approvals?.filter((approval) => approval.status === "pending") ?? [];
   const changes = th?.messages.flatMap((m) => m.changes ?? []) ?? [];
   return (
@@ -271,7 +279,11 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
         {isLive() && p && n.thread ? (
           <ActionButton
             className="btn btn-sm btn-secondary"
-            onClick={() => go("project", { id: p.key, tab: "conversation" }, { search: `thread=${n.thread}` })}
+            onClick={() => {
+              const search = new URLSearchParams({ thread: n.thread! });
+              if (n.run && staysUnread(n.type)) search.set("focusRun", n.run);
+              go("project", { id: p.key, tab: "conversation" }, { search: search.toString() });
+            }}
           >
             <Ic n="message-square" s={14} />
             Open Project Chat
@@ -311,6 +323,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
         <div className="faint" style={{ fontSize: 12, marginBottom: 16 }}>
           {ago(n.at)}
           {th && ` · in “${th.title}”`}
+          {isLive() && staysUnread(n.type) && (n.snippet || n.text) && <p className="trunc">{n.snippet || n.text}</p>}
         </div>
         {n.type === "limit" && (
           <LimitNotice
@@ -321,12 +334,15 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           />
         )}
         {agentApprovalScope &&
-          agentApproval &&
-          (agentApproval.data && pending.length > 0 ? (
+          (n.read ? (
+            <p className="muted" role="status">
+              This change no longer needs approval.
+            </p>
+          ) : agentApproval?.data && pending.length > 0 ? (
             <RunApprovals run={{ ...agentApproval.data, approvals: pending }} scope={agentApprovalScope} />
           ) : (
             <p className="muted" role="status">
-              {agentApproval.isPending
+              {!agentApproval || agentApproval.isPending
                 ? "Loading approval…"
                 : agentApproval.isError
                   ? "This approval isn’t available."
@@ -485,7 +501,7 @@ export function Inbox() {
   const { search } = useRoute();
   const tab = tabOf(search.get("tab") || S.ui.inboxCat);
   const all = notifs.slice().sort((a, b) => b.at - a.at);
-  const inTab = (n: Notif, k: string) => typesOf(k)?.includes(n.type) ?? true;
+  const inTab = (n: Notif, k: string) => (typesOf(k)?.includes(n.type) ?? true) && (k !== "needs" || !n.read);
   const count = (k: string) => all.filter((n) => !n.read && inTab(n, k)).length;
   const unread = count("all");
   let ns = all.filter((n) => inTab(n, tab));

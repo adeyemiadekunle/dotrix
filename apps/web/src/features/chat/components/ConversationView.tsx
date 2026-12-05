@@ -583,6 +583,7 @@ export function ConversationView({
   embeddedInProject = false,
   readOnly: forcedReadOnly = false,
   singleProjectThread = false,
+  focusRunId,
   initialDraft,
   initialMode,
   canPickEnvironment = false,
@@ -601,6 +602,7 @@ export function ConversationView({
   embeddedInProject?: boolean;
   readOnly?: boolean;
   singleProjectThread?: boolean;
+  focusRunId?: string;
   initialDraft?: string;
   initialMode?: WorkMode;
   canPickEnvironment?: boolean;
@@ -642,6 +644,24 @@ export function ConversationView({
   const sentRepoHint = !readOnly && onRepositoryLink && lastUser ? repositoryLinkHint(lastUser.message) : null;
   const delegated = useConversationTasks(scope, runs);
   const queryClient = useQueryClient();
+  const transcript = useRef<HTMLDivElement>(null);
+  const focusedRun = useRef<string | null>(null);
+  const focusRunReady = Boolean(focusRunId && (runs.some((run) => run.id === focusRunId) || delegated.some((task) => task.id === focusRunId)));
+  useEffect(() => {
+    if (!focusRunId) {
+      focusedRun.current = null;
+      return;
+    }
+    if (!focusRunReady || focusRunId === focusedRun.current) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(threadRunAnchor(focusRunId));
+      if (!target || !transcript.current?.contains(target)) return;
+      focusedRun.current = focusRunId;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRunId, focusRunReady]);
   const pendingSpecialists = delegated
     .filter((task) => task.status === "awaiting_approval")
     .map((task) => task.id)
@@ -901,14 +921,14 @@ export function ConversationView({
                   }
                   onStop={active ? halt : undefined}
                   stopDisabled={stop.isPending || stopCross.isPending}
-                  autoFocus
+                  autoFocus={!focusRunId}
                 />
               </div>
             )
           }
         >
           <ChatMessageList followKey={last?.id}>
-            <div className={singleProjectThread ? "chat-col kt-col" : "chat-col"}>
+            <div ref={transcript} className={singleProjectThread ? "chat-col kt-col" : "chat-col"}>
               {runs.length === 0 && (own.isLoading || cross.isLoading || send.isPending || sendCross.isPending) && (
                 <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
                   <Ic n="spinner-gap" s={14} cls="animate-spin" />

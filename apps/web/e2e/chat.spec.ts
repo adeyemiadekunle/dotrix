@@ -143,6 +143,43 @@ test("the agents answer, and a change waits for approval before it happens", asy
   }).toPass({ timeout: 30_000 });
 });
 
+test("Echo’s live approval appears in Inbox, opens the exact Chat card and clears after decision", async ({ page }) => {
+  await signUp(page);
+  await addProject(page, "Approval parity", "PAR");
+  await openChat(page, "?project=PAR");
+  await pickMode(page, "Build");
+  await pickChatOption(page, "Approvals", "Manual");
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Involve documentation: approval parity fixture");
+  await message.press("Enter");
+  const specialist = page.locator("[data-specialist-task]").filter({ hasText: "Echo" });
+  await expect(specialist).toContainText("Waiting for approval", { timeout: 30_000 });
+  const childAnchor = await specialist.getAttribute("id");
+  expect(childAnchor).toMatch(/^chat-run-/);
+  const approval = page.locator(".change", { hasText: "docs/approval-parity.md" });
+  await expect(approval.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+
+  await page.locator(".topbar").getByRole("button", { name: "Inbox", exact: true }).click();
+  const needs = page.getByRole("tab", { name: "Needs you 1" });
+  await needs.click();
+  const row = page.locator("#inbox-list").getByRole("button", { name: /Echo needs your approval/ });
+  await row.click();
+  await expect(approval.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(approval.getByText("A verified document change.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Open Project Chat", exact: true }).click();
+  await expect(page).toHaveURL(/focusRun=/);
+  await expect(specialist).toBeFocused();
+  const decided = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/decisions"));
+  await approval.getByRole("button", { name: "Approve", exact: true }).click();
+  expect((await decided).ok()).toBe(true);
+  await expect(specialist).toContainText("Done");
+  await page.locator(".topbar").getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("tab", { name: "Needs you", exact: true }).click();
+  await expect(page.locator("#inbox-list").getByRole("button", { name: /Echo needs your approval|Echo approval resolved/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(page.locator("#inbox-list").getByRole("button", { name: /Echo approval resolved/ })).toBeVisible();
+});
+
 test("in Accept edits what you ask for goes through, approved by you", async ({ page }) => {
   await signUp(page);
   await addProject(page, "Kumove", "KUM");

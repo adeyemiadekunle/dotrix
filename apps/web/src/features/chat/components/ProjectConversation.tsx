@@ -418,6 +418,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         embeddedInProject
         readOnly={!canChat || activeChat?.can_resume === false || (ownThreads.isError && !ownThreads.data)}
         singleProjectThread
+        focusRunId={search.get("focusRun") ?? undefined}
         canPickEnvironment={canPickEnvironment}
         onRepositoryLink={onRepositoryLink}
         initialDraft={search.get("q") ?? undefined}

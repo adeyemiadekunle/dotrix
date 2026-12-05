@@ -296,7 +296,7 @@ function ChangeNoticeActions({
 }) {
   const approvals = useWorkspaceApprovals(workspaceId);
   const pending = (approvals.data ?? []).filter((a) => a.run_id === runId && a.status === "pending");
-  if (!pending.length)
+  if (pending.length !== 1 || pending[0]?.tool === "checkpoint")
     return (
       <button className="btn btn-sm btn-secondary" onClick={open}>
         Open
@@ -304,8 +304,8 @@ function ChangeNoticeActions({
     );
   return (
     <Decide
-      approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true) : undefined}
-      reject={() => runChangesDecided(projectId, runId, false)}
+      approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true, true) : undefined}
+      reject={() => runChangesDecided(projectId, runId, false, true)}
       done={done}
     />
   );
@@ -353,8 +353,10 @@ async function systemAction(n: Notice, action: string | null) {
     // The same decisions as the notice's buttons (they say how it went, and refetch what it changed).
     let ok: boolean;
     if (n.coding) ok = await codingRunDecided(n.coding.projectId, n.coding.runId, approve);
-    else if (n.changes) ok = await runChangesDecided(n.changes.projectId, n.changes.runId, approve);
-    else if (n.session) ok = await codingSessionDecided(n.session.projectId, n.session.sessionId, approve);
+    else if (n.changes) {
+      ok = await runChangesDecided(n.changes.projectId, n.changes.runId, approve, true);
+      if (!ok) return n.open();
+    } else if (n.session) ok = await codingSessionDecided(n.session.projectId, n.session.sessionId, approve);
     else if (n.decide) ok = (approve ? n.decide.approve() : n.decide.reject(), true);
     else return n.open();
     if (!ok) return;
