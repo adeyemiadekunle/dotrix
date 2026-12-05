@@ -41,6 +41,24 @@ test("project is the only place to start new work; old threads stay readable", a
   await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(mainNav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(New brief|Start Kai run|Compact conversation)$/ })).toHaveCount(0);
+  // The avatar's tooltip sits at the right edge of the chat header. Hovering it
+  // must not widen any ancestor scroller and put a horizontal bar below the composer.
+  const avatar = page.locator(".chat-faces [data-tip]").last();
+  const overflow = () =>
+    avatar.evaluate((element) => {
+      let current: HTMLElement | null = element;
+      const results: number[] = [];
+      while (current) {
+        results.push(Math.max(0, current.scrollWidth - current.clientWidth));
+        current = current.parentElement;
+      }
+      return results;
+    });
+  const beforeHover = await overflow();
+  await avatar.hover();
+  await expect.poll(overflow).toEqual(beforeHover);
+  await composer.hover();
+
   await page.getByRole("button", { name: "Show work panel" }).click();
   await expect(page.getByRole("complementary", { name: "Session panes" })).toContainText("When Kai runs from this chat");
   await page.screenshot({ path: testInfo.outputPath("project-chat-work-panel.png"), animations: "disabled" });
