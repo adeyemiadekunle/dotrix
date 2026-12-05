@@ -495,7 +495,6 @@ function DemoSession({ id }: { id: string }) {
                 >
                   <div className={`side-panel-body ${activeType === "files" ? "is-files" : ""}`}>
                     {activeType === "changes" && <ChangeList files={files} turn={{ status: session.status, turn: turn + 1 }} loading={false} />}
-                    draft_workspace: false,
                     {activeType === "files" && (
                       <div className="kp-files" data-open={Boolean(opened)}>
                         <div className="kp-files-tree">
@@ -520,7 +519,6 @@ function DemoSession({ id }: { id: string }) {
                                 <ChangeList
                                   files={files.filter((file) => file.path === opened)}
                                   turn={{ status: session.status, turn: turn + 1 }}
-                                  draft_workspace: false,
                                   loading={false}
                                 />
                               ) : (
