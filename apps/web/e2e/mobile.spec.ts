@@ -35,7 +35,7 @@ test("on a phone the board, a task and Chat fit the screen, and the sidebar open
   const projectLink = nav.getByRole("link", { name: /Kumove/ });
   await expect(projectLink).toBeInViewport();
   await projectLink.click();
-  await expect(page).toHaveURL(/\/p\/KUM\/conversation/);
+  await expect(page).toHaveURL(/\/p\/KUM\/chat/);
   await expect(nav).not.toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

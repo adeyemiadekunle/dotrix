@@ -809,7 +809,7 @@ test("project Chat opens Kai changes and files without leaving the conversation"
   const dock = page.getByRole("complementary", { name: "Session panes" });
   await expect(dock).toBeVisible();
   await expect(dock.getByText(path, { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/p\/TEST\/conversation\?.*coding=session1/);
+  await expect(page).toHaveURL(/\/p\/TEST\/chat\?.*coding=session1/);
   await card.getByRole("button", { name: "Files", exact: true }).click();
   await expect(paneTab(page, "Files")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Kai is reviewing the navigation.", { exact: true })).toBeVisible();

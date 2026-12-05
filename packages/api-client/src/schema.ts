@@ -2495,10 +2495,9 @@ export interface paths {
          *     Manager with the specialists it needs, or one specialist, who leads and may ask the others).
          *     It runs in the background: poll the run until `status` is `completed`, `failed`, or
          *     `awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write
-         *     pauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its
-         *     `model` from its requester's connected providers. A conversation keeps that model
-         *     (409 `model_locked` for a different model on follow-up). A model outside the requester's
-         *     available choices returns 422 `model_not_available`.
+         *     pauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select
+         *     a new `model` on a follow-up; legacy conversations retain their model. A model outside the
+         *     requester's available choices returns 422 `model_not_available`.
          */
         post: operations["create_run"];
         delete?: never;
@@ -11702,7 +11701,7 @@ export interface components {
             message: string;
             /**
              * Thread Id
-             * @description Continue a conversation. Omit to start a new thread.
+             * @description Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread.
              */
             thread_id?: string | null;
             /**
@@ -11713,7 +11712,7 @@ export interface components {
             agent: string;
             /**
              * Model
-             * @description For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default.
+             * @description The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). FX project chat can switch between turns without changing threads. Omit to keep the last model or use your preference or the project default on the first turn.
              */
             model?: string | null;
             /** @description For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. A conversation keeps its runtime; omit on follow-up. */

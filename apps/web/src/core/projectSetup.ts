@@ -1,5 +1,7 @@
 import type { Schemas } from "@/lib/api";
 
+import { projectChatHref } from "./nav";
+
 export const PROJECT_STARTS = [
   { id: "idea", label: "Explore an idea", icon: "sparkles", description: "Clarify a working idea with Nova. No repository needed.", source: "docs_only" },
   { id: "new", label: "Start a new codebase", icon: "code", description: "Define the goal, then prepare a repository and a first task.", source: "new_repo" },
@@ -23,11 +25,11 @@ const STARTERS: Record<ProjectStart, string> = {
     "Help me understand this existing project and decide the next useful step. Clarify my goals and distinguish repository evidence from assumptions and missing information. Involve specialists only when useful. Do not claim the repository is fully understood or change code yet.",
 };
 export function projectDiscussionHref(slug: string, key: string, start: ProjectStart): string {
-  return `/w/${slug}/p/${key}/conversation?${new URLSearchParams({ q: STARTERS[start] })}`;
+  return `${projectChatHref(slug, key)}?${new URLSearchParams({ q: STARTERS[start] })}`;
 }
 
 export function projectImplementationHref(slug: string, key: string): string {
-  return `/w/${slug}/p/${key}/conversation?${new URLSearchParams({
+  return `${projectChatHref(slug, key)}?${new URLSearchParams({
     mode: "plan",
     q: "Plan the first useful implementation from this project's saved goal and knowledge. Clarify scope and acceptance criteria, save an agreed plan and propose a small initial task. Do not start Kai or change code until I explicitly request implementation in Build mode. Keep checks, independent review and my merge decision explicit.",
   })}`;

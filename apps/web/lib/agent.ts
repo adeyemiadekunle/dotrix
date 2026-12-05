@@ -214,12 +214,12 @@ export function useSendMessage(scope: Scope | undefined) {
       unwrap(
         api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs", {
           params: { path: path(s) },
-          // The model only for a new conversation: an existing one keeps its own.
+          // FX chat can change model on an idle follow-up; omitted means keep the last choice.
           body: {
             message,
             thread_id: threadId,
             agent,
-            model: threadId ? null : (model ?? null),
+            model: model ?? null,
             mentions,
             work_mode: workMode,
             plan_id: planId,

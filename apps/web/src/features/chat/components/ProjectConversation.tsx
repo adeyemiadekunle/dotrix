@@ -224,8 +224,8 @@ export function ProjectConversation({ p }: { p: Project }) {
   const threadHistory =
     historyItems.length > 0 ? (
       <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
-        <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Past conversations</PopoverTrigger>
-        <PopoverPopup aria-label="Past conversations" align="start" className="session-tab-popup">
+        <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Chat history</PopoverTrigger>
+        <PopoverPopup aria-label="Chat history" align="start" className="session-tab-popup">
           {historyItems.map((item) => (
             <ActionButton
               key={item.value}
@@ -317,7 +317,7 @@ export function ProjectConversation({ p }: { p: Project }) {
         {threadAgents}
       </div>
       {otherCodingSection}
-      <div className="conv new-conversation">
+      <div className="conv new-conversation project-code-chat">
         <div className="ns">
           <div className="ns-mid">
             <h2 className="ns-title">Brief Nova on {p.name}</h2>
@@ -338,7 +338,8 @@ export function ProjectConversation({ p }: { p: Project }) {
               onSelect={(value) => void startBrief(value, "auto")}
             />
             <ConversationComposer
-              placeholder={`Ask anything about ${p.name}`}
+              codeLayout
+              placeholder={`Ask Nova about ${p.name}`}
               agent="auto"
               model={model}
               setModel={setModel}

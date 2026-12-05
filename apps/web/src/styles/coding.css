@@ -1325,3 +1325,26 @@
 .thread-run-anchor {
   scroll-margin-block: 12px;
 }
+
+/* A project uses Code's turn rhythm and plain transcript replies, without losing Nova's identity. */
+.project-code-chat .kt .chat-msg {
+  padding-block: 0;
+}
+
+.project-code-chat [data-slot="chat-message-bubble"].project-code-reply {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.project-code-composer .cmp-controls-right {
+  gap: 8px;
+}
+
+.project-code-composer .composer-model [role="combobox"] {
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  padding-inline: 8px;
+}

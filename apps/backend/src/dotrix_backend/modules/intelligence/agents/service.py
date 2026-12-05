@@ -246,7 +246,6 @@ class AgentService:
                 ChatInput.thread_id == data.thread_id, ChatInput.owner_id == member.user_id,
                 ChatInput.kind == "queue", ChatInput.status == "pending").limit(1)):
                 raise ThreadBusy("Queued messages are waiting; cancel them before sending another message")
-            model = (await self._thread_model(project.id, data.thread_id)) or project.model
             runtime = await self._thread_runtime(project.workspace_id, project.id, data.thread_id, member.user_id)
             if data.chat_runtime is not None and data.chat_runtime is not runtime:
                 raise RuntimeLocked("A conversation keeps the runtime it started with; start a new one to change it")
@@ -254,10 +253,18 @@ class AgentService:
                 raise Unprocessable(
                     "This conversation used the retired DeepAgents runtime; start a new conversation to continue on Kai runtime"
                 )
-            if data.model is not None and data.model != (model or project.model):
-                raise ModelLocked(
-                    "A conversation keeps the model it started with; start a new conversation to use another"
-                )
+            can_switch_model = interactive and runtime is ChatRuntime.FX
+            model = (await self._thread_model(
+                project.id, data.thread_id, latest_for=member.user_id if can_switch_model else None,
+            )) or project.model
+            if data.model is not None and data.model != model:
+                if not can_switch_model:
+                    raise ModelLocked("A conversation keeps its model; start a new one to change it")
+                if available is not None and data.model not in available:
+                    raise ModelNotAvailable(f"{data.model} can't run here; choose one of: {', '.join(available) or 'none'}")
+                # FX binds model configuration to a run, not to the thread. The
+                # next run can use a new model while replay and approvals keep theirs.
+                model = data.model
         else:
             model = data.model
             if model is None and automation_id is None:
@@ -940,14 +947,22 @@ class AgentService:
         return bool(found.parent_run_id and (found.specialist_session_id is not None
                     or found.specialist_history is not None or found.depends_on))
 
-    async def _thread_model(self, project_id: uuid.UUID, thread_id: uuid.UUID) -> str | None:
-        """The conversation's model, from its first run."""
-        return await self.session.scalar(
-            select(AgentRun.conversation_model)
-            .where(AgentRun.project_id == project_id, AgentRun.thread_id == thread_id)
-            .order_by(AgentRun.created_at)
-            .limit(1)
+    async def _thread_model(
+        self, project_id: uuid.UUID, thread_id: uuid.UUID, *, latest_for: uuid.UUID | None = None,
+    ) -> str | None:
+        query = select(AgentRun.conversation_model).where(
+            AgentRun.project_id == project_id, AgentRun.thread_id == thread_id,
         )
+        if latest_for is not None:
+            query = query.where(
+                AgentRun.requested_by_id == latest_for,
+                AgentRun.parent_run_id.is_(None),
+                AgentRun.source == "user",
+                AgentRun.conversation_model.is_not(None),
+            ).order_by(AgentRun.created_at.desc(), AgentRun.id.desc())
+        else:
+            query = query.order_by(AgentRun.created_at, AgentRun.id)
+        return await self.session.scalar(query.limit(1))
 
     async def _thread_runtime(
         self, workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, user_id: uuid.UUID,

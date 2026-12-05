@@ -10621,7 +10621,7 @@
           "agents"
         ],
         "summary": "Create Run",
-        "description": "Send a message to the project's agents: `agent` picks who answers (`auto`, the Project\nManager with the specialists it needs, or one specialist, who leads and may ask the others).\nIt runs in the background: poll the run until `status` is `completed`, `failed`, or\n`awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write\npauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its\n`model` from its requester's connected providers. A conversation keeps that model\n(409 `model_locked` for a different model on follow-up). A model outside the requester's\navailable choices returns 422 `model_not_available`.",
+        "description": "Send a message to the project's agents: `agent` picks who answers (`auto`, the Project\nManager with the specialists it needs, or one specialist, who leads and may ask the others).\nIt runs in the background: poll the run until `status` is `completed`, `failed`, or\n`awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write\npauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select\na new `model` on a follow-up; legacy conversations retain their model. A model outside the\nrequester's available choices returns 422 `model_not_available`.",
         "operationId": "create_run",
         "security": [
           {
@@ -42206,7 +42206,7 @@
               }
             ],
             "title": "Thread Id",
-            "description": "Continue a conversation. Omit to start a new thread."
+            "description": "Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread."
           },
           "agent": {
             "type": "string",
@@ -42226,7 +42226,7 @@
               }
             ],
             "title": "Model",
-            "description": "For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default."
+            "description": "The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). FX project chat can switch between turns without changing threads. Omit to keep the last model or use your preference or the project default on the first turn."
           },
           "chat_runtime": {
             "anyOf": [

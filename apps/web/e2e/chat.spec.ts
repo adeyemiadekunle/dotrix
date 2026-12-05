@@ -29,7 +29,7 @@ async function addProject(page: Page, name: string, key: string) {
 async function openChat(page: Page, search = "?project=KUM") {
   const params = new URLSearchParams(search);
   const project = params.get("project") ?? "KUM";
-  await page.goto(`/w/${slugOf(page)}/p/${project}/conversation`);
+  await page.goto(`/w/${slugOf(page)}/p/${project}/chat`);
   await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
 }
 
@@ -93,7 +93,7 @@ test("the agents answer, and a change waits for approval before it happens", asy
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("What's open?");
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/p\/KUM\/conversation\?thread=/);
+  await expect(page).toHaveURL(/\/p\/KUM\/chat\?thread=/);
   await expect(page.locator('[data-sender="assistant"] [data-slot="chat-message-bubble"]').getByText("Test model reply: What's open?")).toBeVisible({
     timeout: 30_000,
   });

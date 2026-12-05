@@ -604,7 +604,7 @@ export function ReadyStep({
             Plan first implementation
           </a>
         )}
-        <a className="btn btn-primary onb2-btn" href={`/w/${workspace?.slug}/p/${project?.key}/conversation`}>
+        <a className="btn btn-primary onb2-btn" href={`/w/${workspace?.slug}/p/${project?.key}/chat`}>
           Open project
         </a>
       </div>

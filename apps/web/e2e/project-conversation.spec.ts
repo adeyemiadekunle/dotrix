@@ -24,7 +24,7 @@ async function sendBeforeRollout(page: Page, projectUrl: string, message: string
 
 test("project is the only place to start new work; old threads stay readable", async ({ page }, testInfo) => {
   const { workspace, key, project } = await signUpWithProject(page, "Launch project", "LCH");
-  const home = `/w/${workspace.slug}/p/${key}/conversation`;
+  const home = `/w/${workspace.slug}/p/${key}/chat`;
   const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
   const primary = await sendBeforeRollout(page, projectUrl, "What is our launch checklist?");
   const past = await sendBeforeRollout(page, projectUrl, "What is the mobile release plan?");
@@ -37,6 +37,12 @@ test("project is the only place to start new work; old threads stay readable", a
 
   await page.goto(`/w/${workspace.slug}/p/${key}`);
   await expect(reply("What is our launch checklist?")).toBeVisible();
+  await expect(page.locator(".project-code-chat .project-code-composer")).toBeVisible();
+  await expect(page.locator(".project-code-reply").getByText("Test model reply: What is our launch checklist?")).toBeVisible();
+  await page.getByRole("combobox", { name: "Model", exact: true }).click();
+  await expect(page.getByRole("option", { name: /rules/i })).toBeVisible();
+  await page.keyboard.press("Escape");
+
   await expect(reply("What is the mobile release plan?")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(mainNav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
@@ -79,7 +85,7 @@ test("project is the only place to start new work; old threads stay readable", a
   const threads = await page.request.get(`/v1/workspaces/${workspace.id}/threads?project_id=${project.id}`);
   expect((await threads.json()).map((t: { thread_id: string }) => t.thread_id)).toEqual([primary.thread_id, past.thread_id]);
 
-  await page.getByRole("button", { name: "Past conversations", exact: true }).click();
+  await page.getByRole("button", { name: "Chat history", exact: true }).click();
   await page.getByRole("button", { name: "What is the mobile release plan", exact: true }).click();
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await expect(page.getByText("Past conversation · read only")).toBeVisible();
@@ -98,6 +104,12 @@ test("project is the only place to start new work; old threads stay readable", a
   await page.reload();
   await expect(reply("Add the launch owner to our checklist")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("one-project-conversation.png"), animations: "disabled" });
+  // A copied pre-cutover project URL keeps its thread and anchor.
+  await page.goto(`/w/${workspace.slug}/p/${key}/conversation?thread=${past.thread_id}#archive`);
+  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id && url.hash === "#archive");
+  await expect(reply("What is the mobile release plan?")).toBeVisible();
+  await page.goto(`/w/${workspace.slug}`);
+  await expect(page.getByRole("button", { name: "Agents", exact: true })).toBeVisible();
 
   const oldPost = await page.request.post(`${projectUrl}/agent/runs`, {
     headers: writes,

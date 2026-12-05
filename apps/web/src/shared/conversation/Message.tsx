@@ -70,6 +70,7 @@ export function Message({
   receipt,
   sources,
   usage,
+  codeLayout = false,
   children,
 }: {
   m: Msg;
@@ -80,6 +81,7 @@ export function Message({
   sources?: Run["sources"];
   /** A reply's tokens, shown to whoever asked for it (and owners and admins). */
   usage?: Usage & { mine: boolean };
+  codeLayout?: boolean;
   children?: ReactNode;
 }) {
   const w = who(m.by);
@@ -135,17 +137,17 @@ export function Message({
         <div className="who">
           <b>{agent?.name ?? agentName(m.by)}</b>
           {agent && <span className="role">{agent.role}</span>}
-          <time>{ago(m.at)}</time>
+          {!codeLayout && <time>{ago(m.at)}</time>}
           {tag && <span className="badge">{tag}</span>}
-          {usage && (usage.mine || admin) ? (
+          {!codeLayout && usage && (usage.mine || admin) ? (
             <ContextUsage usage={usage} />
-          ) : m.tokens && admin ? (
+          ) : !codeLayout && m.tokens && admin ? (
             <span className="faint">{(m.tokens / 1000).toFixed(1)}k tokens</span>
           ) : null}
         </div>
       }
       beforeBody={m.activity?.length ? <ChainOfThought steps={m.activity} /> : undefined}
-      bubbleProps={{ className: "md" }}
+      bubbleProps={{ className: codeLayout ? "md kt-markdown project-code-reply" : "md" }}
       body={
         m.text ? (
           <Markdown
@@ -182,6 +184,15 @@ export function Message({
         </div>
       )}
       {children}
+      {codeLayout && m.text && (
+        <div className="kt-actions">
+          <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(m.text)} aria-label="Copy reply" data-tip="Copy">
+            <Ic n="copy" s={13} />
+          </ActionButton>
+          <time>{ago(m.at)}</time>
+          {usage && (usage.mine || admin) && <ContextUsage usage={usage} />}
+        </div>
+      )}
     </ChatTranscriptReply>
   );
 }

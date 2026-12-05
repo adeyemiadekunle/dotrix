@@ -21,7 +21,7 @@ class RunCreate(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     thread_id: uuid.UUID | None = Field(
         default=None,
-        description="Continue a conversation. Omit to start a new thread.",
+        description="Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread.",
     )
     agent: AgentChoice = Field(
         default="auto",
@@ -32,9 +32,9 @@ class RunCreate(BaseModel):
     model: str | None = Field(
         default=None,
         max_length=100,
-        description="For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; "
-        "available through your connected provider). Fixed for the conversation. Omit to use your preference "
-        "or the project default.",
+        description="The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your "
+        "connected provider). FX project chat can switch between turns without changing threads. "
+        "Omit to keep the last model or use your preference or the project default on the first turn.",
     )
     chat_runtime: ChatRuntime | None = Field(
         default=None,

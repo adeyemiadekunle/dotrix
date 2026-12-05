@@ -95,12 +95,14 @@ function RunMessages({
   scope,
   stream,
   readOnly = false,
+  codeLayout = false,
 }: {
   run: Run;
   projectId: string | null;
   scope: Scope | undefined;
   stream: RunStreamState | null;
   readOnly?: boolean;
+  codeLayout?: boolean;
 }) {
   const cont = useContinueRun(scope);
   const limited = run.error_kind === "model_limit";
@@ -133,6 +135,7 @@ function RunMessages({
       {shows && (reply.text || run.approvals?.length || limited || broke) ? (
         <Message
           m={reply}
+          codeLayout={codeLayout}
           projectId={projectId}
           sources={stream ? undefined : run.sources}
           usage={
@@ -299,6 +302,7 @@ export function ConversationComposer({
   modeOptions = WORK_MODES,
   disabled = false,
   draftOnly = false,
+  codeLayout = false,
 }: {
   placeholder: string;
   onSend: (text: string, agent: string) => unknown;
@@ -321,6 +325,7 @@ export function ConversationComposer({
   modeOptions?: typeof WORK_MODES;
   disabled?: boolean;
   draftOnly?: boolean;
+  codeLayout?: boolean;
 }) {
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [text, setText] = useState(initial);
@@ -373,6 +378,7 @@ export function ConversationComposer({
         onSubmit={() => {
           void send();
         }}
+        className={codeLayout ? "project-code-composer" : undefined}
         value={text}
         isDisabled={disabled || submitting}
         input={
@@ -580,7 +586,10 @@ export function ConversationView({
   const coded = (useCodingSessions(ws, Boolean(projectId)).data ?? []).filter((c) => c.thread_id === id);
   const anchorOf = (c: CodingSession) => runs.filter((r) => ms(r.created_at) <= ms(c.started_at)).at(-1)?.id ?? last?.id;
   const latestPlan = plans.at(-1);
-  const currentModel = last?.conversation_model ?? last?.model ?? undefined;
+  const currentModel = lastUser?.conversation_model ?? lastUser?.model ?? last?.conversation_model ?? undefined;
+  const [nextModel, setNextModel] = useState<string | null>(null);
+  const canSelectModel = Boolean(projectId && singleProjectThread && !readOnly && !inputBusy);
+  const chosenModel = canSelectModel ? (nextModel ?? currentModel) : currentModel;
   const runCompact = async (opts?: { model?: string; instructions?: string }) => {
     if (readOnly || singleProjectThread || !projectId || !p || active || awaitingApproval || compact.isPending) return;
     try {
@@ -612,7 +621,7 @@ export function ConversationView({
       });
     }
     return projectId
-      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval })
+      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, model: canSelectModel ? nextModel : null })
       : sendCross.mutateAsync({ message, thread_id: id, agent });
   };
   const build = (plan: Plan) => {
@@ -625,6 +634,7 @@ export function ConversationView({
       workMode: "build",
       approvalMode: approval,
       planId: plan.id,
+      model: canSelectModel ? nextModel : null,
     });
   };
   const halt = () => working && (projectId ? stop.mutate(working.id) : stopCross.mutate(working.id));
@@ -691,7 +701,7 @@ export function ConversationView({
           )}
         </SessionHeader>
         <ChatLayout
-          className="dotrix-chat-layout"
+          className={singleProjectThread ? "dotrix-chat-layout project-code-chat" : "dotrix-chat-layout"}
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
             readOnly ? (
@@ -699,7 +709,7 @@ export function ConversationView({
                 Past conversation · read only
               </p>
             ) : (
-              <div className="chat-input">
+              <div className={singleProjectThread ? "chat-input kt-input" : "chat-input"}>
                 {inputBusy && (
                   <div className="chat-delivery-row">
                     <label htmlFor="chat-delivery-kind">Send as</label>
@@ -753,14 +763,17 @@ export function ConversationView({
                   key={initialDraft ?? ""}
                   initial={initialDraft}
                   agent={agent}
-                  model={currentModel}
+                  codeLayout={singleProjectThread}
+                  model={chosenModel}
                   models={projectId ? models.map((m) => [m.id, m.name] as [string, string]) : undefined}
                   setModel={
-                    projectId && !singleProjectThread && !active && !awaitingApproval && !compact.isPending
-                      ? (nextModel) => {
-                          if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
-                        }
-                      : undefined
+                    canSelectModel
+                      ? setNextModel
+                      : projectId && !singleProjectThread && !active && !awaitingApproval && !compact.isPending
+                        ? (nextModel) => {
+                            if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
+                          }
+                        : undefined
                   }
                   context={p?.name ?? "General"}
                   onSend={(q) => say(q)}
@@ -778,7 +791,7 @@ export function ConversationView({
           }
         >
           <ChatMessageList followKey={last?.id}>
-            <div className="chat-col">
+            <div className={singleProjectThread ? "chat-col kt-col" : "chat-col"}>
               {runs.length === 0 && (own.isLoading || cross.isLoading || send.isPending || sendCross.isPending) && (
                 <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
                   <Ic n="spinner-gap" s={14} cls="animate-spin" />
@@ -793,8 +806,15 @@ export function ConversationView({
                 </div>
               )}
               {runs.map((r) => (
-                <div key={r.id} id={threadRunAnchor(r.id)} tabIndex={-1} className="thread-run-anchor">
-                  <RunMessages run={r} projectId={projectId} scope={scope} readOnly={readOnly} stream={r.id === last?.id && active ? stream : null} />
+                <div key={r.id} id={threadRunAnchor(r.id)} tabIndex={-1} className={singleProjectThread ? "thread-run-anchor kt" : "thread-run-anchor"}>
+                  <RunMessages
+                    run={r}
+                    projectId={projectId}
+                    scope={scope}
+                    readOnly={readOnly}
+                    codeLayout={singleProjectThread}
+                    stream={r.id === last?.id && active ? stream : null}
+                  />
                   <SpecialistTasks tasks={delegated.filter((task) => task.parent_run_id === r.id)} scope={scope} />
                   {plans
                     .filter((pl) => pl.run_id === r.id)

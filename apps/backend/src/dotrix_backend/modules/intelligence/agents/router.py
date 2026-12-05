@@ -95,10 +95,9 @@ async def create_run(
     Manager with the specialists it needs, or one specialist, who leads and may ask the others).
     It runs in the background: poll the run until `status` is `completed`, `failed`, or
     `awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write
-    pauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its
-    `model` from its requester's connected providers. A conversation keeps that model
-    (409 `model_locked` for a different model on follow-up). A model outside the requester's
-    available choices returns 422 `model_not_available`."""
+    pauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select
+    a new `model` on a follow-up; legacy conversations retain their model. A model outside the
+    requester's available choices returns 422 `model_not_available`."""
     available = available_models(settings, access.project.model, connected=connected)
     return await agents.create_run(access, data, available=available)
 
