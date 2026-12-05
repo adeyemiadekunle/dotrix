@@ -331,6 +331,7 @@ export function ConversationComposer({
   draftOnly = false,
   codeLayout = false,
   environmentPicker,
+  draftActions,
   suggestions,
   onRepositoryLink,
 }: {
@@ -357,6 +358,7 @@ export function ConversationComposer({
   draftOnly?: boolean;
   codeLayout?: boolean;
   environmentPicker?: ReactNode;
+  draftActions?: ReactNode;
   suggestions?: string[];
   onRepositoryLink?: (name: string) => void;
 }) {
@@ -422,6 +424,7 @@ export function ConversationComposer({
       )}
       {atPicker.menu}
       {repoHint && <RepoConnectionHint name={repoHint} onOpen={() => onRepositoryLink?.(repoHint)} />}
+      {text.trim() && draftActions}
       <ChatComposer
         onSubmit={() => {
           void send();
@@ -791,23 +794,6 @@ export function ConversationView({
               </p>
             ) : (
               <div className={singleProjectThread ? "chat-input kt-input" : "chat-input"}>
-                {inputBusy && (
-                  <div className="chat-delivery-row">
-                    <label htmlFor="chat-delivery-kind">Send as</label>
-                    <SelectField
-                      id="chat-delivery-kind"
-                      size="sm"
-                      className="chat-delivery-select"
-                      aria-label="Delivery action"
-                      value={awaitingApproval ? "queue" : inputKind}
-                      onValueChange={(value) => setInputKind(value as "queue" | "steer")}
-                      options={[
-                        { value: "queue", label: "Queue after this turn" },
-                        ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : []),
-                      ]}
-                    />
-                  </div>
-                )}
                 <Queue
                   entries={chatInputs
                     .filter(
@@ -842,6 +828,25 @@ export function ConversationView({
                 <ConversationComposer
                   placeholder={singleProjectThread ? "Ask Nova about this project" : "Ask Nova, or type /compact or @ to pick a mode"}
                   key={initialDraft ?? ""}
+                  draftActions={
+                    inputBusy && (
+                      <div className="chat-delivery-row">
+                        <label htmlFor="chat-delivery-kind">Send as</label>
+                        <SelectField
+                          id="chat-delivery-kind"
+                          size="sm"
+                          className="chat-delivery-select"
+                          aria-label="Delivery action"
+                          value={awaitingApproval ? "queue" : inputKind}
+                          onValueChange={(value) => setInputKind(value as "queue" | "steer")}
+                          options={[
+                            { value: "queue", label: "Queue after this turn" },
+                            ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : []),
+                          ]}
+                        />
+                      </div>
+                    )
+                  }
                   initial={initialDraft}
                   agent={agent}
                   codeLayout={singleProjectThread}

@@ -280,22 +280,31 @@ test("active project chat can queue, cancel, and steer without losing a failed d
   });
   try {
     await page.goto(location);
-    await expect(page.getByLabel("Delivery action", { exact: true })).toHaveAttribute("data-value", "queue");
+    const delivery = page.getByLabel("Delivery action", { exact: true });
     const box = page.getByLabel("Message", { exact: true });
     const stop = page.getByRole("button", { name: "Stop" });
     await expect(stop).toBeVisible();
+    await expect(delivery).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
+    await box.fill("  ");
+    await expect(delivery).toHaveCount(0);
     await box.fill("Compare the alternatives afterward");
+    await expect(delivery).toHaveAttribute("data-value", "queue");
     await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
     await expect(stop).toBeVisible();
     await box.press("Enter");
     await expect(box).toHaveText("");
+    await expect(delivery).toHaveCount(0);
     await expect(page.getByText("Compare the alternatives afterward")).toBeVisible();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByText("Compare the alternatives afterward")).toBeHidden();
-    await pickSelect(page, page.getByLabel("Delivery action", { exact: true }), "Steer this turn");
-    reject = true;
     await box.fill("Only consider self-hosted options");
+    await pickSelect(page, delivery, "Steer this turn");
+    await box.fill("");
+    await expect(delivery).toHaveCount(0);
+    await box.fill("Only consider self-hosted options");
+    await expect(delivery).toHaveAttribute("data-value", "steer");
+    reject = true;
     await box.press("Enter");
     await expect(page.getByRole("region", { name: "Notifications" }).getByText("The turn has just finished")).toBeVisible();
     await expect(box).toHaveText("Only consider self-hosted options");
@@ -303,6 +312,7 @@ test("active project chat can queue, cancel, and steer without losing a failed d
     await expect(box).toBeEnabled();
     await box.press("Enter");
     await expect(page.locator(".chat-input-message", { hasText: "Only consider self-hosted options" })).toBeVisible();
+    await expect(delivery).toHaveCount(0);
     expect(entries[0]?.kind).toBe("steer");
   } finally {
     // Polling may leave a route.fetch response active when the assertions finish.
