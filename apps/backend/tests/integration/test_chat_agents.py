@@ -6,7 +6,7 @@ from pydantic import SecretStr
 
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from dotrix_engine.testing import assistant_message, tool_call
 
 GEMINI = "google_genai:gemini-3.8-flash"
 CLAUDE = "anthropic:claude-sonnet-5"  # the tests' default model (make_settings)
@@ -56,7 +56,10 @@ async def send(client: AsyncClient, base: str, headers, message: str = "hello", 
 
 async def test_a_specialist_mention_keeps_nova_as_coordinator(project, db_client: AsyncClient, agent_script) -> None:
     ada, team, base = await project()
-    model = agent_script.say("Three competitors ship multi-zone already.")
+    model = agent_script.say(assistant_message(
+        content="Three competitors ship multi-zone already.",
+        usage_metadata={"input_tokens": 80, "output_tokens": 10, "total_tokens": 90},
+    ))
     done = (await send(db_client, base, ada.headers, "Who else does multi-zone?", agent="research")).json()
     assert done["status"] == "completed" and done["agent"] == "auto"
     assert done["reply"] == "Three competitors ship multi-zone already."
@@ -65,7 +68,7 @@ async def test_a_specialist_mention_keeps_nova_as_coordinator(project, db_client
     assert "You are Nova" in system and "with delegate_tasks" in system
     assert "delegate_tasks" in model.tools_received[0]
     assert "involve research" in str(model.received[0][-1].content)
-    assert [a["agent"] for a in done["breakdown"]["by_agent"]] == ["project-manager"]
+    assert done["input_tokens"] == 80 and done["output_tokens"] == 10
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", headers=ada.headers)).json()
     assert next(e for e in events if e["action"] == "agent_run.completed")["agent"] == "project-manager"
     # Auto is the Project Manager, as before.
@@ -127,20 +130,25 @@ async def test_a_specialist_stays_in_its_folders(project, db_client: AsyncClient
     assert overview["content"] != "# Changed"  # research doesn't own architecture/, approved or not
 
 
-async def test_a_conversation_keeps_its_model(project, db_client: AsyncClient, agent_script, connected) -> None:
+async def test_a_conversation_keeps_its_model_until_an_explicit_switch(project, db_client: AsyncClient, agent_script, connected) -> None:
     ada, _, base = await project()
     await connected(ada)
     await connected(ada, "anthropic")
-    agent_script.say("First.", "Second.", "Third.")
+    agent_script.say("First.", "Second.", "Third.", "Fourth.", "Fifth.")
     first = (await send(db_client, base, ada.headers, "one", model=GEMINI)).json()
     assert first["conversation_model"] == GEMINI and first["model"] == GEMINI
     second = (await send(db_client, base, ada.headers, "two", thread_id=first["thread_id"])).json()
     assert second["conversation_model"] == GEMINI and second["model"] == GEMINI
     assert agent_script.models_used[-1] == GEMINI  # the run itself used it
-    # The same model again is fine; another one is refused.
+    # FX binds the choice per turn: default to the latest model unless explicitly switched.
     assert (await send(db_client, base, ada.headers, "3", thread_id=first["thread_id"], model=GEMINI)).status_code == 202
-    locked = await send(db_client, base, ada.headers, "four", thread_id=first["thread_id"], model=CLAUDE)
-    assert locked.status_code == 409 and locked.json()["type"].endswith("/model_locked")
+    switched = await send(db_client, base, ada.headers, "four", thread_id=first["thread_id"], model=CLAUDE)
+    assert switched.status_code == 202, switched.text
+    assert switched.json()["thread_id"] == first["thread_id"] and switched.json()["model"] == CLAUDE
+    follow_up = (await send(db_client, base, ada.headers, "five", thread_id=first["thread_id"])).json()
+    assert follow_up["conversation_model"] == CLAUDE and agent_script.models_used[-1] == CLAUDE
+    previous = (await db_client.get(f"{base}/agent/runs/{first['id']}", headers=ada.headers)).json()
+    assert previous["conversation_model"] == GEMINI and previous["model"] == GEMINI
     # A new conversation without a model gets the project's, fixed from the start.
     agent_script.say("Default.")
     plain = (await send(db_client, base, ada.headers, "new")).json()

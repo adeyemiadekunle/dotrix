@@ -276,7 +276,7 @@ async def test_text_before_an_empty_final_turn_is_the_reply(
 
 async def test_no_reply_even_when_asked_again_fails(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
-    agent_script.say(empty_turn())
+    agent_script.say(empty_turn(), assistant_message(content=""))
     done = await run(db_client, base, ada.headers, "Hello?")
     assert done["status"] == "failed" and not done["reply"]
     assert "did not complete a reply" in done["error"]

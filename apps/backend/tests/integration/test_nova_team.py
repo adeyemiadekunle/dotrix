@@ -193,8 +193,9 @@ async def test_specialist_models_are_pinned_before_settings_change(nova_world, d
 
 
 async def test_pinned_specialist_does_not_require_new_project_model_key(nova_world, db_client, agent_script, db_session, monkeypatch):
-    from dotrix_backend.modules.intelligence.agents import llm
-    from dotrix_backend.modules.intelligence.agents import runner as runner_module
+    from dataclasses import replace
+
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
     from dotrix_backend.modules.workspace.projects.models import Project
 
     root = await parent_run(db_session, nova_world)
@@ -208,27 +209,31 @@ async def test_pinned_specialist_does_not_require_new_project_model_key(nova_wor
     project.specialist_model = "google_genai:changed"
     root.status, root.waiting_interrupts, child.status = RunStatus.WAITING_CHILDREN, {"interrupt": "batch"}, RunStatus.QUEUED
     await db_session.commit()
-    model = agent_script.say(tool_call("submit_specialist_result", summary="Evidence"), "Done.")
-    built = []
+    agent_script.say(tool_call("submit_specialist_result", summary="Evidence"), "Done.")
+    scripted_url = agent_script.factory(project, child=True).base_url
+    connections = []
 
     async def keys(*_args, **_kwargs):
         return SimpleNamespace(keys={"openai": "personal-key"})
 
-    def build(name, key, **_):
-        built.append((name, key))
-        return model
+    real_connection = fx_pilot._connection
+
+    def connect(model, provider_keys, **kwargs):
+        connection = real_connection(model, provider_keys, **kwargs)
+        connections.append((model, connection.api_key))
+        return replace(connection, base_url=scripted_url)
 
     async def dispatch(_run_id, _payload):
         pass
 
-    monkeypatch.setattr(runner_module, "run_keys", keys)
-    monkeypatch.setattr(llm, "build_chat_model", build)
+    monkeypatch.setattr(fx_pilot, "run_keys", keys)
+    monkeypatch.setattr(fx_pilot, "_connection", connect)
     monkeypatch.setattr(runner, "model_factory", None)
     monkeypatch.setattr(runner, "_dispatch", dispatch)
     await runner.execute(child.id, {"kind": "start", "message": child.message})
     await db_session.refresh(child)
     assert child.status is RunStatus.COMPLETED, child.error
-    assert built == [("openai:original", "personal-key")]
+    assert connections == [("openai:original", "personal-key")]
 
 
 async def test_two_children_overlap_third_waits_and_completed_results_are_reused(nova_world, db_session):
