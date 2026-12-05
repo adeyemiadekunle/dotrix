@@ -1,8 +1,8 @@
-import { canManageIssues } from "../core/can";
+import { allowed, canManageIssues } from "../core/can";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 // Project page: header and a tab per view, saved views as
 // extra tabs. dotrix adds Knowledge (the project's documents the agents read and keep current).
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { Ic } from "../core/icons";
 import { personal } from "../core/features";
@@ -23,6 +23,7 @@ import { ProjectActivity, ProjectOverview } from "../views/ProjectOverview";
 import { Knowledge } from "./Knowledge";
 import { GitHubIssueImport } from "../views/GitHubIssueImport";
 import { ProjectReadiness } from "../views/ProjectReadiness";
+import { ProjectRepositoryDialog } from "../features/repositories/ProjectRepositoryDialog";
 
 const PTABS: [string, string, string][] = [
   ["overview", "Overview", "layout-dashboard"],
@@ -118,12 +119,15 @@ const svInit: Record<string, boolean> = {};
 export function Project() {
   const { params, search } = useRoute();
   const p = projByKey(params.id);
+  const [repoDialog, setRepoDialog] = useState<{ projectId: string; workspaceId: string; hint: string } | null>(null);
   if (!p) return <Empty icon="file-question" title="Page not found" text="That project doesn't exist or was deleted." />;
   if (!canSee(p)) return <Denied p={p} />;
   // Files moved into Knowledge: old Files links open there.
   const tab = params.tab === "files" ? "knowledge" : params.tab || "conversation";
   const views = D().savedViews.filter((v) => v.project === p.id);
   const key = "p:" + p.id;
+  const workspaceId = isLive() && allowed("projects:manage") ? live.ws?.id : undefined;
+  const openRepository = workspaceId ? (hint = "") => setRepoDialog({ projectId: p.id, workspaceId, hint }) : undefined;
   let body;
   if (tab.startsWith("v:")) {
     const sv = views.find((v) => "v:" + v.id === tab);
@@ -144,8 +148,8 @@ export function Project() {
       ) : (
         <GitHubIssueImport scope={isLive() && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined} projectKey={p.key} />
       );
-  else if (tab === "conversation") body = <ProjectConversation key={p.id} p={p} />;
-  else if (tab === "overview") body = <ProjectOverview p={p} />;
+  else if (tab === "conversation") body = <ProjectConversation key={p.id} p={p} onRepositoryLink={!p.repo ? openRepository : undefined} />;
+  else if (tab === "overview") body = <ProjectOverview p={p} onRepository={openRepository} />;
   else if (tab === "knowledge")
     body = (
       <Knowledge p={p} view={params.tab === "files" || search.get("view") === "files" ? "files" : search.get("view") === "coverage" ? "coverage" : "docs"} />
@@ -154,6 +158,9 @@ export function Project() {
   else body = <TaskViewBody type={tab} k={key} p={p} />;
   return (
     <div className="page flush">
+      {repoDialog?.projectId === p.id && workspaceId && repoDialog.workspaceId === workspaceId && (
+        <ProjectRepositoryDialog key={p.id} project={p} workspaceId={workspaceId} hint={repoDialog.hint} onClose={() => setRepoDialog(null)} />
+      )}
       <div className="proj-h">
         <div className="t">
           <PIcon p={p} cls="lg" s={18} />
@@ -193,6 +200,17 @@ export function Project() {
                   Share
                 </ActionButton>
               </>
+            )}
+            {openRepository && (
+              <ActionButton
+                className="btn btn-secondary btn-sm"
+                onClick={() => openRepository()}
+                data-tip={p.repo ? "Project repository" : "Connect repository"}
+                aria-label={p.repo ? "Project repository" : "Connect repository"}
+              >
+                <Ic n="github" s={15} />
+                <span className="hide-m">{p.repo ? "Repository" : "Connect repository"}</span>
+              </ActionButton>
             )}
             <ActionButton className="ibtn ibtn-sm" onClick={() => editProject(p.id)} data-tip="Project settings" aria-label="Project settings">
               <Ic n="settings" s={15} />

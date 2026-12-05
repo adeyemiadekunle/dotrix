@@ -57,7 +57,7 @@ const paneList = (value: string | null, catalog: typeof CODING_VIEWS): CodingPan
     .filter((v, i, all) => all.indexOf(v) === i);
 
 /** Primary conversation view inside a project (`Conversation` tab), embedding Kai runs with the right-side <aside> inspector. */
-export function ProjectConversation({ p }: { p: Project }) {
+export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRepositoryLink?: (name: string) => void }) {
   const { search } = useRoute();
   const ws = live.ws?.id;
   const liveMode = isLive();
@@ -363,6 +363,7 @@ export function ProjectConversation({ p }: { p: Project }) {
               approval={approval}
               setApproval={setApproval}
               onSend={startBrief}
+              onRepositoryLink={onRepositoryLink}
               autoFocus
               draftOnly={!liveMode}
               initial={search.get("q") ?? undefined}
@@ -390,6 +391,7 @@ export function ProjectConversation({ p }: { p: Project }) {
         embeddedInProject
         readOnly={readingHistory || (ownThreads.isError && !ownThreads.data)}
         singleProjectThread
+        onRepositoryLink={onRepositoryLink}
         initialDraft={search.get("q") ?? undefined}
         initialMode={search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : undefined}
         onInspectCoding={openInspect}

@@ -676,3 +676,20 @@
     border-radius: 999px;
   }
 }
+
+.repo-search-results {
+  display: grid;
+  gap: 2px;
+  max-height: min(42vh, 300px);
+  overflow: auto;
+}
+.repo-search-results > .btn {
+  justify-content: flex-start;
+  text-align: left;
+}
+.repo-search-results > .btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+}
+.project-repo-suggestion {
+  padding: 4px 0 8px;
+}

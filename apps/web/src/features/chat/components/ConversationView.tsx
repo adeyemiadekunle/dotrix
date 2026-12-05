@@ -1,3 +1,4 @@
+import { repositoryLinkHint } from "../../repositories/repositoryLink";
 import {
   APPROVAL_MODES,
   WORK_MODES,
@@ -303,6 +304,7 @@ export function ConversationComposer({
   disabled = false,
   draftOnly = false,
   codeLayout = false,
+  onRepositoryLink,
 }: {
   placeholder: string;
   onSend: (text: string, agent: string) => unknown;
@@ -326,6 +328,7 @@ export function ConversationComposer({
   disabled?: boolean;
   draftOnly?: boolean;
   codeLayout?: boolean;
+  onRepositoryLink?: (name: string) => void;
 }) {
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [text, setText] = useState(initial);
@@ -353,6 +356,7 @@ export function ConversationComposer({
     return "";
   };
   const hasAgentChip = Boolean(agent !== "auto" && a && setAgent);
+  const repoHint = onRepositoryLink && !disabled && !submitting && !draftOnly ? repositoryLinkHint(text) : null;
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
@@ -374,6 +378,14 @@ export function ConversationComposer({
   return (
     <div className="dotrix-composer-wrap">
       {atPicker.menu}
+      {repoHint && (
+        <div className="project-repo-suggestion row">
+          <ActionButton className="btn btn-secondary btn-sm" onClick={() => onRepositoryLink?.(repoHint)}>
+            <Ic n="github" s={14} />
+            Review connection to {repoHint}
+          </ActionButton>
+        </div>
+      )}
       <ChatComposer
         onSubmit={() => {
           void send();
@@ -530,6 +542,7 @@ export function ConversationView({
   headerActions,
   participantsControl,
   betweenMessagesAndComposer,
+  onRepositoryLink,
 }: {
   id: string;
   projectId: string | null;
@@ -544,6 +557,7 @@ export function ConversationView({
   headerActions?: ReactNode;
   participantsControl?: ReactNode;
   betweenMessagesAndComposer?: ReactNode;
+  onRepositoryLink?: (name: string) => void;
 }) {
   const { items: agents } = useAgents();
   const ws = wsId();
@@ -554,6 +568,7 @@ export function ConversationView({
   const runs = (projectId ? own.data : cross.data) ?? [];
   const last = runs.at(-1);
   const lastUser = runs.filter((run) => run.source === "user").at(-1);
+  const sentRepoHint = !readOnly && onRepositoryLink && lastUser ? repositoryLinkHint(lastUser.message) : null;
   const delegated = useConversationTasks(scope, runs);
   const working = runs.find((run) => isActive(run) && run.status !== "waiting_dependency");
   const active = Boolean(working);
@@ -777,6 +792,7 @@ export function ConversationView({
                   }
                   context={p?.name ?? "General"}
                   onSend={(q) => say(q)}
+                  onRepositoryLink={onRepositoryLink}
                   mode={projectId ? mode : undefined}
                   setMode={projectId ? setMode : undefined}
                   modeOptions={WORK_MODES}
@@ -815,6 +831,14 @@ export function ConversationView({
                     codeLayout={singleProjectThread}
                     stream={r.id === last?.id && active ? stream : null}
                   />
+                  {sentRepoHint && r.id === lastUser?.id && (
+                    <div className="project-repo-suggestion row">
+                      <ActionButton className="btn btn-secondary btn-sm" onClick={() => onRepositoryLink?.(sentRepoHint)}>
+                        <Ic n="github" s={14} />
+                        Review connection to {sentRepoHint}
+                      </ActionButton>
+                    </div>
+                  )}
                   <SpecialistTasks tasks={delegated.filter((task) => task.parent_run_id === r.id)} scope={scope} />
                   {plans
                     .filter((pl) => pl.run_id === r.id)

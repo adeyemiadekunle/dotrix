@@ -26,7 +26,7 @@ function goFilteredList(p: Project, st: string) {
   go("project", { id: p.key, tab: "list" });
 }
 
-export function ProjectOverview({ p }: { p: Project }) {
+export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?: () => void }) {
   const scope = live.ws && isLive() ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const { tasks: ts } = useProjectTasks(p.id);
   const { items: projectActs } = useProjectActivity(p.id);
@@ -51,14 +51,11 @@ export function ProjectOverview({ p }: { p: Project }) {
             <div className="panel-h">
               <h2>About</h2>
               <div className="acts">
-                {isLive() && live.ws && allowed("projects:manage") && (
-                  <a
-                    className="btn btn-sm btn-ghost"
-                    href={`/onboarding?${new URLSearchParams({ workspace: live.ws.id, project: p.id, mode: "project", step: "github" })}`}
-                  >
+                {onRepository && (
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={onRepository}>
                     <Ic n="github" s={13} />
                     {p.repo ? "Repository setup" : "Connect repository"}
-                  </a>
+                  </button>
                 )}
                 <button className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>
                   <Ic n="pencil" s={13} />
