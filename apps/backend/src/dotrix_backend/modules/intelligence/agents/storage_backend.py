@@ -20,30 +20,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractAsyncContextManager, contextmanager
 from contextvars import ContextVar
-from typing import Any
 
-from deepagents.backends.protocol import (
-    BackendProtocol,
-    DeleteResult,
-    EditResult,
-    FileData,
-    FileDownloadResponse,
-    FileInfo,
-    FileUploadResponse,
-    GlobResult,
-    GrepResult,
-    LsResult,
-    ReadResult,
-    WriteResult,
-)
-from deepagents.backends.utils import (
-    InvalidGlobPatternError,
-    _glob_search_files,
-    grep_matches_from_files,
-    perform_string_replacement,
-    slice_read_response,
-)
-from langgraph.config import get_config
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,9 +30,22 @@ from dotrix_backend.modules.knowledge.models import AuthorType, KnowledgeFile, K
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-from dotrix_engine.agent import role_for_agent_name
-from dotrix_engine.contracts import AgentPolicy
+from dotrix_engine.contracts import PM_HANDLE, AgentPolicy
 
+from .document_results import (
+    EditResult,
+    FileData,
+    FileInfo,
+    GlobResult,
+    GrepResult,
+    LsResult,
+    ReadResult,
+    WriteResult,
+    document_glob,
+    document_grep,
+    perform_string_replacement,
+    slice_read_response,
+)
 from .unattended import Unattended, audit_action
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
@@ -66,7 +56,7 @@ _CURRENT_ROLE: ContextVar[str | None] = ContextVar("current_agent_role", default
 
 @contextmanager
 def agent_role(role: str) -> Iterator[None]:
-    """Bind the active agent handle for backends and board tools outside LangGraph."""
+    """Bind the active agent handle for document and board tools."""
     token = _CURRENT_ROLE.set(role)
     try:
         yield
@@ -75,16 +65,10 @@ def agent_role(role: str) -> Iterator[None]:
 
 
 def current_agent_role() -> str:
-    if (role := _CURRENT_ROLE.get()) is not None:
-        return role
-    try:
-        metadata = get_config().get("metadata") or {}
-    except RuntimeError:  # not inside a graph run
-        metadata = {}
-    return role_for_agent_name(metadata.get("lc_agent_name"))
+    return _CURRENT_ROLE.get() or PM_HANDLE
 
 
-class PlatformKnowledgeBackend(BackendProtocol):
+class PlatformKnowledgeBackend:
     def __init__(
         self,
         session_factory: SessionFactory,
@@ -168,26 +152,12 @@ class PlatformKnowledgeBackend(BackendProtocol):
         return LsResult(entries=sorted(entries, key=lambda e: e["path"]))
 
     async def aglob(self, pattern: str, path: str | None = None) -> GlobResult:
-        files = await self._files()
-        try:
-            result = _glob_search_files(files, pattern, path)
-        except InvalidGlobPatternError as exc:
-            return GlobResult(error=str(exc))
-        if result == "No files found":
-            return GlobResult(matches=[])
-        return GlobResult(
-            matches=[
-                {"path": p, "is_dir": False, "size": len(files[p]["content"].encode("utf-8"))}
-                for p in result.split("\n")
-                if p in files
-            ]
-        )
+        return document_glob(await self._files(), pattern, path)
 
     async def agrep(
         self, pattern: str, path: str | None = None, glob: str | None = None, *, max_count: int | None = None
     ) -> GrepResult:
-        files = await self._files()
-        return grep_matches_from_files(files, pattern, path if path is not None else "/", glob, max_count=max_count)
+        return document_grep(await self._files(), pattern, path, glob, max_count)
 
     # -- writes ------------------------------------------------------------------------
 
@@ -307,19 +277,3 @@ class PlatformKnowledgeBackend(BackendProtocol):
             return None  # this person's own agents wrote it
         return (f"/{path} changed since this conversation's turn started (version {latest.version}). "
                 "Read it again and apply your change to what it says now.")
-
-    # -- not offered to agents -----------------------------------------------------------
-
-    async def adelete(self, file_path: str) -> DeleteResult:
-        return DeleteResult(error="Agents can't delete project knowledge; ask a person")
-
-    async def aupload_files(self, files: list[tuple[str, bytes]]) -> list[FileUploadResponse]:
-        return [FileUploadResponse(path=p, error="permission_denied") for p, _ in files]
-
-    async def adownload_files(self, paths: list[str]) -> list[FileDownloadResponse]:
-        return [FileDownloadResponse(path=p, error="permission_denied") for p in paths]
-
-    def _sync_unsupported(self, *args: Any, **kwargs: Any) -> Any:
-        raise NotImplementedError("PlatformKnowledgeBackend is async-only; run agents with ainvoke")
-
-    ls = read = write = edit = glob = grep = delete = upload_files = download_files = _sync_unsupported

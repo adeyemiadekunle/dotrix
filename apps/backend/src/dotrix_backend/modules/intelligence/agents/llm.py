@@ -2,14 +2,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
-from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Any
-
-from langchain.chat_models import init_chat_model
-from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_openai import ChatOpenAI
 
 from dotrix_backend.core.errors import DomainError, Unprocessable
 from dotrix_backend.core.model_providers import (
@@ -26,8 +19,6 @@ from dotrix_backend.core.model_providers import (
     has_key as has_key,
 )
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.workspace.projects.models import Project
-from dotrix_engine.agent import native_web_search
 
 
 class ModelUnavailable(DomainError):
@@ -43,19 +34,6 @@ class ModelNotAvailable(Unprocessable):
 Keys = dict[str, str]
 
 
-@dataclass(frozen=True)
-class ModelChoice:
-    model: Any  # a chat model instance
-    web_search: dict | None
-    # A cheaper model for the specialists and conversation summaries (None: `model`).
-    specialist_model: Any = None
-
-
-# (project, the conversation's model or None for the project's) -> the model to run it with.
-# Tests swap in a scripted model.
-ModelFactory = Callable[..., ModelChoice]
-
-
 def provider_of(model: str) -> Provider:
     name = model.split(":", 1)[0] if ":" in model else ""
     provider = PROVIDERS.get(name)
@@ -67,98 +45,12 @@ def provider_of(model: str) -> Provider:
     return provider
 
 
-class GeminiWithBuiltinTools(ChatGoogleGenerativeAI):
-    """Gemini refuses requests that mix its built-in tools (Google Search, which the Research
-    agent uses) with function calling (every agent's file tools) unless
-    `tool_config.include_server_side_tool_invocations` is on. deepagents binds tools without
-    a tool_config, so turn it on here."""
-
-    def bind_tools(self, tools: Any, *, tool_config: Any = None, **kwargs: Any) -> Any:  # type: ignore[override]
-        config = dict(tool_config or {})
-        config.setdefault("include_server_side_tool_invocations", True)
-        return super().bind_tools(tools, tool_config=config, **kwargs)
-
-
-# Models whose thinking can't be shown this way (Haiku 4.5 still takes a token budget).
-_NO_ADAPTIVE_THINKING = ("claude-haiku-4-5",)
-
-
-def thinking_options(model: str, effort: dict[str, str]) -> dict[str, Any]:
-    """How Nova's model thinks, and shows what it thought: Anthropic's adaptive thinking with summaries
-    (its default hides them), at `effort` (the model decides how much to think; at Haiku 5.5's default,
-    medium, it often doesn't); OpenAI's reasoning with a summary, through its Responses API. Nothing
-    for other providers, or a provider with no effort set."""
-    provider, _, name = model.partition(":")
-    level = effort.get(provider)
-    if not level:
-        return {}
-    if provider == "anthropic" and not name.startswith(_NO_ADAPTIVE_THINKING):
-        # Thinking counts against max_tokens: room for it and the reply.
-        return {"thinking": {"type": "adaptive", "display": "summarized"}, "output_config": {"effort": level},
-                "max_tokens": 16_000}
-    if provider == "openai" and name.startswith(("gpt-5", "gpt-6", "o")):
-        return {"use_responses_api": True, "reasoning": {"effort": level, "summary": "auto"}}
-    return {}
-
-
-STREAMS_USAGE = frozenset({"nvidia"})
-
-
-def build_chat_model(model: str, api_key: str, *, thinking: dict[str, str] | None = None) -> Any:
-    """`thinking`: effort per provider for a model that should think and show it (Nova's); none for
-    specialists and summaries, which keep the provider's defaults."""
-    provider, _, name = model.partition(":")
-    if provider == "google_genai":
-        return GeminiWithBuiltinTools(model=name, google_api_key=api_key)
-    if base_url := PROVIDERS[provider].base_url:
-        # Off a custom endpoint ChatOpenAI doesn't ask for usage while streaming, so a run's tokens read 0;
-        # asked for only where the endpoint was checked to send it (NVIDIA, 2026-11-14).
-        return ChatOpenAI(model=name, api_key=api_key, base_url=base_url, use_responses_api=False,
-                          stream_usage=True if provider in STREAMS_USAGE else None)
-    return init_chat_model(model, base_url=OWN_ENDPOINTS[provider], **{PROVIDERS[provider].kwarg: api_key},
-                           **thinking_options(model, thinking or {}))
-
-
 def key_for(settings: Settings, model: str, keys: Keys | None = None) -> str | None:
     """A run uses only the requesting person's supplied key."""
     provider = model.partition(":")[0]
     if keys and keys.get(provider):
         return keys[provider]
     return None
-
-
-def settings_model_factory(settings: Settings) -> ModelFactory:
-    def factory(project: Project, model: str | None = None, keys: Keys | None = None) -> ModelChoice:
-        chosen = model or project.model
-        if chosen.startswith("e2e:"):
-            if not settings.e2e_models:
-                raise ModelUnavailable("Test models need DOTRIX_E2E_MODELS=true (end-to-end tests only)")
-            from dotrix_engine.testing import RuleBasedChatModel
-
-            return ModelChoice(model=RuleBasedChatModel(), web_search=None)
-        specialist = project.specialist_model
-        return ModelChoice(
-            model=_build(chosen, keys, thinking=settings.chat_thinking_effort),
-            web_search=native_web_search(chosen),
-            specialist_model=_build(specialist, keys) if specialist and specialist != chosen else None,
-        )
-
-    def _build(model: str, keys: Keys | None, thinking: dict[str, str] | None = None) -> Any:
-        provider = provider_of(model)
-        key = key_for(settings, model, keys)
-        if key is None:
-            raise ModelUnavailable(
-                f"No personal {provider.label} key for {model}: connect yours in Account → Your models"
-            )
-        return build_chat_model(model, key, thinking=thinking)
-
-    factory._dotrix_platform_factory = True  # type: ignore[attr-defined]
-    return factory
-
-
-def is_platform_model_factory(runner: Any) -> bool:
-    """Whether `runner` uses the production `settings_model_factory` rather than a scripted test stub."""
-    return bool(getattr(getattr(runner, "model_factory", None), "_dotrix_platform_factory", False))
 
 
 # -- a provider refusing for its limits ------------------------------------------------------

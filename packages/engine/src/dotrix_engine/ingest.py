@@ -1,6 +1,6 @@
 """Generic document ingestion: any supported file in, normalized markdown out.
 
-Subagents only ever read markdown through the standard deepagents read_file tool. Rather than writing a separate
+Subagents only ever read markdown through the standard read_file tool. Rather than writing a separate
 reader per extension for them, everything is normalized to markdown ONCE at ingest time:
 
     docx / pptx / xlsx / pdf / html / csv   --(converters)-->  .md

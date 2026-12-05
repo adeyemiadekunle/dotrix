@@ -7,29 +7,24 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from pydantic import Field
 
-from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
 from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
 from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_engine.testing import ScriptedModel, tool_call
 
 
-class GatedModel(ScriptedChatModel):
+class GatedModel(ScriptedModel):
     """Signals `started`, then waits for `gate` before replying (word by word)."""
 
-    started: Any = Field(default=None, exclude=True)
-    gate: Any = Field(default=None, exclude=True)
+    def reply_for(self, request):
+        from dataclasses import replace
 
-    async def _astream(self, messages, *args, **kwargs):  # type: ignore[override]
-        self.started.set()
-        await self.gate.wait()
-        async for chunk in super()._astream(messages, *args, **kwargs):
-            yield chunk
+        return replace(super().reply_for(request), started=self.started, gate=self.gate)
+
 
 
 @pytest.fixture
-def live(db_client: AsyncClient, create_team, signup):
+def live(db_client: AsyncClient, create_team, signup, agent_script):
     """(ada, base url, gated model): a project whose runs execute in the background."""
 
     async def _make(*replies: Any):
@@ -42,10 +37,11 @@ def live(db_client: AsyncClient, create_team, signup):
         model.started, model.gate = asyncio.Event(), asyncio.Event()
         app = db_client._transport.app  # type: ignore[attr-defined]
         inline = app.state.runner
+        agent_script.model = model
         app.state.runner = AgentRunner(
-            session_factory=inline.session_factory,
-            checkpointer=inline.checkpointer,
-            model_factory=lambda _project, _model=None, **_: ModelChoice(model=model, web_search=None),
+            session_factory=inline.session_factory, secrets=inline.secrets, settings=inline.settings,
+
+            model_factory=agent_script.factory,
             inline=False,
         )
         return ada, team, f"/v1/workspaces/{team['id']}/projects/{project['id']}", model

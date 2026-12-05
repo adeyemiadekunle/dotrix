@@ -31,7 +31,6 @@ from dotrix_backend.modules.intelligence.model_keys.service import run_keys
 from dotrix_backend.modules.intelligence.rules.service import WorkspaceRules, layered
 from dotrix_backend.modules.knowledge.search.embeddings import Embedder
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-from dotrix_engine.agent import DECIDE_GUIDE, FINDINGS_GUIDE, LEAD_GUIDE, briefing_system_prompt
 from dotrix_engine.builtins import introduce, role_instructions
 from dotrix_engine.catalog import tool_id
 from dotrix_engine.contracts import PM_HANDLE, AgentPolicy, AgentSpec
@@ -45,6 +44,7 @@ from dotrix_engine.outputs import (
 )
 from dotrix_engine.pipelines import MODES, PIPELINES
 from dotrix_engine.pipelines import instructions as pipeline_instructions
+from dotrix_engine.prompts import DECIDE_GUIDE, FINDINGS_GUIDE, LEAD_GUIDE, briefing_system_prompt
 from dotrix_engine.runtimes import (
     AgentRuntimeConfig,
     FxRuntime,
@@ -195,9 +195,9 @@ def _tool_schema(tool: Any) -> dict:
 
 
 def _wrap_read_tool(fn: Any, authorize, *, idempotent: bool = True) -> RuntimeTool:
-    from langchain_core.tools import StructuredTool
+    from dotrix_engine.tools import ToolDef
 
-    tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
+    tool = fn if isinstance(fn, ToolDef) else ToolDef.from_function(coroutine=fn)
 
     async def execute(arguments: dict, context: RuntimeToolContext, *, _tool=tool):
         await authorize()
@@ -211,11 +211,11 @@ def _wrap_read_tool(fn: Any, authorize, *, idempotent: bool = True) -> RuntimeTo
 
 def mode_reads(work_mode: WorkMode | None, mode_context: ModeContext | None, authorize) -> list[RuntimeTool]:
     """The work mode's read tools (Review's `coding_evidence`), rechecked like every other read."""
-    from langchain_core.tools import StructuredTool
+    from dotrix_engine.tools import ToolDef
 
     tools = []
     for fn in lead_tools(work_mode, mode_context) if mode_context is not None else []:
-        tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
+        tool = fn if isinstance(fn, ToolDef) else ToolDef.from_function(coroutine=fn)
         if tool.name != "coding_evidence":
             continue
         tools.append(_wrap_read_tool(tool, authorize, idempotent=True))
@@ -439,7 +439,7 @@ async def _turn(
     extra_tools: list | None = None, result_sink: ResultSink | None = None,
     stage_sink: StageSink | None = None, checkpoints: bool = True,
     specialist_history_prefix: str | None = None, specialist_results: list[dict[str, Any]] | None = None,
-    e2e_models: bool = False,
+    e2e_models: bool = False, model_factory: Any = None,
 ) -> TurnResult:
     """Run (or resume) one fx turn for an admitted project run."""
     session_id = f"fx-pilot-{uuid.uuid4().hex}"
@@ -486,7 +486,8 @@ async def _turn(
         elif coding_outcome or briefing:
             spec = read_only(spec)
         keys = (await run_keys(session, secrets, workspace_id, run.requested_by_id)).keys
-        connection = _connection(run.model, keys, e2e_models=e2e_models)
+        connection = (model_factory(project, run.model, keys=keys, agent=handle, child=child)
+                      if model_factory else _connection(run.model, keys, e2e_models=e2e_models))
         from .skill_snapshots import for_role, pin
 
         skill_snapshot = await pin(session, run, secrets)
@@ -807,7 +808,7 @@ def _workspace_doc_tools(
 async def _workspace_turn(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
     secrets: Secrets, embedder: Embedder | None = None, on_event: EventHandler | None = None,
-    e2e_models: bool = False,
+    e2e_models: bool = False, model_factory: Any = None,
 ) -> TurnResult:
     """Run (or resume) one read-only fx turn for an admitted workspace cross-project run."""
     session_id = f"fx-workspace-{uuid.uuid4().hex}"
@@ -837,7 +838,8 @@ async def _workspace_turn(
             specs = with_preferences(specs, preferences, person.display_name if person else "the person")
         spec = read_only(next(item for item in specs if item.handle == handle))
         keys = (await run_keys(session, secrets, workspace_id, run.requested_by_id)).keys
-        connection = _connection(model, keys, e2e_models=e2e_models)
+        connection = (model_factory(None, model, keys=keys, agent=handle)
+                      if model_factory else _connection(model, keys, e2e_models=e2e_models))
 
         if existing is not None and existing.encrypted_context:
             snapshot = json.loads(secrets.decrypt(existing.encrypted_context))

@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
-from langchain_core.tools import InjectedToolCallId, StructuredTool, tool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +35,7 @@ from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalM
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.planning import ExecutionSpec
+from dotrix_engine.tools import InjectedToolCallId, ToolDef, tool
 
 from .models import AgentRun, ConversationPlan, RunStatus, WorkMode
 
@@ -92,7 +92,7 @@ class StartCoding(BaseModel):
 def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
     """The tools the agent talking to the person gets in `mode` (none outside work modes)."""
     if mode is WorkMode.PLAN:
-        return [StructuredTool.from_function(
+        return [ToolDef.from_function(
             coroutine=lambda **kw: _save_plan(ctx, SavePlan(**kw)), name="save_plan", args_schema=SavePlan,
             description="Save the plan as the conversation's next version (the person builds from it).",
         )]
@@ -128,7 +128,7 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             return await run_spawn_coding(ctx, ask, call_id=tool_call_id)
 
         return [
-            StructuredTool.from_function(
+            ToolDef.from_function(
                 coroutine=lambda **kw: _start_coding(ctx, StartCoding(**kw)), name="start_coding", args_schema=StartCoding,
                 description="Ask Kai, the coding agent, to code an issue: a coding run that waits for a person's approval, "
                             "or starts locally at once in Auto. Cloud always waits for approval.",
@@ -141,7 +141,7 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             reported, and errors."""
             return await _coding_evidence(ctx)
 
-        return [StructuredTool.from_function(coroutine=coding_evidence, name="coding_evidence")]
+        return [ToolDef.from_function(coroutine=coding_evidence, name="coding_evidence")]
     return []
 
 

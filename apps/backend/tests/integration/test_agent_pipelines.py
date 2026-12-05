@@ -2,10 +2,9 @@
 stage, findings deduplicated, and the triage and issue-review entry points."""
 import pytest
 from httpx import AsyncClient
-from langchain_core.messages import AIMessage
 
 from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from dotrix_engine.testing import ScriptedReply, assistant_message, tool_call
 
 
 @pytest.fixture
@@ -29,7 +28,7 @@ def world(db_client: AsyncClient, create_team, signup, add_member):
     return _make
 
 
-def _checkpoint() -> AIMessage:
+def _checkpoint() -> ScriptedReply:
     return tool_call("checkpoint", summary="Three specialists, eight steps", plan=["Spec it", "Assess impact"])
 
 
@@ -104,7 +103,7 @@ async def test_tokens_are_split_by_stage(world, db_client: AsyncClient, agent_sc
     usage = {"input_tokens": 100, "output_tokens": 10, "total_tokens": 110}
     stage = tool_call("stage", current="classify")
     stage.usage_metadata = usage
-    reply = AIMessage(content="It's a question.", usage_metadata={"input_tokens": 200, "output_tokens": 20, "total_tokens": 220})
+    reply = assistant_message(content="It's a question.", usage_metadata={"input_tokens": 200, "output_tokens": 20, "total_tokens": 220})
     agent_script.say(stage, reply)
     run = (await db_client.post(f"{base}/agent/runs", json={"message": "What is this?"}, headers=ada.headers)).json()
     assert run["status"] == "completed"

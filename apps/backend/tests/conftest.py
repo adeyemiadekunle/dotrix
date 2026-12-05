@@ -25,8 +25,8 @@ from alembic import command
 from alembic.config import Config
 from arq import create_pool
 from arq.connections import RedisSettings
+from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
@@ -38,11 +38,11 @@ from dotrix_backend.db.session import get_session
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
 from dotrix_backend.modules.identity.auth.schemas import TermsVersion
-from dotrix_backend.modules.intelligence.agents.llm import ModelChoice, ModelUnavailable
+from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
 from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
 from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
-from dotrix_engine.testing import ScriptedChatModel
+from dotrix_engine.testing import ScriptedModel, ScriptedServer
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 # For tests that never open a connection; no credentials.
@@ -168,31 +168,49 @@ class AgentScript:
     """What the agents' model will say in this test: `agent_script.say("hi", tool_call(...))`."""
 
     def __init__(self) -> None:
-        self.model: ScriptedChatModel | None = None
-        self.specialist: ScriptedChatModel | None = None
+        self.servers: tuple[ScriptedServer, ...] = ()
+        self.model: ScriptedModel | None = None
+        self.specialist: ScriptedModel | None = None
         self.models_used: list[str | None] = []  # the model each run (or check) asked for
         self.keys_used: list[dict | None] = []  # the workspace keys each was given
 
-    def say(self, *replies: object) -> ScriptedChatModel:
-        self.model = ScriptedChatModel.of(*replies)  # type: ignore[arg-type]
+    def say(self, *replies: object) -> ScriptedModel:
+        self.model = ScriptedModel.of(*replies)  # type: ignore[arg-type]
         return self.model
 
-    def specialists_say(self, *replies: object) -> ScriptedChatModel:
+    def specialists_say(self, *replies: object) -> ScriptedModel:
         """A separate (cheaper) model for the specialists and summaries."""
-        self.specialist = ScriptedChatModel.of(*replies)  # type: ignore[arg-type]
+        self.specialist = ScriptedModel.of(*replies)  # type: ignore[arg-type]
         return self.specialist
 
-    def factory(self, project: object, model: str | None = None, keys: dict | None = None) -> ModelChoice:
+    def factory(self, project: object, model: str | None = None, keys: dict | None = None,
+                *, agent: str = "pm", child: bool = False):
+        from dotrix_backend.modules.intelligence.agents.fx_pilot import _Connection
+
         self.models_used.append(model)
         self.keys_used.append(keys)
         if self.model is None:
             raise ModelUnavailable("No API key for the test model")
-        return ModelChoice(model=self.model, web_search=None, specialist_model=self.specialist)
+        if not self.servers:
+            self.servers = (
+                ScriptedServer(lambda _: self.model),
+                ScriptedServer(lambda _: self.specialist or self.model),
+            )
+        server = self.servers[int(child)]
+        return _Connection((model or "test:scripted").partition(":")[2], server.url, "fake-test-key")
+
+    def close(self) -> None:
+        for server in self.servers:
+            server.close()
 
 
 @pytest.fixture
-def agent_script() -> AgentScript:
-    return AgentScript()
+def agent_script() -> Iterator[AgentScript]:
+    script = AgentScript()
+    try:
+        yield script
+    finally:
+        script.close()
 
 
 @pytest.fixture
@@ -211,7 +229,7 @@ async def db_client(
     checkouts: CodeCheckouts,
 ) -> AsyncIterator[AsyncClient]:
     """HTTP client whose requests share the test's rolled-back session."""
-    app = create_app(make_settings(migrated_database))
+    app = create_app(make_settings(migrated_database, encryption_key=Fernet.generate_key().decode()))
     app.dependency_overrides[get_session] = lambda: db_session
     app.dependency_overrides[get_email_sender] = lambda: outbox
     app.dependency_overrides[get_storage] = lambda: storage
@@ -234,7 +252,6 @@ async def db_client(
     app.state.checkouts = checkouts
     app.state.runner = runner = AgentRunner(
         session_factory=shared_session,
-        checkpointer=InMemorySaver(),
         model_factory=agent_script.factory,
         inline=True,
         checkouts=checkouts,

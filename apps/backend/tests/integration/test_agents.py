@@ -3,10 +3,9 @@ import uuid
 
 import pytest
 from httpx import AsyncClient
-from langchain_core.messages import AIMessage
 
 from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from dotrix_engine.testing import ScriptedReply, assistant_message, tool_call
 
 
 @pytest.fixture
@@ -157,9 +156,9 @@ async def test_built_in_requests_have_fixed_titles(project, db_client: AsyncClie
     assert brief["title"] == "Daily briefing"
 
 
-def empty_turn() -> AIMessage:
+def empty_turn() -> ScriptedReply:
     """How Gemini sometimes ends a turn after tool calls: no text, no tool calls."""
-    return AIMessage(content=[], response_metadata={"finish_reason": "STOP"})
+    return assistant_message(content=[], response_metadata={"finish_reason": "STOP"})
 
 
 async def test_an_empty_final_turn_is_asked_again(project, db_client: AsyncClient, agent_script) -> None:
@@ -183,7 +182,7 @@ async def test_an_empty_final_turn_is_asked_again(project, db_client: AsyncClien
 async def test_thinking_alone_is_not_a_reply(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     agent_script.say(
-        AIMessage(content=[{"type": "thinking", "thinking": "Let me summarise."}]), "Here's the summary."
+        assistant_message(content=[{"type": "thinking", "thinking": "Let me summarise."}]), "Here's the summary."
     )
     done = await run(db_client, base, ada.headers, "Summarise")
     assert done["reply"] == "Here's the summary."
@@ -203,7 +202,7 @@ async def test_text_before_an_empty_final_turn_is_the_reply(
 
 async def test_no_reply_even_when_asked_again_fails(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
-    agent_script.say(empty_turn(), AIMessage(content=""))
+    agent_script.say(empty_turn(), assistant_message(content=""))
     done = await run(db_client, base, ada.headers, "Hello?")
     assert done["status"] == "failed" and not done["reply"]
     assert "finished without writing a reply" in done["error"]
@@ -345,7 +344,7 @@ async def test_a_briefing_is_one_model_call_without_tools(project, db_client: As
 async def test_briefing_is_read_only(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     agent_script.say(
-        AIMessage(content=""),  # the one-call briefing came back empty: the team takes over...
+        assistant_message(content=""),  # the one-call briefing came back empty: the team takes over...
         tool_call("write_file", file_path="/dotrix/progress/blocked.md", content="changed"),  # ...and tries a write
         "Briefing: discovery phase, nothing blocked.",
     )
@@ -492,9 +491,9 @@ async def test_only_owners_and_admins_approve_architecture_changes(
 # -- token usage ------------------------------------------------------------------------------
 
 
-def used(message: AIMessage | str, input_tokens: int, output_tokens: int) -> AIMessage:
+def used(message: ScriptedReply | str, input_tokens: int, output_tokens: int) -> ScriptedReply:
     """A scripted reply that reports its token usage, as providers do."""
-    reply = message if isinstance(message, AIMessage) else AIMessage(content=message)
+    reply = message if isinstance(message, ScriptedReply) else assistant_message(content=message)
     reply.usage_metadata = {
         "input_tokens": input_tokens, "output_tokens": output_tokens, "total_tokens": input_tokens + output_tokens,
     }
@@ -560,7 +559,7 @@ async def test_subagent_calls_are_counted(project, db_client: AsyncClient, agent
 
 async def test_a_failed_run_keeps_its_tokens(project, db_client: AsyncClient, agent_script) -> None:
     ada, team, base = await project()
-    agent_script.say(used(empty_turn(), 80, 0), used(AIMessage(content=""), 90, 0))
+    agent_script.say(used(empty_turn(), 80, 0), used(assistant_message(content=""), 90, 0))
     done = await run(db_client, base, ada.headers, "Hello?")
     assert done["status"] == "failed"
     assert (done["input_tokens"], done["output_tokens"]) == (170, 0)
@@ -674,10 +673,9 @@ async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncC
 
 async def test_read_only_specialist_reads_project_code(project, db_client, agent_script, db_session, monkeypatch):
     """A delegated read-only child gets its contract's code tool through the real scheduler."""
-    from langchain_core.tools import tool
-
     from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
     from dotrix_backend.modules.workspace.projects.models import Project
+    from dotrix_engine.tools import tool
 
     ada, _, base = await project()
     runner = db_client._transport.app.state.runner

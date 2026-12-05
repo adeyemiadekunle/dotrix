@@ -17,13 +17,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, Field
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_engine.inventory import DOMAINS
+from dotrix_engine.tools import ToolDef
 
 from .models import PathStatus, RepoPath, RepoSnapshot
 from .service import CITATION, RepoKnowledgeService
@@ -66,17 +66,17 @@ def repo_tools(ctx: RepoContext) -> list[Any]:
         return await _stale(ctx)
 
     return [
-        StructuredTool.from_function(coroutine=repo_coverage, name="repo_coverage"),
-        StructuredTool.from_function(coroutine=repo_stale_pages, name="repo_stale_pages"),
-        StructuredTool.from_function(
+        ToolDef.from_function(coroutine=repo_coverage, name="repo_coverage"),
+        ToolDef.from_function(coroutine=repo_stale_pages, name="repo_stale_pages"),
+        ToolDef.from_function(
             coroutine=lambda **kw: _paths(ctx, RepoPaths(**kw)), name="repo_paths", args_schema=RepoPaths,
             description="A domain's paths still to read (pending), a page at a time, with their size and kind.",
         ),
-        StructuredTool.from_function(
+        ToolDef.from_function(
             coroutine=lambda **kw: _mark(ctx, MarkRead(**kw)), name="repo_mark_read", args_schema=MarkRead,
             description="Record that you read these paths, so coverage counts them and the next run skips them.",
         ),
-        StructuredTool.from_function(
+        ToolDef.from_function(
             coroutine=lambda **kw: _check(ctx, CheckPage(**kw)), name="repo_check_page", args_schema=CheckPage,
             description="Check a page's `path:line` citations against the repository before you write it.",
         ),

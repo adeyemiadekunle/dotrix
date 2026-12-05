@@ -3,7 +3,6 @@ model keys and default model, their touches to the agents, and continuing a run 
 its model's limit."""
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import pytest
 from cryptography.fernet import Fernet
@@ -13,7 +12,7 @@ from sqlalchemy import update
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_engine.testing import ScriptedModel, tool_call
 
 ANTHROPIC = "sk-ant-team-" + "t" * 30 + "TEAM"
 BOBS = "sk-ant-bob-" + "b" * 30 + "BOB1"
@@ -23,9 +22,12 @@ class RateLimitError(Exception):
     status_code = 429
 
 
-class RateLimited(ScriptedChatModel):
-    def _generate(self, *args: Any, **kwargs: Any) -> Any:
-        raise RateLimitError("429 rate_limit_error: too many tokens per minute. Please try again in 30s.")
+class RateLimited(ScriptedModel):
+    def reply_for(self, request):
+        from dotrix_engine.testing import ScriptedReply
+
+        return ScriptedReply(status_code=429, error_body={"error": {"message": "Too many tokens per minute. Please try again in 30s.", "type": "rate_limit_error"}})
+
 
 
 @pytest.fixture

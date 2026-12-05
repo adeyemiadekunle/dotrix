@@ -15,7 +15,6 @@ from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 
 from apps.backend.tests.integration.test_runtime_tools import (
@@ -35,7 +34,6 @@ from dotrix_backend.modules.intelligence.agents.fx_tools import (
     call_key,
     fx_change_tools,
 )
-from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
 from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
@@ -124,8 +122,7 @@ async def fx_chat(world, db_client, outbox, storage, checkouts, *, model_factory
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(),
-        model_factory=model_factory if model_factory is not None else settings_model_factory(settings),
+        session_factory=sessions, model_factory=model_factory,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
@@ -617,10 +614,10 @@ async def test_explicit_deepagents_chat_runtime_is_rejected_for_new_interactive_
     """Explicit `chat_runtime='deepagents'` is rejected for new interactive project conversations while
     auto-routed supported personal-key runs start and continue on `fx`."""
     from apps.backend.tests.integration.test_runtime_tools import model_server
-    from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
+
 
     async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
-        monkeypatch.setattr(fx.runner, "model_factory", settings_model_factory(fx.runner.settings))
+        monkeypatch.setattr(fx.runner, "model_factory", None)
         with model_server() as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             started = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={

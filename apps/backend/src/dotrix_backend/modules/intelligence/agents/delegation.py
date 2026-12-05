@@ -7,10 +7,8 @@ import html
 import json
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import Any
 
-from langchain_core.tools import InjectedToolCallId, tool
-from langgraph.types import interrupt
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 from uuid_utils.compat import uuid7
@@ -29,10 +27,9 @@ from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
-from dotrix_engine.delegation import SpecialistBatch, SpecialistResult, SpecialistTask
+from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
 
 from .events import add_event
-from .llm import is_platform_model_factory
 from .models import (
     AgentApproval,
     AgentRun,
@@ -100,11 +97,6 @@ def ready_tasks(tasks: list[AgentRun], limit: int = 4, *, writer_busy: bool = Fa
         if len(active) + len(out) >= limit:
             break
     return out if len(active) < limit else []
-
-
-def task_interrupts(result: dict) -> dict[str, str]:
-    return {item.id: item.value["delegation_key"] for item in result.get("__interrupt__", [])
-            if isinstance(item.value, dict) and item.value.get("kind") == "delegation"}
 
 
 class DelegationRefused(Forbidden):
@@ -184,31 +176,13 @@ class DelegationService:
                               and parent.source == "user" and parent.automation_id is None
                               and parent.kind.value == "chat")
             sessions: dict[str, uuid.UUID] = {}
-            from dotrix_backend.modules.intelligence.model_keys.service import run_keys
-
-            from .fx_pilot import fx_supports_model
             from .model_routing import specialist_model
-
-            scripted = not is_platform_model_factory(self.runner)
-            e2e_models = bool(getattr(settings, "e2e_models", False))
-            keys = (
-                (await run_keys(session, self.runner.secrets, workspace_id, parent.requested_by_id)).keys
-                if parent.chat_runtime is ChatRuntime.FX and not scripted and parent.requested_by_id is not None
-                else {}
-            )
 
             for task in batch.tasks:
                 preference = preferences.get(task.agent)
                 # Pin the model when the task is created. Later changes to project or personal
                 # settings must not silently reroute an already queued or recovered task.
                 chosen_model = specialist_model(project, parent, task, specs[task.agent], preference)
-                child_runtime = (
-                    ChatRuntime.FX
-                    if parent.chat_runtime is ChatRuntime.FX and not scripted and fx_supports_model(
-                        chosen_model, keys, e2e_models=e2e_models,
-                    )
-                    else ChatRuntime.DEEPAGENTS
-                )
                 if continuity and not task.changes_project and task.agent not in sessions:
                     sessions[task.agent] = await bind_specialist(session, parent, task.agent)
                 session.add(AgentRun(
@@ -221,7 +195,7 @@ class DelegationService:
                     specialist_session_id=sessions.get(task.agent) if not task.changes_project else None,
                     message=f"{task.brief}\n\nExpected result: {task.expected_result}", agent=task.agent,
                     work_mode=parent.work_mode, approval_mode=parent.approval_mode,
-                    conversation_model=parent.conversation_model, chat_runtime=child_runtime, model=chosen_model,
+                    conversation_model=parent.conversation_model, chat_runtime=ChatRuntime.FX, model=chosen_model,
                     requested_by_id=parent.requested_by_id,
                     automation_id=parent.automation_id, created_at=now, updated_at=now,
                 ))
@@ -444,26 +418,3 @@ class DelegationService:
             await session.commit()
         await asyncio.gather(*(self.runner.stop(run_id, reason) for run_id in ids))
         await self._wake_specialist_waiters(workspace_id, released_sessions, exclude=parent_id)
-
-
-def delegation_tool(runner, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int):
-    service = DelegationService(runner)
-
-    @tool
-    async def delegate_tasks(tasks: list[SpecialistTask], tool_call_id: Annotated[str, InjectedToolCallId]) -> dict:
-        """Delegate one batch to built-in specialists. Include all independent tasks together.
-
-        Supply task-specific context in each brief, dependencies, and the expected result.
-        Set changes_project only for explicitly instructed project changes; analysis is read-only.
-        """
-        try:
-            results = await service.submit(workspace_id, run_id, token, tool_call_id, SpecialistBatch(tasks=tasks))
-        except DelegationRefused as exc:
-            return {"error": exc.detail}
-        if results is not None:
-            return {"tasks": results}
-        interrupt({"kind": "delegation", "delegation_key": tool_call_id})
-        # The tool is restarted from its checkpoint and reads the persisted results on resume.
-        return {"waiting": True}
-
-    return delegate_tasks

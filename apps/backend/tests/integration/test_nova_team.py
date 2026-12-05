@@ -223,7 +223,7 @@ async def test_pinned_specialist_does_not_require_new_project_model_key(nova_wor
 
     monkeypatch.setattr(runner_module, "run_keys", keys)
     monkeypatch.setattr(llm, "build_chat_model", build)
-    monkeypatch.setattr(runner, "model_factory", llm.settings_model_factory(runner.settings))
+    monkeypatch.setattr(runner, "model_factory", None)
     monkeypatch.setattr(runner, "_dispatch", dispatch)
     await runner.execute(child.id, {"kind": "start", "message": child.message})
     await db_session.refresh(child)

@@ -21,7 +21,6 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from langchain_core.tools import StructuredTool
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
@@ -31,6 +30,7 @@ from dotrix_engine.catalog import group, tool_id
 from dotrix_engine.contracts import AgentPolicy, AgentSpec
 from dotrix_engine.pipelines import checkpoint_tool
 from dotrix_engine.runtimes import RuntimeHandoff, RuntimeTool, RuntimeToolContext
+from dotrix_engine.tools import ToolDef
 from dotrix_engine.work_modes import planning_spec
 
 from .models import AgentApproval, AgentRuntimeCall, ApprovalStatus, WorkMode
@@ -64,6 +64,7 @@ class _Change:
     schema: dict
     gated: bool
     make: Callable[[uuid.UUID | None], Callable[[dict], Awaitable[Any]]]
+    mode_tool: ToolDef | None = None
 
 
 def _dotrix_path(value: Any) -> Any:
@@ -71,12 +72,12 @@ def _dotrix_path(value: Any) -> Any:
 
 
 def _schema(fn: Any) -> tuple[str, str, dict]:
-    tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
+    tool = fn if isinstance(fn, ToolDef) else ToolDef.from_function(coroutine=fn)
     return tool.name, tool.description, tool.args_schema.model_json_schema()
 
 
 def _invoke(fn: Any) -> Callable[[dict], Awaitable[Any]]:
-    tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
+    tool = fn if isinstance(fn, ToolDef) else ToolDef.from_function(coroutine=fn)
     return tool.ainvoke
 
 
@@ -138,7 +139,7 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
     _, writes, _ = build_board_tools(board(None))
     links = [fn for fn in build_graph_tools(board(None)) if fn.__name__ == "link_items"]
     for index, fn in enumerate([*writes, *links]):
-        group_id = tool_id(StructuredTool.from_function(coroutine=fn))
+        group_id = tool_id(ToolDef.from_function(coroutine=fn))
         if group_id is None or not spec.can(group_id):
             continue
         name, description, schema = _schema(fn)
@@ -153,7 +154,7 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
     for fn in lead_tools(work_mode, mode_context) if mode_context is not None else []:
         name, description, schema = _schema(fn)
         if name in _MODE_TOOLS:
-            changes.append(_Change(name, description, schema, False, lambda _approver, _fn=fn: _invoke(_fn)))
+            changes.append(_Change(name, description, schema, False, lambda _approver, _fn=fn: _invoke(_fn), fn))
     if checkpoint:
         cp_tool = checkpoint_tool()
         cp_name, cp_desc, cp_schema = _schema(cp_tool)
@@ -232,7 +233,8 @@ def fx_change_tools(
                 await session.commit()
             try:
                 with agent_role(scope.agent):
-                    result = await change.make(approver)(args)
+                    result = (await change.mode_tool.ainvoke(args, call_id=context.execution_id)
+                              if change.mode_tool is not None else await change.make(approver)(args))
             except ValidationError as exc:
                 result = {"error": str(exc)}
             async with sessions() as session:

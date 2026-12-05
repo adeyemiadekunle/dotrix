@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Changed
+- Removed the retired DeepAgents/LangGraph executor, LangChain tool adapters, and their Python dependencies. Historical conversations remain readable; Nova runs on FX.
 - Routed older queued conversation and coding jobs through the durable run coordinator before execution. New worker jobs carry a dispatch reference.
 - Moved AgentScript and selected engine scenarios to the Kai runtime (`fx`), removed the legacy AgentScript adapter and the unused LangGraph SQLite checkpoint dependency, and added an opt-in Gemini streaming and tool-call smoke test.
 - Cut over production chat, specialist, briefing, automation, workspace conversation, and Playwright E2E (`e2e:rules` via local OpenAI-compatible SSE server) execution exclusively onto Kai runtime (`fx`), added Google Gemini (`google_genai` OpenAI-compatible endpoint, live Gemini check separate) to `fx_pilot._FX_ENDPOINTS` plus mocked SSE/tool tests, replaced LangChain embeddings in `modules/knowledge/search/embeddings.py` with direct `httpx` clients (`OpenAIHttpEmbedder` and `GeminiHttpEmbedder`), retired historical `deepagents` thread continuation (`422` asking to start a new conversation while preserving read-only history), and removed the legacy standalone `--local` / `jobs_worker.py` CLI DeepAgents paths (Retirement PR B3a).

@@ -7,15 +7,12 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from deepagents import create_deep_agent
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 from uuid_utils.compat import uuid7
 
 from apps.backend.tests.integration.test_runtime_tools import model_server
 from dotrix_backend.core.errors import Conflict, Forbidden
 from dotrix_backend.modules.intelligence.agents import chat_inputs, fx_pilot
-from dotrix_backend.modules.intelligence.agents.chat_inputs import ChatSteering
 from dotrix_backend.modules.intelligence.agents.models import (
     AgentRun,
     ChatInput,
@@ -23,15 +20,13 @@ from dotrix_backend.modules.intelligence.agents.models import (
     RunStatus,
 )
 from dotrix_backend.modules.intelligence.agents.runner import (
-    _GRAPH,
     AgentRunner,
-    _continue_from_checkpoint,
 )
 from dotrix_backend.modules.intelligence.agents.schemas import ChatInputCreate
 from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_engine.testing import ScriptedModel
 
 pytest_plugins = ["apps.backend.tests.integration.test_runtime_tools"]
 
@@ -73,42 +68,6 @@ async def test_chat_input_api_is_private_idempotent_and_cancellable(runtime_worl
     assert (await db_client.get(url, headers=person.headers)).json()[0]["status"] == "cancelled"
 
 
-async def test_deepagents_steering_reaches_next_model_and_checkpoint_without_duplicate(nova_pilot_world):
-    run, sessions, _ = nova_pilot_world
-    started, gate = asyncio.Event(), asyncio.Event()
-
-    async def pause() -> str:
-        """Wait for the project's evidence."""
-        started.set()
-        await gate.wait()
-        return "Evidence available"
-
-    model = ScriptedChatModel.of(tool_call("pause"), "Self-hosted only")
-    agent = create_deep_agent(model=model, tools=[pause], checkpointer=InMemorySaver(),
-        middleware=[ChatSteering(sessions, run.workspace_id, run.id, 1)])
-    config = {"configurable": {"thread_id": str(run.thread_id)}}
-    task = asyncio.create_task(agent.ainvoke({"messages": [{"role": "user", "content": run.message}]}, config))
-    try:
-        await asyncio.wait_for(started.wait(), 15)
-        item = await submit(sessions, run)
-        gate.set()
-        result = await asyncio.wait_for(task, 15)
-        assert sum(message.content == item.message for message in model.received[-1]) == 1
-        assert await chat_inputs.steering(sessions, run.workspace_id, run.id, 1, result["messages"]) == []
-        assert await chat_inputs.steering(sessions, run.workspace_id, run.id, 1, result["messages"]) == []
-        async with sessions() as session:
-            assert (await session.get(ChatInput, item.id)).status == "accepted"
-            snapshot = await agent.aget_state(config)
-            assert sum(message.id == str(item.id) for message in snapshot.values["messages"]) == 1
-        replay_input, replayed = await _continue_from_checkpoint(agent, config,
-            {"kind": "start", "message": run.message}, {"messages": [{"role": "user", "content": run.message}]})
-        assert replay_input is None and replayed is not None
-        assert len(model.received) == 2  # Recover recording, without starting the original request again.
-    finally:
-        gate.set()
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
 
 
 @pytest.mark.parametrize("change", ["membership", "lease"])
@@ -137,8 +96,8 @@ async def test_fx_native_steering_reaches_the_model(nova_pilot_world, monkeypatc
         async with sessions() as session:
             await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(orchestration=True))
             await session.commit()
-    scheduler = DelegationService(AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))) if durable else None
+    scheduler = DelegationService(AgentRunner(session_factory=sessions, secrets=secrets,
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done")))) if durable else None
     with model_server(started=started, gate=gate, requests=requests) as url:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
         task = asyncio.create_task(fx_pilot.run_fx_nova_pilot(sessions, workspace_id=run.workspace_id,
@@ -165,7 +124,7 @@ async def test_fx_native_steering_reaches_the_model(nova_pilot_world, monkeypatc
             await asyncio.gather(task, return_exceptions=True)
 
 
-@pytest.mark.parametrize("runtime", [ChatRuntime.DEEPAGENTS, ChatRuntime.FX])
+@pytest.mark.parametrize("runtime", [ChatRuntime.FX])
 async def test_queue_is_ordered_and_dispatch_is_atomic(nova_pilot_world, monkeypatch, runtime):
     run, sessions, secrets = nova_pilot_world
     run.chat_runtime = runtime
@@ -174,8 +133,8 @@ async def test_queue_is_ordered_and_dispatch_is_atomic(nova_pilot_world, monkeyp
         await session.commit()
     first = await submit(sessions, run, "First follow-up", "queue")
     second = await submit(sessions, run, "Second follow-up", "queue")
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))
+    runner = AgentRunner(session_factory=sessions, secrets=secrets,
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done")))
     runner.settings = SimpleNamespace()
     dispatched = []
 
@@ -210,8 +169,8 @@ async def test_queue_rejects_revoked_access(nova_pilot_world):
         await session.execute(update(Membership).where(Membership.workspace_id == run.workspace_id,
             Membership.user_id == run.requested_by_id).values(role=Role.GUEST))
         await session.commit()
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))
+    runner = AgentRunner(session_factory=sessions, secrets=secrets,
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done")))
     assert await chat_inputs.deliver_queued(sessions, runner) == 0
     async with sessions() as session:
         assert (await session.get(ChatInput, item.id)).status == "rejected"
@@ -221,8 +180,8 @@ async def test_stop_cancels_pending_inputs_and_approval_does_not_deliver_them(no
     from dotrix_backend.modules.intelligence.agents.service import AgentService
 
     run, sessions, secrets = nova_pilot_world
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))
+    runner = AgentRunner(session_factory=sessions, secrets=secrets,
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done")))
     async with sessions() as session:
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(status=RunStatus.AWAITING_APPROVAL))
         await session.commit()
@@ -251,9 +210,9 @@ async def test_queue_recovery_does_not_duplicate_a_committed_dispatch(nova_pilot
     async with sessions() as session:
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(status=RunStatus.COMPLETED))
         await session.commit()
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
+    runner = AgentRunner(session_factory=sessions, secrets=secrets,
         queue=SimpleNamespace(queue_name="test-chat"),
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done")))
 
     async def stopped_after_commit(*args, **kwargs):
         raise error("publisher interrupted")
@@ -279,8 +238,8 @@ async def test_fx_steering_survives_restart_before_host_acknowledgement(nova_pil
     async with sessions() as session:
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(orchestration=True))
         await session.commit()
-    scheduler = DelegationService(AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done"))))
+    scheduler = DelegationService(AgentRunner(session_factory=sessions, secrets=secrets,
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done"))))
     created, requests = [], []
     create, acknowledge = FxRuntime.create, fx_pilot.accepted
     native_accepted = asyncio.Event()
@@ -366,8 +325,8 @@ async def test_new_message_retires_unconfirmed_steering_of_abandoned_limit_turn(
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(
             status=RunStatus.FAILED, error_kind="model_limit"))
         await session.commit()
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))
+    runner = AgentRunner(session_factory=sessions, secrets=secrets,
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done")))
 
     async def start(*args, **kwargs):
         pass
@@ -381,7 +340,7 @@ async def test_new_message_retires_unconfirmed_steering_of_abandoned_limit_turn(
         assert saved.status == "rejected" and "before delivery could be confirmed" in saved.error
 
 
-@pytest.mark.parametrize("runtime", [ChatRuntime.DEEPAGENTS, ChatRuntime.FX])
+@pytest.mark.parametrize("runtime", [ChatRuntime.FX])
 @pytest.mark.parametrize("error_kind", ["model_limit", "interrupted"])
 async def test_only_resumable_failures_keep_follow_ups_waiting(nova_pilot_world, monkeypatch, runtime, error_kind):
     from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
@@ -394,8 +353,8 @@ async def test_only_resumable_failures_keep_follow_ups_waiting(nova_pilot_world,
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(
             chat_runtime=runtime, status=RunStatus.FAILED, error_kind=error_kind))
         await session.commit()
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")),
+    runner = AgentRunner(session_factory=sessions, secrets=secrets,
+        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedModel.of("Done")),
         settings=SimpleNamespace())
     dispatched = []
 
@@ -413,99 +372,3 @@ async def test_only_resumable_failures_keep_follow_ups_waiting(nova_pilot_world,
         service, access = AgentService(session, runner), await access_for(session, run)
         with pytest.raises(ThreadBusy, match="Queued messages"):
             await service.create_run(access, RunCreate(message="A new question", thread_id=run.thread_id))
-
-
-@pytest.mark.parametrize("limited", [True, False])
-async def test_failure_reconciles_checkpointed_steering_before_marking_it_rejected(nova_pilot_world, limited):
-    from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
-
-    class ProviderFailure(Exception):
-        pass
-
-    failure = ProviderFailure("429 rate limit exceeded" if limited else "provider connection failed")
-
-    class FailsOnce(ScriptedChatModel):
-        failures: list[bool] = [True]
-
-        def _generate(self, *args, **kwargs):
-            if self.failures:
-                self.failures.pop()
-                raise failure
-            return super()._generate(*args, **kwargs)
-
-    run, sessions, secrets = nova_pilot_world
-    item = await submit(sessions, run)
-    checkpointer = InMemorySaver()
-    model = FailsOnce.of("Recovered answer")
-    agent = create_deep_agent(model=model, checkpointer=checkpointer,
-        middleware=[ChatSteering(sessions, run.workspace_id, run.id, 1)])
-    config = {"configurable": {"thread_id": str(run.thread_id)}}
-    with pytest.raises(ProviderFailure):
-        await agent.ainvoke({"messages": [{"role": "user", "content": run.message}]}, config)
-    async with sessions() as session:
-        assert (await session.get(ChatInput, item.id)).status == "sending"
-    saved = await agent.aget_state(config)
-    assert sum(message.id == str(item.id) for message in saved.values["messages"]) == 1
-    runner = AgentRunner(session_factory=sessions, checkpointer=checkpointer, secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=model))
-    graph_token = _GRAPH.set((run.id, agent))
-    try:
-        if limited:
-            assert await runner._limited(run.id, failure, TokenUsage())
-        else:
-            await runner._fail(run.id, str(failure), TokenUsage())
-    finally:
-        _GRAPH.reset(graph_token)
-    async with sessions() as session:
-        stored, instruction = await session.get(AgentRun, run.id), await session.get(ChatInput, item.id)
-        assert stored.status is RunStatus.FAILED
-        assert stored.error_kind == ("model_limit" if limited else None)
-        assert instruction.status == "accepted" and instruction.error is None
-        if limited:
-            stored.status = RunStatus.RUNNING
-            await session.commit()
-    if limited:
-        result = await agent.ainvoke(None, config)
-        assert sum(message.id == str(item.id) for message in result["messages"]) == 1
-        assert await chat_inputs.steering(sessions, run.workspace_id, run.id, 1, result["messages"]) == []
-
-
-async def test_unreadable_checkpoint_does_not_claim_steering_was_rejected(nova_pilot_world):
-    from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
-
-    run, sessions, secrets = nova_pilot_world
-    item = await submit(sessions, run)
-    await chat_inputs.steering(sessions, run.workspace_id, run.id, 1)
-
-    async def unavailable(config):
-        raise OSError("Checkpoint store unavailable")
-
-    runner = AgentRunner(session_factory=sessions, checkpointer=SimpleNamespace(aget_tuple=unavailable), secrets=secrets,
-        model_factory=lambda *args, **kwargs: SimpleNamespace(model=ScriptedChatModel.of("Done")))
-    await runner._limited(run.id, RuntimeError("429 rate limit exceeded"), TokenUsage())
-    async with sessions() as session:
-        saved = await session.get(ChatInput, item.id)
-        assert saved.status == "sending" and saved.error is None
-
-
-async def test_runner_failure_uses_its_restored_graph_to_accept_checkpointed_steering(nova_pilot_world):
-    from dotrix_backend.modules.intelligence.agents.llm import ModelChoice
-
-    class Limited(ScriptedChatModel):
-        def _generate(self, *args, **kwargs):
-            raise RuntimeError("429 rate limit exceeded")
-
-    run, sessions, secrets = nova_pilot_world
-    item = await submit(sessions, run)
-    async with sessions() as session:
-        await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(
-            status=RunStatus.QUEUED, lease_expires_at=None))
-        await session.commit()
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), secrets=secrets,
-        model_factory=lambda *args, **kwargs: ModelChoice(model=Limited.of(), web_search=None))
-    await runner.execute(run.id, {"kind": "start", "message": run.message})
-    async with sessions() as session:
-        stored, instruction = await session.get(AgentRun, run.id), await session.get(ChatInput, item.id)
-        assert stored.status is RunStatus.FAILED and stored.error_kind == "model_limit"
-        assert instruction.status == "accepted" and instruction.error is None
-    assert _GRAPH.get() is None

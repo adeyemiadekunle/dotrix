@@ -15,7 +15,6 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 from uuid_utils.compat import uuid7
 
@@ -30,7 +29,6 @@ from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
 from dotrix_backend.modules.intelligence.agents import fx_pilot
-from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
 from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
@@ -107,7 +105,7 @@ async def fx(nova_pilot_world, db_client, outbox, storage, checkouts):  # noqa: 
     app.dependency_overrides[optional_storage] = lambda: storage
 
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=settings_model_factory(settings),
+        session_factory=sessions,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)

@@ -4,7 +4,6 @@ version = "0.4.0"
 description = "UI-agnostic dotrix engine: PM + thinking agents, issues, approvals, jobs, ingestion."
 requires-python = ">=3.11"
 dependencies = [
-    "deepagents>=0.7.19,<0.8",
     "pydantic>=2",
     "pyyaml",
     # Document conversion (ingest.py): markitdown's converters are kept in _vendor/markitdown without magika and
@@ -21,10 +20,6 @@ dependencies = [
     "openpyxl>=3.1",
     "filelock",
     "httpx>=0.27",
-    "langchain>=1.4",
-    "langchain-anthropic>=1.7",
-    "langchain-openai>=1.0",
-    "langchain-google-genai>=4.4",
 ]
 
 [build-system]

@@ -1,7 +1,7 @@
 """Pipelines: the stages an agent works through, and where a person can steer (docs/architecture.md#research-pipelines-and-structured-results).
 
 Each built-in agent follows one by default (its contract's `pipeline`); a run can pick another
-for the agent that leads it (`build_team(mode=...)`), e.g. the Reviewer reviewing one issue or
+for the agent that leads it (`mode` on a run), e.g. the Reviewer reviewing one issue or
 the Project Manager triaging a report. A stage marked `steer` is a checkpoint: on a large job the
 agent shows its plan with `checkpoint` and waits for the person to continue, change it, or stop.
 
@@ -13,8 +13,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from langchain_core.tools import StructuredTool
 from pydantic import Field, create_model
+
+from .tools import ToolDef
 
 
 @dataclass(frozen=True)
@@ -211,7 +212,7 @@ def instructions(name: str, *, can_steer: bool) -> str:
     return "\n".join(lines)
 
 
-def checkpoint_tool() -> StructuredTool:
+def checkpoint_tool() -> ToolDef:
     """`checkpoint(summary, plan)`: pauses for the person (the platform gates it like a write).
     Continuing runs it and says so; changing the plan or stopping comes back as the person's
     message instead."""
@@ -224,7 +225,7 @@ def checkpoint_tool() -> StructuredTool:
     def checkpoint(summary: str, plan: list[str]) -> str:
         return "The person said to go ahead with the plan."
 
-    return StructuredTool.from_function(
+    return ToolDef.from_function(
         checkpoint,
         name="checkpoint",
         description="Show the person your plan before the expensive part of a large job, and wait.",

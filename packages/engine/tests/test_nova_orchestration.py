@@ -1,12 +1,9 @@
-"""Evaluation and unit coverage for Nova orchestration guidance, batch DAGs, and delegation boundaries."""
-from types import SimpleNamespace
-
+"""Evaluation and unit coverage for Nova orchestration guidance and batch DAGs."""
 import pytest
-from langchain_core.messages import ToolMessage
 from pydantic import ValidationError
 
 from dotrix_engine.builtins import PM_INSTRUCTIONS
-from dotrix_engine.delegation import DelegationBoundary, SpecialistBatch, SpecialistTask
+from dotrix_engine.delegation import SpecialistBatch, SpecialistTask
 from dotrix_engine.pipelines import instructions as pipeline_instructions
 
 
@@ -62,25 +59,3 @@ def test_specialist_batch_validates_four_way_fanout_and_partial_merge() -> None:
             _task("a", "product", depends_on=["b"]),
             _task("b", "architecture", depends_on=["a"]),
         ])
-
-
-def test_delegation_boundary_blocks_inline_task_tool() -> None:
-    boundary = DelegationBoundary()
-    seen_tools: list[str] = []
-
-    def model_handler(req):
-        seen_tools.extend(getattr(t, "name", str(t)) for t in req.tools)
-        return "ok"
-
-    fake_tools = [SimpleNamespace(name="task"), SimpleNamespace(name="read_file")]
-    req = SimpleNamespace(tools=fake_tools, override=lambda **kw: SimpleNamespace(**kw))
-    assert boundary.wrap_model_call(req, model_handler) == "ok"
-    assert seen_tools == ["read_file"]
-
-    blocked = boundary.wrap_tool_call(
-        SimpleNamespace(tool_call={"name": "task", "id": "call-1", "args": {"subagent_type": "research"}}),
-        lambda _: "unexpected",
-    )
-    assert isinstance(blocked, ToolMessage)
-    assert blocked.status == "error"
-    assert "delegate_tasks" in str(blocked.content)

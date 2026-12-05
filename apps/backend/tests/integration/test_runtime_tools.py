@@ -15,7 +15,6 @@ from types import SimpleNamespace
 import pytest
 from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from uuid_utils.compat import uuid7
@@ -445,7 +444,7 @@ async def test_expired_fx_worker_cannot_renew_or_clear_the_lease(journal_world, 
     async with sessions() as session:
         await session.execute(update(AgentRun).where(AgentRun.id == run.id).values(lease_expires_at=expired))
         await session.commit()
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+    runner = AgentRunner(session_factory=sessions, model_factory=agent_script.factory,
                          inline=True, secrets=secrets, settings=SimpleNamespace(agent_lease_seconds=0.06))
 
     async def worker():
@@ -1094,7 +1093,7 @@ async def test_live_fx_chat_on_anthropic_reads_project_knowledge(
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+        session_factory=sessions, model_factory=agent_script.factory,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
@@ -1139,7 +1138,7 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+        session_factory=sessions, model_factory=agent_script.factory,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
@@ -1203,15 +1202,7 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
             continued = await client.post(f"{base}/runs/{pending.json()['id']}/continue", headers=headers, json={})
             assert continued.status_code == 409 and "can be continued" in continued.text  # stopped, not cut off
         runner.inline = True
-        agent_script.say("Default DeepAgents answer")
-        default = await client.post(f"{base}/runs", headers=headers, json={"message": "Default?"})
-        assert default.status_code == 202 and default.json()["chat_runtime"] == "deepagents", default.text
-        assert default.json()["reply"] == "Default DeepAgents answer"
-        # Production runner (settings_model_factory): new interactive project conversations default to fx
-        # when the model's provider is supported by fx and has a personal key.
-        from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
-
-        runner.model_factory = settings_model_factory(settings)
+        runner.model_factory = None
         with model_server() as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             fx_default = await client.post(f"{base}/runs", headers=headers, json={"message": "Default on fx?"})
@@ -1232,7 +1223,7 @@ async def test_fx_queued_run_fails_if_project_access_was_removed_before_it_start
                              chat_runtime=ChatRuntime.FX, work_mode=WorkMode.DISCUSS,
                              requested_by_id=existing.requested_by_id, message="Question", created_at=now, updated_at=now))
         await session.commit()
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+    runner = AgentRunner(session_factory=sessions, model_factory=agent_script.factory,
                          inline=True, secrets=secrets)
     await runner.execute(run_id, {"kind": "start", "message": "Question"})
     async with sessions() as session:
@@ -1260,7 +1251,7 @@ async def test_fx_chat_delegates_through_real_child_runner_and_returns_the_saved
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+        session_factory=sessions, model_factory=agent_script.factory,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
