@@ -82,7 +82,7 @@ async def test_personal_model_evidence_requires_current_key_and_same_person_proj
     db_session.add(AgentRun(workspace_id=uuid.UUID(ws.rsplit("/", 1)[-1]), project_id=uuid.UUID(project["id"]),
         thread_id=uuid.uuid4(), kind=RunKind.CHAT, status=RunStatus.COMPLETED, requested_by_id=uuid.UUID(owner.id),
         message="Private discussion", reply="Private reply", model=project["model"], input_tokens=20, output_tokens=5,
-        model_calls=0, created_at=now, updated_at=now, finished_at=now))
+        model_calls=0, chat_runtime=ChatRuntime.DEEPAGENTS, created_at=now, updated_at=now, finished_at=now))
     await db_session.commit()
     assert (await db_client.get(f"{base}/readiness", headers=owner.headers)).json()["model_success_at"] is None
     await db_session.execute(update(AgentRun).where(AgentRun.project_id == uuid.UUID(project["id"])).values(model_calls=1))

@@ -26,6 +26,7 @@ let currentModel;
 let pendingModel;
 let modelCommit = Promise.resolve();
 let meterFailed = false;
+let providerLimit;
 let replyOnlyTerminal;
 
 // The SDK's hook observes completed usage, but does not await the callback.
@@ -86,7 +87,19 @@ async function meteredFetch(input, init) {
     throw error;
   }
   pendingModel = { callId, model };
-  return fetch(input, init);
+  const response = await fetch(input, init);
+  if (response.status === 429 && pendingModel?.callId === callId) {
+    // The provider rejected this request before inference. Settle it before the SDK can retry.
+    pendingModel = undefined;
+    modelCommit = callStorage("model_end", { callId, usage: { inputTokens: 0, outputTokens: 0 } }).catch(stopMeteredTurn);
+    await flushMeter();
+    const retryAfter = response.headers.get("retry-after");
+    const delay = retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter) ? `. Try again in ${retryAfter}s` : "";
+    providerLimit = `The provider returned HTTP 429 (rate limit)${delay}`;
+    // Leave the turn resumable for Dotrix’s Continue action, as with approval handoffs.
+    activeTurn?.cancel({ reason: "handoff" });
+  }
+  return response;
 }
 // Host tools that may end the turn to finish outside this process (delegation, approvals).
 let handoffTools = new Set(["delegate_tasks"]);
@@ -312,6 +325,7 @@ async function handle(command) {
         }
         const outcome = await settled;
         await flushMeter();
+        if (providerLimit) throw new Error(providerLimit);
         if (outcome.error && !handedOff) throw outcome.error;
         const result = outcome.value;
         let repeated = false;
@@ -419,6 +433,10 @@ input.on("line", (line) => {
   }
   Promise.resolve(handle(command)).then(
     (result) => send({ kind: "reply", id: command.id, result }),
-    () => send({ kind: "reply", id: command.id, error: "libfx operation failed" }),
+    () => {
+      const error = providerLimit ?? "libfx operation failed";
+      providerLimit = undefined;
+      send({ kind: "reply", id: command.id, error });
+    },
   );
 });

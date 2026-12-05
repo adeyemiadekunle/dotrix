@@ -920,7 +920,7 @@ class AgentRunner:
                 AgentApproval.workspace_id == run.workspace_id, AgentApproval.run_id == run.id,
                 AgentApproval.status == ApprovalStatus.PENDING,
             ).order_by(AgentApproval.position)))
-            pending = [{"tool": a.tool, "agent": a.agent, "args": a.args} for a in saved]
+            pending = [{"tool": a.tool, "agent": a.agent, "args": a.args, "created_at": a.created_at} for a in saved]
             if pending:
                 run.status = RunStatus.AWAITING_APPROVAL
                 action_name = "agent_run.awaiting_approval"
@@ -1142,11 +1142,12 @@ async def _notify(session: Any, run: AgentRun, pending: list[dict], speaker: str
     changes = len(pending) - len(checkpoints)
     if changes:
         await notifier.approvals_waiting(
-            project, run.id, title, changes, now, speaker, requester_id=run.requested_by_id,
+            project, run.id, title, changes, min(a["created_at"] for a in pending if a["tool"] != CHECKPOINT_TOOL),
+            speaker, requester_id=run.requested_by_id,
             managers_only=any(team_admin_approval(a["tool"], a.get("args") or {}) for a in pending),
         )
     if checkpoints and run.requested_by_id is not None:
-        notifier.checkpoint(project, run.requested_by_id, run.id, title, now, speaker)
+        notifier.checkpoint(project, run.requested_by_id, run.id, title, min(a["created_at"] for a in checkpoints), speaker)
     if not pending and run.requested_by_id is not None:
         outputs = await session.scalars(
             select(AgentRunOutput).where(AgentRunOutput.run_id == run.id, AgentRunOutput.schema_name == "finding")

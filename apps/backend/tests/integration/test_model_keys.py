@@ -146,7 +146,7 @@ async def test_provider_limits_are_recorded_only_on_the_requesters_key(world, db
         await db_client.put("/v1/me/model-keys/anthropic", json={"api_key": KEY}, headers=person.headers)
     agent_script.model = RateLimited.of("never")
     failed = (await db_client.post(f"{base}/agent/runs", json={"message": "hi"}, headers=ada.headers)).json()
-    assert failed["status"] == "failed" and "per-minute rate limit" in failed["error"]
+    assert failed["status"] == "failed" and failed["error_kind"] == "model_limit"
     async def key(person):
         return next(k for k in (await db_client.get("/v1/me/models", headers=person.headers)).json()["keys"] if k["provider"] == "anthropic")
     assert (await key(ada))["limit_reached_at"] and (await key(cat))["limit_reached_at"] is None
