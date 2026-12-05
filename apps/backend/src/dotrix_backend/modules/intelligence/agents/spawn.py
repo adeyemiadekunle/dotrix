@@ -13,7 +13,11 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
 
 from dotrix_backend.core.errors import DomainError
-from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import (
+    CodingLocation,
+    CodingRun,
+    CodingRunStatus,
+)
 from dotrix_backend.modules.execution.coding.planning import escalation_for
 from dotrix_backend.modules.execution.coding.schemas import CodingRunCreate, StandaloneCodingCreate
 from dotrix_backend.modules.execution.coding.service import CodingService
@@ -23,11 +27,10 @@ from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 from dotrix_backend.modules.planning.issues.service import IssueService
 from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
-from .models import AgentRun, WorkMode
+from .models import WorkMode
 
 if TYPE_CHECKING:
     from .work_modes import ModeContext
@@ -70,6 +73,7 @@ class SpawnCoding(BaseModel):
         pattern=r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$",
         description="Optional base branch for standalone coding runs",
     )
+    location: CodingLocation | None = Field(default=None, description="Use local or cloud only when the person asks for it")
     context_refs: list[SpawnContextRef] = Field(default_factory=list, max_length=8)
     idempotency_key: str | None = Field(default=None, max_length=96)
 
@@ -117,12 +121,16 @@ def _clean_doc_path(raw: str) -> str:
 def _idempotency_key_for(run_id: uuid.UUID, ask: SpawnCoding, call_id: str | None) -> str:
     raw = (ask.idempotency_key or "").strip() or (call_id or "").strip()
     if not raw:
-        raw = hashlib.sha256(json.dumps(ask.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()[:24]
+        # Preserve the pre-location fingerprint for old calls and their retries.
+        payload = ask.model_dump(mode="json")
+        if ask.location is None:
+            payload.pop("location")
+        raw = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
     return f"spawn:{run_id}:{raw}"[:128]
 
 
 def _read_dict(run_id: uuid.UUID, session_id: uuid.UUID, issue_key: str, status: CodingRunStatus | str, *,
-               escalation: str | None, deduplicated: bool) -> dict[str, Any]:
+               escalation: str | None, deduplicated: bool, location: CodingLocation) -> dict[str, Any]:
     status_val = status.value if isinstance(status, CodingRunStatus) else str(status)
     waiting = status_val == CodingRunStatus.AWAITING_APPROVAL.value
     return {
@@ -133,36 +141,37 @@ def _read_dict(run_id: uuid.UUID, session_id: uuid.UUID, issue_key: str, status:
         "escalation": escalation,
         "awaiting_approval": waiting,
         "deduplicated": deduplicated,
+        "location": location.value,
         "said": (
-            "Approve and start Kai from the approval notification in Inbox or the project conversation"
-            if waiting
-            else "Kai has started (your approval mode lets it start at once); progress and PR links appear inline"
+            f"Approve and start Kai ({location.value}) from Inbox or the project conversation"
+            if waiting else f"Kai's {location.value} handoff is {status_val}; progress and PR links appear inline"
         ),
     }
 
 
 async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | None = None) -> dict[str, Any]:
     """Server-validated Nova -> Kai handoff with deduplication, context validation, and permission intersection."""
-    from .work_modes import _NO_JOBS
+    from .work_modes import (
+        _NO_JOBS,
+        handoff_approval,
+        handoff_location,
+        locked_handoff_origin,
+        owns_handoff,
+    )
 
     if ctx.settings is None:
         return {"error": "Coding is not configured on this server"}
 
     async with ctx.session_factory() as session:
-        origin = await session.scalar(
-            select(AgentRun).where(
-                AgentRun.workspace_id == ctx.workspace_id,
-                AgentRun.project_id == ctx.project_id,
-                AgentRun.thread_id == ctx.thread_id,
-                AgentRun.id == ctx.run_id,
-            )
-        )
+        project = await ProjectRepository(session).get(ctx.workspace_id, ctx.project_id, for_update=True)
+        origin = await locked_handoff_origin(session, ctx)
         if origin is None or origin.parent_run_id is not None or origin.source in ("specialist", "coding_outcome"):
             return {"error": "Only Nova's root conversation turn may spawn Kai; child runs cannot spawn sub-runs"}
         if origin.work_mode not in (None, WorkMode.BUILD):
             return {"error": "Switch the conversation to Build mode before spawning Kai"}
 
-        project = await ProjectRepository(session).get(ctx.workspace_id, ctx.project_id)
+        if not owns_handoff(origin, ctx):
+            return {"error": "The Nova turn no longer owns this coding handoff"}
         member = (
             await MembershipRepository(session).get(ctx.workspace_id, ctx.instructed_by_id)
             if ctx.instructed_by_id
@@ -188,6 +197,7 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
                 existing.session_id,
                 existing.issue_key,
                 existing.status,
+                location=existing.location,
                 escalation=escalation_for(existing),
                 deduplicated=True,
             )
@@ -250,17 +260,17 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
             note_parts.append(f"{_REF_HEADER}\n" + "\n".join(excerpt_blocks))
         scoped_note = "\n\n".join(note_parts)[:_MAX_NOTE_CHARS]
 
-        approval = ctx.approval if ctx.jobs is not None else None
-        first_mode = ApprovalMode.AUTO if approval is ApprovalMode.AUTO else ApprovalMode.MANUAL
         access = ProjectAccess(project, member)
         service = CodingService(session, ctx.settings, ctx.jobs or _NO_JOBS, github=ctx.github)
 
         try:
+            location = await handoff_location(service, access, ask.location)
+            first_mode = handoff_approval(ctx, location)
             if ask.issue_key:
                 run = await service.start(
                     access,
                     ask.issue_key,
-                    CodingRunCreate(note=scoped_note, approval_mode=first_mode),
+                    CodingRunCreate(note=scoped_note, approval_mode=first_mode, location=location),
                     thread_id=ctx.thread_id,
                     plan_id=origin.selected_plan_id,
                     origin_run_id=ctx.run_id,
@@ -273,6 +283,7 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
                     StandaloneCodingCreate(
                         note=scoped_note,
                         approval_mode=first_mode,
+                        location=location,
                         base_branch=ask.base_branch,
                         thread_id=ctx.thread_id,
                     ),
@@ -313,5 +324,6 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
         run.issue_key,
         run.status,
         escalation=run.escalation,
+        location=location,
         deduplicated=False,
     )

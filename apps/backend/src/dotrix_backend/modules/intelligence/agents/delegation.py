@@ -386,6 +386,13 @@ class DelegationService:
         ids = []
         released_sessions: set[uuid.UUID] = set()
         async with self.sessions() as session:
+            project_id = await session.scalar(select(AgentRun.project_id).where(
+                AgentRun.workspace_id == workspace_id, AgentRun.id == parent_id,
+            ))
+            if project_id is not None:
+                # Match handoff admission's project → parent order. The cancellation
+                # audit also references the project, so taking its lock later can deadlock.
+                await ProjectRepository(session).get(workspace_id, project_id, for_update=True)
             runs = list(await session.scalars(select(AgentRun).where(
                 AgentRun.workspace_id == workspace_id,
                 (AgentRun.id == parent_id) | (AgentRun.parent_run_id == parent_id)

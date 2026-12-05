@@ -16,7 +16,7 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from langchain_core.tools import InjectedToolCallId, StructuredTool, tool
 from pydantic import BaseModel, Field
@@ -26,6 +26,7 @@ from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import DomainError
 from dotrix_backend.core.settings import Settings
+from dotrix_backend.modules.execution.coding.models import CodingLocation
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp
@@ -36,7 +37,10 @@ from dotrix_backend.modules.workspace.workspaces.permissions import Permission, 
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.planning import ExecutionSpec
 
-from .models import AgentRun, ConversationPlan, WorkMode
+from .models import AgentRun, ConversationPlan, RunStatus, WorkMode
+
+if TYPE_CHECKING:
+    from dotrix_backend.modules.execution.coding.service import CodingService
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +61,10 @@ class ModeContext:
     thread_id: uuid.UUID
     run_id: uuid.UUID
     instructed_by_id: uuid.UUID | None
-    approval: ApprovalMode | None = None  # the run's approval mode: Kai starts at once when it goes through
+    approval: ApprovalMode | None = None  # the parent run's approval mode; cloud delegation has its own approval
     jobs: Any = None  # where a coding run that starts at once goes (None: it waits for an approval)
     github: GitHubApp | None = None
+    lease_token: int | None = None  # the worker attempt holding the Nova turn
 
 
 class PlanTask(BaseModel):
@@ -78,6 +83,7 @@ class SavePlan(BaseModel):
 
 
 class StartCoding(BaseModel):
+    location: CodingLocation | None = Field(default=None, description="Use local or cloud only when the person asks for it")
     issue_key: str = Field(max_length=24, description="The issue Kai works on, e.g. KUN-12")
     note: str | None = Field(default=None, max_length=2000,
                              description="What to tell Kai beyond the issue: the plan task, constraints")
@@ -100,6 +106,7 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             objective: str = "",
             issue_key: str | None = None,
             base_branch: str | None = None,
+            location: CodingLocation | None = None,
             context_refs: list[Any] | None = None,
             idempotency_key: str | None = None,
             tool_call_id: Annotated[str | None, InjectedToolCallId] = None,
@@ -107,13 +114,14 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             """Spawn Kai to carry out an approved coding objective (standalone or on an issue).
 
             Prefer this when briefing Kai with validated context references (`issue` or `/dotrix/` `document`)
-            or starting repo-first work without pre-creating an issue. Waits for Inbox approval unless Auto.
+            or starting repo-first work without pre-creating an issue. Cloud always waits for approval.
             """
             ask = SpawnCoding(
                 agent=agent,  # type: ignore[arg-type]
                 objective=objective,
                 issue_key=issue_key,
                 base_branch=base_branch,
+                location=location,
                 context_refs=context_refs or [],
                 idempotency_key=idempotency_key,
             )
@@ -123,7 +131,7 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             StructuredTool.from_function(
                 coroutine=lambda **kw: _start_coding(ctx, StartCoding(**kw)), name="start_coding", args_schema=StartCoding,
                 description="Ask Kai, the coding agent, to code an issue: a coding run that waits for a person's approval, "
-                            "or starts at once when the conversation runs in Auto.",
+                            "or starts locally at once in Auto. Cloud always waits for approval.",
             ),
             spawn_coding_tool,
         ]
@@ -177,6 +185,41 @@ async def _save_plan(ctx: ModeContext, plan: SavePlan) -> dict[str, Any]:
     return {"saved": f"Plan version {row.version}", "version": row.version}
 
 
+async def locked_handoff_origin(session: AsyncSession, ctx: ModeContext) -> AgentRun | None:
+    # Callers lock the project first, as the delegation scheduler does. Cancellation
+    # takes the same parent row lock before selecting children.
+    return await session.scalar(select(AgentRun).where(
+        AgentRun.workspace_id == ctx.workspace_id, AgentRun.project_id == ctx.project_id,
+        AgentRun.thread_id == ctx.thread_id, AgentRun.id == ctx.run_id,
+    ).with_for_update())
+
+
+def owns_handoff(origin: AgentRun, ctx: ModeContext) -> bool:
+    return bool(
+        ctx.lease_token is not None and ctx.lease_token > 0
+        and origin.requested_by_id == ctx.instructed_by_id
+        and origin.status is RunStatus.RUNNING and origin.lease_token == ctx.lease_token
+        and origin.lease_expires_at is not None and origin.lease_expires_at > datetime.now(UTC)
+    )
+
+
+async def handoff_location(
+    service: CodingService, access: ProjectAccess, requested: CodingLocation | None,
+) -> CodingLocation:
+    if requested is not None:
+        return requested
+    runner, reason = await service.local_availability(access.project, access.member.user_id)
+    # If the local runner isn't ready, only prepare a cloud *proposal*. Its required
+    # approval below is separate from the user's general conversational Auto mode.
+    return CodingLocation.LOCAL if runner is not None and reason is None else CodingLocation.CLOUD
+
+
+def handoff_approval(ctx: ModeContext, location: CodingLocation) -> ApprovalMode:
+    if location is CodingLocation.LOCAL and ctx.jobs is not None and ctx.approval is ApprovalMode.AUTO:
+        return ApprovalMode.AUTO
+    return ApprovalMode.MANUAL
+
+
 async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
     from dotrix_backend.modules.execution.coding.brief import with_task
     from dotrix_backend.modules.execution.coding.models import (
@@ -189,7 +232,7 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
 
     assert ctx.settings is not None
     async with ctx.session_factory() as session:
-        project = await ProjectRepository(session).get(ctx.workspace_id, ctx.project_id)
+        project = await ProjectRepository(session).get(ctx.workspace_id, ctx.project_id, for_update=True)
         member = await MembershipRepository(session).get(ctx.workspace_id, ctx.instructed_by_id) \
             if ctx.instructed_by_id else None
         # Checked now, not when the message was sent: they may have lost the project meanwhile.
@@ -197,13 +240,12 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
             return {"error": "The project or the person who asked is gone"}
         if not can(member, Permission.INSTRUCT_CODING_AGENT):
             return {"error": "The person you're working for can't instruct Kai; say so, and suggest who can"}
-        plan_id = await session.scalar(select(AgentRun.selected_plan_id).where(
-            AgentRun.workspace_id == ctx.workspace_id, AgentRun.project_id == ctx.project_id,
-            AgentRun.thread_id == ctx.thread_id, AgentRun.id == ctx.run_id,
-            AgentRun.requested_by_id == ctx.instructed_by_id,
-        ))
+        origin = await locked_handoff_origin(session, ctx)
+        if origin is None or not owns_handoff(origin, ctx) or origin.parent_run_id is not None or not codes(origin.work_mode):
+            return {"error": "The Nova turn no longer owns this coding handoff"}
+        plan_id = origin.selected_plan_id
+        access = ProjectAccess(project, member)
         try:
-            approval = ctx.approval if ctx.jobs is not None else None
             service = CodingService(session, ctx.settings, ctx.jobs or _NO_JOBS, github=ctx.github)
             previous = await session.scalar(select(CodingRun).outerjoin(CodingSession, CodingSession.id == CodingRun.session_id).where(
                 CodingRun.workspace_id == ctx.workspace_id, CodingRun.project_id == ctx.project_id,
@@ -212,6 +254,8 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
                 CodingSession.archived_at.is_(None),
             ).order_by(CodingRun.created_at.desc()).limit(1).with_for_update(of=CodingRun))
             if previous and previous.status.value in {"awaiting_approval", "queued", "running", "changes_ready", "recovery_required"}:
+                if ask.location is not None and previous.location != ask.location:
+                    return {"error": "Kai already has an active turn in another environment; stop it before switching"}
                 if previous.plan_id != plan_id:
                     return {"error": "Kai already has a turn for a different plan; finish or stop it before changing plans"}
                 note = (ask.note or "").strip()
@@ -236,15 +280,19 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
                 return {"coding_run_id": str(previous.id), "issue_key": previous.issue_key,
                         "status": previous.status.value, "said": "Kai already has this handoff; approve it in Inbox if it is waiting"}
             if previous:
-                run = await service.follow_up(ProjectAccess(project, member), previous.session_id,
-                    CodingFollowUp(message=ask.note or "Continue the instructed work on this issue", approval_mode=approval),
+                location = ask.location or previous.location
+                approval = (ctx.approval or ApprovalMode.MANUAL) if (
+                    location is CodingLocation.LOCAL and ctx.jobs is not None
+                ) else ApprovalMode.MANUAL
+                run = await service.follow_up(access, previous.session_id,
+                    CodingFollowUp(message=ask.note or "Continue the instructed work on this issue",
+                                   location=location, approval_mode=approval),
                     origin_run_id=ctx.run_id, plan_id=plan_id)
             else:
-                # Nova wrote this brief, not the person: it waits for them to read and approve it, unless
-                # the conversation runs in Auto (capped by the workspace and the person's own limits).
-                first = ApprovalMode.AUTO if approval is ApprovalMode.AUTO else ApprovalMode.MANUAL
+                location = await handoff_location(service, access, ask.location)
                 run = await service.start(
-                    ProjectAccess(project, member), ask.issue_key, CodingRunCreate(note=ask.note, approval_mode=first),
+                    access, ask.issue_key,
+                    CodingRunCreate(note=ask.note, location=location, approval_mode=handoff_approval(ctx, location)),
                     thread_id=ctx.thread_id, plan_id=plan_id, origin_run_id=ctx.run_id,
                 )
         except DomainError as exc:  # not available here, busy, no such issue, ...
@@ -257,8 +305,8 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
         )
         await session.commit()
     waiting = run.status.value == "awaiting_approval"
-    return {"coding_run_id": str(run.id), "issue_key": run.issue_key, "status": run.status.value,
-            "said": "Approve and start Kai from the approval notification in Inbox" if waiting
+    return {"coding_run_id": str(run.id), "issue_key": run.issue_key, "status": run.status.value, "location": location.value,
+            "said": f"Approve and start Kai ({location.value}) from the approval notification in Inbox" if waiting
             else "Kai has started (your approval mode lets it start at once); the PR is where it's reviewed"}
 
 

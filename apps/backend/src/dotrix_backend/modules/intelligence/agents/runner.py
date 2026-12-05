@@ -774,7 +774,7 @@ class AgentRunner:
                     script_calls=_script_activity(recording),
                     mode_context=None if (child or briefing) else ModeContext(
                         self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
-                        approval=approval, jobs=self.jobs, github=self.github,
+                        approval=approval, jobs=self.jobs, github=self.github, lease_token=token,
                     ),
                     extra_tools=extra_tools,
                     result_sink=save_fx_output,  # type: ignore[arg-type]
@@ -840,13 +840,13 @@ class AgentRunner:
                 coding=codes(work_mode),  # only Build engages Kai
                 mode_context=ModeContext(
                     self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
-                    approval=approval, jobs=self.jobs, github=self.github,
+                    approval=approval, jobs=self.jobs, github=self.github, lease_token=token,
                 ) if work_mode == "build" and not child and not read_only_run else None,
             )
             read_tools, pm_write_tools, _ = build_board_tools(board_context)
             mode_tools = lead_tools(work_mode, ModeContext(
                 self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
-                approval=approval, jobs=self.jobs, github=self.github,
+                approval=approval, jobs=self.jobs, github=self.github, lease_token=token,
             ))
             if read_only_run or child:
                 mode_tools = []
