@@ -202,10 +202,7 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
             )}
             {liveSession && project && !project.repo && !allowed("projects:manage") && <p className="faint">Ask a project admin to connect a repository.</p>}
             {liveSession && project && !project.repo && ws && allowed("projects:manage") && (
-              <a
-                className="btn btn-secondary"
-                href={`/onboarding?${new URLSearchParams({ workspace: ws, project: project.id, mode: "project", step: "github" })}`}
-              >
+              <a className="btn btn-secondary" href={`/w/${live.ws?.slug}/p/${project.key}/overview?repository=1`}>
                 <Ic n="github" s={16} /> Connect repository
               </a>
             )}

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Project } from "../../../data/types";
 import { ProjectConversation } from "./ProjectConversation";
 
+let mockSearch = "thread=thread-1";
+let mockThreadError = false;
 const mockEscalations: Array<{ run_id: string; escalation: string }> = [];
 
 vi.mock("@/lib/agent", () => ({
@@ -14,18 +16,33 @@ vi.mock("@/lib/agent", () => ({
   ],
   modelName: (id: string) => id,
   useModels: () => ({ data: [] }),
+  useProjectSuggestions: () => ({ data: { prompts: [] } }),
   useSendMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useWorkspaceThreads: () => ({
-    data: [
-      {
-        thread_id: "thread-1",
-        project_id: "proj-1",
-        title: "Primary project thread",
-        waiting: false,
-        updated_at: "2026-12-04T08:00:00Z",
-      },
-    ],
+    data: mockThreadError
+      ? undefined
+      : [
+          {
+            thread_id: "thread-2",
+            project_id: "proj-1",
+            title: "Recently active history",
+            is_primary: false,
+            can_resume: true,
+            waiting: false,
+            updated_at: "2026-12-05T08:00:00Z",
+          },
+          {
+            thread_id: "thread-1",
+            is_primary: true,
+            can_resume: true,
+            project_id: "proj-1",
+            title: "Primary project thread",
+            waiting: false,
+            updated_at: "2026-12-04T08:00:00Z",
+          },
+        ],
     isLoading: false,
+    isError: mockThreadError,
   }),
   useThreadUnifiedRuns: () => ({
     data: {
@@ -42,6 +59,7 @@ vi.mock("@/lib/coding", () => ({
 
 vi.mock("../../../core/can", () => ({
   defaultApproval: () => "manual",
+  allowed: () => true,
 }));
 
 vi.mock("../../../core/desktop", () => ({
@@ -50,8 +68,10 @@ vi.mock("../../../core/desktop", () => ({
 
 vi.mock("../../../core/nav", () => ({
   go: vi.fn(),
-  useRoute: () => ({ search: new URLSearchParams("thread=thread-1") }),
+  useRoute: () => ({ search: new URLSearchParams(mockSearch) }),
 }));
+
+vi.mock("../../../data/lists", () => ({ useAgents: () => ({ items: [] }) }));
 
 vi.mock("../../../data/live", () => ({
   live: { ws: { id: "ws-1", permissions: ["agents:chat"] } },
@@ -59,7 +79,8 @@ vi.mock("../../../data/live", () => ({
 }));
 
 vi.mock("../../coding", () => ({
-  CODING_VIEWS: [],
+  CODING_VIEWS: [{ id: "changes" }],
+  CodePaneAside: ({ children }: { children: React.ReactNode }) => <aside>{children}</aside>,
   CodingPanes: () => null,
   EmbeddedCodingRunCard: () => null,
   InlineCodingLauncher: () => null,
@@ -71,7 +92,12 @@ vi.mock("../../coding", () => ({
 
 vi.mock("./ConversationView", () => ({
   ConversationComposer: () => null,
-  ConversationView: ({ headerExtra }: { headerExtra?: React.ReactNode }) => <div data-testid="conv-view">{headerExtra}</div>,
+  ConversationView: ({ id, headerExtra, participantsControl }: { id: string; headerExtra?: React.ReactNode; participantsControl?: React.ReactNode }) => (
+    <div data-thread={id}>
+      {headerExtra}
+      {participantsControl}
+    </div>
+  ),
   DemoConversation: () => null,
 }));
 
@@ -97,5 +123,54 @@ describe("ProjectConversation unified escalations", () => {
     expect(html).toContain("unified-escalation-badge");
     expect(html).toContain("2 need attention");
     expect(html).not.toMatch(/claude-code|codex|opencode|\bfx\b/i);
+  });
+});
+
+describe("ProjectConversation primary selection", () => {
+  it("uses the server-selected home instead of the most recently active history", () => {
+    mockSearch = "";
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).toContain('data-thread="thread-1"');
+      expect(html).toContain("New chat");
+    } finally {
+      mockSearch = "thread=thread-1";
+    }
+  });
+
+  it("honors an explicit history link without replacing the primary", () => {
+    mockSearch = "thread=thread-2";
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).toContain('data-thread="thread-2"');
+      expect(html).toContain("New chat");
+    } finally {
+      mockSearch = "thread=thread-1";
+    }
+  });
+
+  it("opens a fresh draft when New chat is requested", () => {
+    mockSearch = "thread=new";
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).not.toContain('data-thread="thread-1"');
+      expect(html).toContain("Brief Nova on Unified");
+      expect(html).toContain("Chat history");
+    } finally {
+      mockSearch = "thread=thread-1";
+    }
+  });
+
+  it("does not offer to create a default thread when loading fails", () => {
+    mockSearch = "";
+    mockThreadError = true;
+    try {
+      const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
+      expect(html).toContain("Couldn’t load the project conversation.");
+      expect(html).not.toContain("Brief Nova on");
+    } finally {
+      mockSearch = "thread=thread-1";
+      mockThreadError = false;
+    }
   });
 });

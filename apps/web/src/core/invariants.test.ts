@@ -100,7 +100,7 @@ describe("frontend invariants & property tests", () => {
     expect(routeOf("/login").route).toBe("notfound");
     expect(routeOf("/w/dotrix").route).toBe("home");
     expect(routeOf("/w/dotrix/p/WEB/board")).toEqual({ route: "project", params: { id: "WEB", tab: "board" } });
-    expect(routeOf("/w/dotrix/p/WEB")).toEqual({ route: "project", params: { id: "WEB", tab: "board" } });
+    expect(routeOf("/w/dotrix/p/WEB")).toEqual({ route: "project", params: { id: "WEB", tab: "conversation" } });
     expect(routeOf("/w/dotrix/settings/sandbox")).toEqual({ route: "settings", params: { sec: "sandbox" } });
     expect(routeOf("/w/dotrix/codes")).toEqual({ route: "codes", params: {} });
   });

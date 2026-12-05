@@ -1,42 +1,21 @@
-// dotrix's workspace Chat: conversations grouped by project (and "General"),
-// a new chat with project, agent, and model; replies with what the agent did
-// and the changes it proposes; and embedded coding run cards linked to Code.
-// URL: ?thread=ID&project=KEY (or &across=1), ?project=KEY (new chat), ?q=, ?agent=. Older ?session= and ?tab=coding links open in Codes.
-import { useEffect, useMemo, useState } from "react";
+// Legacy Chat links: project threads open in project Chat, while general threads remain readable.
+import { useEffect } from "react";
 import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
-import { SelectField } from "@dotrix/ui/components/select";
 
-import { WORK_MODES, modelName, useModels, useSendMessage, useWorkspaceThreads, type AgentId, type ApprovalMode, type WorkMode } from "@/lib/agent";
+import { useWorkspaceThreads } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
-import { useCrossConversations, useSendCross } from "@/lib/conversations";
-import { defaultApproval } from "../core/can";
-import { Ic } from "../core/icons";
+import { useCrossConversations } from "@/lib/conversations";
 import { go, useRoute } from "../core/nav";
-import { ago, greeting } from "../core/utils";
-import { useProjects } from "../data/lists";
+import { ago } from "../core/utils";
 import { isLive, live } from "../data/live";
-import { D, S, canSee, me, proj, projByKey, render } from "../data/store";
-import { ConversationComposer, ConversationView, DemoConversation } from "../features/chat";
-import { SAMPLE_COMPOSER_MODELS } from "../features/coding";
+import { D, S, proj, projByKey, render } from "../data/store";
+import { ConversationView, DemoConversation } from "../features/chat";
 import { Pending, SessionTabs, copyText } from "../shared/conversation";
-import { PIcon } from "../ui/helpers";
 
 const WAITING: CodingSession["status"][] = ["awaiting_approval", "changes_ready"];
 const MISSING_THREAD = "This conversation isn't here: it was deleted, or isn't one you can see.";
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
 const wsId = () => live.ws?.id;
-
-const SUGGESTIONS = [
-  ["sparkles", "Summarise the project"],
-  ["history", "What changed since yesterday?"],
-  ["compass", "What should we build next?"],
-  ["list-tree", "Turn the requirements into stories"],
-];
-const ACROSS = [
-  ["sparkles", "Help me explore an idea"],
-  ["message-circle", "Help me think through a question"],
-];
 
 function open(search: string) {
   go("chat", {}, { search });
@@ -123,123 +102,6 @@ function ThreadRow({ row, on, onPick }: { row: Row; on: boolean; onPick: () => v
   );
 }
 
-function NewChat({
-  projectKey,
-  across,
-  q,
-  agent0,
-  mode0,
-}: {
-  projectKey: string | null;
-  across: boolean;
-  q: string;
-  agent0: string | null;
-  mode0: string | null;
-}) {
-  const ws = wsId();
-  const ps = useProjects().items.filter((p) => canSee(p) && (p.status !== "complete" || p.key === projectKey));
-  const [pid, setPid] = useState<string>(across ? "" : (projByKey(projectKey ?? "")?.id ?? ""));
-  const [agent, setAgent] = useState(agent0 ?? "auto");
-  const models = useModels(ws).data ?? [];
-  const [chosen, setModel] = useState<string | null>(null);
-  const [mode, setMode] = useState<WorkMode>(mode0 === "plan" ? "plan" : "discuss");
-  const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
-  const scope = useMemo(() => (ws && pid ? { workspaceId: ws, projectId: pid } : undefined), [ws, pid]);
-  const liveChat = isLive();
-  const modelOptions = liveChat
-    ? models.map((item): [string, string] => [item.id, modelName(item.id, item.name)])
-    : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
-  const model = modelOptions.find(([id]) => id === chosen)?.[0] ?? modelOptions[0]?.[0] ?? "";
-  const send = useSendMessage(scope);
-  const sendCross = useSendCross(ws);
-  const start = (text: string, a: string) => {
-    if (!liveChat) return;
-    const body = { agent: a as AgentId, model: model || null };
-    const started = pid
-      ? send
-          .mutateAsync({ message: text, threadId: null, ...body, workMode: mode, approvalMode: approval })
-          .then((run) => `thread=${run.thread_id}&project=${proj(pid)?.key}`)
-      : sendCross.mutateAsync({ message: text, thread_id: null, project_ids: [], ...body }).then((run) => `thread=${run.thread_id}&across=1`);
-    started.then(open, () => {});
-  };
-  const sugg = pid ? SUGGESTIONS : ACROSS;
-  return (
-    <div className="conv new-conversation">
-      <div className="ns">
-        <div className="ns-mid">
-          <h2 className="ns-title">
-            {greeting()}, {me()?.name.split(" ")[0]}
-          </h2>
-          <div className="ns-source">
-            <div className="ns-field">
-              <SelectField
-                aria-label="Chat context"
-                className="w-full"
-                value={pid}
-                onValueChange={(value) => {
-                  setPid(value);
-                }}
-                options={[
-                  { value: "", label: "General", icon: <Ic n="layers" s={14} /> },
-                  ...ps.map((p) => ({
-                    value: p.id,
-                    label: p.name,
-                    icon: <PIcon p={p} s={14} />,
-                  })),
-                ]}
-              />
-            </div>
-          </div>
-        </div>
-        <div className="ns-bottom">
-          <Suggestions
-            className="mb-3 justify-center"
-            items={sugg.map(([i, s]) => ({
-              key: s!,
-              value: s!,
-              content: (
-                <>
-                  <Ic n={i!} s={13} />
-                  {s}
-                </>
-              ),
-            }))}
-            onSelect={(value) => start(value, agent)}
-          />
-          <ConversationComposer
-            key={q}
-            placeholder={pid ? `Ask anything about ${ps.find((p) => p.id === pid)?.name ?? "this project"}` : "Ask Nova anything"}
-            agent={agent}
-            setAgent={setAgent}
-            model={model}
-            setModel={setModel}
-            models={modelOptions}
-            context={pid}
-            contexts={[...ps.map((p): [string, string] => [p.id, p.name]), ["", "General"]]}
-            setContext={(value) => {
-              setPid(value);
-            }}
-            mode={mode}
-            setMode={setMode}
-            modeOptions={WORK_MODES}
-            approval={approval}
-            setApproval={setApproval}
-            onSend={start}
-            autoFocus={Boolean(q)}
-            draftOnly={!liveChat}
-            initial={q}
-          />
-          {!liveChat && (
-            <p className="ns-sample-note faint">
-              Sample preview · <a href="/login">Sign in to work with Nova.</a>
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /** Older links to a coding session or a new one (`?session=`, `?tab=coding`) open in Codes. */
 function ToCoding({ search }: { search: URLSearchParams }) {
   const query = new URLSearchParams(search);
@@ -267,6 +129,17 @@ function Conversations({ search }: { search: URLSearchParams }) {
   const { rows, loaded, failed, retry } = useRows(ws);
   const allSessions = useCodingSessions(ws).data ?? [];
   const row = rows.find((r) => r.id === threadId);
+  const projectTarget = row?.projectKey ?? (projectKey && projByKey(projectKey)?.key) ?? null;
+  const projectQuery = new URLSearchParams(search);
+  projectQuery.delete("project");
+  projectQuery.delete("new");
+  projectQuery.delete("across");
+  const targetSearch = projectQuery.toString();
+  useEffect(() => {
+    if (projectTarget) go("project", { id: projectTarget }, { search: targetSearch, replace: true });
+  }, [projectTarget, targetSearch]);
+  if (projectTarget) return null;
+
   // A conversation just started isn't listed yet: its address says where it is.
   const thread =
     threadId && (row || across || projectKey)
@@ -282,7 +155,6 @@ function Conversations({ search }: { search: URLSearchParams }) {
         area="chat"
         activeId={threadId}
         tabs={threads.map((r) => ({ id: r.id, title: r.title, waiting: r.waiting, onSelect: () => open(threadSearch(r)) }))}
-        onNew={() => open("new=1")}
         copyLink={() => copyText(location.href)}
         query={S.ui.chatQ}
         setQuery={(next) => ((S.ui.chatQ = next), render())}
@@ -302,21 +174,14 @@ function Conversations({ search }: { search: URLSearchParams }) {
           <DemoConversation key={threadId} id={threadId} />
         ) : threadId ? (
           thread ? (
-            <ConversationView key={thread.id} id={thread.id} projectId={thread.projectId} />
+            <ConversationView key={thread.id} id={thread.id} projectId={thread.projectId} readOnly />
           ) : failed ? (
             <Pending text="The conversation couldn't be loaded." onRetry={retry} />
           ) : (
             <Pending text={loaded ? MISSING_THREAD : "Loading the conversation…"} loading={!loaded} />
           )
         ) : (
-          <NewChat
-            key={`${projectKey}-${across}-${search.get("q")}`}
-            projectKey={projectKey}
-            across={across}
-            q={search.get("q") ?? ""}
-            agent0={search.get("agent")}
-            mode0={search.get("mode")}
-          />
+          <Pending text="Past conversations. Open a project to brief Nova." back={["Open projects", () => go("projects")]} />
         )}
       </section>
     </div>

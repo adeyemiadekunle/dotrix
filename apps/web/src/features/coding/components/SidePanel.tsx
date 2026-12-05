@@ -392,6 +392,8 @@ export function CodingPanes({
   active,
   views,
   items,
+  linkSearch,
+  emptyMessage = "Kai’s work will appear here once it starts in this chat.",
   onAdd,
   onSelect,
   onOpen,
@@ -401,10 +403,12 @@ export function CodingPanes({
   fixLabel,
 }: {
   scope: Scope | undefined;
-  cs: CodingSession;
+  cs: CodingSession | null;
   active: CodingPaneId | null;
   views: CodingPaneId[];
   items: typeof CODING_VIEWS;
+  linkSearch?: URLSearchParams;
+  emptyMessage?: string;
   onAdd: (view: CodingView) => void;
   onSelect: (view: CodingPaneId) => void;
   onOpen: (view: CodingView, extra?: Record<string, string>) => void;
@@ -452,7 +456,7 @@ export function CodingPanes({
         onExpand={() => setExpanded((current) => !current)}
       >
         {views
-          .filter((id) => id === active || codingPaneType(id) === "browser")
+          .filter((id) => id === active || (cs && codingPaneType(id) === "browser"))
           .map((id) => {
             const view = codingPaneType(id);
             return (
@@ -465,8 +469,13 @@ export function CodingPanes({
                 id={`${panelId}-panel-${id}`}
                 aria-labelledby={`${panelId}-tab-${id}`}
               >
-                {view === "browser" ? (
+                {!cs ? (
+                  <div className="side-panel-body">
+                    <p className="muted">{emptyMessage}</p>
+                  </div>
+                ) : view === "browser" ? (
                   <BrowserPane
+                    key={cs.session_id}
                     sessionId={cs.session_id}
                     primary={id === "browser"}
                     visible={id === active}
@@ -477,9 +486,11 @@ export function CodingPanes({
                   />
                 ) : (
                   <CodingPanel
+                    key={cs.session_id}
                     scope={scope}
                     cs={cs}
                     view={view}
+                    linkSearch={linkSearch}
                     onView={(next, extra) => onOpen(next, extra)}
                     onClose={() => onClose(id)}
                     onAskFix={onAskFix}
@@ -572,6 +583,7 @@ function CodingPanel({
   scope,
   cs,
   view,
+  linkSearch,
   onView,
   onClose,
   onAskFix,
@@ -585,6 +597,7 @@ function CodingPanel({
   scope: Scope | undefined;
   cs: CodingSession;
   view: Exclude<CodingView, "browser">;
+  linkSearch?: URLSearchParams;
   onView: (view: CodingView, extra?: Record<string, string>) => void;
   onClose: () => void;
   onAskFix?: (message: string) => void;
@@ -595,7 +608,8 @@ function CodingPanel({
   onExpand?: () => void;
   onCloseAll?: () => void;
 }) {
-  const query = useRoute().search;
+  const routeSearch = useRoute().search;
+  const query = linkSearch ?? routeSearch;
   const queryTurn = query.get("turn");
   const { turnsQuery, turns, turn, setPicked, diff, files } = useTurn(scope, cs, queryTurn);
   // A link that names a turn (a file path in the transcript, a review reference) picks it.

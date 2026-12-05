@@ -10526,6 +10526,95 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-suggestions": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List Chat Suggestions",
+        "description": "Read this person's recent Nova suggestions for the project without starting a model.",
+        "operationId": "list_chat_suggestions",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runtime-options": {
       "get": {
         "tags": [
@@ -10621,7 +10710,7 @@
           "agents"
         ],
         "summary": "Create Run",
-        "description": "Send a message to the project's agents: `agent` picks who answers (`auto`, the Project\nManager with the specialists it needs, or one specialist, who leads and may ask the others).\nIt runs in the background: poll the run until `status` is `completed`, `failed`, or\n`awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write\npauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its\n`model` from its requester's connected providers. A conversation keeps that model\n(409 `model_locked` for a different model on follow-up). A model outside the requester's\navailable choices returns 422 `model_not_available`.",
+        "description": "Send a message to the project's agents: `agent` picks who answers (`auto`, the Project\nManager with the specialists it needs, or one specialist, who leads and may ask the others).\nIt runs in the background: poll the run until `status` is `completed`, `failed`, or\n`awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write\npauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select\na new `model` on a follow-up; legacy conversations retain their model. A model outside the\nrequester's available choices returns 422 `model_not_available`.",
         "operationId": "create_run",
         "security": [
           {
@@ -11570,6 +11659,16 @@
               "minimum": 1,
               "default": 200,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "trace_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Trace Only"
             }
           }
         ],
@@ -14378,7 +14477,7 @@
           "agents"
         ],
         "summary": "List Workspace Threads",
-        "description": "The workspace's conversations with the agents, most recently active first, each with its\nproject, title, and whether it waits for a decision. Only projects you can see. Read one\nwith `GET .../projects/{project_id}/agent/runs?thread_id=`.",
+        "description": "The workspace's conversations with the agents, most recently active first, each with its\nproject, title, and whether it waits for a decision. A project-scoped list reserves the\nfirst slot for your primary conversation. Only projects you can see. Read one\nwith `GET .../projects/{project_id}/agent/runs?thread_id=`.",
         "operationId": "list_workspace_threads",
         "security": [
           {
@@ -30094,6 +30193,12 @@
             ],
             "title": "Reply"
           },
+          "has_trace": {
+            "type": "boolean",
+            "title": "Has Trace",
+            "description": "Whether this run has kept activity or thinking events",
+            "default": false
+          },
           "error": {
             "anyOf": [
               {
@@ -31894,6 +31999,25 @@
           "fx_providers"
         ],
         "title": "ChatRuntimeOptions"
+      },
+      "ChatSuggestions": {
+        "properties": {
+          "prompts": {
+            "items": {
+              "type": "string",
+              "maxLength": 160,
+              "minLength": 4
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Prompts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompts"
+        ],
+        "title": "ChatSuggestions"
       },
       "ChecklistItem": {
         "properties": {
@@ -42206,7 +42330,13 @@
               }
             ],
             "title": "Thread Id",
-            "description": "Continue a conversation. Omit to start a new thread."
+            "description": "Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread."
+          },
+          "new_thread": {
+            "type": "boolean",
+            "title": "New Thread",
+            "description": "Start a separate private Project Chat; do not include a thread ID",
+            "default": false
           },
           "agent": {
             "type": "string",
@@ -42226,7 +42356,7 @@
               }
             ],
             "title": "Model",
-            "description": "For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default."
+            "description": "The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). FX project chat can switch between turns without changing threads. Omit to keep the last model or use your preference or the project default on the first turn."
           },
           "chat_runtime": {
             "anyOf": [
@@ -46309,6 +46439,18 @@
             "type": "boolean",
             "title": "Waiting",
             "description": "A run in it waits for a decision"
+          },
+          "is_primary": {
+            "type": "boolean",
+            "title": "Is Primary",
+            "description": "The viewer's home on a project-scoped list",
+            "default": false
+          },
+          "can_resume": {
+            "type": "boolean",
+            "title": "Can Resume",
+            "description": "A private FX project chat the viewer can keep using",
+            "default": false
           }
         },
         "type": "object",

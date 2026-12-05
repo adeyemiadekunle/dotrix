@@ -5,7 +5,7 @@ import json
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 
 from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
@@ -54,6 +54,7 @@ from .schemas import (
     WorkspaceThread,
 )
 from .service import AgentService
+from .suggestions import ChatSuggestions, latest_suggestions
 from .workspace_runs import WorkspaceRunService
 
 router = APIRouter(
@@ -79,6 +80,13 @@ SetupManager = Annotated[ProjectAccess, Depends(require_project_permission(Permi
 IssueEditor = Annotated[ProjectAccess, Depends(require_project_permission(Permission.EDIT_ISSUES))]
 
 
+@router.get("/chat-suggestions")
+async def list_chat_suggestions(access: Chatter, session: SessionDep, response: Response) -> ChatSuggestions:
+    """Read this person's recent Nova suggestions for the project without starting a model."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await latest_suggestions(session, access)
+
+
 @router.get("/runtime-options")
 async def chat_runtime_options(access: Chatter) -> ChatRuntimeOptions:
     """The chat runtimes besides the default (fx) and fx's compatible personal model providers."""
@@ -95,10 +103,9 @@ async def create_run(
     Manager with the specialists it needs, or one specialist, who leads and may ask the others).
     It runs in the background: poll the run until `status` is `completed`, `failed`, or
     `awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write
-    pauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its
-    `model` from its requester's connected providers. A conversation keeps that model
-    (409 `model_locked` for a different model on follow-up). A model outside the requester's
-    available choices returns 422 `model_not_available`."""
+    pauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select
+    a new `model` on a follow-up; legacy conversations retain their model. A model outside the
+    requester's available choices returns 422 `model_not_available`."""
     available = available_models(settings, access.project.model, connected=connected)
     return await agents.create_run(access, data, available=available)
 
@@ -168,11 +175,12 @@ async def list_run_events(
     run_id: uuid.UUID, access: Chatter, agents: Agents,
     after: Annotated[int, Query(ge=0, description="The last `seq` you have (0: from the start)")] = 0,
     limit: Annotated[int, Query(ge=1, le=EVENTS_PAGE_MAX)] = 200,
+    trace_only: bool = False,
 ) -> RunEventPage:
     """What a run did, kept after it: each attempt at a step, its reply as written (about a
     second's worth a piece), what the agents were doing, and each step's outcome, in order. Pass
     the last `seq` you have as `after` to pick up where you were; `active` says more will come."""
-    return await agents.run_events(access, run_id, after, limit)
+    return await agents.run_events(access, run_id, after, limit, trace_only=trace_only)
 
 
 @router.get(
@@ -340,7 +348,8 @@ async def list_workspace_threads(
     project_id: uuid.UUID | None = Query(default=None),
 ) -> list[WorkspaceThread]:
     """The workspace's conversations with the agents, most recently active first, each with its
-    project, title, and whether it waits for a decision. Only projects you can see. Read one
+    project, title, and whether it waits for a decision. A project-scoped list reserves the
+    first slot for your primary conversation. Only projects you can see. Read one
     with `GET .../projects/{project_id}/agent/runs?thread_id=`."""
     return await agents.workspace_threads(member, limit=limit, project_id=project_id)
 

@@ -42,7 +42,7 @@ from dotrix_engine.outputs import ACTIONS as OUTPUT_ACTIONS
 from dotrix_engine.permissions import DOCS, REVIEWER
 from dotrix_engine.web.note import note_path, render_note
 
-from .events import events_after
+from .events import events_after, has_kept_trace
 from .llm import ModelNotAvailable, is_platform_model_factory
 from .models import (
     ACTIVE_STATUSES,
@@ -58,6 +58,7 @@ from .models import (
     WorkMode,
 )
 from .privacy import run_openable_by, runs_visible_to
+from .project_home import primary_thread_id, resumable_chat_for, thread_can_resume
 from .runner import BRIEFING_PROMPT, AgentRunner
 from .runner import CHECKPOINT_TOOL as CHECKPOINT
 from .schemas import (
@@ -214,6 +215,25 @@ class AgentService:
                 raise UnknownAgent(f"This project has no @{data.agent} agent")
         if interactive:
             data = data.model_copy(update={"agent": "auto", "work_mode": data.work_mode or WorkMode.DISCUSS})
+        if data.new_thread and (not interactive or data.thread_id is not None):
+            raise Unprocessable("A new chat must be interactive and cannot name an existing thread")
+        if interactive and project.unified_conversation:
+            # Serialize default-chat creation and admission on the same project lock.
+            await self.session.scalar(
+                select(Project.id).where(Project.id == project.id, Project.workspace_id == project.workspace_id)
+                .with_for_update()
+            )
+            if data.thread_id is not None:
+                if not await thread_can_resume(
+                    self.session, project.workspace_id, project.id, member.user_id, data.thread_id,
+                ):
+                    # Keep someone else's private thread indistinguishable from a missing ID.
+                    await self._check_thread(project.id, data.thread_id, member)
+                    raise Conflict("This conversation is read-only. Start a new chat to send a message.")
+            elif not data.new_thread:
+                home = await primary_thread_id(self.session, project.workspace_id, project.id, member.user_id)
+                if home is not None:
+                    data = data.model_copy(update={"thread_id": home})
         thread_id = data.thread_id or uuid7()
         # Use the requester's own keys for chat and scheduled work.
         run_key = await run_keys(
@@ -231,7 +251,6 @@ class AgentService:
                 ChatInput.thread_id == data.thread_id, ChatInput.owner_id == member.user_id,
                 ChatInput.kind == "queue", ChatInput.status == "pending").limit(1)):
                 raise ThreadBusy("Queued messages are waiting; cancel them before sending another message")
-            model = (await self._thread_model(project.id, data.thread_id)) or project.model
             runtime = await self._thread_runtime(project.workspace_id, project.id, data.thread_id, member.user_id)
             if data.chat_runtime is not None and data.chat_runtime is not runtime:
                 raise RuntimeLocked("A conversation keeps the runtime it started with; start a new one to change it")
@@ -239,10 +258,18 @@ class AgentService:
                 raise Unprocessable(
                     "This conversation used the retired DeepAgents runtime; start a new conversation to continue on Kai runtime"
                 )
-            if data.model is not None and data.model != (model or project.model):
-                raise ModelLocked(
-                    "A conversation keeps the model it started with; start a new conversation to use another"
-                )
+            can_switch_model = interactive and runtime is ChatRuntime.FX
+            model = (await self._thread_model(
+                project.id, data.thread_id, latest_for=member.user_id if can_switch_model else None,
+            )) or project.model
+            if data.model is not None and data.model != model:
+                if not can_switch_model:
+                    raise ModelLocked("A conversation keeps its model; start a new one to change it")
+                if available is not None and data.model not in available:
+                    raise ModelNotAvailable(f"{data.model} can't run here; choose one of: {', '.join(available) or 'none'}")
+                # FX binds model configuration to a run, not to the thread. The
+                # next run can use a new model while replay and approvals keep theirs.
+                model = data.model
         else:
             model = data.model
             if model is None and automation_id is None:
@@ -262,7 +289,7 @@ class AgentService:
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
             if runtime is None:
-                runtime = ChatRuntime.DEEPAGENTS if scripted else ChatRuntime.FX
+                runtime = ChatRuntime.DEEPAGENTS if scripted and not project.unified_conversation else ChatRuntime.FX
         selected_plan = None
         if data.plan_id is not None and (data.work_mode is not WorkMode.BUILD or data.thread_id is None):
             raise Unprocessable("A selected plan requires Build mode and its existing conversation")
@@ -415,22 +442,23 @@ class AgentService:
         """A run its requester sees, or one waiting on a decision you may make (privacy.py).
         `acted`: you just decided it, so you see where it got to."""
         stmt = (
-            select(AgentRun)
+            select(AgentRun, has_kept_trace())
             .options(selectinload(AgentRun.approvals), selectinload(AgentRun.output_rows),
                      selectinload(AgentRun.source_rows))
             .where(AgentRun.project_id == access.project.id, AgentRun.id == run_id)
             .execution_options(populate_existing=True)
         )
-        run = await self.session.scalar(stmt if acted else stmt.where(run_openable_by(access.member)))
-        if run is None or not await specialist_result_visible(self.session, run):
+        row = (await self.session.execute(stmt if acted else stmt.where(run_openable_by(access.member)))).one_or_none()
+        if row is None or not await specialist_result_visible(self.session, row[0]):
             raise NotFound("Run not found")
-        return _read(access, run)
+        run, has_trace = row
+        return _read(access, run).model_copy(update={"has_trace": has_trace})
 
     async def list(
         self, access: ProjectAccess, *, thread_id: uuid.UUID | None, limit: int, kind: RunKind | None = None
     ) -> list[AgentRunRead]:
         stmt = (
-            select(AgentRun)
+            select(AgentRun, has_kept_trace())
             .options(selectinload(AgentRun.approvals), selectinload(AgentRun.output_rows),
                      selectinload(AgentRun.source_rows))
             .where(AgentRun.project_id == access.project.id, AgentRun.parent_run_id.is_(None), runs_visible_to(access.member))
@@ -440,7 +468,8 @@ class AgentService:
         if kind is not None:
             stmt = stmt.where(AgentRun.kind == kind)
         stmt = stmt.order_by(AgentRun.created_at.desc()).limit(limit)
-        return [_read(access, r) for r in await self.session.scalars(stmt)]
+        return [_read(access, run).model_copy(update={"has_trace": has_trace})
+                for run, has_trace in await self.session.execute(stmt)]
 
     async def pending_approvals(self, access: ProjectAccess) -> list[ApprovalRead]:
         result = await self.session.execute(
@@ -535,15 +564,23 @@ class AgentService:
     async def workspace_threads(
         self, member: Membership, *, limit: int, project_id: uuid.UUID | None = None
     ) -> list[WorkspaceThread]:
-        """The most recently active conversations in the workspace's projects you can see."""
+        """Recent conversations, with the viewer's stable home reserved on a project-scoped list."""
         filters = [
             Project.workspace_id == member.workspace_id,
             visible_to(member.user_id, member.role),
             AgentRun.parent_run_id.is_(None),
             runs_visible_to(member),
         ]
+        primary_id = None
         if project_id is not None:
             filters.append(AgentRun.project_id == project_id)
+            # Apply project visibility before selecting a home, including when no threads exist.
+            visible_project = await self.session.scalar(select(Project.id).where(
+                Project.id == project_id, Project.workspace_id == member.workspace_id,
+                visible_to(member.user_id, member.role),
+            ))
+            if visible_project is not None:
+                primary_id = await primary_thread_id(self.session, member.workspace_id, project_id, member.user_id)
         latest = (
             select(
                 AgentRun.thread_id,
@@ -552,13 +589,15 @@ class AgentService:
                 Project.name,
                 func.max(AgentRun.updated_at).label("updated_at"),
                 func.bool_or(AgentRun.status == RunStatus.AWAITING_APPROVAL).label("waiting"),
+                func.bool_or(resumable_chat_for(member.user_id)).label("can_resume"),
             )
             .join(Project, Project.id == AgentRun.project_id)
             .where(*filters)
             .group_by(AgentRun.thread_id, AgentRun.project_id, Project.key, Project.name)
-            .order_by(func.max(AgentRun.updated_at).desc())
-            .limit(limit)
         )
+        if primary_id is not None:
+            latest = latest.order_by((AgentRun.thread_id == primary_id).desc())
+        latest = latest.order_by(func.max(AgentRun.updated_at).desc(), AgentRun.thread_id).limit(limit)
         rows = (await self.session.execute(latest)).all()
         if not rows:
             return []
@@ -569,7 +608,7 @@ class AgentService:
                 select(AgentRun)
                 .where(AgentRun.thread_id.in_([row.thread_id for row in rows]))
                 .ext(distinct_on(AgentRun.thread_id))
-                .order_by(AgentRun.thread_id, AgentRun.created_at)
+                .order_by(AgentRun.thread_id, AgentRun.created_at, AgentRun.id)
             )
         }
         return [
@@ -582,6 +621,8 @@ class AgentService:
                 kind=firsts[row.thread_id].kind.value,
                 updated_at=row.updated_at,
                 waiting=bool(row.waiting),
+                is_primary=row.thread_id == primary_id,
+                can_resume=bool(row.can_resume),
             )
             for row in rows
         ]
@@ -709,6 +750,13 @@ class AgentService:
         )
         if run is None:
             raise NotFound("Run not found")
+        if (
+            access.project.unified_conversation and run.orchestration
+            and not await thread_can_resume(
+                self.session, access.project.workspace_id, access.project.id, access.member.user_id, run.thread_id,
+            )
+        ):
+            raise Conflict("This conversation is read-only. Start a new chat to send a message.")
         if run.status is not RunStatus.FAILED or run.error_kind not in ("model_limit", "interrupted"):
             raise NothingToContinue("Only a run that stopped at its model's limit, or was interrupted, can be continued")
         later = await self.session.scalar(
@@ -887,13 +935,15 @@ class AgentService:
         ).order_by(ConversationPlan.version))
         return [PlanRead.model_validate(row) for row in rows]
 
-    async def run_events(self, access: ProjectAccess, run_id: uuid.UUID, after: int, limit: int) -> RunEventPage:
+    async def run_events(
+        self, access: ProjectAccess, run_id: uuid.UUID, after: int, limit: int, *, trace_only: bool = False,
+    ) -> RunEventPage:
         """A run's kept events after `after` (events.py), for whoever may open the run."""
         run = await self.session.scalar(select(AgentRun).where(
             AgentRun.project_id == access.project.id, AgentRun.id == run_id, run_openable_by(access.member)))
         if run is None or not await specialist_result_visible(self.session, run):
             raise NotFound("Run not found")
-        rows = await events_after(self.session, run, after, limit)
+        rows = await events_after(self.session, run, after, limit, trace_only=trace_only)
         return RunEventPage(events=[RunEventRead.model_validate(r) for r in rows],
                             active=run.status in (RunStatus.QUEUED, RunStatus.RUNNING))
 
@@ -908,14 +958,22 @@ class AgentService:
         return bool(found.parent_run_id and (found.specialist_session_id is not None
                     or found.specialist_history is not None or found.depends_on))
 
-    async def _thread_model(self, project_id: uuid.UUID, thread_id: uuid.UUID) -> str | None:
-        """The conversation's model, from its first run."""
-        return await self.session.scalar(
-            select(AgentRun.conversation_model)
-            .where(AgentRun.project_id == project_id, AgentRun.thread_id == thread_id)
-            .order_by(AgentRun.created_at)
-            .limit(1)
+    async def _thread_model(
+        self, project_id: uuid.UUID, thread_id: uuid.UUID, *, latest_for: uuid.UUID | None = None,
+    ) -> str | None:
+        query = select(AgentRun.conversation_model).where(
+            AgentRun.project_id == project_id, AgentRun.thread_id == thread_id,
         )
+        if latest_for is not None:
+            query = query.where(
+                AgentRun.requested_by_id == latest_for,
+                AgentRun.parent_run_id.is_(None),
+                AgentRun.source == "user",
+                AgentRun.conversation_model.is_not(None),
+            ).order_by(AgentRun.created_at.desc(), AgentRun.id.desc())
+        else:
+            query = query.order_by(AgentRun.created_at, AgentRun.id)
+        return await self.session.scalar(query.limit(1))
 
     async def _thread_runtime(
         self, workspace_id: uuid.UUID, project_id: uuid.UUID, thread_id: uuid.UUID, user_id: uuid.UUID,
@@ -946,6 +1004,8 @@ class AgentService:
     ) -> AgentRunRead:
         """Compact a conversation's history into a fresh continuation thread, optionally switching models."""
         await self._check_thread(access.project.id, thread_id, access.member)
+        if access.project.unified_conversation:
+            raise Conflict("Compaction is disabled for Project Chat. Continue here or start a new chat.")
         runs = list(await self.session.scalars(
             select(AgentRun)
             .where(

@@ -34,7 +34,7 @@ export {
   type ToolEvent,
   type Usage,
 } from "./AgentTrace";
-export { Message, copyText, type Msg } from "./Message";
+export { Message, ProjectReplyAuthor, copyText, type Msg } from "./Message";
 export { Pending } from "./Pending";
 export { ApprovalPick, Pick, groupsOf } from "./Pickers";
 export { SessionHeader } from "./SessionHeader";

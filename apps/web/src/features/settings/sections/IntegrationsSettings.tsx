@@ -28,6 +28,7 @@ import { SharedSecrets } from "../components/SharedSecrets";
 import { Av, PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { SRow, Tog, errText } from "../primitives";
+import { repoOptionId, SearchableRepositoryPicker } from "../../repositories";
 
 function LiveGitHub() {
   const st = useApi(githubStatus);
@@ -36,8 +37,7 @@ function LiveGitHub() {
   const admin = ["owner", "admin"].includes(live.ws?.role ?? "");
   if (st.error) return <div className="alert danger">{st.error}</div>;
   if (!st.data) return <div className="faint">Loading…</div>;
-  const connect = (pid: string, key: string, id: string) => {
-    const r = id ? ((repos.data ?? []).find((x) => `${x.installation_ref}:${x.github_repo_id}` === id) ?? null) : null;
+  const connect = (pid: string, key: string, r: Awaited<ReturnType<typeof githubRepos>>[number] | null) => {
     setBusy(key);
     repoConnected(pid, r)
       .then((made) => {
@@ -84,7 +84,7 @@ function GitHubContent({
   options: Awaited<ReturnType<typeof githubRepos>> | undefined;
   admin: boolean;
   busy: string;
-  onConnect: (projectId: string, key: string, repo: string) => void;
+  onConnect: (projectId: string, key: string, repo: Awaited<ReturnType<typeof githubRepos>>[number] | null) => void;
   onRemove: (id: string, login: string) => void;
   onInstall: () => void;
 }) {
@@ -159,21 +159,12 @@ function GitHubContent({
               }
               d={cur ? <span className="mono">{cur.full_name}</span> : p.repo ? <span className="mono">{p.repo}</span> : "No repository"}
             >
-              <SelectField
-                style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
-                value={cur ? `${cur.installation_ref}:${cur.github_repo_id}` : ""}
+              <SearchableRepositoryPicker
+                selected={cur ? repoOptionId(cur) : ""}
                 disabled={!admin || busy === p.key || !options}
-                onValueChange={(value) => onConnect(p.id, p.key, value)}
-                aria-label={`Repository for ${p.name}`}
-                options={[
-                  { value: "", label: "No repository" },
-                  ...(options ?? [])
-                    .filter((r) => !r.project_key || r.project_key === p.key)
-                    .map((r) => ({
-                      value: `${r.installation_ref}:${r.github_repo_id}`,
-                      label: `${r.full_name}${r.private ? " (private)" : ""}`,
-                    })),
-                ]}
+                onSelect={(repo) => onConnect(p.id, p.key, repo)}
+                label={`Repository for ${p.name}`}
+                options={(options ?? []).filter((repo) => !repo.project_key || repo.project_key === p.key)}
               />
             </SRow>
           );

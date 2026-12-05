@@ -29,7 +29,7 @@ const KEY_PLACEHOLDERS: Record<string, string> = {
 
 /** Model setup gates agent sessions while keeping project management and Settings available. */
 export function ModelGate({ children }: { children: ReactNode }) {
-  const { route } = useRoute();
+  const { route, params, search } = useRoute();
   const workspace = isLive() ? live.ws?.id : undefined;
   const qc = useQueryClient();
   const access = useQuery({
@@ -52,7 +52,7 @@ export function ModelGate({ children }: { children: ReactNode }) {
   });
 
   if (!workspace || access.data?.ready || route === "settings") return children;
-  if (route !== "chat" && route !== "codes") {
+  if (route !== "project" || params.tab !== "conversation" || (search.has("thread") && search.get("thread") !== "new")) {
     const dismissNudge = () => {
       setNudgeHidden(true);
       try {
@@ -69,7 +69,7 @@ export function ModelGate({ children }: { children: ReactNode }) {
               <Ic n="key-round" s={14} />
             </span>
             <span className="model-nudge-copy">
-              <b>No model key connected.</b> Add an API key when you&apos;re ready to use Chat and Code.
+              <b>No model key connected.</b> Add an API key when you&apos;re ready to use project Chat.
             </span>
             <div className="model-nudge-acts">
               <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-models" })}>

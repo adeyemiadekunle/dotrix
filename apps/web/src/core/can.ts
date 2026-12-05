@@ -11,6 +11,7 @@ export type Perm =
   | "members:manage" // invite, remove, change roles
   | "projects:manage" // create projects, set them up
   | "workspace:manage" // rename, agents, models, automations, GitHub, audit log
+  | "agents:chat"
   | "agents:approve"
   | "agents:code"
   | "knowledge:write"

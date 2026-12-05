@@ -203,6 +203,42 @@
 .chat-share-action .faint {
   font-size: 11.5px;
 }
+.modal.publish-outcome-dialog {
+  max-width: min(32rem, calc(100% - 32px));
+  max-height: 80dvh;
+  border-radius: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(16px, 4vw, 24px);
+  gap: 20px;
+}
+.publish-outcome {
+  min-width: 0;
+}
+.publish-outcome-fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.publish-outcome-fields > * {
+  min-width: 0;
+  margin: 0;
+}
+.publish-outcome-fields .textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.publish-outcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
 .cmp-chip {
   display: inline-flex;
   align-items: center;
@@ -957,4 +993,24 @@
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.nova-chat-suggestions {
+  margin-bottom: 10px;
+  text-align: center;
+}
+.nova-chat-suggestions > span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.nova-chat-suggestions button {
+  max-width: 100%;
+  min-height: 28px;
+  height: auto;
+  padding-block: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
 }

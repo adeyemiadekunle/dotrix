@@ -48,8 +48,10 @@ describe("href and routeOf", () => {
     expect(routeOf(hrefOf("settings"))).toEqual({ route: "settings", params: { sec: undefined } });
   });
 
-  it("defaults a project to its board", () => {
-    expect(hrefOf("project", { id: "KUN" })).toBe("/w/dotrix/p/KUN/board");
+  it("uses the canonical chat URL for a project conversation", () => {
+    expect(hrefOf("project", { id: "KUN" })).toBe("/w/dotrix/p/KUN/chat");
+    expect(hrefOf("project", { id: "KUN", tab: "conversation" }, "thread=th1")).toBe("/w/dotrix/p/KUN/chat?thread=th1");
+    expect(hrefOf("project", { id: "KUN", tab: "chat" })).toBe("/w/dotrix/p/KUN/chat");
     expect(routeOf("/w/dotrix/p/KUN/board")).toEqual({ route: "project", params: { id: "KUN", tab: "board" } });
   });
 
@@ -63,11 +65,18 @@ describe("href and routeOf", () => {
 describe("routeOf", () => {
   it("reads params from project, member, team and settings addresses", () => {
     expect(routeOf("/w/dotrix/p/KUN/list")).toEqual({ route: "project", params: { id: "KUN", tab: "list" } });
-    expect(routeOf("/w/dotrix/p/KUN")).toEqual({ route: "project", params: { id: "KUN", tab: "board" } });
+    expect(routeOf("/w/dotrix/p/KUN")).toEqual({ route: "project", params: { id: "KUN", tab: "conversation" } });
     expect(routeOf("/w/dotrix/members/m2")).toEqual({ route: "member", params: { id: "m2" } });
     expect(routeOf("/w/dotrix/teams/design")).toEqual({ route: "team", params: { id: "design" } });
     expect(routeOf("/w/dotrix/settings/models")).toEqual({ route: "settings", params: { sec: "models" } });
     expect(routeOf("/w/dotrix/settings")).toEqual({ route: "settings", params: { sec: undefined } });
+  });
+
+  it("resolves both project chat paths to the existing conversation tab, not the workspace archive", () => {
+    const conversation = { route: "project", params: { id: "KUN", tab: "conversation" } };
+    expect(routeOf("/w/dotrix/p/KUN/chat")).toEqual(conversation);
+    expect(routeOf("/w/dotrix/p/KUN/conversation")).toEqual(conversation);
+    expect(routeOf("/w/dotrix/chat")).toEqual({ route: "chat", params: {} });
   });
 
   it("accepts a workspace slug and project key containing a hyphen", () => {

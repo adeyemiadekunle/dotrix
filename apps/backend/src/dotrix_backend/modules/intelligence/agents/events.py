@@ -20,7 +20,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import and_, delete, func, insert, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
@@ -154,12 +154,32 @@ class RecordingStream:
                 await self.flush()
 
 
+def trace_event():
+    """Only non-empty activity and thinking are shown in the reply's Steps panel."""
+    event = AgentRunEvent
+    return or_(
+        and_(event.kind == RunEventKind.ACTIVITY, func.btrim(event.data["label"].astext) != ""),
+        and_(event.kind == RunEventKind.THINKING, func.btrim(event.data["text"].astext) != ""),
+    )
+
+
+def has_kept_trace():
+    return select(AgentRunEvent.id).where(
+        AgentRunEvent.workspace_id == AgentRun.workspace_id,
+        AgentRunEvent.run_id == AgentRun.id,
+        trace_event(),
+    ).correlate(AgentRun).exists()
+
+
 async def events_after(
-    session: AsyncSession, run: AgentRun, after: int, limit: int,
+    session: AsyncSession, run: AgentRun, after: int, limit: int, *, trace_only: bool = False,
 ) -> list[AgentRunEvent]:
-    return list(await session.scalars(select(AgentRunEvent).where(
+    events = select(AgentRunEvent).where(
         AgentRunEvent.workspace_id == run.workspace_id, AgentRunEvent.run_id == run.id, AgentRunEvent.seq > after,
-    ).order_by(AgentRunEvent.seq).limit(min(limit, PAGE_MAX))))
+    )
+    if trace_only:
+        events = events.where(trace_event())
+    return list(await session.scalars(events.order_by(AgentRunEvent.seq).limit(min(limit, PAGE_MAX))))
 
 
 async def current_step(session: AsyncSession, run: AgentRun) -> tuple[int, str, str | None, str]:

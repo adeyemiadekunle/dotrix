@@ -430,8 +430,11 @@
   max-width: 100%;
 }
 
-/* Keep the last header tooltip within the content scroller. */
-.cs-pane-toggle[data-tip]::after {
+/* Align trailing header tooltips inward. A centered avatar or Copy link tooltip
+   can extend past the chat scroller and create a horizontal bar by the composer. */
+.cs-pane-toggle[data-tip]::after,
+.cs-head.cs-meta > [data-tip="Copy link"]::after,
+.cs-head.cs-meta .chat-faces > [data-tip]::after {
   left: auto;
   right: 0;
   transform: none;
@@ -805,7 +808,9 @@
 .code-start .ns-mid {
   padding-block: 24px 16px;
 }
-.code-start .ns-bottom {
+.code-start .ns-bottom,
+.project-code-chat.new-conversation .ns-bottom {
+  /* Keep the full composer in the scrollable area when the draft grows. */
   flex-shrink: 0;
 }
 

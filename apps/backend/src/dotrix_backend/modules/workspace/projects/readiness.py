@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel
-from sqlalchemy import exists, func, select
+from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.events import load_baseline_state
@@ -88,20 +88,39 @@ async def project_readiness(
     connected_repos = Base.metadata.tables["connected_repos"]
     github_installations = Base.metadata.tables["github_installations"]
     repo_row = (await session.execute(select(
-        connected_repos.c.checkout_error, github_installations.c.suspended_at,
+        connected_repos.c.checkout_error, connected_repos.c.checkout_sha, github_installations.c.suspended_at,
     ).join(
         github_installations, github_installations.c.id == connected_repos.c.installation_ref,
     ).where(connected_repos.c.workspace_id == project.workspace_id, connected_repos.c.project_id == project.id,
             github_installations.c.workspace_id == project.workspace_id))).first()
     has_repo = repo_row is not None
     repository_ok = bool(repo_row and not repo_row.suspended_at and not repo_row.checkout_error)
-    repository_state = "unverified" if repository_ok else "blocked" if has_repo else "optional" if project.source == ProjectSource.DOCS_ONLY else "missing"
-    add("repository", "Repository connection", repository_state,
-        "A connection is saved. Live access and a committed default branch are checked when coding starts."
-        if repository_ok else "The saved installation is suspended or its checkout failed. Restore access before coding."
-        if has_repo else "GitHub is optional while exploring an idea or managing tasks. Connect it when code is needed."
-        if project.source == ProjectSource.DOCS_ONLY else "Connect a GitHub repository before implementation. Planning and task management can continue.",
-        "repository", Permission.MANAGE_PROJECTS)
+    if repository_ok:
+        repository_state = "ready" if repo_row.checkout_sha else "unverified"
+        repository_detail = (
+            "Repository linked and a checkout was recorded. Kai checks current access before starting."
+            if repo_row.checkout_sha else
+            "Repository linked. No checkout has been recorded yet. Kai checks live access and the branch before starting."
+        )
+    elif has_repo:
+        repository_state = "blocked"
+        if repo_row.suspended_at:
+            repository_detail = "Repository linked, but the GitHub App is suspended. Restore the installation before coding."
+        elif "couldn't find remote ref" in (repo_row.checkout_error or "").lower():
+            repository_detail = (
+                "Repository linked, but its configured branch was not found during checkout. "
+                "Create an initial commit if the repository is empty, or select an existing default branch on GitHub."
+            )
+        else:
+            repository_detail = "Repository linked, but the last checkout failed. Check the repository and sync again before coding."
+    else:
+        repository_state = "optional" if project.source == ProjectSource.DOCS_ONLY else "missing"
+        repository_detail = (
+            "GitHub is optional while exploring an idea or managing tasks. Connect it when code is needed."
+            if project.source == ProjectSource.DOCS_ONLY else
+            "Connect a GitHub repository before implementation. Planning and task management can continue."
+        )
+    add("repository", "Repository connection", repository_state, repository_detail, "repository", Permission.MANAGE_PROJECTS)
     baseline = await load_baseline_state(session, project) if has_repo else None
     needs_baseline = project.source == ProjectSource.EXISTING_REPO
     baseline_relevant = bool(has_repo and (needs_baseline or (baseline and baseline.review)))
@@ -120,35 +139,69 @@ async def project_readiness(
     ).where(user_model_keys.c.user_id == user.id, user_model_keys.c.provider == provider))).first()
     available = bool(key_row and secrets_configured and model in available_models(settings, model, connected={provider}))
     success = None
+    observed_model = None
     if available and key_row is not None:
-        success = await session.scalar(select(func.max(agent_runs.c.finished_at)).where(
+        # FX may report token usage without a call count. A nonempty completed reply with
+        # positive provider output tokens is still saved evidence for the current credential.
+        call = (await session.execute(select(agent_runs.c.model, agent_runs.c.finished_at).where(
             agent_runs.c.workspace_id == project.workspace_id, agent_runs.c.project_id == project.id,
-            agent_runs.c.requested_by_id == user.id, agent_runs.c.model == model, agent_runs.c.status == "completed",
-            agent_runs.c.created_at >= key_row.credential_saved_at, agent_runs.c.model_calls > 0,
+            agent_runs.c.requested_by_id == user.id, agent_runs.c.model.startswith(f"{provider}:", autoescape=True),
+            agent_runs.c.status == "completed", agent_runs.c.kind == "chat", agent_runs.c.source == "user",
+            agent_runs.c.parent_run_id.is_(None), agent_runs.c.finished_at.is_not(None),
+            agent_runs.c.created_at >= key_row.credential_saved_at,
             agent_runs.c.input_tokens + agent_runs.c.output_tokens > 0,
-        ))
-    model_state = "blocked" if key_row and (key_row.limit_reached_at or not available) else "ready" if success else "unverified" if available else "missing"
-    add("model", "Your model access (private)", model_state,
-        f"Selected model: {model}. " + ("A provider limit is recorded. Review your personal model settings before using agents."
-        if key_row and key_row.limit_reached_at else "A successful chat run using this model is recorded after the current key was saved. This is saved evidence, not a live provider check."
-        if success else "A personal key is stored for the selected model; a successful call has not been verified here. No test call is made by this page."
-        if available else "The selected model has no usable personal connection here. Task and knowledge work do not require a model key."), "models")
+            or_(agent_runs.c.model_calls > 0, and_(
+                agent_runs.c.chat_runtime == "fx", agent_runs.c.output_tokens > 0,
+                func.length(func.trim(agent_runs.c.reply)) > 0,
+            )),
+        ).order_by(case((agent_runs.c.model == model, 0), else_=1), agent_runs.c.finished_at.desc()).limit(1))).first()
+        if call:
+            observed_model, success = call
+    model_usable = available and not key_row.limit_reached_at
+    model_state = "blocked" if key_row and not model_usable else "ready" if success else "unverified" if available else "missing"
+    if key_row and key_row.limit_reached_at:
+        model_detail = "A provider limit is recorded. Review your personal model settings before using agents."
+    elif not available:
+        model_detail = "The default model has no usable personal connection here. Task and knowledge work do not require a model key."
+    elif observed_model == model:
+        model_detail = "A successful chat with the current key and default model is recorded. This is not a live check."
+    elif observed_model:
+        model_detail = f"Your current key worked with {observed_model} in this project. The default model has not been verified here."
+    else:
+        model_detail = "Your personal connection is saved. No successful call is recorded here yet; you do not need to reconnect it."
+    add("model", "Your model access (private)", model_state, f"Default model: {model}. {model_detail}", "models")
     issues = Base.metadata.tables["issues"]
     tasks = await session.scalar(select(func.count()).select_from(issues).where(
         issues.c.workspace_id == project.workspace_id, issues.c.project_id == project.id,
         issues.c.archived_at.is_(None), issues.c.status == "todo",
     ))
-    prerequisites = purpose and repository_ok and available and not key_row.limit_reached_at and bool(tasks) and (not needs_baseline or bool(baseline and baseline.current))
-    add("implementation", "Implementation preparation", "ready" if prerequisites else "missing",
-        "A To do task and saved prerequisites are available. Review scope first; starting Kai still requires live repository checks and the usual approvals."
-        if prerequisites else "Prepare a clear goal and To do task, connect repository and personal model access, and review an existing repository's baseline. These prerequisites do not block manual project work.",
-        "plan", Permission.INSTRUCT_CODING_AGENT)
+    blockers = [
+        (not purpose, "add a project goal", "purpose", Permission.MANAGE_PROJECTS),
+        (not repository_ok, "fix the repository checkout" if has_repo else "link a repository", "repository", Permission.MANAGE_PROJECTS),
+        (not model_usable, "set up usable personal model access", "models", None),
+        (not tasks, "move a task to To do", "tasks", Permission.EDIT_ISSUES),
+        (needs_baseline and not (baseline and baseline.current), "review the repository baseline", "knowledge", None),
+    ]
+    pending = [(detail, action, permission) for missing, detail, action, permission in blockers if missing]
+    prerequisites = not pending
+    if project.source == ProjectSource.DOCS_ONLY and not has_repo:
+        add("implementation", "Implementation preparation", "optional",
+            "Not needed for planning, chat or task management. Link a repository when you want to start coding.",
+            "repository", Permission.MANAGE_PROJECTS)
+    elif pending:
+        add("implementation", "Implementation preparation", "missing",
+            "Still needed for Kai: " + "; ".join(detail for detail, _, _ in pending) + ". Manual project work can continue.",
+            pending[0][1], pending[0][2])
+    else:
+        add("implementation", "Implementation preparation", "ready",
+            "A To do task and saved prerequisites are available. Starting Kai still requires live repository checks and the usual approvals.",
+            "plan", Permission.INSTRUCT_CODING_AGENT)
     if not purpose:
         action, title, detail = "purpose", "Clarify the project goal", "Save the problem and intended outcome before deciding scope."
     elif needs_baseline and not has_repo:
         action, title, detail = "repository", "Connect the existing repository", "Keep planning or managing tasks while repository access is arranged."
     elif has_repo and not repository_ok:
-        action, title, detail = "repository", "Restore repository access", "The saved connection needs attention before code work; manual project work remains available."
+        action, title, detail = "repository", "Fix the repository checkout", repository_detail
     elif needs_baseline and not (baseline and baseline.current):
         action, title, detail = "knowledge", "Understand and review the repository", "Review cited evidence and shared human context before planning substantial changes."
     elif not count:

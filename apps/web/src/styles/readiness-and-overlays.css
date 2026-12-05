@@ -232,6 +232,14 @@
   background: var(--surface);
   overflow: hidden;
 }
+.readiness-settled {
+  border-top: 1px solid var(--divider);
+}
+.readiness-nothing {
+  padding: 10px 12px;
+  margin: 0;
+  color: var(--text-2);
+}
 .readiness-summary {
   list-style: none;
   display: flex;
@@ -256,10 +264,12 @@
   color: var(--text-3);
   transition: transform var(--dur) var(--ease);
 }
-.readiness-details[open] .readiness-chev {
+.readiness-details[open] > .readiness-summary .readiness-chev,
+.readiness-settled[open] > .readiness-summary .readiness-chev {
   transform: rotate(90deg);
 }
-.readiness-details[open] .readiness-summary {
+.readiness-details[open] > .readiness-summary,
+.readiness-settled[open] > .readiness-summary {
   border-bottom: 1px solid var(--divider);
 }
 .readiness-meta {
@@ -384,6 +394,43 @@
     height: auto;
     min-height: 38px;
     padding: 4px 12px;
+  }
+}
+/* Project Chat uses the same toolbar density in a draft and an existing thread. */
+.project-chat-toolbar,
+.cs-head.cs-meta.project-chat-toolbar {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--s-8);
+  padding: 2px calc(var(--gutter) - var(--s-2));
+  border-bottom: 1px solid var(--border);
+  gap: 0 var(--s-1);
+}
+.project-chat-toolbar-start {
+  gap: var(--s-1);
+  flex-wrap: wrap;
+}
+.project-chat-toolbar .btn {
+  padding-inline: var(--s-1);
+}
+.project-chat-toolbar > .sp {
+  display: block;
+}
+@media (max-width: 640px) {
+  .project-chat-toolbar,
+  .cs-head.cs-meta.project-chat-toolbar {
+    min-height: var(--h-lg);
+  }
+  .project-chat-toolbar button {
+    min-height: var(--h-md);
+  }
+}
+@media (max-width: 360px) {
+  /* Keep the toolbar in one row without removing the accessible Agents label. */
+  .project-chat-toolbar .thread-agents-label {
+    display: none;
   }
 }
 .session-tab {
@@ -675,4 +722,28 @@
     min-height: 40px;
     border-radius: 999px;
   }
+}
+
+.repo-search-results {
+  display: grid;
+  gap: 2px;
+  max-height: min(42vh, 300px);
+  overflow: auto;
+}
+.repo-search-results > .btn {
+  justify-content: flex-start;
+  text-align: left;
+}
+.repo-search-results > .btn[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--acc) 12%, transparent);
+}
+.project-repo-button {
+  gap: 6px;
+  min-height: 28px;
+  padding-inline: 8px;
+}
+.project-repo-suggestion {
+  display: flex;
+  align-items: center;
+  margin-block: 4px;
 }
