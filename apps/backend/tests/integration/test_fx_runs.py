@@ -302,11 +302,25 @@ async def test_fx_mutating_specialist_child_approvals_and_role_attribution(fx, m
         child_detail = (await fx.client.get(f"{fx.base}/runs/{child['id']}", headers=fx.headers)).json()
         [approval] = child_detail["approvals"]
         assert approval["tool"] == "write_file" and approval["agent"] == "documentation"
+        notes = (await fx.client.get(f"{fx.ws_base}/notifications", params={"kind": "approval"},
+                                     headers=fx.headers)).json()
+        [note] = [n for n in notes if n["run_id"] == child["id"]]
+        assert note["thread_id"] == root["thread_id"] and note["actor_agent"] == "documentation"
+        assert not note["resolved"], note
+        counts = (await fx.client.get(f"{fx.ws_base}/notifications/counts", headers=fx.headers)).json()
+        assert counts["by_kind"]["approval"] == 1
+        read = await fx.client.post(f"{fx.ws_base}/notifications/read", headers=fx.headers, json={"ids": [note["id"]]})
+        assert read.json()["by_kind"]["approval"] == 1
 
         decided = await fx.client.post(f"{fx.base}/runs/{child['id']}/decisions", headers=fx.headers, json={
             "decisions": [{"approval_id": approval["id"], "decision": "approve"}],
         })
         assert decided.status_code == 200, decided.text
+        notes = (await fx.client.get(f"{fx.ws_base}/notifications", params={"kind": "approval"},
+                                     headers=fx.headers)).json()
+        assert next(n for n in notes if n["id"] == note["id"])["resolved"]
+        counts = (await fx.client.get(f"{fx.ws_base}/notifications/counts", headers=fx.headers)).json()
+        assert counts["by_kind"]["approval"] == 0
 
     finished_root = (await fx.client.get(f"{fx.base}/runs/{root['id']}", headers=fx.headers)).json()
     assert finished_root["status"] == "completed" and "guide.md" in finished_root["reply"]

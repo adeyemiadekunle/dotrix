@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { repositoryLinkHint } from "../../repositories";
 import {
   APPROVAL_MODES,
@@ -209,7 +210,12 @@ function SpecialistTasks({ tasks, scope }: { tasks: SpecialistTask[]; scope: Sco
 
 function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
   const run = useReviewRuns(scope, [id])[0];
-  if (!run) return <p className="muted" role="status">Loading the specialist approval…</p>;
+  if (!run)
+    return (
+      <p className="muted" role="status">
+        Loading the specialist approval…
+      </p>
+    );
   const pending = (run.approvals ?? []).filter((approval) => approval.status === "pending");
   if (!pending.length) return <p className="muted">This approval is no longer pending.</p>;
   return <RunApprovals run={{ ...run, approvals: pending }} scope={scope} />;
@@ -635,6 +641,17 @@ export function ConversationView({
   const lastUser = runs.filter((run) => run.source === "user").at(-1);
   const sentRepoHint = !readOnly && onRepositoryLink && lastUser ? repositoryLinkHint(lastUser.message) : null;
   const delegated = useConversationTasks(scope, runs);
+  const queryClient = useQueryClient();
+  const pendingSpecialists = delegated
+    .filter((task) => task.status === "awaiting_approval")
+    .map((task) => task.id)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!ws || !pendingSpecialists) return;
+    // The parent can stay in waiting_children without emitting a terminal SSE event.
+    void queryClient.invalidateQueries({ queryKey: ["notifications", ws] });
+  }, [pendingSpecialists, queryClient, ws]);
   const working = runs.find((run) => isActive(run) && run.status !== "waiting_dependency");
   const active = Boolean(working);
   const ownStream = useRunStream(scope, working?.id ?? "", Boolean(projectId) && active);

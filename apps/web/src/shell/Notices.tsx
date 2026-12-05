@@ -49,7 +49,9 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
   const out: Notice[] = [];
   // One notice per reply: a single change can be approved here, several open the conversation.
   const byMsg = new Map<string, ReturnType<typeof waitingChanges>>();
-  for (const w of waitingChanges()) byMsg.set(w.msg.id, [...(byMsg.get(w.msg.id) ?? []), w]);
+  if (!isLive()) {
+    for (const w of waitingChanges()) byMsg.set(w.msg.id, [...(byMsg.get(w.msg.id) ?? []), w]);
+  }
   for (const ws of byMsg.values()) {
     const w = ws[0]!;
     const a = D().agents.find((x) => x.handle === w.agent);
@@ -106,7 +108,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
     if ((n.type === "approval" || n.type === "checkpoint") && n.by) {
       const a = D().agents.find((x) => x.handle === n.by);
       // the seeded workspace's notifications repeat its conversations' changes, shown above
-      if (!a || (n.thread && D().threads.some((t) => t.id === n.thread))) continue;
+      if (!a || (!isLive() && n.thread && D().threads.some((t) => t.id === n.thread))) continue;
       out.push({
         key: n.id,
         at: n.at,

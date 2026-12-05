@@ -130,17 +130,19 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <span>{ago(n.at)}</span>
         </div>
       </ActionButton>
-      <ActionButton
-        className="ibtn ibtn-xs"
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleRead(n.id);
-        }}
-        data-tip={n.read ? "Mark as unread" : "Mark as read"}
-        aria-label={`${n.read ? "Mark as unread" : "Mark as read"}: ${who(n.by)?.name ? `${who(n.by)!.name} ` : ""}${n.text}`}
-      >
-        <Ic n={n.read ? "mail" : "mail-open"} s={13} />
-      </ActionButton>
+      {(!isLive() || !staysUnread(n.type)) && (
+        <ActionButton
+          className="ibtn ibtn-xs"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleRead(n.id);
+          }}
+          data-tip={n.read ? "Mark as unread" : "Mark as read"}
+          aria-label={`${n.read ? "Mark as unread" : "Mark as read"}: ${who(n.by)?.name ? `${who(n.by)!.name} ` : ""}${n.text}`}
+        >
+          <Ic n={n.read ? "mail" : "mail-open"} s={13} />
+        </ActionButton>
+      )}
     </div>
   );
 }
@@ -266,12 +268,20 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </>
         )}
         <span className="sp" />
-        {th && (
+        {isLive() && p && n.thread ? (
+          <ActionButton
+            className="btn btn-sm btn-secondary"
+            onClick={() => go("project", { id: p.key, tab: "conversation" }, { search: `thread=${n.thread}` })}
+          >
+            <Ic n="message-square" s={14} />
+            Open Project Chat
+          </ActionButton>
+        ) : th ? (
           <ActionButton className="btn btn-sm btn-secondary" onClick={() => go("chat", {}, { search: `thread=${th.id}` })}>
             <Ic n="message-square" s={14} />
             Open the conversation
           </ActionButton>
-        )}
+        ) : null}
         {cs && (
           <ActionButton className="btn btn-sm btn-secondary" onClick={() => openCodingFromInbox(cs.id, p?.key, linkedRun?.thread_id)}>
             <Ic n="code" s={14} />

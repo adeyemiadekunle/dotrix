@@ -119,8 +119,13 @@ test("the agents answer, and a change waits for approval before it happens", asy
   const change = page.locator(".change", { hasText: "Create issue" });
   await expect(change.getByText("Waiting for your decision")).toBeVisible();
   const projectChat = page.url();
-  await page.goto(`/w/${slugOf(page)}/inbox`);
-  await page.locator("#inbox-list").getByRole("button").filter({ hasText: "Add dark mode" }).click();
+  await page.goto(`/w/${slugOf(page)}`);
+  const notice = page.getByRole("region", { name: "Waiting for you" });
+  await expect(notice.getByRole("button", { name: /Nova needs your approval.*Add dark mode/ })).toBeVisible();
+  await notice.getByRole("button", { name: /Nova needs your approval.*Add dark mode/ }).click();
+  await expect(page).toHaveURL(/\/inbox\?n=/);
+  await expect(page.getByRole("tab", { name: "Needs you 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Project Chat" })).toBeVisible();
   const inboxChange = page.locator(".change", { hasText: "Create issue" });
   await expect(inboxChange.getByText("Waiting for your decision")).toBeVisible();
   const decision = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/decisions"));

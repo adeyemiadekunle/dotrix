@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import and_, exists, func, not_, or_, select, update
+from sqlalchemy import and_, case, exists, func, not_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -14,6 +14,7 @@ from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
     ApprovalStatus,
+    RunStatus,
 )
 from dotrix_backend.modules.planning.issues.models import Issue
 from dotrix_backend.modules.workspace.projects.models import Project
@@ -29,11 +30,30 @@ DECISIONS = (NotificationKind.APPROVAL, NotificationKind.CHECKPOINT)
 def _resolved() -> Any:
     """An approval or checkpoint is resolved once nothing from that pause waits any more (an
     agent run's changes, or a coding run waiting to start or to push)."""
+    # FX stores the pending change before the worker emits its notification. Compare
+    # current state, not timestamps from these two separate steps. Only the newest
+    # notice for this decision kind and recipient may count if the run pauses again.
+    newer = aliased(Notification)
+    superseded = exists().where(
+        newer.run_id == Notification.run_id,
+        newer.workspace_id == Notification.workspace_id,
+        newer.user_id == Notification.user_id,
+        newer.kind == Notification.kind,
+        or_(newer.created_at > Notification.created_at,
+            and_(newer.created_at == Notification.created_at, newer.id > Notification.id)),
+    )
+    agent_run = aliased(AgentRun)
+    pending_kind = or_(
+        and_(Notification.kind == NotificationKind.CHECKPOINT, AgentApproval.tool == "checkpoint"),
+        and_(Notification.kind == NotificationKind.APPROVAL, AgentApproval.tool != "checkpoint"),
+    )
     still_waiting = exists().where(
         AgentApproval.run_id == Notification.run_id,
         AgentApproval.status == ApprovalStatus.PENDING,
-        AgentApproval.created_at >= Notification.created_at,
-    )
+        agent_run.id == AgentApproval.run_id,
+        agent_run.status == RunStatus.AWAITING_APPROVAL,
+        pending_kind,
+    ) & not_(superseded)
     waiting_run = aliased(CodingRun)  # (the list joins coding_runs itself)
     coding_waiting = exists().where(
         waiting_run.id == Notification.coding_run_id, waiting_run.status.in_(WAITING)
@@ -81,12 +101,20 @@ class NotificationService:
         limit: int,
     ) -> list[NotificationRead]:
         resolved = _resolved().label("resolved")
+        parent = aliased(AgentRun)
+        # A specialist has its own internal thread. The requester can open the
+        # originating conversation, while other approvers can act on the run only.
+        thread_id = case(
+            (AgentRun.parent_run_id.is_(None), AgentRun.thread_id),
+            (parent.requested_by_id == member.user_id, parent.thread_id),
+            else_=None,
+        )
         stmt = (
-            select(Notification, Project.key, Project.name, Issue.key, AgentRun.thread_id, resolved,
-                   CodingRun.session_id)
+            select(Notification, Project.key, Project.name, Issue.key, thread_id, resolved, CodingRun.session_id)
             .join(Project, Project.id == Notification.project_id)
             .outerjoin(Issue, Issue.id == Notification.issue_id)
             .outerjoin(AgentRun, AgentRun.id == Notification.run_id)
+            .outerjoin(parent, and_(parent.id == AgentRun.parent_run_id, parent.workspace_id == Notification.workspace_id))
             .outerjoin(CodingRun, CodingRun.id == Notification.coding_run_id)
             .where(self._mine(member))
         )
