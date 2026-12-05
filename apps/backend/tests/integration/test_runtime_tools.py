@@ -904,7 +904,7 @@ async def test_a_read_is_not_returned_after_access_revocation(runtime_world, db_
 
 @contextmanager
 def model_server(requests=None, started=None, gate=None, tool_name="read_section", tool_args=None, final_finish="stop",
-                 report_usage=False):
+                 report_usage=True):
     """A deterministic Chat Completions endpoint that asks for one real project read."""
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -1193,8 +1193,8 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
             first_run = first.json()
             assert first_run["status"] == "completed", first.text
             assert first_run["chat_runtime"] == "fx" and "Private project evidence" in first_run["reply"]
-            assert first_run["model_calls"] == 2 and first_run["usage_complete"] is False
-            assert first_run["input_tokens"] is None and first_run["output_tokens"] is None
+            assert first_run["model_calls"] == 2 and first_run["usage_complete"] is True
+            assert (first_run["input_tokens"], first_run["output_tokens"]) == (24, 12)
             events = await client.get(f"{base}/runs/{first_run['id']}/events", headers=headers)
             assert events.status_code == 200 and "Private project evidence" in events.text
             second = await client.post(f"{base}/runs", headers=headers, json={

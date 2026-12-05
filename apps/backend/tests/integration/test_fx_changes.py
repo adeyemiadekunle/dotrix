@@ -94,8 +94,7 @@ def scripted_model(tool: str | None, args: dict, *, requests: list | None = None
             base = {"id": "test", "object": "chat.completion.chunk", "created": 1, "model": request["model"]}
             chunks = [{**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
                       {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}]
-            if usage is not None:
-                chunks[-1]["usage"] = usage
+            chunks[-1]["usage"] = usage if usage is not None else {"prompt_tokens": 1, "completion_tokens": 1}
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()

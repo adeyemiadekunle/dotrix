@@ -130,7 +130,7 @@ test("agents: change a built-in's contract, then reset it; workspace rules are s
   await expect(page.getByRole("region", { name: "Notifications" }).getByText("Rules saved (v1)")).toBeVisible();
 });
 
-test("agents: a per-run token budget defaults to no limit and can be set and cleared", async ({ page }) => {
+test("agents: a per-run token budget is enabled by default and can be set and cleared", async ({ page }) => {
   await signUp(page);
   const openNova = async () => {
     await settings(page, "agents");
@@ -147,7 +147,7 @@ test("agents: a per-run token budget defaults to no limit and can be set and cle
   };
   await openNova();
   await expect(input).toHaveAttribute("placeholder", "No limit");
-  await expect(input).toHaveValue("");
+  await expect(input).toHaveValue("250000");
   await input.fill("25000");
   expect(await save()).toMatchObject({ budget_tokens: 25000 });
   await openNova();

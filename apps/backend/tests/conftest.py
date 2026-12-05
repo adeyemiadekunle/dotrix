@@ -192,9 +192,10 @@ class AgentScript:
         if self.model is None:
             raise ModelUnavailable("No API key for the test model")
         if not self.servers:
+            usage = {"input_tokens": 1, "output_tokens": 1}
             self.servers = (
-                ScriptedServer(lambda _: self.model),
-                ScriptedServer(lambda _: self.specialist or self.model),
+                ScriptedServer(lambda _: self.model, default_usage=usage),
+                ScriptedServer(lambda _: self.specialist or self.model, default_usage=usage),
             )
         server = self.servers[int(child)]
         return _Connection((model or "test:scripted").partition(":")[2], server.url, "fake-test-key")

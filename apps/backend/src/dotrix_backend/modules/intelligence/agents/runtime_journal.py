@@ -114,7 +114,10 @@ class RuntimeJournal:
                 if run.token_budget and used >= run.token_budget:
                     raise TokenBudgetExceeded(used, run.token_budget)
                 if run.token_budget and (meter.get("pending") or meter["incomplete"]):
-                    raise Conflict("The previous model request has unconfirmed usage; this run cannot safely use more tokens")
+                    raise Conflict(
+                        "The previous model request has unconfirmed usage. Use a model that reports usage or clear "
+                        "the budget in Settings → Agents before starting a new run"
+                    )
                 if meter.get("pending"):
                     meter["incomplete"] = True
                 meter["pending"] = call_id

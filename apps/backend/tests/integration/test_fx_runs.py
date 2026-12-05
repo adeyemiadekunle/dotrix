@@ -74,7 +74,8 @@ def chat_server(respond):
                 delta, finish = {"role": "assistant", "content": text}, "stop"
             base = {"id": "test", "object": "chat.completion.chunk", "created": 1, "model": request["model"]}
             chunks = [{**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
-                      {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}]
+                      {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
+                       "usage": {"prompt_tokens": 1, "completion_tokens": 1}}]
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()

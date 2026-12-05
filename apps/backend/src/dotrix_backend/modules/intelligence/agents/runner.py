@@ -165,8 +165,8 @@ MODEL_LIMIT_ERROR = (
 
 BUDGET_ERROR = (
     "Stopped: this run reached its token budget ({used:,} of {budget:,} tokens). Changes already "
-    "approved were kept. Ask a narrower question, or an owner or admin can raise the budget in the "
-    "project's settings."
+    "applied were kept. Ask a narrower question or change the budget in Settings → Agents before "
+    "starting a new run."
 )
 
 
@@ -576,7 +576,10 @@ class AgentRunner:
                 run.agent_version = lead_agent.version
                 # The budget covers every step of the run: what earlier steps used counts. It is the
                 # leading agent's own (its contract's `budget_tokens`), if one is set.
-                run.token_budget = lead_agent.spec.budget_tokens
+                if token == 1:
+                    # Keep the original budget, including an unlimited run, on
+                    # approvals and recovery after settings or defaults change.
+                    run.token_budget = lead_agent.spec.budget_tokens
                 usage = TokenUsage(
                     budget=run.token_budget,
                     used=(run.input_tokens or 0) + (run.output_tokens or 0),
@@ -816,7 +819,10 @@ class AgentRunner:
                 token = self._take_lease(run)
                 run.model = run.conversation_model
                 run.agent_version = lead_agent.version
-                run.token_budget = lead_agent.spec.budget_tokens
+                if token == 1:
+                    # Keep the original budget, including an unlimited run, on
+                    # approvals and recovery after settings or defaults change.
+                    run.token_budget = lead_agent.spec.budget_tokens
                 usage = TokenUsage(budget=run.token_budget, used=(run.input_tokens or 0) + (run.output_tokens or 0))
                 usage.fx_baseline = {name: getattr(run, name) or 0 for name in usage.details()}
                 await session.commit()

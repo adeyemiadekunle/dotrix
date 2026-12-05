@@ -206,7 +206,8 @@ def _wait_event(event: Any, loop: asyncio.AbstractEventLoop | None, timeout: flo
 class ScriptedServer:
     """OpenAI-compatible SSE server dispatching requests to an active `ScriptedModel`."""
 
-    def __init__(self, resolve_model: Callable[[dict[str, Any]], ScriptedModel]) -> None:
+    def __init__(self, resolve_model: Callable[[dict[str, Any]], ScriptedModel], *,
+                 default_usage: dict[str, Any] | None = None) -> None:
         self._resolve_model = resolve_model
         self._lock = threading.Lock()
         self._gates: weakref.WeakSet[Any] = weakref.WeakSet()
@@ -288,11 +289,12 @@ class ScriptedServer:
                     })
                 finish = "tool_calls" if reply.tool_calls else "stop"
                 final_chunk: dict[str, Any] = {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}
-                if reply.usage_metadata:
-                    details = reply.usage_metadata.get("input_token_details") or {}
+                usage = default_usage if reply.usage_metadata is None else reply.usage_metadata
+                if usage:
+                    details = usage.get("input_token_details") or {}
                     final_chunk["usage"] = {
-                        "prompt_tokens": int(reply.usage_metadata.get("input_tokens") or 0),
-                        "completion_tokens": int(reply.usage_metadata.get("output_tokens") or 0),
+                        "prompt_tokens": int(usage.get("input_tokens") or 0),
+                        "completion_tokens": int(usage.get("output_tokens") or 0),
                         "prompt_tokens_details": {"cached_tokens": int(details.get("cache_read") or 0)},
                     }
                 chunks.append(final_chunk)

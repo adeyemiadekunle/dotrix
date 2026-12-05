@@ -5,6 +5,7 @@ import pytest
 from httpx import AsyncClient
 
 from dotrix_backend.modules.workspace.workspaces.models import Role
+from dotrix_engine.builtins import DEFAULT_RUN_TOKEN_BUDGET
 from dotrix_engine.testing import ScriptedReply, assistant_message, tool_call
 
 
@@ -31,7 +32,7 @@ async def run(client: AsyncClient, base: str, headers, message: str = "hello", *
     return res.json()
 
 
-async def budget(client: AsyncClient, base: str, headers, tokens: int, agent: str = "project-manager") -> None:
+async def budget(client: AsyncClient, base: str, headers, tokens: int | None, agent: str = "project-manager") -> None:
     """Give a built-in agent a token budget for each run it leads (its contract's `budget_tokens`)."""
     from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentFields
 
@@ -623,9 +624,11 @@ async def test_tokens_add_up_across_an_approval(project, db_client: AsyncClient,
     paused = await run(db_client, base, ada.headers, "Update the roadmap")
     assert paused["status"] == "awaiting_approval"
     assert (paused["input_tokens"], paused["output_tokens"]) == (100, 10)
+    await budget(db_client, base, ada.headers, 10_000)
     done = (await decide(db_client, base, paused, ada.headers, ("approve",))).json()
     assert done["status"] == "completed"
     assert (done["input_tokens"], done["output_tokens"]) == (220, 15)
+    assert done["breakdown"]["token_budget"] == DEFAULT_RUN_TOKEN_BUDGET
 
     events = (await db_client.get(f"/v1/workspaces/{team['id']}/audit", headers=ada.headers)).json()
     waiting = next(e for e in events if e["action"] == "agent_run.awaiting_approval")
@@ -704,12 +707,29 @@ async def test_owners_see_where_the_tokens_went(
     assert tools["delegate_tasks"]["calls"] == 1
     assert {f["path"] for f in breakdown["files_read"]} == {"/dotrix/project.md"}
     assert {f["path"] for f in child["breakdown"]["files_read"]} == {"/dotrix/vision.md"}
-    assert breakdown["token_budget"] is None  # tests run without a default budget
+    assert breakdown["token_budget"] == DEFAULT_RUN_TOKEN_BUDGET
 
     bob = await signup(email="bob@example.com", name="Bob")
     await add_member(team["id"], bob.id, Role.MEMBER)
     # Someone else's conversation isn't theirs to open, details or not.
     assert (await db_client.get(f"{base}/agent/runs/{done['id']}", headers=bob.headers)).status_code == 404
+
+
+async def test_builtin_budget_applies_by_default_and_can_be_disabled(project, db_client, agent_script) -> None:
+    ada, _, base = await project()
+    read_context = tool_call("read_file", file_path="/dotrix/project.md")
+    model = agent_script.say(used(read_context, DEFAULT_RUN_TOKEN_BUDGET, 1), "No second request")
+    stopped = await run(db_client, base, ada.headers, "Read the brief")
+    assert stopped["breakdown"]["token_budget"] == DEFAULT_RUN_TOKEN_BUDGET
+    assert stopped["status"] == "failed" and "token budget" in stopped["error"]
+    assert len(model.received) == 1
+
+    await budget(db_client, base, ada.headers, None)
+    model = agent_script.say(used(read_context, DEFAULT_RUN_TOKEN_BUDGET, 1), "Read it.")
+    uncapped = await run(db_client, base, ada.headers, "Read the brief again")
+    assert uncapped["breakdown"]["token_budget"] is None
+    assert uncapped["status"] == "completed" and len(model.received) >= 2
+    assert uncapped["input_tokens"] >= DEFAULT_RUN_TOKEN_BUDGET
 
 
 async def test_a_run_stops_at_its_token_budget(project, db_client: AsyncClient, agent_script) -> None:
@@ -733,7 +753,9 @@ async def test_a_run_stops_at_its_token_budget(project, db_client: AsyncClient, 
 async def test_budgeted_fx_run_does_not_retry_when_usage_is_missing(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     await budget(db_client, base, ada.headers, 10_000)
-    model = agent_script.say(tool_call("read_file", file_path="/dotrix/project.md"), "never reached")
+    unmetered = tool_call("read_file", file_path="/dotrix/project.md")
+    unmetered.usage_metadata = {}
+    model = agent_script.say(unmetered, "never reached")
     done = await run(db_client, base, ada.headers, "Read everything")
     assert done["status"] == "failed"
     assert "unconfirmed usage" in done["error"]
