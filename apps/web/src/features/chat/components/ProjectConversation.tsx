@@ -221,27 +221,39 @@ export function ProjectConversation({ p }: { p: Project }) {
   const historyItems = liveMode
     ? projectThreads.filter((t) => !t.is_primary).map((t) => ({ value: t.thread_id, label: t.title }))
     : demoThreads.filter((t) => t.id !== primaryThreadId).map((t) => ({ value: t.id, label: t.title }));
-  const threadHistory =
-    historyItems.length > 0 ? (
-      <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
-        <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Chat history</PopoverTrigger>
-        <PopoverPopup aria-label="Chat history" align="start" className="session-tab-popup">
-          {historyItems.map((item) => (
-            <ActionButton
-              key={item.value}
-              className="sitem"
-              aria-current={activeThreadId === item.value ? "page" : undefined}
-              onClick={() => {
-                setHistoryOpen(false);
-                openThread(item.value);
-              }}
-            >
-              {item.label}
+  const threadHistory = (
+    <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
+      <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Chat history</PopoverTrigger>
+      <PopoverPopup aria-label="Chat history" align="start" className="session-tab-popup">
+        {liveMode && ownThreads.isError && !ownThreads.data ? (
+          <div className="session-list-empty">
+            Couldn’t load chat history.
+            <ActionButton className="btn btn-xs btn-ghost" onClick={() => void ownThreads.refetch()}>
+              Retry
             </ActionButton>
-          ))}
-        </PopoverPopup>
-      </Popover>
-    ) : null;
+          </div>
+        ) : historyItems.length === 0 ? (
+          <p className="session-list-empty">No past chats in this project yet.</p>
+        ) : (
+          <div className="chat-list">
+            {historyItems.map((item) => (
+              <ActionButton
+                key={item.value}
+                className="sitem"
+                aria-current={activeThreadId === item.value ? "page" : undefined}
+                onClick={() => {
+                  setHistoryOpen(false);
+                  openThread(item.value);
+                }}
+              >
+                {item.label}
+              </ActionButton>
+            ))}
+          </div>
+        )}
+      </PopoverPopup>
+    </Popover>
+  );
 
   const inspectorOpen = panes.length > 0;
   const inspectToggle = (

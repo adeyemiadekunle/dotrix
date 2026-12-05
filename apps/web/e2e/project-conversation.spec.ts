@@ -135,3 +135,23 @@ test("concurrent first messages share one project home", async ({ page }) => {
   expect(threads).toHaveLength(1);
   expect(threads[0]).toMatchObject({ thread_id: successes[0].thread_id, is_primary: true });
 });
+
+test("Chat history stays visible before and after the first turn", async ({ page }) => {
+  const { workspace, key, project } = await signUpWithProject(page, "History project", "HST");
+  const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
+  await switchOn(page, projectUrl);
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+
+  const history = page.getByRole("button", { name: "Chat history", exact: true });
+  const empty = page.getByText("No past chats in this project yet.", { exact: true });
+  await history.click();
+  await expect(empty).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const composer = page.getByLabel("Message", { exact: true });
+  await composer.fill("What should we start with?");
+  await composer.press("Enter");
+  await expect(page.locator('[data-sender="assistant"]').getByText("Test model reply: What should we start with?")).toBeVisible();
+  await history.click();
+  await expect(empty).toBeVisible();
+});
