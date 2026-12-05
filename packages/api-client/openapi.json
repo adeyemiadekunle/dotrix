@@ -30300,6 +30300,21 @@
             "description": "The approval mode in effect when it was sent",
             "default": "manual"
           },
+          "coding_location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "$ref": "#/components/schemas/CodingLocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coding Location"
+          },
           "conversation_model": {
             "anyOf": [
               {
@@ -31779,6 +31794,22 @@
           "approval_mode": {
             "$ref": "#/components/schemas/ApprovalMode",
             "default": "manual"
+          },
+          "coding_location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "$ref": "#/components/schemas/CodingLocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coding Location",
+            "description": "Environment for a queued follow-up, not active steering"
           }
         },
         "type": "object",
@@ -32222,6 +32253,18 @@
             ],
             "title": "Reason",
             "description": "Why not, when it isn't available"
+          },
+          "cloud_environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Environment Name",
+            "description": "Name of the project's enabled cloud environment"
           },
           "local_available": {
             "type": "boolean",
@@ -42390,6 +42433,22 @@
               }
             ],
             "description": "How much goes through without waiting: `manual` (every change waits for a yes; the default), `accept_edits` (what you ask for goes through, recorded as approved by you, and coding starts at once), `auto` (the same, and checkpoints don't pause). Never above the workspace's cap, and Manual for people who may not approve agent changes"
+          },
+          "coding_location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "$ref": "#/components/schemas/CodingLocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coding Location",
+            "description": "Where Kai may run if this turn hands off coding: auto, local or cloud. This does not start a coding run or change where Nova answers."
           },
           "plan_id": {
             "anyOf": [

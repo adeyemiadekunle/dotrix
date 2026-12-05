@@ -198,6 +198,8 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
   });
 }
 
+export type ChatCodingLocation = NonNullable<Schemas["RunCreate"]["coding_location"]>;
+
 export function useSendMessage(scope: Scope | undefined) {
   return useAgentMutation(
     scope,
@@ -213,6 +215,7 @@ export function useSendMessage(scope: Scope | undefined) {
         workMode = null,
         planId = null,
         approvalMode = null,
+        codingLocation,
       }: {
         message: string;
         threadId: string | null;
@@ -223,6 +226,7 @@ export function useSendMessage(scope: Scope | undefined) {
         workMode?: WorkMode | null;
         planId?: string | null;
         approvalMode?: ApprovalMode | null;
+        codingLocation?: ChatCodingLocation;
       },
     ) =>
       unwrap(
@@ -239,6 +243,7 @@ export function useSendMessage(scope: Scope | undefined) {
             work_mode: workMode,
             plan_id: planId,
             approval_mode: approvalMode,
+            coding_location: codingLocation,
           },
         }),
       ),

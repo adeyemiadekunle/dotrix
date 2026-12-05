@@ -22,7 +22,12 @@ from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401 (fixture)
 )
 from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus, PrState
+from dotrix_backend.modules.execution.coding.models import (
+    CodingRun,
+    CodingRunner,
+    CodingRunStatus,
+    PrState,
+)
 from dotrix_backend.modules.execution.coding.recovery import recover_uncertain_runs
 from dotrix_backend.modules.execution.coding.runner import (
     _LEASE,
@@ -3150,6 +3155,53 @@ async def test_cloud_recovery_restores_only_a_checkpoint_from_the_same_base(
         assert {file["path"] for file in run["files_changed"]} == {"saved.bin"}
         assert any("Restored unpublished changes" in event["text"] for event in run["events"])
         assert await db_session.scalar(select(CodingRun.cloud_checkpoint).where(CodingRun.id == run_id)) is None
+
+
+@pytest.mark.parametrize("tool", ["start_coding", "spawn_coding"])
+@pytest.mark.parametrize(("picked", "online", "expected"), [
+    ("cloud", True, "cloud"),
+    ("local", True, "local"),
+    ("local", False, None),
+    ("auto", True, "local"),
+    ("auto", False, "cloud"),
+])
+async def test_chat_environment_controls_kai_admission(
+    db_client: AsyncClient, coding, agent_script, db_session, tool, picked, online, expected,
+) -> None:
+    ada, _, ws, project, _, sandbox = coding
+    base = f"{ws}/projects/{project['id']}"
+    registered = await db_client.post(f"{ws}/coding/runners", headers=ada.headers, json={
+        "name": "Studio Mac", "tools": ["fx"], "isolation": "srt", "project_ids": [project["id"]],
+    })
+    assert registered.status_code == 200, registered.text
+    if not online:
+        await db_session.execute(update(CodingRunner).where(CodingRunner.id == uuid.UUID(registered.json()["id"]))
+                                 .values(last_seen_at=datetime.now(UTC) - timedelta(hours=1)))
+        await db_session.commit()
+    args = {}
+    if tool == "start_coding":
+        issue = (await db_client.post(f"{base}/issues", headers=ada.headers,
+                                     json={"type": "task", "title": "Add a greeting"})).json()
+        args["issue_key"] = issue["key"]
+    else:
+        args["objective"] = "Add a greeting"
+    # Nova's tool choices must not override a UI choice, even when cloud is otherwise available.
+    hint = "local" if picked == "cloud" else "cloud"
+    model = agent_script.say(tool_call(tool, location=hint, **args), "I checked the coding environment.")
+    created = await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={
+        "message": "Build the greeting", "work_mode": "build", "coding_location": picked,
+    })
+    assert created.status_code == 202, created.text
+    assert created.json()["coding_location"] == picked
+    runs = (await db_client.get(f"{base}/coding/runs", headers=ada.headers)).json()
+    if expected is None:
+        assert runs == []
+        assert any("Studio Mac is offline" in m.content for call in model.received for m in call if m.type == "tool")
+    else:
+        [run] = runs
+        assert run["location"] == expected
+        assert run["status"] == "awaiting_approval"
+    assert sandbox.opened == 0
 
 
 async def test_pausing_nova_handoffs_preserves_admitted_runs_and_direct_coding(

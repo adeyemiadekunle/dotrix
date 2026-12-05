@@ -157,6 +157,7 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
         handoff_location,
         locked_handoff_origin,
         owns_handoff,
+        requested_coding_location,
     )
 
     if ctx.settings is None:
@@ -269,7 +270,7 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
         service = CodingService(session, ctx.settings, ctx.jobs or _NO_JOBS, github=ctx.github)
 
         try:
-            location = await handoff_location(service, access, ask.location)
+            location = await handoff_location(service, access, requested_coding_location(origin, ask.location))
             first_mode = handoff_approval(ctx, location)
             if ask.issue_key:
                 run = await service.start(
