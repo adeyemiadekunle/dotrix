@@ -29,13 +29,13 @@ test("on a phone the board, a task and Chat fit the screen, and the sidebar open
   await drawer.getByRole("button", { name: "Close" }).click();
   await expect(drawer).toBeHidden();
 
-  // The sidebar is a sheet: opened from the top bar, it takes you to Chat and closes.
+  // The mobile sidebar opens a project directly into Chat, then closes.
   const nav = page.getByRole("dialog", { name: "Main", exact: true });
-  await expect(nav.getByRole("button", { name: "Chat", exact: true })).not.toBeInViewport();
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(nav.getByRole("button", { name: "Chat", exact: true })).toBeInViewport();
-  await nav.getByRole("button", { name: "Chat", exact: true }).click();
-  await expect(page).toHaveURL(/\/chat/);
-  await expect(nav.getByRole("button", { name: "Chat", exact: true })).not.toBeInViewport();
+  const projectLink = nav.getByRole("link", { name: /Kumove/ });
+  await expect(projectLink).toBeInViewport();
+  await projectLink.click();
+  await expect(page).toHaveURL(/\/p\/KUM\/conversation/);
+  await expect(nav).not.toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

@@ -312,8 +312,6 @@ function Sidebar() {
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
-        <SItem route="chat" label="Chat" icon="message-square" />
-        <SItem route="codes" label="Code" icon="code" />
         <SItem route="projects" label="Projects" icon="folder-kanban" />
         <SItem route="activity" label="Activity" icon="activity" />
         <SItem route="skills" label="Skills" icon="scroll-text" />
@@ -336,8 +334,8 @@ function Sidebar() {
                   className={`sitem ${on ? "on" : ""}`}
                   role="link"
                   tabIndex={0}
-                  onClick={() => go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
-                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key, ...(p.unifiedConversation ? { tab: "conversation" } : {}) })}
+                  onClick={() => go("project", { id: p.key })}
+                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key })}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     openPop(e.currentTarget, "ctx", { ctx: "project", id: p.id });
@@ -397,7 +395,7 @@ function Sidebar() {
                 <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
                   {(
                     [
-                      ...(p.unifiedConversation ? ([["conversation", "Conversation", "message-square"]] as const) : []),
+                      ["conversation", "Chat", "message-square"],
                       ["board", "Board", "square-kanban"],
                       ["list", "List", "list"],
                       ["knowledge", "Knowledge", "book-open"],
@@ -476,7 +474,7 @@ function Crumbs() {
       out.push(
         c(
           p.name,
-          () => go("project", { id: p.key, tab: "overview" }),
+          () => go("project", { id: p.key }),
           true,
           <span
             className="pico"

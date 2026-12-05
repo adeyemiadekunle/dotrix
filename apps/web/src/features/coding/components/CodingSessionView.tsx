@@ -381,7 +381,7 @@ const paneList = (value: string | null, PANES: typeof CODING_VIEWS): CodingPaneI
     .filter((v) => PANES.some((p) => p.id === codingPaneType(v)))
     .filter((v, i, all) => all.indexOf(v) === i);
 
-export function Session({ cs }: { cs: CodingSession }) {
+export function Session({ cs, readOnly = false }: { cs: CodingSession; readOnly?: boolean }) {
   const ws = live.ws?.id;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: cs.project_id } : undefined), [ws, cs.project_id]);
   const turnsQuery = useCodingSession(scope, cs.session_id);
@@ -713,183 +713,187 @@ export function Session({ cs }: { cs: CodingSession }) {
           className="dotrix-chat-layout"
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
-            <div className="chat-input kt-input dotrix-composer-wrap">
-              {latest && <KaiBackground run={latest} kai={kai} />}
-              {working && (
-                <div className="chat-delivery-row">
-                  <label htmlFor="coding-delivery-kind">Send as</label>
-                  <SelectField
-                    id="coding-delivery-kind"
-                    size="sm"
-                    className="chat-delivery-select"
-                    aria-label="Delivery action"
-                    value={inputKind}
-                    onValueChange={(value) => setPickedKind(value as "steer" | "queue")}
-                    options={[...(steerable ? [{ value: "steer", label: "Steer this turn" }] : []), { value: "queue", label: "Queue for the next turn" }]}
+            readOnly ? (
+              <p className="faint chat-input">Past coding session · read only</p>
+            ) : (
+              <div className="chat-input kt-input dotrix-composer-wrap">
+                {latest && <KaiBackground run={latest} kai={kai} />}
+                {working && (
+                  <div className="chat-delivery-row">
+                    <label htmlFor="coding-delivery-kind">Send as</label>
+                    <SelectField
+                      id="coding-delivery-kind"
+                      size="sm"
+                      className="chat-delivery-select"
+                      aria-label="Delivery action"
+                      value={inputKind}
+                      onValueChange={(value) => setPickedKind(value as "steer" | "queue")}
+                      options={[...(steerable ? [{ value: "steer", label: "Steer this turn" }] : []), { value: "queue", label: "Queue for the next turn" }]}
+                    />
+                  </div>
+                )}
+                <Queue
+                  entries={codingInputs
+                    .filter(
+                      (item) =>
+                        item.status === "pending" ||
+                        item.status === "sending" ||
+                        item.status === "rejected" ||
+                        (item.status === "accepted" && item.run_id === latest?.id),
+                    )
+                    .slice(0, 20)
+                    .reverse()
+                    .map((item) => ({
+                      id: item.id,
+                      kind: item.kind,
+                      message: item.message,
+                      status: item.status,
+                      error: item.note,
+                      said:
+                        item.status === "accepted"
+                          ? `${kai} has it`
+                          : item.status === "rejected"
+                            ? "Not delivered"
+                            : item.status === "sending"
+                              ? "Sending…"
+                              : item.kind === "steer"
+                                ? `Waiting for ${kai}'s next step`
+                                : "Waiting for this turn to end",
+                      onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
+                      cancelling: cancelInput.isPending,
+                    }))}
+                />
+                <div className="dotrix-composer-wrap" style={{ position: "relative" }}>
+                  {cmd !== null && followCommands.length > 0 && (
+                    <>
+                      <span className="pick-veil" aria-hidden onClick={() => setCmd(null)} />
+                      <CommandMenu items={followCommands} highlighted={cmdHl % followCommands.length} onHighlight={setCmdHl} onPick={runFollowCommand} />
+                    </>
+                  )}
+                  <ChatComposer
+                    value={ask}
+                    isDisabled={busy && !working}
+                    isStopShown={Boolean(latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim())}
+                    onSubmit={send}
+                    footerActions={
+                      <div className="cmp-footer-left">
+                        <CodingOptions
+                          mode={codingMode}
+                          setMode={setCodingMode}
+                          local={latest?.location === "local"}
+                          disabled={busy && !(working && inputKind === "queue")}
+                          placement="above"
+                          focusInput={() => box.current?.focus()}
+                        />
+                        <span className="cmp-status-badge accent" aria-label={`Coding mode: ${codingMode === "plan" ? "Plan" : "Build"}`} data-tip="Mode">
+                          <Ic n={codingMode === "plan" ? "list-checks" : "hammer"} s={12} />
+                          <span>{codingMode === "plan" ? "Plan" : "Build"}</span>
+                        </span>
+                        {latest?.approval_mode && (
+                          <span
+                            className={`cmp-status-badge ${latest.approval_mode === "auto" ? "amber" : ""}`}
+                            aria-label={`Approval mode: ${modeName(latest.approval_mode)}`}
+                            data-tip="Approvals"
+                          >
+                            <Ic n="shield-check" s={12} />
+                            <span>{modeName(latest.approval_mode)}</span>
+                          </span>
+                        )}
+                      </div>
+                    }
+                    input={
+                      <textarea
+                        data-dotrix-control
+                        className="composer-textarea"
+                        ref={box}
+                        rows={1}
+                        placeholder={
+                          cs.state === "closed"
+                            ? "This session is closed"
+                            : working && inputKind === "steer"
+                              ? `Tell ${kai} something while it works`
+                              : working
+                                ? `Queue a message for ${kai}'s next turn`
+                                : (latest?.questions ?? []).length
+                                  ? `Answer ${kai}'s questions`
+                                  : `Ask ${kai} for a follow-up on the same branch`
+                        }
+                        value={ask}
+                        disabled={busy && !working}
+                        onChange={(e) => {
+                          setAsk(e.target.value);
+                          const typed = typedTrigger(e.target.value.slice(0, e.target.selectionStart));
+                          setCmd(typed?.kind === "command" && !working ? typed.query : null);
+                          setCmdHl(0);
+                        }}
+                        aria-label="Follow-up"
+                        onKeyDown={(e) => {
+                          if (cmd !== null && followCommands.length) {
+                            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                              e.preventDefault();
+                              setCmdHl((cmdHl + (e.key === "ArrowDown" ? 1 : followCommands.length - 1)) % followCommands.length);
+                              return;
+                            }
+                            if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
+                              e.preventDefault();
+                              runFollowCommand(followCommands[cmdHl % followCommands.length]!.cmd);
+                              return;
+                            }
+                          }
+                          if (e.key === "Escape" && cmd !== null) {
+                            e.stopPropagation();
+                            setCmd(null);
+                            return;
+                          }
+                          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            send();
+                          }
+                        }}
+                      />
+                    }
+                    header={helper && !working ? <WorkerChip worker={helper} onRemove={() => setHelper(null)} /> : undefined}
+                    sendActions={
+                      <>
+                        <ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />
+                        {!working && cs.location !== "local" && (
+                          <EffortPick value={followEffort} effort={followEffortLevels} onChange={(value) => setNextEffort(value)} />
+                        )}
+                      </>
+                    }
+                    sendButton={
+                      <>
+                        {latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim() ? (
+                          <ChatSendButton isStopShown isDisabled={stop.isPending} onStop={() => stop.mutate(latest.id)} aria-label="Stop coding turn" />
+                        ) : (
+                          <ChatSendButton
+                            status={sendInput.isPending || follow.isPending ? "sending" : busy && !working ? "waiting" : "ready"}
+                            isDisabled={(busy && !working) || !ask.trim() || follow.isPending || sendInput.isPending}
+                            onSend={send}
+                          />
+                        )}
+                      </>
+                    }
                   />
                 </div>
-              )}
-              <Queue
-                entries={codingInputs
-                  .filter(
-                    (item) =>
-                      item.status === "pending" ||
-                      item.status === "sending" ||
-                      item.status === "rejected" ||
-                      (item.status === "accepted" && item.run_id === latest?.id),
-                  )
-                  .slice(0, 20)
-                  .reverse()
-                  .map((item) => ({
-                    id: item.id,
-                    kind: item.kind,
-                    message: item.message,
-                    status: item.status,
-                    error: item.note,
-                    said:
-                      item.status === "accepted"
-                        ? `${kai} has it`
-                        : item.status === "rejected"
-                          ? "Not delivered"
-                          : item.status === "sending"
-                            ? "Sending…"
-                            : item.kind === "steer"
-                              ? `Waiting for ${kai}'s next step`
-                              : "Waiting for this turn to end",
-                    onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
-                    cancelling: cancelInput.isPending,
-                  }))}
-              />
-              <div className="dotrix-composer-wrap" style={{ position: "relative" }}>
-                {cmd !== null && followCommands.length > 0 && (
-                  <>
-                    <span className="pick-veil" aria-hidden onClick={() => setCmd(null)} />
-                    <CommandMenu items={followCommands} highlighted={cmdHl % followCommands.length} onHighlight={setCmdHl} onPick={runFollowCommand} />
-                  </>
-                )}
-                <ChatComposer
-                  value={ask}
-                  isDisabled={busy && !working}
-                  isStopShown={Boolean(latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim())}
-                  onSubmit={send}
-                  footerActions={
-                    <div className="cmp-footer-left">
-                      <CodingOptions
-                        mode={codingMode}
-                        setMode={setCodingMode}
-                        local={latest?.location === "local"}
-                        disabled={busy && !(working && inputKind === "queue")}
-                        placement="above"
-                        focusInput={() => box.current?.focus()}
-                      />
-                      <span className="cmp-status-badge accent" aria-label={`Coding mode: ${codingMode === "plan" ? "Plan" : "Build"}`} data-tip="Mode">
-                        <Ic n={codingMode === "plan" ? "list-checks" : "hammer"} s={12} />
-                        <span>{codingMode === "plan" ? "Plan" : "Build"}</span>
-                      </span>
-                      {latest?.approval_mode && (
-                        <span
-                          className={`cmp-status-badge ${latest.approval_mode === "auto" ? "amber" : ""}`}
-                          aria-label={`Approval mode: ${modeName(latest.approval_mode)}`}
-                          data-tip="Approvals"
-                        >
-                          <Ic n="shield-check" s={12} />
-                          <span>{modeName(latest.approval_mode)}</span>
-                        </span>
-                      )}
-                    </div>
-                  }
-                  input={
-                    <textarea
-                      data-dotrix-control
-                      className="composer-textarea"
-                      ref={box}
-                      rows={1}
-                      placeholder={
-                        cs.state === "closed"
-                          ? "This session is closed"
-                          : working && inputKind === "steer"
-                            ? `Tell ${kai} something while it works`
-                            : working
-                              ? `Queue a message for ${kai}'s next turn`
-                              : (latest?.questions ?? []).length
-                                ? `Answer ${kai}'s questions`
-                                : `Ask ${kai} for a follow-up on the same branch`
+                <div className="kt-foot">
+                  <span className="sp" />
+                  {cs.location !== "local" && cs.sandbox && (
+                    <span
+                      className={`sd-state ${cs.sandbox}`}
+                      data-tip={
+                        cs.sandbox === "warm"
+                          ? "Sandbox ready"
+                          : cs.sandbox === "asleep"
+                            ? "Sandbox asleep: it wakes on the next turn"
+                            : "No sandbox: the next turn starts one"
                       }
-                      value={ask}
-                      disabled={busy && !working}
-                      onChange={(e) => {
-                        setAsk(e.target.value);
-                        const typed = typedTrigger(e.target.value.slice(0, e.target.selectionStart));
-                        setCmd(typed?.kind === "command" && !working ? typed.query : null);
-                        setCmdHl(0);
-                      }}
-                      aria-label="Follow-up"
-                      onKeyDown={(e) => {
-                        if (cmd !== null && followCommands.length) {
-                          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                            e.preventDefault();
-                            setCmdHl((cmdHl + (e.key === "ArrowDown" ? 1 : followCommands.length - 1)) % followCommands.length);
-                            return;
-                          }
-                          if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
-                            e.preventDefault();
-                            runFollowCommand(followCommands[cmdHl % followCommands.length]!.cmd);
-                            return;
-                          }
-                        }
-                        if (e.key === "Escape" && cmd !== null) {
-                          e.stopPropagation();
-                          setCmd(null);
-                          return;
-                        }
-                        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                          e.preventDefault();
-                          send();
-                        }
-                      }}
+                      aria-label={`Sandbox ${cs.sandbox}`}
                     />
-                  }
-                  header={helper && !working ? <WorkerChip worker={helper} onRemove={() => setHelper(null)} /> : undefined}
-                  sendActions={
-                    <>
-                      <ComposerModel model={latest?.model} empty={cs.location === "local" ? "Model managed locally" : "Model not recorded"} />
-                      {!working && cs.location !== "local" && (
-                        <EffortPick value={followEffort} effort={followEffortLevels} onChange={(value) => setNextEffort(value)} />
-                      )}
-                    </>
-                  }
-                  sendButton={
-                    <>
-                      {latest?.can_stop && (latest.status === "running" || latest.status === "queued") && !ask.trim() ? (
-                        <ChatSendButton isStopShown isDisabled={stop.isPending} onStop={() => stop.mutate(latest.id)} aria-label="Stop coding turn" />
-                      ) : (
-                        <ChatSendButton
-                          status={sendInput.isPending || follow.isPending ? "sending" : busy && !working ? "waiting" : "ready"}
-                          isDisabled={(busy && !working) || !ask.trim() || follow.isPending || sendInput.isPending}
-                          onSend={send}
-                        />
-                      )}
-                    </>
-                  }
-                />
+                  )}
+                </div>
               </div>
-              <div className="kt-foot">
-                <span className="sp" />
-                {cs.location !== "local" && cs.sandbox && (
-                  <span
-                    className={`sd-state ${cs.sandbox}`}
-                    data-tip={
-                      cs.sandbox === "warm"
-                        ? "Sandbox ready"
-                        : cs.sandbox === "asleep"
-                          ? "Sandbox asleep: it wakes on the next turn"
-                          : "No sandbox: the next turn starts one"
-                    }
-                    aria-label={`Sandbox ${cs.sandbox}`}
-                  />
-                )}
-              </div>
-            </div>
+            )
           }
         >
           <ChatMessageList followKey={latest?.id ?? cs.session_id}>
@@ -956,40 +960,42 @@ export function Session({ cs }: { cs: CodingSession }) {
                         <TraceList title="Acceptance criteria" items={planCriteria} icon="check-square" />
                         <TraceList title="Open questions" items={planQuestions} icon="question" />
                       </div>
-                      <div className="change-f">
-                        <span className="sp" />
-                        {planTasks.length > 1 && (
+                      {!readOnly && (
+                        <div className="change-f">
+                          <span className="sp" />
+                          {planTasks.length > 1 && (
+                            <ActionButton
+                              className="btn btn-sm btn-secondary"
+                              disabled={busy || follow.isPending}
+                              title="A turn for each task, in order: the next starts when one finishes, and you can cancel what's left"
+                              onClick={() =>
+                                follow.mutate({
+                                  message: "Build the selected plan, one task at a time",
+                                  work_mode: "build",
+                                  source_plan_id: latest.id,
+                                  step_by_step: true,
+                                })
+                              }
+                            >
+                              Build step by step
+                            </ActionButton>
+                          )}
                           <ActionButton
-                            className="btn btn-sm btn-secondary"
+                            className="btn btn-sm btn-primary"
                             disabled={busy || follow.isPending}
-                            title="A turn for each task, in order: the next starts when one finishes, and you can cancel what's left"
                             onClick={() =>
                               follow.mutate({
-                                message: "Build the selected plan, one task at a time",
+                                message: "Build the selected plan",
                                 work_mode: "build",
                                 source_plan_id: latest.id,
-                                step_by_step: true,
                               })
                             }
                           >
-                            Build step by step
+                            <Ic n="hammer" s={12} />
+                            Build this plan
                           </ActionButton>
-                        )}
-                        <ActionButton
-                          className="btn btn-sm btn-primary"
-                          disabled={busy || follow.isPending}
-                          onClick={() =>
-                            follow.mutate({
-                              message: "Build the selected plan",
-                              work_mode: "build",
-                              source_plan_id: latest.id,
-                            })
-                          }
-                        >
-                          <Ic n="hammer" s={12} />
-                          Build this plan
-                        </ActionButton>
-                      </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
@@ -1077,7 +1083,9 @@ export function Session({ cs }: { cs: CodingSession }) {
                   </div>
                 </div>
               )}
-              {pushed?.ci_state && <CiCard turn={pushed} scope={scope} canFix={!busy && !follow.isPending} onFix={(message) => follow.mutate(message)} />}
+              {pushed?.ci_state && (
+                <CiCard turn={pushed} scope={scope} canFix={!readOnly && !busy && !follow.isPending} onFix={(message) => follow.mutate(message)} />
+              )}
               {turns.length === 0 && (turnsQuery.isLoading || follow.isPending) && (
                 <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
                   <Ic n="spinner-gap" s={14} cls="animate-spin" />
@@ -1159,7 +1167,7 @@ export function Session({ cs }: { cs: CodingSession }) {
           onOpen={openPane}
           onClose={closePane}
           onCloseAll={() => setPanes([])}
-          onAskFix={setAsk}
+          onAskFix={readOnly ? undefined : setAsk}
           fixLabel={`Ask ${CODING_AGENT.name} to fix`}
         />
       )}

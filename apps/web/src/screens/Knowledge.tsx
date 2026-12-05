@@ -143,7 +143,7 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
           <div className="panel">
             <Empty icon="book-open" title="No documents yet" text="Upload files or create documents in Chat.">
               <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-                <ActionButton className="btn btn-primary btn-sm" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
+                <ActionButton className="btn btn-primary btn-sm" onClick={() => go("project", { id: p.key })}>
                   <Ic n="message-square" s={13} />
                   Ask in Chat
                 </ActionButton>
@@ -233,7 +233,7 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
                       </>
                     ) : (
                       <>
-                        <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
+                        <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("project", { id: p.key })}>
                           <Ic n="sparkles" s={13} />
                           Ask an agent to update
                         </ActionButton>

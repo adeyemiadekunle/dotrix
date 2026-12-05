@@ -722,3 +722,48 @@ test("a command Kai left running that finished between turns shows with what it 
   await expect(rows.nth(0)).toContainText("all 9 checks passed");
   await expect(rows.nth(1)).toContainText("Command · Ended");
 });
+
+test("project Chat opens Kai changes and files without leaving the conversation", async ({ page, context, baseURL }) => {
+  const threadId = "project-home-thread";
+  await mockWorkspace(page, context, baseURL!, "p/TEST/conversation", false, undefined, async () => {
+    await page.route("**/knowledge", (route) => route.fulfill({ json: { files: [] } }));
+    await page.route("**/v1/workspaces/w1/threads?**", (route) =>
+      route.fulfill({ json: [{ thread_id: threadId, project_id: "p1", title: "Ship navigation", updated_at: date, is_primary: true }] }),
+    );
+    await page.route("**/coding/sessions", (route) => route.fulfill({ json: [{ ...session, agent: "fx", thread_id: threadId }] }));
+    await page.route("**/agent/runs?**", (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: "nova1",
+            thread_id: threadId,
+            requested_by_id: "u1",
+            source: "user",
+            kind: "chat",
+            status: "completed",
+            message: "Ship navigation",
+            reply: "Kai is reviewing the navigation.",
+            work_mode: "build",
+            created_at: date,
+            updated_at: date,
+            finished_at: date,
+            approvals: [],
+            sources: [],
+          },
+        ],
+      }),
+    );
+  });
+
+  const card = page.getByRole("group", { name: "Kai on TEST-1" });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Changes", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Session panes" });
+  await expect(dock).toBeVisible();
+  await expect(dock.getByText(path, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/TEST\/conversation\?.*coding=session1/);
+  await card.getByRole("button", { name: "Files", exact: true }).click();
+  await expect(paneTab(page, "Files")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Kai is reviewing the navigation.", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Open in Code", exact: true })).toHaveCount(0);
+});

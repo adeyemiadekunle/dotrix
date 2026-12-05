@@ -349,7 +349,7 @@ export function Home() {
                         const pts = all.filter((t) => t.project === p.id);
                         const ov = pts.filter(isOver).length;
                         return (
-                          <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => go("project", { id: p.key, tab: "overview" })}>
+                          <tr key={p.id} style={{ cursor: "pointer" }} onClick={() => go("project", { id: p.key })}>
                             <td style={{ paddingLeft: 14, maxWidth: 175 }}>
                               <span className="row" style={{ minWidth: 0 }}>
                                 <PIcon p={p} s={14} />

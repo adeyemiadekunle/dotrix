@@ -88,7 +88,19 @@ const agentName = (h: string) =>
   CODING_TOOLS.some((tool) => tool.id === h || tool.id === `agent:${h}`) ? CODING_AGENT.name : (D().agents.find((a) => a.handle === h)?.name ?? h);
 
 /** A run as two messages: what was asked, and the agent's reply (as it's written, while it works). */
-function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: string | null; scope: Scope | undefined; stream: RunStreamState | null }) {
+function RunMessages({
+  run,
+  projectId,
+  scope,
+  stream,
+  readOnly = false,
+}: {
+  run: Run;
+  projectId: string | null;
+  scope: Scope | undefined;
+  stream: RunStreamState | null;
+  readOnly?: boolean;
+}) {
   const cont = useContinueRun(scope);
   const limited = run.error_kind === "model_limit";
   const interrupted = run.status === "failed" && run.error_kind === "interrupted";
@@ -147,12 +159,12 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
             </Trace>
           )}
           {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
-          {scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply && (
+          {!readOnly && scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply && (
             <PublishChatOutcome scope={scope} runId={run.id} reply={run.reply} />
           )}
           {projectId && <RunApprovals run={run} scope={scope} />}
           {projectId && !stream && <RunSteps scope={scope} runId={run.id} />}
-          {limited && projectId && (
+          {!readOnly && limited && projectId && (
             <LimitNotice
               said={run.error ?? undefined}
               resetsAt={run.resumes_at ? ms(run.resumes_at) : null}
@@ -160,7 +172,7 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
               onContinue={(whenReset) => cont.mutate({ runId: run.id, whenReset })}
             />
           )}
-          {interrupted && projectId && run.requested_by_id === D().me && (
+          {!readOnly && interrupted && projectId && run.requested_by_id === D().me && (
             <div className="row" style={{ gap: 8, marginTop: 8 }}>
               <span className="muted" style={{ fontSize: 12.5 }}>
                 It goes on from where it stopped; any change it repeats waits for your approval.
@@ -501,17 +513,27 @@ export function ConversationView({
   id,
   projectId,
   embeddedInProject = false,
+  readOnly = false,
+  singleProjectThread = false,
+  initialDraft,
+  initialMode,
   onInspectCoding,
   inspectedCodingSessionId = null,
   headerExtra,
+  headerActions,
   betweenMessagesAndComposer,
 }: {
   id: string;
   projectId: string | null;
   embeddedInProject?: boolean;
+  readOnly?: boolean;
+  singleProjectThread?: boolean;
+  initialDraft?: string;
+  initialMode?: WorkMode;
   onInspectCoding?: (cs: CodingSession, view: CodingView, extra?: Record<string, string>) => void;
   inspectedCodingSessionId?: string | null;
   headerExtra?: ReactNode;
+  headerActions?: ReactNode;
   betweenMessagesAndComposer?: ReactNode;
 }) {
   const { items: agents } = useAgents();
@@ -545,7 +567,7 @@ export function ConversationView({
   const agent = "auto";
   // How you're working: what you picked, else how the conversation was going, else Discuss.
   const [pickedMode, setMode] = useState<WorkMode | null>(null);
-  const mode = pickedMode ?? lastUser?.work_mode ?? "discuss";
+  const mode = pickedMode ?? initialMode ?? lastUser?.work_mode ?? "discuss";
   // How much goes through without waiting: what you picked, else how the conversation was going (if you still may), else the default.
   const [pickedApproval, setApproval] = useState<ApprovalMode | null>(null);
   const lastApproval = lastUser?.approval_mode && approvalModes().includes(lastUser.approval_mode) ? lastUser.approval_mode : null;
@@ -557,7 +579,7 @@ export function ConversationView({
   const latestPlan = plans.at(-1);
   const currentModel = last?.conversation_model ?? last?.model ?? undefined;
   const runCompact = async (opts?: { model?: string; instructions?: string }) => {
-    if (!projectId || !p || active || awaitingApproval || compact.isPending) return;
+    if (readOnly || singleProjectThread || !projectId || !p || active || awaitingApproval || compact.isPending) return;
     try {
       const next = await compact.mutateAsync({ threadId: id, model: opts?.model ?? null, instructions: opts?.instructions ?? null });
       toast(opts?.model ? `Switched model to ${modelName(opts.model)}` : "Compacted conversation", { kind: "info" });
@@ -569,7 +591,8 @@ export function ConversationView({
   };
   const say = (message: string, m: WorkMode = mode) => {
     const trimmed = message.trim();
-    if (projectId && /^\/compact(?:\s|$)/i.test(trimmed)) {
+    if (readOnly) return;
+    if (projectId && !singleProjectThread && /^\/compact(?:\s|$)/i.test(trimmed)) {
       const focus = trimmed.replace(/^\/compact\s*/i, "").trim();
       return runCompact({ instructions: focus || undefined });
     }
@@ -590,6 +613,7 @@ export function ConversationView({
       : sendCross.mutateAsync({ message, thread_id: id, agent });
   };
   const build = (plan: Plan) => {
+    if (readOnly) return;
     setMode("build");
     send.mutate({
       message: `Build plan version ${plan.version}: ${plan.title}`,
@@ -613,7 +637,7 @@ export function ConversationView({
         <SessionHeader className="cs-meta">
           {!embeddedInProject &&
             (p ? (
-              <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
+              <button className="pillbtn" onClick={() => go("project", { id: p.key })}>
                 <PIcon p={p} s={12} />
                 {p.name}
               </button>
@@ -625,7 +649,8 @@ export function ConversationView({
             ))}
           {headerExtra}
           <span className="sp" />
-          {projectId && (
+          {headerActions}
+          {projectId && !readOnly && !singleProjectThread && (
             <ActionButton
               className="btn btn-xs btn-ghost"
               disabled={active || awaitingApproval || compact.isPending}
@@ -664,76 +689,87 @@ export function ConversationView({
           className="dotrix-chat-layout"
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
-            <div className="chat-input">
-              {inputBusy && (
-                <div className="chat-delivery-row">
-                  <label htmlFor="chat-delivery-kind">Send as</label>
-                  <SelectField
-                    id="chat-delivery-kind"
-                    size="sm"
-                    className="chat-delivery-select"
-                    aria-label="Delivery action"
-                    value={awaitingApproval ? "queue" : inputKind}
-                    onValueChange={(value) => setInputKind(value as "queue" | "steer")}
-                    options={[{ value: "queue", label: "Queue after this turn" }, ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : [])]}
-                  />
-                </div>
-              )}
-              <Queue
-                entries={chatInputs
-                  .filter(
-                    (item) =>
-                      item.status === "pending" ||
-                      item.status === "sending" ||
-                      item.status === "rejected" ||
-                      (item.status === "accepted" && item.run_id === working?.id),
-                  )
-                  .slice(0, 20)
-                  .reverse()
-                  .map((item) => ({
-                    id: item.id,
-                    kind: item.kind,
-                    message: item.message,
-                    status: item.status,
-                    error: item.error,
-                    said:
-                      item.status === "accepted"
-                        ? item.kind === "steer"
-                          ? "Accepted for the next safe point"
-                          : "Queued after this turn"
-                        : item.status === "rejected"
-                          ? "Not delivered"
-                          : item.status === "sending"
-                            ? "Sending…"
-                            : "Waiting to send",
-                    onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
-                    cancelling: cancelInput.isPending,
-                  }))}
-              />
-              <ConversationComposer
-                placeholder="Ask Nova, or type /compact or @ to pick a mode"
-                agent={agent}
-                model={currentModel}
-                models={projectId ? models.map((m) => [m.id, m.name] as [string, string]) : undefined}
-                setModel={
-                  projectId && !active && !awaitingApproval && !compact.isPending
-                    ? (nextModel) => {
-                        if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
-                      }
-                    : undefined
-                }
-                context={p?.name ?? "General"}
-                onSend={(q) => say(q)}
-                mode={projectId ? mode : undefined}
-                setMode={projectId ? setMode : undefined}
-                modeOptions={WORK_MODES}
-                approval={projectId ? approval : undefined}
-                setApproval={projectId ? setApproval : undefined}
-                onStop={active ? halt : undefined}
-                stopDisabled={stop.isPending || stopCross.isPending}
-                autoFocus
-              />
-            </div>
+            readOnly ? (
+              <p className="faint chat-input" role="note">
+                Past conversation · read only
+              </p>
+            ) : (
+              <div className="chat-input">
+                {inputBusy && (
+                  <div className="chat-delivery-row">
+                    <label htmlFor="chat-delivery-kind">Send as</label>
+                    <SelectField
+                      id="chat-delivery-kind"
+                      size="sm"
+                      className="chat-delivery-select"
+                      aria-label="Delivery action"
+                      value={awaitingApproval ? "queue" : inputKind}
+                      onValueChange={(value) => setInputKind(value as "queue" | "steer")}
+                      options={[
+                        { value: "queue", label: "Queue after this turn" },
+                        ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : []),
+                      ]}
+                    />
+                  </div>
+                )}
+                <Queue
+                  entries={chatInputs
+                    .filter(
+                      (item) =>
+                        item.status === "pending" ||
+                        item.status === "sending" ||
+                        item.status === "rejected" ||
+                        (item.status === "accepted" && item.run_id === working?.id),
+                    )
+                    .slice(0, 20)
+                    .reverse()
+                    .map((item) => ({
+                      id: item.id,
+                      kind: item.kind,
+                      message: item.message,
+                      status: item.status,
+                      error: item.error,
+                      said:
+                        item.status === "accepted"
+                          ? item.kind === "steer"
+                            ? "Accepted for the next safe point"
+                            : "Queued after this turn"
+                          : item.status === "rejected"
+                            ? "Not delivered"
+                            : item.status === "sending"
+                              ? "Sending…"
+                              : "Waiting to send",
+                      onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
+                      cancelling: cancelInput.isPending,
+                    }))}
+                />
+                <ConversationComposer
+                  placeholder={singleProjectThread ? "Ask Nova about this project" : "Ask Nova, or type /compact or @ to pick a mode"}
+                  key={initialDraft ?? ""}
+                  initial={initialDraft}
+                  agent={agent}
+                  model={currentModel}
+                  models={projectId ? models.map((m) => [m.id, m.name] as [string, string]) : undefined}
+                  setModel={
+                    projectId && !singleProjectThread && !active && !awaitingApproval && !compact.isPending
+                      ? (nextModel) => {
+                          if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
+                        }
+                      : undefined
+                  }
+                  context={p?.name ?? "General"}
+                  onSend={(q) => say(q)}
+                  mode={projectId ? mode : undefined}
+                  setMode={projectId ? setMode : undefined}
+                  modeOptions={WORK_MODES}
+                  approval={projectId ? approval : undefined}
+                  setApproval={projectId ? setApproval : undefined}
+                  onStop={active ? halt : undefined}
+                  stopDisabled={stop.isPending || stopCross.isPending}
+                  autoFocus
+                />
+              </div>
+            )
           }
         >
           <ChatMessageList followKey={last?.id}>
@@ -753,12 +789,12 @@ export function ConversationView({
               )}
               {runs.map((r) => (
                 <div key={r.id}>
-                  <RunMessages run={r} projectId={projectId} scope={scope} stream={r.id === last?.id && active ? stream : null} />
+                  <RunMessages run={r} projectId={projectId} scope={scope} readOnly={readOnly} stream={r.id === last?.id && active ? stream : null} />
                   <SpecialistTasks tasks={delegated.filter((task) => task.parent_run_id === r.id)} scope={scope} />
                   {plans
                     .filter((pl) => pl.run_id === r.id)
                     .map((pl) => (
-                      <PlanCard key={pl.id} plan={pl} latest={pl.id === latestPlan?.id} busy={active} onBuild={() => build(pl)} />
+                      <PlanCard key={pl.id} plan={pl} latest={!readOnly && pl.id === latestPlan?.id} busy={active} onBuild={() => build(pl)} />
                     ))}
                   {coded
                     .filter((c) => anchorOf(c) === r.id)
@@ -841,7 +877,7 @@ export function DemoConversation({ id, embeddedInProject = false }: { id: string
         {!embeddedInProject && (
           <SessionHeader className="cs-meta">
             {p ? (
-              <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
+              <button className="pillbtn" onClick={() => go("project", { id: p.key })}>
                 <PIcon p={p} s={12} />
                 {p.name}
               </button>

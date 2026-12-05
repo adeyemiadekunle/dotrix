@@ -121,7 +121,7 @@ export function Project() {
   if (!p) return <Empty icon="file-question" title="Page not found" text="That project doesn't exist or was deleted." />;
   if (!canSee(p)) return <Denied p={p} />;
   // Files moved into Knowledge: old Files links open there.
-  const tab = params.tab === "files" ? "knowledge" : params.tab || "board";
+  const tab = params.tab === "files" ? "knowledge" : params.tab || "conversation";
   const views = D().savedViews.filter((v) => v.project === p.id);
   const key = "p:" + p.id;
   let body;
@@ -180,12 +180,6 @@ export function Project() {
           </button>
           <span className="sp" />
           <div className="row" style={{ gap: 4 }}>
-            {!p.unifiedConversation && (
-              <ActionButton className="btn btn-secondary btn-sm hide-m" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
-                <Ic n="message-square" s={13} />
-                Ask in Chat
-              </ActionButton>
-            )}
             {!personal() && (
               <>
                 <button className="row" onClick={() => share(p.id)} aria-label="Members" style={{ gap: 0 }}>
@@ -209,7 +203,7 @@ export function Project() {
           </div>
         </div>
         <nav className="tabs" aria-label="Project views">
-          {(p.unifiedConversation ? ([["conversation", "Conversation", "message-square"], ...PTABS] as [string, string, string][]) : PTABS).map(([k, n, i]) => (
+          {([["conversation", "Chat", "message-square"], ...PTABS] as [string, string, string][]).map(([k, n, i]) => (
             <button
               key={k}
               aria-current={tab === k ? "page" : undefined}

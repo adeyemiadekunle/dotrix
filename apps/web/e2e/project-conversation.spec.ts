@@ -1,55 +1,94 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-import { pickSelect, signUpWithProject } from "./helpers";
+import { signUpWithProject } from "./helpers";
 
-test("project conversation keeps the same primary after a newer brief", async ({ page }, testInfo) => {
+const writes = { "X-Requested-With": "e2e" };
+
+async function switchOn(page: Page, projectUrl: string) {
+  const response = await page.request.patch(projectUrl, { headers: writes, data: { unified_conversation: true } });
+  expect(response.ok()).toBe(true);
+}
+
+async function sendBeforeRollout(page: Page, projectUrl: string, message: string) {
+  const start = await page.request.post(`${projectUrl}/agent/runs`, { headers: writes, data: { message } });
+  expect(start.status()).toBe(202);
+  const run = (await start.json()) as { id: string; thread_id: string };
+  await expect
+    .poll(async () => {
+      const response = await page.request.get(`${projectUrl}/agent/runs/${run.id}`);
+      return (await response.json()).status;
+    })
+    .toBe("completed");
+  return run;
+}
+
+test("project is the only place to start new work; old threads stay readable", async ({ page }, testInfo) => {
   const { workspace, key, project } = await signUpWithProject(page, "Launch project", "LCH");
   const home = `/w/${workspace.slug}/p/${key}/conversation`;
+  const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
+  const primary = await sendBeforeRollout(page, projectUrl, "What is our launch checklist?");
+  const past = await sendBeforeRollout(page, projectUrl, "What is the mobile release plan?");
+  expect(past.thread_id).not.toBe(primary.thread_id);
+  await switchOn(page, projectUrl);
+
   const composer = page.getByLabel("Message", { exact: true });
   const reply = (text: string) => page.locator('[data-sender="assistant"]').getByText(`Test model reply: ${text}`, { exact: true });
-  const mainBrief = "What is our launch checklist?";
-  const sideBrief = "What is the mobile release plan?";
-  const back = page.getByRole("button", { name: "Back to primary conversation", exact: true });
-  const history = page.getByRole("combobox", { name: "Conversation history", exact: true });
+  const mainNav = page.getByRole("navigation", { name: "Main" });
 
-  const rollout = await page.request.patch(`/v1/workspaces/${workspace.id}/projects/${project.id}`, {
-    headers: { "X-Requested-With": "e2e" },
-    data: { unified_conversation: true },
-  });
-  expect(rollout.ok()).toBe(true);
-  await page.goto(home);
-  await expect(page.getByRole("heading", { name: "Brief Nova on Launch project" })).toBeVisible();
-  await composer.fill(mainBrief);
+  await page.goto(`/w/${workspace.slug}/p/${key}`);
+  await expect(reply("What is our launch checklist?")).toBeVisible();
+  await expect(reply("What is the mobile release plan?")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
+  await expect(mainNav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(New brief|Start Kai run|Compact conversation)$/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show work panel" }).click();
+  await expect(page.getByRole("complementary", { name: "Session panes" })).toContainText("When Kai runs from this chat");
+  await page.screenshot({ path: testInfo.outputPath("project-chat-work-panel.png"), animations: "disabled" });
+  await page.getByRole("button", { name: "Close work panel" }).click();
+  await expect(page.getByRole("complementary", { name: "Session panes" })).toHaveCount(0);
+
+  await composer.fill("Add the launch owner to our checklist");
   await composer.press("Enter");
-  await expect(reply(mainBrief)).toBeVisible();
-  await expect(history).toContainText("Primary");
-  const primaryUrl = page.url();
+  await expect(reply("Add the launch owner to our checklist")).toBeVisible();
+  const threads = await page.request.get(`/v1/workspaces/${workspace.id}/threads?project_id=${project.id}`);
+  expect((await threads.json()).map((t: { thread_id: string }) => t.thread_id)).toEqual([primary.thread_id, past.thread_id]);
 
-  await page.getByRole("button", { name: "New brief", exact: true }).click();
-  await expect(page).toHaveURL(/thread=new/);
-  await expect(back).toBeVisible();
-  await composer.fill(sideBrief);
-  await composer.press("Enter");
-  await expect(reply(sideBrief)).toBeVisible();
-  await expect(reply(mainBrief)).toHaveCount(0);
-  const historyUrl = page.url();
-  expect(historyUrl).not.toBe(primaryUrl);
-
-  await back.click();
+  await page.getByRole("button", { name: "Past conversations", exact: true }).click();
+  await page.getByRole("button", { name: "What is the mobile release plan", exact: true }).click();
+  await expect(reply("What is the mobile release plan?")).toBeVisible();
+  await expect(page.getByText("Past conversation · read only")).toBeVisible();
+  await expect(composer).toHaveCount(0);
+  const historyLink = `/w/${workspace.slug}/chat?thread=${past.thread_id}&project=${key}`;
+  await page.goto(historyLink);
+  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id);
+  await expect(reply("What is the mobile release plan?")).toBeVisible();
+  await page.getByRole("button", { name: "Back to primary conversation", exact: true }).click();
   await expect(page).toHaveURL((url) => url.pathname === home && !url.searchParams.has("thread"));
-  await expect(reply(mainBrief)).toBeVisible();
-  await expect(reply(sideBrief)).toHaveCount(0);
   await page.reload();
-  await expect(reply(mainBrief)).toBeVisible();
-  await expect(history).toContainText("Primary");
-  await history.click();
-  await page.getByRole("option", { name: /What is the mobile release plan/ }).waitFor();
-  await page.screenshot({ path: testInfo.outputPath("project-conversation-primary.png") });
-  await page.keyboard.press("Escape");
+  await expect(reply("Add the launch owner to our checklist")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("one-project-conversation.png"), animations: "disabled" });
 
-  await pickSelect(page, history, /What is the mobile release plan/);
-  await expect(reply(sideBrief)).toBeVisible();
-  await page.goto(historyUrl);
-  await expect(reply(sideBrief)).toBeVisible();
-  await expect(back).toBeVisible();
+  const oldPost = await page.request.post(`${projectUrl}/agent/runs`, {
+    headers: writes,
+    data: { message: "Start again in archive", thread_id: past.thread_id },
+  });
+  expect(oldPost.status()).toBe(409);
+  const compact = await page.request.post(`${projectUrl}/agent/threads/${primary.thread_id}/compact`, { headers: writes, data: {} });
+  expect(compact.status()).toBe(409);
+});
+
+test("concurrent first messages share one project home", async ({ page }) => {
+  const { workspace, project } = await signUpWithProject(page, "Concurrent project", "CON");
+  const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
+  await switchOn(page, projectUrl);
+  const send = (message: string) => page.request.post(`${projectUrl}/agent/runs`, { headers: writes, data: { message } });
+  const responses = await Promise.all([send("First instruction"), send("Second instruction")]);
+  expect(responses.some((response) => response.status() === 202)).toBe(true);
+  expect(responses.every((response) => [202, 409].includes(response.status()))).toBe(true);
+  const successes = await Promise.all(responses.filter((r) => r.status() === 202).map((r) => r.json()));
+  expect(new Set(successes.map((r) => r.thread_id)).size).toBe(1);
+  const response = await page.request.get(`/v1/workspaces/${workspace.id}/threads?project_id=${project.id}`);
+  const threads = await response.json();
+  expect(threads).toHaveLength(1);
+  expect(threads[0]).toMatchObject({ thread_id: successes[0].thread_id, is_primary: true });
 });

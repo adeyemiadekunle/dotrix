@@ -18,7 +18,6 @@ import { goTasks } from "../screens/Home";
 import { setPaletteOpener } from "../shell/Shell";
 import { sortTasks } from "../shell/viewEngine";
 import { Av, FT, Hl, StIcon } from "../ui/helpers";
-import { Face } from "../ui/face";
 
 type Item = { icon?: string; html?: ReactNode; name: string; sub?: string; r?: string; kbd?: string; run: () => void };
 type Group = { name: string; items: Item[] };
@@ -54,14 +53,10 @@ function commands(): (Item & { id: string })[] {
     [
       { id: "c-task", name: "Create task", icon: "plus", kbd: "N", run: () => newTask() },
       { id: "c-proj", name: "Create project", icon: "folder-plus", kbd: "P", run: newProject },
-      { id: "c-chat", name: "Ask the agents in Chat", icon: "message-square", run: () => go("chat", {}, { search: "new=1" }) },
       { id: "c-search", name: "Search workspace", icon: "search", kbd: "/", run: () => openPalette("search") },
       { id: "c-home", name: "Go to Home", icon: "house", kbd: "G H", run: () => go("home") },
       { id: "c-inbox", name: "Go to Inbox", icon: "inbox", kbd: "G I", run: () => go("inbox") },
       { id: "c-my", name: `Go to ${tasksLabel()}`, icon: "circle-check", kbd: "G T", run: () => go("mytasks") },
-      { id: "c-chatgo", name: "Go to Chat", icon: "message-square", kbd: "G A", run: () => go("chat") },
-      { id: "c-codinggo", name: "Go to Code", icon: "code", kbd: "G C", run: () => go("codes") },
-      { id: "c-coding", name: "Start a session with Kai", icon: "code", run: () => go("codes", {}, { search: "new=1" }) },
       { id: "c-projs", name: "Go to Projects", icon: "folder-kanban", kbd: "G P", run: () => go("projects") },
       { id: "c-mem", name: "Members settings", icon: "users", run: () => go("settings", { sec: "members" }) },
       { id: "c-set", name: "Open settings", icon: "settings", kbd: "G S", run: () => go("settings") },
@@ -82,8 +77,6 @@ function commands(): (Item & { id: string })[] {
     ] as (Item & { id: string })[]
   ).filter((c) => NEEDS[c.id]?.() ?? true);
 }
-
-const agentIcon = (c: string) => <Face c={c} size={20} />;
 
 function items(): Group[] {
   const pl = S.ui.palette!;
@@ -115,17 +108,6 @@ function items(): Group[] {
       return groups;
     }
     if (cmds.length) groups.push({ name: "Commands", items: cmds.slice(0, 5) });
-    const ags = D().agents.filter((a) => a.name.toLowerCase().includes(ql) || a.handle.includes(ql) || "agent".startsWith(ql));
-    if (ags.length)
-      groups.push({
-        name: "Agents",
-        items: ags.map((a) => ({
-          html: agentIcon(a.c),
-          name: a.name,
-          sub: `${a.role} · ${a.desc}`,
-          run: () => go("chat", {}, { search: `new=1&agent=${a.handle}` }),
-        })),
-      });
   }
   const r = searchAll(q);
   const sc = pl.mode === "search" ? pl.scope : "all";
@@ -210,7 +192,6 @@ function items(): Group[] {
   out.push({
     name: "",
     items: [
-      { icon: "sparkles", name: `Ask the agents “${q}”`, run: () => go("chat", {}, { search: `q=${encodeURIComponent(q)}` }) },
       {
         icon: "search",
         name: `View all results for “${q}”`,

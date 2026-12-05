@@ -58,6 +58,7 @@ from .models import (
     WorkMode,
 )
 from .privacy import run_openable_by, runs_visible_to
+from .project_home import primary_thread_id
 from .runner import BRIEFING_PROMPT, AgentRunner
 from .runner import CHECKPOINT_TOOL as CHECKPOINT
 from .schemas import (
@@ -214,6 +215,20 @@ class AgentService:
                 raise UnknownAgent(f"This project has no @{data.agent} agent")
         if interactive:
             data = data.model_copy(update={"agent": "auto", "work_mode": data.work_mode or WorkMode.DISCUSS})
+        if interactive and project.unified_conversation:
+            # Serialize first messages and follow-ups with normal thread admission. Two
+            # browser tabs starting at once must never make two homes.
+            await self.session.scalar(
+                select(Project.id).where(Project.id == project.id, Project.workspace_id == project.workspace_id)
+                .with_for_update()
+            )
+            home = await primary_thread_id(self.session, project.workspace_id, project.id, member.user_id)
+            if data.thread_id is not None and data.thread_id != home:
+                # Preserve the existing not-found boundary for somebody else's thread.
+                await self._check_thread(project.id, data.thread_id, member)
+                raise Conflict("This is a past conversation. Open the project conversation to send a message.")
+            if data.thread_id is None and home is not None:
+                data = data.model_copy(update={"thread_id": home})
         thread_id = data.thread_id or uuid7()
         # Use the requester's own keys for chat and scheduled work.
         run_key = await run_keys(
@@ -262,7 +277,7 @@ class AgentService:
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
             if runtime is None:
-                runtime = ChatRuntime.DEEPAGENTS if scripted else ChatRuntime.FX
+                runtime = ChatRuntime.DEEPAGENTS if scripted and not project.unified_conversation else ChatRuntime.FX
         selected_plan = None
         if data.plan_id is not None and (data.work_mode is not WorkMode.BUILD or data.thread_id is None):
             raise Unprocessable("A selected plan requires Build mode and its existing conversation")
@@ -545,25 +560,13 @@ class AgentService:
         primary_id = None
         if project_id is not None:
             filters.append(AgentRun.project_id == project_id)
-            # Creation order anchors the first resumable personal Nova conversation. Other
-            # members, automations, briefings, specialist tasks and read-only legacy history
-            # never become someone's project home.
-            primary_id = await self.session.scalar(
-                select(AgentRun.thread_id)
-                .join(Project, Project.id == AgentRun.project_id)
-                .where(
-                    *filters,
-                    AgentRun.requested_by_id == member.user_id,
-                    AgentRun.kind == RunKind.CHAT,
-                    AgentRun.chat_runtime == ChatRuntime.FX,
-                    AgentRun.automation_id.is_(None),
-                    AgentRun.mode.is_(None),
-                    AgentRun.source == "user",
-                    AgentRun.specialist_session_id.is_(None),
-                )
-                .order_by(AgentRun.created_at, AgentRun.id)
-                .limit(1)
-            )
+            # Apply project visibility before selecting a home, including when no threads exist.
+            visible_project = await self.session.scalar(select(Project.id).where(
+                Project.id == project_id, Project.workspace_id == member.workspace_id,
+                visible_to(member.user_id, member.role),
+            ))
+            if visible_project is not None:
+                primary_id = await primary_thread_id(self.session, member.workspace_id, project_id, member.user_id)
         latest = (
             select(
                 AgentRun.thread_id,
@@ -731,6 +734,13 @@ class AgentService:
         )
         if run is None:
             raise NotFound("Run not found")
+        if (
+            access.project.unified_conversation and run.orchestration
+            and run.thread_id != await primary_thread_id(
+                self.session, access.project.workspace_id, access.project.id, access.member.user_id,
+            )
+        ):
+            raise Conflict("This is a past conversation. Open the project conversation to send a message.")
         if run.status is not RunStatus.FAILED or run.error_kind not in ("model_limit", "interrupted"):
             raise NothingToContinue("Only a run that stopped at its model's limit, or was interrupted, can be continued")
         later = await self.session.scalar(
@@ -968,6 +978,8 @@ class AgentService:
     ) -> AgentRunRead:
         """Compact a conversation's history into a fresh continuation thread, optionally switching models."""
         await self._check_thread(access.project.id, thread_id, access.member)
+        if access.project.unified_conversation:
+            raise Conflict("The project has one conversation. Continue here without starting a compacted thread.")
         runs = list(await self.session.scalars(
             select(AgentRun)
             .where(

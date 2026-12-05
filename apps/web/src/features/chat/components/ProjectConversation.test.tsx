@@ -73,7 +73,8 @@ vi.mock("../../../data/live", () => ({
 }));
 
 vi.mock("../../coding", () => ({
-  CODING_VIEWS: [],
+  CODING_VIEWS: [{ id: "changes" }],
+  CodePaneAside: ({ children }: { children: React.ReactNode }) => <aside>{children}</aside>,
   CodingPanes: () => null,
   EmbeddedCodingRunCard: () => null,
   InlineCodingLauncher: () => null,
@@ -137,12 +138,12 @@ describe("ProjectConversation primary selection", () => {
     }
   });
 
-  it("keeps New brief separate from the project home", () => {
+  it("opens the primary for a retired New brief URL", () => {
     mockSearch = "thread=new";
     try {
       const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
-      expect(html).not.toContain("data-thread=");
-      expect(html).toContain("Back to primary conversation");
+      expect(html).toContain('data-thread="thread-1"');
+      expect(html).not.toContain("Back to primary conversation");
     } finally {
       mockSearch = "thread=thread-1";
     }

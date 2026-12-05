@@ -21,6 +21,7 @@ from dotrix_backend.modules.workspace.workspaces.permissions import Permission, 
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from .models import ACTIVE_STATUSES, AgentRun, ChatInput, ChatRuntime, RunKind, RunStatus
+from .project_home import primary_thread_id
 from .runtime_sessions import admit_runtime_run
 from .schemas import ChatInputCreate, ChatInputRead, RunCreate
 from .storage_backend import SessionFactory
@@ -79,6 +80,10 @@ async def submit(session: AsyncSession, access: ProjectAccess, thread_id: uuid.U
             raise Conflict("This chat input ID was already used for another instruction")
         return ChatInputRead.model_validate(existing)
     run = await owned_thread(session, access, thread_id, for_update=True)
+    if project.unified_conversation and thread_id != await primary_thread_id(
+        session, project.workspace_id, project.id, access.member.user_id,
+    ):
+        raise Conflict("This is a past conversation. Open the project conversation to send a message.")
     if run.status not in ACTIVE_STATUSES:
         raise Conflict("The conversation is idle; send a normal message")
     if data.kind == "steer" and run.status is RunStatus.AWAITING_APPROVAL:

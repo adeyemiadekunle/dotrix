@@ -25,7 +25,7 @@ export function SessionTabs({
   area: "chat" | "code";
   activeId: string | null;
   tabs: SessionTab[];
-  onNew: () => void;
+  onNew?: () => void;
   copyLink: () => void;
   query: string;
   setQuery: (next: string) => void;
@@ -68,7 +68,7 @@ export function SessionTabs({
         {(!activeId || !current) && (
           <span className="session-tab draft" aria-current="page">
             <Ic n={chat ? "message-square" : "code"} s={14} />
-            {activeId ? (chat ? "Conversation" : "Session") : newLabel}
+            {activeId ? (chat ? "Conversation" : "Session") : onNew ? newLabel : chat ? "Past conversations" : "Past coding sessions"}
           </span>
         )}
         {recent.map((tab) => (
@@ -85,9 +85,11 @@ export function SessionTabs({
           </ActionButton>
         ))}
       </div>
-      <ActionButton className="ibtn ibtn-sm session-tab-new" onClick={onNew} aria-label={newLabel} title={newLabel}>
-        <Ic n="plus" s={15} />
-      </ActionButton>
+      {onNew && (
+        <ActionButton className="ibtn ibtn-sm session-tab-new" onClick={onNew} aria-label={newLabel} title={newLabel}>
+          <Ic n="plus" s={15} />
+        </ActionButton>
+      )}
       <span className="sp" />
       <div className="session-tab-actions">
         <Popover open={open} onOpenChange={setOpen}>
