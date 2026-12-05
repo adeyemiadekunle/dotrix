@@ -322,6 +322,7 @@ class AgentService:
             mode=mode,
             work_mode=data.work_mode,
             selected_plan_id=selected_plan.id if selected_plan else None,
+            coding_location=data.coding_location if interactive else None,
             # Automations work in Manual (their own switch governs changes without approval).
             approval_mode=effective(data.approval_mode if automation_id is None else None, member).value,
             automation_id=automation_id,

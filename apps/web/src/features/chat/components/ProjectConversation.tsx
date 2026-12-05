@@ -8,6 +8,7 @@ import {
   useWorkspaceThreads,
   type AgentId,
   type ApprovalMode,
+  type ChatCodingLocation,
   type WorkMode,
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
@@ -37,6 +38,7 @@ import {
   type CodingPaneId,
   type CodingView,
 } from "../../coding";
+import { ChatEnvironmentPicker } from "./ChatEnvironmentPicker";
 import { ConversationComposer, ConversationView, DemoConversation } from "./ConversationView";
 import { ThreadAgentsPanel, threadCodingAnchor, threadRunAnchor, type ThreadRun } from "./ThreadAgentsPanel";
 
@@ -166,6 +168,9 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
 
   const [mode, setMode] = useState<WorkMode>(() => (search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : "discuss"));
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
+  const [draftEnvironment, setDraftEnvironment] = useState<{ projectId: string; value: ChatCodingLocation } | null>(null);
+  const canPickEnvironment = canChat && allowed("agents:code");
+  const codingLocation = canPickEnvironment ? (draftEnvironment?.projectId === p.id ? draftEnvironment.value : "auto") : undefined;
   const [chosenModel, setModel] = useState<string | null>(null);
 
   const models = useModels(liveMode ? ws : undefined).data ?? [];
@@ -197,7 +202,9 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         model: model || null,
         workMode: mode,
         approvalMode: approval,
+        codingLocation,
       });
+      setDraftEnvironment(null);
       openThread(run.thread_id);
     } finally {
       starting.current = false;
@@ -364,6 +371,16 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               modeOptions={WORK_MODES}
               approval={approval}
               setApproval={setApproval}
+              environmentPicker={
+                scope && codingLocation ? (
+                  <ChatEnvironmentPicker
+                    scope={scope}
+                    value={codingLocation}
+                    onChange={(value) => setDraftEnvironment({ projectId: p.id, value })}
+                    disabled={send.isPending}
+                  />
+                ) : undefined
+              }
               onSend={startBrief}
               suggestions={suggestionScope ? suggestions.data?.prompts : undefined}
               onRepositoryLink={onRepositoryLink}
@@ -395,6 +412,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         embeddedInProject
         readOnly={!canChat || activeChat?.can_resume === false || (ownThreads.isError && !ownThreads.data)}
         singleProjectThread
+        canPickEnvironment={canPickEnvironment}
         onRepositoryLink={onRepositoryLink}
         initialDraft={search.get("q") ?? undefined}
         initialMode={search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : undefined}
