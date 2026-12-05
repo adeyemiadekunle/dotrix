@@ -5,7 +5,7 @@
 // Only server-confirmed workspace and project IDs are kept in the URL across refreshes, sign-in and
 // GitHub's redirect, so setup resumes where it was; keys stay in memory. A save whose response was
 // lost is recovered from what the server saved, never made twice.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, authPost, errorMessage, hasSession, unwrap, type Schemas } from "@/lib/api";
 
@@ -153,15 +153,25 @@ export function Onboarding() {
     enabled: !!workspace && (step === "model" || step === "ready"),
     queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/model-access", { params: { path } })),
   });
-  const move = (next: Step, id = projectId, ws = workspaceId, startingPoint = intention) => {
-    setError("");
-    setStep(next);
-    const params = new URLSearchParams({ workspace: ws, step: next });
-    if (id) params.set("project", id);
-    if (addingProject) params.set("mode", "project");
-    if (startingPoint) params.set("intent", startingPoint);
-    history.replaceState(history.state, "", `/onboarding?${params}`);
-  };
+  const move = useCallback(
+    (next: Step, id = projectId, ws = workspaceId, startingPoint = intention) => {
+      setError("");
+      setStep(next);
+      const params = new URLSearchParams({ workspace: ws, step: next });
+      if (id) params.set("project", id);
+      if (addingProject) params.set("mode", "project");
+      if (startingPoint) params.set("intent", startingPoint);
+      history.replaceState(history.state, "", `/onboarding?${params}`);
+    },
+    [addingProject, intention, projectId, workspaceId],
+  );
+  const modelReady =
+    !!access.data?.ready &&
+    !!((models.data?.default_model && access.data.models.includes(models.data.default_model)) || (project && access.data.models.includes(project.model)));
+  const skipConnectedModel = step === "model" && !!project && modelReady && !access.isFetching && !models.isFetching;
+  useEffect(() => {
+    if (skipConnectedModel && !busy && profile.data?.email_verified && (workspace?.role === "owner" || workspace?.role === "admin")) move("ready");
+  }, [skipConnectedModel, busy, profile.data?.email_verified, workspace?.role, move]);
   const perform = async (action: () => Promise<void>) => {
     if (submission.current) return;
     submission.current = true;
@@ -318,9 +328,6 @@ export function Onboarding() {
     );
   const duplicateKey = !!projects.data?.some((item) => item.key === key);
   const existingTeam = workspaces.data?.find((item) => item.kind === "team" && item.name.toLowerCase() === teamName.trim().toLowerCase());
-  const modelReady =
-    !!access.data?.ready &&
-    !!((models.data?.default_model && access.data.models.includes(models.data.default_model)) || (project && access.data.models.includes(project.model)));
   const current: Step =
     needsWorkspaceChoice || observedSavedChoice || (step === "workspace" && !addingProject)
       ? "workspace"
@@ -510,7 +517,12 @@ export function Onboarding() {
           move={move}
         />
       )}
-      {current === "model" && (
+      {current === "model" && (access.isPending || models.isPending || skipConnectedModel) && (
+        <p role="status" className="muted">
+          Checking your saved model access…
+        </p>
+      )}
+      {current === "model" && !access.isPending && !models.isPending && !skipConnectedModel && (
         <ModelStep
           busy={busy}
           models={models}

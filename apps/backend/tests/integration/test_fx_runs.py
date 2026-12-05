@@ -164,6 +164,37 @@ async def test_fx_nova_answers_directly_with_layered_rules(fx, monkeypatch):
     assert tasks.status_code == 200 and tasks.json() == [], tasks.text
 
 
+async def test_fx_chat_can_switch_model_without_starting_another_thread(fx, monkeypatch):
+    settings = fx.client._transport.app.state.settings
+    settings.models = [*settings.models, "openai:second-test-model"]
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return ("text", "A reply from the fake endpoint.")
+
+    async def send(message, **extra):
+        response = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={"message": message, **extra})
+        assert response.status_code == 202, response.text
+        run = response.json()
+        assert run["status"] == "completed", run
+        return run
+
+    with chat_server(respond) as url:
+        monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
+        first = await send("Remember project context: the launch is in April.", model="openai:test-model")
+        thread = first["thread_id"]
+        switched = await send("Switch model and continue.", thread_id=thread, model="openai:second-test-model")
+        last = await send("Use the chosen model again.", thread_id=thread)
+        unconnected = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+            "message": "Do not send this", "thread_id": thread, "model": "google_genai:gemini-3.8-flash",
+        })
+    assert unconnected.status_code == 422
+    assert first["thread_id"] == switched["thread_id"] == last["thread_id"]
+    assert [request["model"] for request in requests] == ["test-model", "second-test-model", "second-test-model"]
+    assert "the launch is in April" in str(requests[1]["messages"])
+
+
 async def test_fx_delegation_runs_specialist_child_on_fx(fx, monkeypatch):
     def respond(request: dict[str, Any]):
         sys = _sys_prompt(request)

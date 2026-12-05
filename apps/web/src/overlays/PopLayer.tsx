@@ -48,7 +48,6 @@ function PopInner({ p }: { p: P }): { inner: ReactNode; cls?: string; style?: CS
             <div className="mh">Create</div>
             {canManageIssues() && <Mi icon="circle-check" label="Task" onClick={() => newTask()} r={<kbd>N</kbd>} />}
             {allowed("projects:manage") && <Mi icon="folder-plus" label="Project" onClick={newProject} r={<kbd>P</kbd>} />}
-            <Mi icon="message-square-plus" label="Chat with the agents" onClick={() => (closePop(), go("chat"))} />
             {canInvite() && (
               <>
                 <Sep />

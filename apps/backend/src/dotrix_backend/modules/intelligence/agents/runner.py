@@ -690,6 +690,8 @@ class AgentRunner:
                 checkpoints=approval is not ApprovalMode.AUTO,
                 specialist_history_prefix=specialist_history_prefix,
                 specialist_results=specialist_results,
+                # Start carries the dispatch-only specialist hint; keep stored chat text unchanged.
+                start_message=payload.get("message") if payload["kind"] == "start" else None,
                 e2e_models=bool(getattr(self.settings, "e2e_models", False)), model_factory=self.model_factory,
             )
             reported = turn.usage or {}

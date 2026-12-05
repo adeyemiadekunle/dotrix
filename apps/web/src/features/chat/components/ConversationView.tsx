@@ -1,3 +1,4 @@
+import { repositoryLinkHint } from "../../repositories";
 import {
   APPROVAL_MODES,
   WORK_MODES,
@@ -29,6 +30,7 @@ import { useCrossStream, useCrossThread, useSendCross, useStopCross } from "@/li
 import type { Scope } from "@/lib/issues";
 import { useConversationTasks, useReviewRuns, type SpecialistTask } from "@/lib/team";
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
 import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
 import { SelectField } from "@dotrix/ui/components/select";
@@ -61,6 +63,7 @@ import {
   Queue,
   Reasoning,
   RunFailure,
+  ProjectReplyAuthor,
   SessionHeader,
   Subagents,
   TraceList,
@@ -76,6 +79,7 @@ import { toast } from "../../../ui/toast";
 import { ComposerModel, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView } from "../../coding";
 import { PublishChatOutcome } from "./PublishChatOutcome";
 import { RunApprovals } from "./RunApprovals";
+import { threadCodingAnchor, threadRunAnchor } from "./ThreadAgentsPanel";
 
 const MISSING_THREAD = "This conversation isn't here: it was deleted, or isn't one you can see.";
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
@@ -88,7 +92,21 @@ const agentName = (h: string) =>
   CODING_TOOLS.some((tool) => tool.id === h || tool.id === `agent:${h}`) ? CODING_AGENT.name : (D().agents.find((a) => a.handle === h)?.name ?? h);
 
 /** A run as two messages: what was asked, and the agent's reply (as it's written, while it works). */
-function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: string | null; scope: Scope | undefined; stream: RunStreamState | null }) {
+function RunMessages({
+  run,
+  projectId,
+  scope,
+  stream,
+  readOnly = false,
+  codeLayout = false,
+}: {
+  run: Run;
+  projectId: string | null;
+  scope: Scope | undefined;
+  stream: RunStreamState | null;
+  readOnly?: boolean;
+  codeLayout?: boolean;
+}) {
   const cont = useContinueRun(scope);
   const limited = run.error_kind === "model_limit";
   const interrupted = run.status === "failed" && run.error_kind === "interrupted";
@@ -105,12 +123,17 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
   };
   const shows = !stream || stream.text;
   const broke = failed && !wasStopped(run);
+  const publication =
+    !readOnly && scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply ? (
+      <PublishChatOutcome scope={scope} runId={run.id} reply={run.reply} compact={codeLayout} />
+    ) : null;
   return (
     <>
       {run.source !== "coding_outcome" && (
         <Message
           m={{ id: run.id, role: "user", by: run.requested_by_id ?? D().me, at: ms(run.created_at), text: run.message || runTitle(run) }}
           projectId={projectId}
+          codeLayout={codeLayout}
           tag={WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
           receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
             started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
@@ -120,6 +143,8 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
       {shows && (reply.text || run.approvals?.length || limited || broke) ? (
         <Message
           m={reply}
+          codeLayout={codeLayout}
+          footerActions={codeLayout ? publication : undefined}
           projectId={projectId}
           sources={stream ? undefined : run.sources}
           usage={
@@ -147,12 +172,10 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
             </Trace>
           )}
           {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
-          {scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply && (
-            <PublishChatOutcome scope={scope} runId={run.id} reply={run.reply} />
-          )}
+          {!codeLayout && publication}
           {projectId && <RunApprovals run={run} scope={scope} />}
-          {projectId && !stream && <RunSteps scope={scope} runId={run.id} />}
-          {limited && projectId && (
+          {projectId && !stream && run.has_trace && <RunSteps scope={scope} runId={run.id} />}
+          {!readOnly && limited && projectId && (
             <LimitNotice
               said={run.error ?? undefined}
               resetsAt={run.resumes_at ? ms(run.resumes_at) : null}
@@ -160,7 +183,7 @@ function RunMessages({ run, projectId, scope, stream }: { run: Run; projectId: s
               onContinue={(whenReset) => cont.mutate({ runId: run.id, whenReset })}
             />
           )}
-          {interrupted && projectId && run.requested_by_id === D().me && (
+          {!readOnly && interrupted && projectId && run.requested_by_id === D().me && (
             <div className="row" style={{ gap: 8, marginTop: 8 }}>
               <span className="muted" style={{ fontSize: 12.5 }}>
                 It goes on from where it stopped; any change it repeats waits for your approval.
@@ -191,6 +214,7 @@ function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
 function RunSteps({ scope, runId }: { scope: Scope | undefined; runId: string }) {
   const [open, setOpen] = useState(false);
   const steps = useRunSteps(scope, runId, open);
+  if (steps.data && !steps.data.steps.length && !steps.data.thinking) return null;
   return (
     <div className="agent-trace-steps">
       <ChainOfThought
@@ -198,8 +222,14 @@ function RunSteps({ scope, runId }: { scope: Scope | undefined; runId: string })
         steps={steps.data?.steps ?? []}
         thinking={steps.data?.thinking || undefined}
         loading={steps.isLoading}
+        empty={steps.isError ? "Couldn’t load steps" : undefined}
         onOpenChange={setOpen}
       />
+      {open && steps.isError && (
+        <ActionButton className="btn btn-xs btn-ghost" onClick={() => void steps.refetch()}>
+          Retry loading steps
+        </ActionButton>
+      )}
     </div>
   );
 }
@@ -264,6 +294,17 @@ function PlanCard({ plan, latest, busy, onBuild }: { plan: Plan; latest: boolean
   );
 }
 
+function RepoConnectionHint({ name, onOpen }: { name: string; onOpen: () => void }) {
+  return (
+    <div className="project-repo-suggestion">
+      <ActionButton className="btn btn-secondary btn-sm project-repo-button" aria-label={`Link repo: ${name}`} title={name} onClick={onOpen}>
+        <Ic n="github" s={14} />
+        Link repo
+      </ActionButton>
+    </div>
+  );
+}
+
 export function ConversationComposer({
   placeholder,
   onSend,
@@ -286,6 +327,9 @@ export function ConversationComposer({
   modeOptions = WORK_MODES,
   disabled = false,
   draftOnly = false,
+  codeLayout = false,
+  suggestions,
+  onRepositoryLink,
 }: {
   placeholder: string;
   onSend: (text: string, agent: string) => unknown;
@@ -308,6 +352,9 @@ export function ConversationComposer({
   modeOptions?: typeof WORK_MODES;
   disabled?: boolean;
   draftOnly?: boolean;
+  codeLayout?: boolean;
+  suggestions?: string[];
+  onRepositoryLink?: (name: string) => void;
 }) {
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [text, setText] = useState(initial);
@@ -335,6 +382,7 @@ export function ConversationComposer({
     return "";
   };
   const hasAgentChip = Boolean(agent !== "auto" && a && setAgent);
+  const repoHint = onRepositoryLink && !disabled && !submitting && !draftOnly ? repositoryLinkHint(text) : null;
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
   }, [autoFocus]);
@@ -355,11 +403,26 @@ export function ConversationComposer({
   };
   return (
     <div className="dotrix-composer-wrap">
+      {!!suggestions?.length && !text.trim() && !submitting && !draftOnly && (
+        <div className="nova-chat-suggestions" role="region" aria-label="Suggested by Nova">
+          <span>Suggested by Nova</span>
+          <Suggestions
+            className="justify-center"
+            items={suggestions}
+            onSelect={(prompt) => {
+              setText(prompt);
+              ref.current?.focus();
+            }}
+          />
+        </div>
+      )}
       {atPicker.menu}
+      {repoHint && <RepoConnectionHint name={repoHint} onOpen={() => onRepositoryLink?.(repoHint)} />}
       <ChatComposer
         onSubmit={() => {
           void send();
         }}
+        className={codeLayout ? "project-code-composer" : undefined}
         value={text}
         isDisabled={disabled || submitting}
         input={
@@ -501,18 +564,36 @@ export function ConversationView({
   id,
   projectId,
   embeddedInProject = false,
+  readOnly: forcedReadOnly = false,
+  singleProjectThread = false,
+  initialDraft,
+  initialMode,
   onInspectCoding,
+  onWorkWithKai,
+  kaiDialogSessionId,
   inspectedCodingSessionId = null,
   headerExtra,
+  headerActions,
+  participantsControl,
   betweenMessagesAndComposer,
+  onRepositoryLink,
 }: {
   id: string;
   projectId: string | null;
   embeddedInProject?: boolean;
+  readOnly?: boolean;
+  singleProjectThread?: boolean;
+  initialDraft?: string;
+  initialMode?: WorkMode;
   onInspectCoding?: (cs: CodingSession, view: CodingView, extra?: Record<string, string>) => void;
+  onWorkWithKai?: (session: CodingSession) => void;
+  kaiDialogSessionId?: string;
   inspectedCodingSessionId?: string | null;
   headerExtra?: ReactNode;
+  headerActions?: ReactNode;
+  participantsControl?: ReactNode;
   betweenMessagesAndComposer?: ReactNode;
+  onRepositoryLink?: (name: string) => void;
 }) {
   const { items: agents } = useAgents();
   const ws = wsId();
@@ -521,8 +602,25 @@ export function ConversationView({
   const own = useThread(scope, projectId ? id : null);
   const cross = useCrossThread(ws, projectId ? null : id);
   const runs = (projectId ? own.data : cross.data) ?? [];
+  // Deep links can open threads older than the menu's page. Archived or
+  // non-interactive runs still have a readable transcript, not a composer.
+  const readOnly =
+    forcedReadOnly ||
+    (singleProjectThread &&
+      own.isSuccess &&
+      !runs.some(
+        (run) =>
+          run.requested_by_id === D().me &&
+          run.source === "user" &&
+          run.kind === "chat" &&
+          run.chat_runtime === "fx" &&
+          !run.parent_run_id &&
+          !run.automation_id &&
+          !run.mode,
+      ));
   const last = runs.at(-1);
   const lastUser = runs.filter((run) => run.source === "user").at(-1);
+  const sentRepoHint = !readOnly && onRepositoryLink && lastUser ? repositoryLinkHint(lastUser.message) : null;
   const delegated = useConversationTasks(scope, runs);
   const working = runs.find((run) => isActive(run) && run.status !== "waiting_dependency");
   const active = Boolean(working);
@@ -545,7 +643,7 @@ export function ConversationView({
   const agent = "auto";
   // How you're working: what you picked, else how the conversation was going, else Discuss.
   const [pickedMode, setMode] = useState<WorkMode | null>(null);
-  const mode = pickedMode ?? lastUser?.work_mode ?? "discuss";
+  const mode = pickedMode ?? initialMode ?? lastUser?.work_mode ?? "discuss";
   // How much goes through without waiting: what you picked, else how the conversation was going (if you still may), else the default.
   const [pickedApproval, setApproval] = useState<ApprovalMode | null>(null);
   const lastApproval = lastUser?.approval_mode && approvalModes().includes(lastUser.approval_mode) ? lastUser.approval_mode : null;
@@ -555,9 +653,12 @@ export function ConversationView({
   const coded = (useCodingSessions(ws, Boolean(projectId)).data ?? []).filter((c) => c.thread_id === id);
   const anchorOf = (c: CodingSession) => runs.filter((r) => ms(r.created_at) <= ms(c.started_at)).at(-1)?.id ?? last?.id;
   const latestPlan = plans.at(-1);
-  const currentModel = last?.conversation_model ?? last?.model ?? undefined;
+  const currentModel = lastUser?.conversation_model ?? lastUser?.model ?? last?.conversation_model ?? undefined;
+  const [nextModel, setNextModel] = useState<string | null>(null);
+  const canSelectModel = Boolean(projectId && singleProjectThread && !readOnly && !inputBusy);
+  const chosenModel = canSelectModel ? (nextModel ?? currentModel) : currentModel;
   const runCompact = async (opts?: { model?: string; instructions?: string }) => {
-    if (!projectId || !p || active || awaitingApproval || compact.isPending) return;
+    if (readOnly || singleProjectThread || !projectId || !p || active || awaitingApproval || compact.isPending) return;
     try {
       const next = await compact.mutateAsync({ threadId: id, model: opts?.model ?? null, instructions: opts?.instructions ?? null });
       toast(opts?.model ? `Switched model to ${modelName(opts.model)}` : "Compacted conversation", { kind: "info" });
@@ -569,7 +670,8 @@ export function ConversationView({
   };
   const say = (message: string, m: WorkMode = mode) => {
     const trimmed = message.trim();
-    if (projectId && /^\/compact(?:\s|$)/i.test(trimmed)) {
+    if (readOnly) return;
+    if (projectId && !singleProjectThread && /^\/compact(?:\s|$)/i.test(trimmed)) {
       const focus = trimmed.replace(/^\/compact\s*/i, "").trim();
       return runCompact({ instructions: focus || undefined });
     }
@@ -586,10 +688,11 @@ export function ConversationView({
       });
     }
     return projectId
-      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval })
+      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, model: canSelectModel ? nextModel : null })
       : sendCross.mutateAsync({ message, thread_id: id, agent });
   };
   const build = (plan: Plan) => {
+    if (readOnly) return;
     setMode("build");
     send.mutate({
       message: `Build plan version ${plan.version}: ${plan.title}`,
@@ -598,6 +701,7 @@ export function ConversationView({
       workMode: "build",
       approvalMode: approval,
       planId: plan.id,
+      model: canSelectModel ? nextModel : null,
     });
   };
   const halt = () => working && (projectId ? stop.mutate(working.id) : stopCross.mutate(working.id));
@@ -610,10 +714,10 @@ export function ConversationView({
   return (
     <div className="conv">
       <div className="conv-main">
-        <SessionHeader className="cs-meta">
+        <SessionHeader className={singleProjectThread ? "cs-meta project-chat-toolbar" : "cs-meta"}>
           {!embeddedInProject &&
             (p ? (
-              <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
+              <button className="pillbtn" onClick={() => go("project", { id: p.key })}>
                 <PIcon p={p} s={12} />
                 {p.name}
               </button>
@@ -625,7 +729,7 @@ export function ConversationView({
             ))}
           {headerExtra}
           <span className="sp" />
-          {projectId && (
+          {projectId && !readOnly && !singleProjectThread && (
             <ActionButton
               className="btn btn-xs btn-ghost"
               disabled={active || awaitingApproval || compact.isPending}
@@ -649,95 +753,113 @@ export function ConversationView({
           >
             <Ic n="link" s={14} />
           </ActionButton>
-          <span className="chat-faces hide-m" aria-label="Agents in this conversation">
-            {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
-              const ag = agents.find((x) => x.handle === h);
-              return ag ? (
-                <span key={h} data-tip={`${ag.name} · ${ag.role}`}>
-                  <Face c={ag.c} size={20} mood={moodOf(h)} />
-                </span>
-              ) : null;
-            })}
-          </span>
+          {participantsControl ?? (
+            <span className="chat-faces hide-m" aria-label="Agents in this conversation">
+              {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
+                const ag = agents.find((x) => x.handle === h);
+                return ag ? (
+                  <span key={h} data-tip={`${ag.name} · ${ag.role}`}>
+                    <Face c={ag.c} size={20} mood={moodOf(h)} />
+                  </span>
+                ) : null;
+              })}
+            </span>
+          )}
+          {headerActions}
         </SessionHeader>
         <ChatLayout
-          className="dotrix-chat-layout"
+          className={singleProjectThread ? "dotrix-chat-layout project-code-chat" : "dotrix-chat-layout"}
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
-            <div className="chat-input">
-              {inputBusy && (
-                <div className="chat-delivery-row">
-                  <label htmlFor="chat-delivery-kind">Send as</label>
-                  <SelectField
-                    id="chat-delivery-kind"
-                    size="sm"
-                    className="chat-delivery-select"
-                    aria-label="Delivery action"
-                    value={awaitingApproval ? "queue" : inputKind}
-                    onValueChange={(value) => setInputKind(value as "queue" | "steer")}
-                    options={[{ value: "queue", label: "Queue after this turn" }, ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : [])]}
-                  />
-                </div>
-              )}
-              <Queue
-                entries={chatInputs
-                  .filter(
-                    (item) =>
-                      item.status === "pending" ||
-                      item.status === "sending" ||
-                      item.status === "rejected" ||
-                      (item.status === "accepted" && item.run_id === working?.id),
-                  )
-                  .slice(0, 20)
-                  .reverse()
-                  .map((item) => ({
-                    id: item.id,
-                    kind: item.kind,
-                    message: item.message,
-                    status: item.status,
-                    error: item.error,
-                    said:
-                      item.status === "accepted"
-                        ? item.kind === "steer"
-                          ? "Accepted for the next safe point"
-                          : "Queued after this turn"
-                        : item.status === "rejected"
-                          ? "Not delivered"
-                          : item.status === "sending"
-                            ? "Sending…"
-                            : "Waiting to send",
-                    onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
-                    cancelling: cancelInput.isPending,
-                  }))}
-              />
-              <ConversationComposer
-                placeholder="Ask Nova, or type /compact or @ to pick a mode"
-                agent={agent}
-                model={currentModel}
-                models={projectId ? models.map((m) => [m.id, m.name] as [string, string]) : undefined}
-                setModel={
-                  projectId && !active && !awaitingApproval && !compact.isPending
-                    ? (nextModel) => {
-                        if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
-                      }
-                    : undefined
-                }
-                context={p?.name ?? "General"}
-                onSend={(q) => say(q)}
-                mode={projectId ? mode : undefined}
-                setMode={projectId ? setMode : undefined}
-                modeOptions={WORK_MODES}
-                approval={projectId ? approval : undefined}
-                setApproval={projectId ? setApproval : undefined}
-                onStop={active ? halt : undefined}
-                stopDisabled={stop.isPending || stopCross.isPending}
-                autoFocus
-              />
-            </div>
+            readOnly ? (
+              <p className="faint chat-input" role="note">
+                Past conversation · read only
+              </p>
+            ) : (
+              <div className={singleProjectThread ? "chat-input kt-input" : "chat-input"}>
+                {inputBusy && (
+                  <div className="chat-delivery-row">
+                    <label htmlFor="chat-delivery-kind">Send as</label>
+                    <SelectField
+                      id="chat-delivery-kind"
+                      size="sm"
+                      className="chat-delivery-select"
+                      aria-label="Delivery action"
+                      value={awaitingApproval ? "queue" : inputKind}
+                      onValueChange={(value) => setInputKind(value as "queue" | "steer")}
+                      options={[
+                        { value: "queue", label: "Queue after this turn" },
+                        ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : []),
+                      ]}
+                    />
+                  </div>
+                )}
+                <Queue
+                  entries={chatInputs
+                    .filter(
+                      (item) =>
+                        item.status === "pending" ||
+                        item.status === "sending" ||
+                        item.status === "rejected" ||
+                        (item.status === "accepted" && item.run_id === working?.id),
+                    )
+                    .slice(0, 20)
+                    .reverse()
+                    .map((item) => ({
+                      id: item.id,
+                      kind: item.kind,
+                      message: item.message,
+                      status: item.status,
+                      error: item.error,
+                      said:
+                        item.status === "accepted"
+                          ? item.kind === "steer"
+                            ? "Accepted for the next safe point"
+                            : "Queued after this turn"
+                          : item.status === "rejected"
+                            ? "Not delivered"
+                            : item.status === "sending"
+                              ? "Sending…"
+                              : "Waiting to send",
+                      onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
+                      cancelling: cancelInput.isPending,
+                    }))}
+                />
+                <ConversationComposer
+                  placeholder={singleProjectThread ? "Ask Nova about this project" : "Ask Nova, or type /compact or @ to pick a mode"}
+                  key={initialDraft ?? ""}
+                  initial={initialDraft}
+                  agent={agent}
+                  codeLayout={singleProjectThread}
+                  model={chosenModel}
+                  models={projectId ? models.map((m) => [m.id, modelName(m.id, m.name)] as [string, string]) : undefined}
+                  setModel={
+                    canSelectModel
+                      ? setNextModel
+                      : projectId && !singleProjectThread && !active && !awaitingApproval && !compact.isPending
+                        ? (nextModel) => {
+                            if (nextModel && nextModel !== currentModel) void runCompact({ model: nextModel });
+                          }
+                        : undefined
+                  }
+                  context={p?.name ?? "General"}
+                  onSend={(q) => say(q)}
+                  onRepositoryLink={onRepositoryLink}
+                  mode={projectId ? mode : undefined}
+                  setMode={projectId ? setMode : undefined}
+                  modeOptions={WORK_MODES}
+                  approval={projectId ? approval : undefined}
+                  setApproval={projectId ? setApproval : undefined}
+                  onStop={active ? halt : undefined}
+                  stopDisabled={stop.isPending || stopCross.isPending}
+                  autoFocus
+                />
+              </div>
+            )
           }
         >
           <ChatMessageList followKey={last?.id}>
-            <div className="chat-col">
+            <div className={singleProjectThread ? "chat-col kt-col" : "chat-col"}>
               {runs.length === 0 && (own.isLoading || cross.isLoading || send.isPending || sendCross.isPending) && (
                 <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
                   <Ic n="spinner-gap" s={14} cls="animate-spin" />
@@ -752,18 +874,34 @@ export function ConversationView({
                 </div>
               )}
               {runs.map((r) => (
-                <div key={r.id}>
-                  <RunMessages run={r} projectId={projectId} scope={scope} stream={r.id === last?.id && active ? stream : null} />
+                <div key={r.id} id={threadRunAnchor(r.id)} tabIndex={-1} className={singleProjectThread ? "thread-run-anchor kt" : "thread-run-anchor"}>
+                  <RunMessages
+                    run={r}
+                    projectId={projectId}
+                    scope={scope}
+                    readOnly={readOnly}
+                    codeLayout={singleProjectThread}
+                    stream={r.id === last?.id && active ? stream : null}
+                  />
+                  {sentRepoHint && r.id === lastUser?.id && <RepoConnectionHint name={sentRepoHint} onOpen={() => onRepositoryLink?.(sentRepoHint)} />}
                   <SpecialistTasks tasks={delegated.filter((task) => task.parent_run_id === r.id)} scope={scope} />
                   {plans
                     .filter((pl) => pl.run_id === r.id)
                     .map((pl) => (
-                      <PlanCard key={pl.id} plan={pl} latest={pl.id === latestPlan?.id} busy={active} onBuild={() => build(pl)} />
+                      <PlanCard key={pl.id} plan={pl} latest={!readOnly && pl.id === latestPlan?.id} busy={active} onBuild={() => build(pl)} />
                     ))}
                   {coded
                     .filter((c) => anchorOf(c) === r.id)
                     .map((c) => (
-                      <EmbeddedCodingRunCard key={c.session_id} cs={c} onInspect={onInspectCoding} inspected={inspectedCodingSessionId === c.session_id} />
+                      <div key={c.session_id} id={threadCodingAnchor(c.session_id)} tabIndex={-1} className="thread-run-anchor">
+                        <EmbeddedCodingRunCard
+                          cs={c}
+                          onInspect={onInspectCoding}
+                          onWorkWithKai={onWorkWithKai}
+                          followedInDialog={kaiDialogSessionId === c.session_id}
+                          inspected={inspectedCodingSessionId === c.session_id}
+                        />
+                      </div>
                     ))}
                 </div>
               ))}
@@ -772,9 +910,20 @@ export function ConversationView({
                 <ChatMessage
                   side="incoming"
                   bubble={false}
-                  className="chat-msg"
-                  author={agentName(agent)}
-                  avatar={<Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
+                  className={singleProjectThread ? "chat-msg project-reply" : "chat-msg"}
+                  author={
+                    singleProjectThread ? (
+                      <ProjectReplyAuthor
+                        name={agentName(agent)}
+                        role={agents.find((a) => a.handle === agent)?.role}
+                        color={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"}
+                        working
+                      />
+                    ) : (
+                      agentName(agent)
+                    )
+                  }
+                  avatar={singleProjectThread ? undefined : <Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
                 >
                   {stream.activity ? (
                     <Trace className="agent-trace" aria-live="polite">
@@ -841,7 +990,7 @@ export function DemoConversation({ id, embeddedInProject = false }: { id: string
         {!embeddedInProject && (
           <SessionHeader className="cs-meta">
             {p ? (
-              <button className="pillbtn" onClick={() => go("project", { id: p.key, tab: "overview" })}>
+              <button className="pillbtn" onClick={() => go("project", { id: p.key })}>
                 <PIcon p={p} s={12} />
                 {p.name}
               </button>

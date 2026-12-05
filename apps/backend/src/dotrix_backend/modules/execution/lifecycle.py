@@ -22,6 +22,7 @@ from dotrix_backend.modules.execution.coding.models import (
 )
 from dotrix_backend.modules.execution.coding.planning import EscalationKind, escalation_for
 from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.agents.titles import title_from_message
 
 ExecutorKind = Literal["conversation", "coding"]
 UnifiedRunState = Literal[
@@ -154,7 +155,7 @@ def summarize_agent_run(run: AgentRun, *, redacted: bool = False) -> UnifiedRunS
         attempt=_attempt_for(run),
         work_mode=run.work_mode.value if run.work_mode is not None else None,
         approval_mode=run.approval_mode,
-        title=None if redacted else run.title,
+        title=None if redacted else (run.title or title_from_message(run.message or "")),
         created_at=run.created_at,
         updated_at=run.updated_at,
         finished_at=run.finished_at,

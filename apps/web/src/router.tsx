@@ -83,9 +83,24 @@ const chatUiLab = createRoute({
   component: page(() => import("./screens/ChatUiLab")),
 });
 const workspace = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws", component: Studio });
+// Keep old URLs working without reserializing their query string or hash.
+function LegacyProjectConversationRedirect() {
+  useEffect(() => {
+    const oldPath = location.pathname;
+    const newPath = oldPath.replace(/^(\/w\/[^/]+\/p\/[^/]+)\/conversation\/?$/i, "$1/chat");
+    if (newPath !== oldPath) router.history.replace(newPath + location.search + location.hash);
+  }, []);
+  return null;
+}
+
+const legacyProjectConversation = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/w/$ws/p/$project/conversation",
+  component: LegacyProjectConversationRedirect,
+});
 const workspaceAny = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws/$", component: Studio });
 
-const routeTree = rootRoute.addChildren([auth.addChildren(authRoutes), home, demoRoot, demoAny, chatUiLab, workspace, workspaceAny]);
+const routeTree = rootRoute.addChildren([auth.addChildren(authRoutes), home, demoRoot, demoAny, chatUiLab, workspace, legacyProjectConversation, workspaceAny]);
 
 export const router = createRouter({
   routeTree,

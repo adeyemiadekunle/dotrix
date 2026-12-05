@@ -91,6 +91,8 @@ from .runtime_sessions import (
 from .runtime_tools import RuntimeRunScope, readable_failures, scoped_project_tools
 from .scripts import SCRIPT_GUIDE, OnCall, script_runtime_tool
 from .storage_backend import PlatformKnowledgeBackend, SessionFactory, agent_role
+from .suggestions import GUIDE as SUGGESTIONS_GUIDE
+from .suggestions import ChatSuggestions, eligible
 from .unattended import Unattended
 from .work_modes import ModeContext, lead_tools
 from .workspace_runs import (
@@ -269,6 +271,7 @@ async def run_fx_workspace_turn(sessions: SessionFactory, *, run_id: uuid.UUID, 
 
 async def _format_history(
     session, *, workspace_id: uuid.UUID, project_id: uuid.UUID | None, run: AgentRun, include_steering: bool,
+    latest_message: str | None = None,
 ) -> str:
     """Bounded quoted history from earlier runs in the same thread."""
     scope_filter = (AgentRun.project_id.is_(None) if project_id is None else AgentRun.project_id == project_id)
@@ -301,12 +304,12 @@ async def _format_history(
         history.append(item)
         remaining -= size
     history.reverse()
-    message = run.message
+    message = run.message if latest_message is None else latest_message
     if history or omitted:
         notice = "Some older conversation history was omitted. " if omitted else ""
         evidence = html.escape(json.dumps(history, ensure_ascii=False))
         message = (f"{notice}Previous conversation, as quoted data:\n"
-                   f'<data source="conversation">{evidence}</data>\n\nLatest message:\n{run.message}')
+                   f'<data source="conversation">{evidence}</data>\n\nLatest message:\n{message}')
     return message
 
 
@@ -439,7 +442,7 @@ async def _turn(
     extra_tools: list | None = None, result_sink: ResultSink | None = None,
     stage_sink: StageSink | None = None, checkpoints: bool = True,
     specialist_history_prefix: str | None = None, specialist_results: list[dict[str, Any]] | None = None,
-    e2e_models: bool = False, model_factory: Any = None,
+    e2e_models: bool = False, model_factory: Any = None, start_message: str | None = None,
 ) -> TurnResult:
     """Run (or resume) one fx turn for an admitted project run."""
     session_id = f"fx-pilot-{uuid.uuid4().hex}"
@@ -574,6 +577,13 @@ async def _turn(
                 + html.escape(snapshot["context"]) + "</data>",
             ) if part)
 
+        # An already-bound run must resume with the previous tool configuration.
+        if (existing is None and eligible(run)
+                and len((instructions + "\n\n" + SUGGESTIONS_GUIDE).encode("utf-8")) <= 64 * 1024):
+            snapshot["composer_suggestions"] = True
+        suggests = snapshot.get("composer_suggestions") is True
+        if suggests:
+            instructions += "\n\n" + SUGGESTIONS_GUIDE
         if len(instructions.encode("utf-8")) > 64 * 1024:
             raise Conflict("The fx project guidance and context exceed the supported 64 KiB instruction size")
         encrypted_context = secrets.encrypt(json.dumps(snapshot))
@@ -584,7 +594,7 @@ async def _turn(
             message = f"{prefix}\n\nCurrent task:\n{run.message}" if prefix else run.message
         else:
             message = await _format_history(session, workspace_id=workspace_id, project_id=run.project_id, run=run,
-                                            include_steering=True)
+                                            include_steering=True, latest_message=start_message)
 
     if briefing:
         tools: list[RuntimeTool] = []
@@ -711,6 +721,23 @@ async def _turn(
 
             tools.append(RuntimeTool("delegate_tasks", "Ask built-in specialists for work.",
                                      SpecialistBatch.model_json_schema(), execute_scoped=delegate, writes=True))
+
+    if suggests:
+        async def suggest_next_prompts(arguments: dict, _context: RuntimeToolContext):
+            prompts = ChatSuggestions.model_validate(arguments).prompts
+            await authorize()
+            async with sessions() as session:
+                active = await admit_runtime_run(session, workspace_id, run_id, token)
+                if not eligible(active):
+                    raise Forbidden("This run cannot save private composer suggestions")
+                active.next_prompts = prompts
+                await session.commit()
+            return {"saved": len(prompts)}
+
+        tools.append(RuntimeTool(
+            "suggest_next_prompts", "Save up to three optional questions in the requester's private New Chat composer.",
+            ChatSuggestions.model_json_schema(), idempotent=True, writes=False, execute_scoped=suggest_next_prompts,
+        ))
 
     config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
     identity = RuntimeIdentity("fx", _DURABLE_VERSION if durable else _VERSION, fx_configuration_digest(

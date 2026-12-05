@@ -183,7 +183,7 @@ function TaskPreview({ n, onBack }: { n: Notif; onBack: () => void }) {
         </div>
         {p && (
           <div style={{ marginTop: 14 }}>
-            <ActionButton className="btn btn-secondary" onClick={() => go("project", { id: p.key, tab: "overview" })}>
+            <ActionButton className="btn btn-secondary" onClick={() => go("project", { id: p.key })}>
               Open project
             </ActionButton>
           </div>

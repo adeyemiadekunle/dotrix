@@ -1007,6 +1007,7 @@
 }
 .kt-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
@@ -1192,7 +1193,9 @@
 }
 
 @media (max-width: 640px) {
-  .shell.no-topbar > .main {
+  /* The fixed navigation isn't in the height calculation for viewport-filling chat. */
+  .shell.no-topbar > .main,
+  .shell > .main:has(.project-conv-layout) {
     padding-bottom: var(--bottomnav-h);
   }
 }
@@ -1217,10 +1220,6 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-}
-.project-conv-top {
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--border);
 }
 .embedded-coding-card.is-inspected {
   border-color: var(--acc);
@@ -1261,4 +1260,116 @@
 .embedded-coding-launcher {
   margin: 8px 0;
   width: 100%;
+}
+
+.thread-agents-trigger {
+  flex: 0 0 auto;
+  gap: 5px;
+}
+.thread-agents-popup {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(520px, 70dvh);
+  overflow: auto;
+}
+.thread-agents-popup [data-slot="popover-viewport"] {
+  padding: 14px;
+}
+.thread-agents-popup h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.thread-agents-popup p {
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.thread-agents-group h3 {
+  margin: 12px 0 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.thread-agent-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  text-align: left;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+}
+.thread-agent-row:hover {
+  background: var(--surface-2);
+}
+.thread-agent-title {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.thread-run-anchor {
+  scroll-margin-block: 12px;
+}
+
+/* A project uses Code's turn rhythm and plain transcript replies, without losing Nova's identity. */
+.project-code-chat .kt .chat-msg {
+  padding-block: 0;
+}
+
+.project-code-chat [data-slot="chat-message-bubble"].project-code-reply {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+.project-code-composer .cmp-controls-right {
+  gap: 8px;
+}
+
+.project-code-composer .composer-model [role="combobox"] {
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  padding-inline: 8px;
+}
+
+.project-code-chat .project-reply [data-slot="chat-message-header"] {
+  padding-inline: 0;
+}
+.project-code-chat .chat-msg .project-reply-author {
+  gap: 6px;
+  min-height: 20px;
+}
+.project-reply-avatar {
+  display: inline-flex;
+  flex: none;
+}
+
+.modal.project-kai-dialog {
+  top: max(16px, calc(50dvh - 390px));
+  width: min(1100px, calc(100% - 32px));
+  max-width: none;
+  height: min(780px, calc(100dvh - 32px));
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.project-kai-dialog-head {
+  padding: 16px 44px 12px 16px;
+  border-bottom: 1px solid var(--divider);
+}
+.project-kai-dialog-body {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.project-kai-dialog-body > .conv {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }

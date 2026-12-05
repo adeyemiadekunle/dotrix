@@ -3,6 +3,14 @@ import { newUser, pickSelect, signUp, verificationToken } from "./helpers";
 
 test("new accounts save a first project, resume setup and connect a personal model without recreating the workspace", async ({ page }) => {
   const person = newUser();
+  await page.route("**/model-access", async (route) => {
+    const response = await route.fetch();
+    const access = await response.json();
+    await route.fulfill({
+      response,
+      json: access.providers?.includes("openai") ? access : { ...access, ready: false, models: [], providers: [] },
+    });
+  });
   await page.route("**/github", (route) => route.fulfill({ json: { configured: false, install_url: null, installations: [] } }));
   await page.goto("/signup");
   await page.getByLabel("Name", { exact: true }).fill(person.name);
@@ -61,14 +69,13 @@ test("new accounts save a first project, resume setup and connect a personal mod
   const saved = page.waitForResponse((response) => response.url().endsWith("/me/model-keys/openai") && response.request().method() === "PUT");
   await page.getByRole("button", { name: "Save personal key", exact: true }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByLabel("Model API key", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Model API key", { exact: true })).toHaveCount(0);
   expect(page.url()).not.toContain(fakeKey);
   const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
   expect(stored).not.toContain(fakeKey);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your project is saved" })).toBeVisible();
   await page.getByRole("link", { name: "Open project", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/PORTAL\/overview/);
+  await expect(page).toHaveURL(/\/p\/PORTAL\/chat/);
   const counts = await page.evaluate(async () => {
     const ws = await (await fetch("/v1/workspaces")).json();
     const projects = await (await fetch(`/v1/workspaces/${ws[0].id}/projects`)).json();
@@ -164,9 +171,8 @@ test("later projects use the shared setup in the selected workspace and recover 
   expect(page.url()).toBe(savedUrl);
   expect(new URL(savedUrl).searchParams.get("mode")).toBe("project");
   await page.getByRole("button", { name: "Continue with documents only" }).click();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click();
   await page.getByRole("link", { name: "Open project", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/ONCE/overview`));
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/ONCE/chat`));
   const projects = await page.evaluate(async (id) => await (await fetch(`/v1/workspaces/${id}/projects`)).json(), workspace.id);
   expect(projects).toHaveLength(1);
   expect(projects[0]).toMatchObject({ key: "ONCE", access: "workspace", description: "The server must confirm this project." });
@@ -289,11 +295,9 @@ test("an idea skips GitHub and a new codebase needs its goal, each with optional
   await page.getByLabel("Project name", { exact: true }).fill("Recipe app");
   await expect(page.getByLabel("Project key", { exact: true })).toHaveValue("RECIPEAPP");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect your model", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click(); // Continue when a model is already connected
   await expect(page.getByRole("heading", { name: "Your idea has a home", exact: true })).toBeVisible();
   await expect(page.getByText(/^(Explore with Nova|Set up Nova)$/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open project", exact: true })).toHaveAttribute("href", /\/p\/RECIPEAPP\/overview$/);
+  await expect(page.getByRole("link", { name: "Open project", exact: true })).toHaveAttribute("href", /\/p\/RECIPEAPP\/chat$/);
   // A new codebase: the goal is required, then GitHub comes next and can be skipped.
   const workspace = new URL(page.url()).searchParams.get("workspace")!;
   await page.goto(`/onboarding?mode=project&workspace=${workspace}`);
@@ -305,7 +309,6 @@ test("an idea skips GitHub and a new codebase needs its goal, each with optional
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue with documents only", exact: true }).click();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click(); // Continue when a model is already connected
   await expect(page.getByRole("heading", { name: "Your project is saved", exact: true })).toBeVisible();
   const keys = await page.evaluate(
     async (id) => (await (await fetch(`/v1/workspaces/${id}/projects`)).json()).map((p: { key: string; source: string }) => `${p.key}:${p.source}`).sort(),

@@ -126,6 +126,8 @@ class AgentRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     # The conversation's title, on its first run only (a placeholder, then the model's title).
     title: Mapped[str | None] = mapped_column(String(120))
     reply: Mapped[str | None] = mapped_column(Text)
+    # Private composer prompts produced by Nova during this turn. Never included in run exports.
+    next_prompts: Mapped[list[str] | None] = mapped_column(ARRAY(String(160)))
     error: Mapped[str | None] = mapped_column(Text)
     # Why it failed, when that's something to act on: "model_limit" (a provider refused for its
     # rate limit, quota, or credit) or "interrupted" (its worker stopped, again and again). Such a

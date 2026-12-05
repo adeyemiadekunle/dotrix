@@ -17,11 +17,11 @@ const labels: Record<Action, string> = {
 };
 
 const states: Record<CheckState, string> = {
-  ready: "Saved evidence available",
+  ready: "Done",
   missing: "Not prepared",
   optional: "Optional",
   review: "Review needed",
-  unverified: "Not verified live",
+  unverified: "Set up · not checked",
   blocked: "Needs attention",
 };
 
@@ -49,12 +49,14 @@ export function ProjectReadiness({
   slug,
   projectKey,
   compact = false,
+  overview = false,
 }: {
   workspaceId?: string;
   projectId: string;
   slug: string;
   projectKey: string;
   compact?: boolean;
+  overview?: boolean;
 }) {
   const readiness = useQuery({
     queryKey: ["project-readiness", workspaceId, projectId],
@@ -74,7 +76,7 @@ export function ProjectReadiness({
   const links: Record<Action, string> = {
     purpose: `${root}/overview#project-purpose`,
     knowledge: `${root}/knowledge${data?.source === "existing_repo" ? "?view=coverage" : ""}`,
-    repository: `/onboarding?${new URLSearchParams({ workspace: workspaceId ?? "", project: projectId, mode: "project", step: "github" })}`,
+    repository: `${root}/overview?repository=1`,
     models: `/w/${slug}/settings/my-models`,
     tasks: `${root}/board`,
     discuss: data ? projectDiscussionHref(slug, projectKey, projectStart(data.source)) : root,
@@ -84,6 +86,38 @@ export function ProjectReadiness({
   const readyCount = data ? data.checks.filter((c) => c.state === "ready").length : 0;
   const optionalCount = data ? data.checks.filter((c) => c.state === "optional").length : 0;
   const trackedCount = data ? data.checks.length - optionalCount : 0;
+  const noAction = (state: CheckState) => state === "ready" || state === "optional" || state === "unverified";
+  const pending = data?.checks.filter((check) => !noAction(check.state)) ?? [];
+  const settled = data?.checks.filter((check) => noAction(check.state)) ?? [];
+  const row = (check: NonNullable<typeof data>["checks"][number]) => {
+    const icon = stateIcon[check.state];
+    const showAction = check.allowed && (!noAction(check.state) || (check.key === "baseline" && check.state === "optional"));
+    return (
+      <div key={check.key} className="readiness-row">
+        <span className="readiness-row-ic" style={{ color: icon.color }} aria-hidden="true">
+          <Ic n={icon.name} s={15} />
+        </span>
+        <div className="readiness-row-main">
+          <div className="readiness-row-top">
+            <b>{check.title}</b>
+            <span className={badgeTone[check.state]}>{states[check.state]}</span>
+          </div>
+          <p>{check.detail}</p>
+          {check.key === "model" && data?.model_success_at && (
+            <p className="faint readiness-stamp">Recorded {new Date(data.model_success_at).toLocaleString()}.</p>
+          )}
+          {!noAction(check.state) && !check.allowed && check.restriction && <p className="muted readiness-stamp">{check.restriction}</p>}
+        </div>
+        {showAction && (
+          <div className="readiness-row-act">
+            <a className="btn btn-secondary btn-sm" href={check.key === "baseline" ? `${root}/knowledge?view=coverage` : links[check.action]}>
+              {check.key === "baseline" ? "Open repository coverage" : labels[check.action]}
+            </a>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <section className={`panel readiness-panel ${compact ? "compact" : ""}`} aria-label="Project readiness">
@@ -93,7 +127,7 @@ export function ProjectReadiness({
             <Ic n="compass" s={14} />
           </span>
           <h2>Project readiness</h2>
-          {data && (
+          {data && !overview && (
             <span className={`badge ${readyCount === trackedCount && trackedCount > 0 ? "green" : "gray"}`}>
               {readyCount}/{trackedCount || data.checks.length} prepared
             </span>
@@ -129,7 +163,7 @@ export function ProjectReadiness({
               <>
                 <div className="readiness-next">
                   <div className="readiness-next-copy">
-                    <span className="readiness-eyebrow">Recommended next step</span>
+                    <span className="readiness-eyebrow">{overview ? "Next step" : "Recommended next step"}</span>
                     <h3>{data.next_title}</h3>
                     <p>{data.next_detail}</p>
                   </div>
@@ -143,7 +177,7 @@ export function ProjectReadiness({
                         {data.next_restriction}
                       </p>
                     )}
-                    {data.next_action !== "tasks" && (
+                    {!overview && data.next_action !== "tasks" && (
                       <a className="btn btn-secondary btn-sm" href={links.tasks}>
                         Open project tasks
                       </a>
@@ -151,7 +185,7 @@ export function ProjectReadiness({
                   </div>
                 </div>
 
-                <details className="readiness-details" open={!compact}>
+                <details className="readiness-details" open={!compact && !overview}>
                   <summary className="readiness-summary">
                     <span className="readiness-chev" aria-hidden="true">
                       <Ic n="chevron-right" s={14} />
@@ -161,36 +195,24 @@ export function ProjectReadiness({
                       {readyCount} ready{optionalCount > 0 ? ` · ${optionalCount} optional` : ""}
                     </span>
                   </summary>
-                  <div className="readiness-list">
-                    {data.checks.map((check) => {
-                      const icon = stateIcon[check.state];
-                      return (
-                        <div key={check.key} className="readiness-row">
-                          <span className="readiness-row-ic" style={{ color: icon.color }} aria-hidden="true">
-                            <Ic n={icon.name} s={15} />
-                          </span>
-                          <div className="readiness-row-main">
-                            <div className="readiness-row-top">
-                              <b>{check.title}</b>
-                              <span className={badgeTone[check.state]}>{states[check.state]}</span>
-                            </div>
-                            <p>{check.detail}</p>
-                            {check.key === "model" && data.model_success_at && (
-                              <p className="faint readiness-stamp">Recorded {new Date(data.model_success_at).toLocaleString()}.</p>
-                            )}
-                            {!check.allowed && check.restriction && <p className="muted readiness-stamp">{check.restriction}</p>}
-                          </div>
-                          {check.allowed && (
-                            <div className="readiness-row-act">
-                              <a className="btn btn-secondary btn-sm" href={links[check.action]}>
-                                {labels[check.action]}
-                              </a>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {overview ? (
+                    <>
+                      <div className="readiness-list">{pending.length ? pending.map(row) : <p className="readiness-nothing">Nothing needs setup here.</p>}</div>
+                      {settled.length > 0 && (
+                        <details className="readiness-settled">
+                          <summary className="readiness-summary">
+                            <span className="readiness-chev" aria-hidden="true">
+                              <Ic n="chevron-right" s={14} />
+                            </span>
+                            Completed and optional checks ({settled.length})
+                          </summary>
+                          <div className="readiness-list">{settled.map(row)}</div>
+                        </details>
+                      )}
+                    </>
+                  ) : (
+                    <div className="readiness-list">{data.checks.map(row)}</div>
+                  )}
                 </details>
               </>
             )}

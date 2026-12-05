@@ -60,6 +60,7 @@ async def test_a_specialist_mention_keeps_nova_as_coordinator(project, db_client
     done = (await send(db_client, base, ada.headers, "Who else does multi-zone?", agent="research")).json()
     assert done["status"] == "completed" and done["agent"] == "auto"
     assert done["reply"] == "Three competitors ship multi-zone already."
+    assert done["message"] == "Who else does multi-zone?"  # the hint is runtime-only
     system = str(model.received[0][0].content)
     assert "You are Nova" in system and "with delegate_tasks" in system
     assert "delegate_tasks" in model.tools_received[0]

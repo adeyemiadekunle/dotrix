@@ -110,6 +110,18 @@ const agentKeys = {
   workspaceApprovals: (workspaceId: string) => ["approvals", workspaceId] as const,
 };
 
+/** Private saved suggestions. A fresh New Chat reads new evidence, never runs Nova. */
+export function useProjectSuggestions(scope: Scope | undefined, viewerId: string | undefined) {
+  return useQuery({
+    queryKey: ["nova-chat-suggestions", viewerId, scope?.workspaceId, scope?.projectId],
+    enabled: Boolean(scope && viewerId),
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-suggestions", { params: { path: path(scope!) } })),
+  });
+}
+
 /** One conversation, oldest first, polled while the PM is working. */
 export function useThread(scope: Scope | undefined, threadId: string | null) {
   return useQuery({
@@ -133,10 +145,10 @@ export function useThread(scope: Scope | undefined, threadId: string | null) {
   });
 }
 
-/** Every conversation in the workspace's projects you can see (optionally scoped to one project), most recently active first. */
-export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true, projectId?: string) {
+/** Recent conversations; a project-scoped list also identifies the signed-in viewer's home. */
+export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true, projectId?: string, viewerId?: string) {
   return useQuery({
-    queryKey: projectId ? ["threads", workspaceId, projectId] : ["threads", workspaceId],
+    queryKey: projectId ? ["threads", workspaceId, projectId, viewerId] : ["threads", workspaceId],
     queryFn: () =>
       unwrap(
         api.GET("/v1/workspaces/{workspace_id}/threads", {
@@ -194,6 +206,7 @@ export function useSendMessage(scope: Scope | undefined) {
       {
         message,
         threadId,
+        newThread = false,
         agent = "auto",
         model,
         mentions = [],
@@ -203,6 +216,7 @@ export function useSendMessage(scope: Scope | undefined) {
       }: {
         message: string;
         threadId: string | null;
+        newThread?: boolean;
         agent?: AgentId;
         model?: string | null;
         mentions?: string[];
@@ -214,12 +228,13 @@ export function useSendMessage(scope: Scope | undefined) {
       unwrap(
         api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs", {
           params: { path: path(s) },
-          // The model only for a new conversation: an existing one keeps its own.
+          // FX chat can change model on an idle follow-up; omitted means keep the last choice.
           body: {
             message,
             thread_id: threadId,
+            new_thread: newThread,
             agent,
-            model: threadId ? null : (model ?? null),
+            model: model ?? null,
             mentions,
             work_mode: workMode,
             plan_id: planId,
@@ -309,7 +324,7 @@ export function useRunSteps(scope: Scope | undefined, runId: string, enabled: bo
     queryFn: () =>
       unwrap(
         api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs/{run_id}/events", {
-          params: { path: { ...path(scope!), run_id: runId }, query: { limit: 500 } },
+          params: { path: { ...path(scope!), run_id: runId }, query: { limit: 500, trace_only: true } },
         }),
       ),
     enabled: Boolean(scope) && enabled,
