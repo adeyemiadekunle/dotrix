@@ -71,6 +71,7 @@ export function Message({
   sources,
   usage,
   codeLayout = false,
+  footerActions,
   children,
 }: {
   m: Msg;
@@ -82,6 +83,7 @@ export function Message({
   /** A reply's tokens, shown to whoever asked for it (and owners and admins). */
   usage?: Usage & { mine: boolean };
   codeLayout?: boolean;
+  footerActions?: ReactNode;
   children?: ReactNode;
 }) {
   const w = who(m.by);
@@ -102,13 +104,13 @@ export function Message({
           className="chat-msg dotrix-message"
           footer={
             <div className="chat-ask-meta">
-              {tag && <span className="badge">{tag}</span>}
+              {!codeLayout && tag && <span className="badge">{tag}</span>}
               {m.by !== D().me && <span>{w?.name ?? "Someone"} ·</span>}
               <time>{ago(m.at)}</time>
               {receipt && (
-                <span className="row" style={{ gap: 3 }} aria-label={receipt.label}>
+                <span className="row" style={{ gap: 3 }} role="img" aria-label={receipt.label} title={receipt.label}>
                   <Ic n={receipt.read ? "check-check" : "clock"} s={12} />
-                  {receipt.label}
+                  {!codeLayout && receipt.label}
                 </span>
               )}
               <ActionButton
@@ -189,6 +191,7 @@ export function Message({
           <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(m.text)} aria-label="Copy reply" data-tip="Copy">
             <Ic n="copy" s={13} />
           </ActionButton>
+          {footerActions}
           <time>{ago(m.at)}</time>
           {usage && (usage.mine || admin) && <ContextUsage usage={usage} />}
         </div>

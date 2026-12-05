@@ -97,9 +97,12 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await expect(page.locator('[data-sender="assistant"] [data-slot="chat-message-bubble"]').getByText("Test model reply: What's open?")).toBeVisible({
     timeout: 30_000,
   });
-  // What the agents did stays with the reply (kept after the run), folded until asked for.
-  await page.getByRole("button", { name: "Steps" }).first().click();
-  await expect(page.getByRole("list", { name: "Steps" })).toBeVisible();
+  const ask = page.locator('[data-sender="user"]');
+  await expect(ask.getByRole("img", { name: "Read by Nova", exact: true })).toBeVisible();
+  await expect(ask.getByText("Read by Nova", { exact: true })).toHaveCount(0);
+  await expect(ask.getByText("Discuss", { exact: true })).toHaveCount(0);
+  await expectComposerMode(page, "Discuss");
+  await expect(page.getByRole("button", { name: "Steps", exact: true })).toHaveCount(0);
 
   // A second instruction continues in the same project thread.
   await openChat(page, "?project=KUM");
@@ -306,7 +309,8 @@ test("selected chat outcomes preview project visibility, retry safely and retain
   await openChat(page, "?project=PUB");
   await page.getByLabel("Message", { exact: true }).fill("Private discussion about database choices");
   await page.getByLabel("Message", { exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Share to project…", exact: true }).click();
+  await page.getByRole("button", { name: "Save reply to project", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Save reply to project", exact: true })).toBeVisible();
   const panel = page.getByRole("region", { name: "Publish selected outcome", exact: true });
   await panel.getByLabel("Outcome title", { exact: true }).fill("Database decision");
   await panel.getByLabel("Selected content", { exact: true }).fill("Use PostgreSQL. Rationale: transactions. Open question: hosting.");
@@ -337,7 +341,7 @@ test("selected chat outcomes preview project visibility, retry safely and retain
   await expect(page.getByRole("button", { name: "Open shared requirements", exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("button", { name: "Open shared requirements", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Share to project…", exact: true }).click();
+  await page.getByRole("button", { name: "Save reply to project", exact: true }).click();
   await pickSelect(page, panel.getByLabel("Destination", { exact: true }), "Task");
   await panel.getByLabel("Outcome title", { exact: true }).fill("Implement database");
   await panel.getByLabel("Selected content", { exact: true }).fill("Add the schema. Acceptance: migrations run. Hosting remains open.");
@@ -370,7 +374,7 @@ test("decision publication pins the reviewed predecessor and shares versioned su
   await openChat(page, "?project=DEC");
   await page.getByLabel("Message", { exact: true }).fill("Discuss a replacement decision");
   await page.getByLabel("Message", { exact: true }).press("Enter");
-  await page.getByRole("button", { name: "Share to project…", exact: true }).click();
+  await page.getByRole("button", { name: "Save reply to project", exact: true }).click();
   const panel = page.getByRole("region", { name: "Publish selected outcome", exact: true });
   await pickSelect(page, panel.getByLabel("Destination", { exact: true }), "Decisions");
   await panel.getByLabel("Outcome title", { exact: true }).fill("Replacement choice");

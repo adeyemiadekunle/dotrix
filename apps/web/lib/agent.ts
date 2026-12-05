@@ -309,7 +309,7 @@ export function useRunSteps(scope: Scope | undefined, runId: string, enabled: bo
     queryFn: () =>
       unwrap(
         api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs/{run_id}/events", {
-          params: { path: { ...path(scope!), run_id: runId }, query: { limit: 500 } },
+          params: { path: { ...path(scope!), run_id: runId }, query: { limit: 500, trace_only: true } },
         }),
       ),
     enabled: Boolean(scope) && enabled,

@@ -1,3 +1,6 @@
+import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@dotrix/ui/components/dialog";
+import { Ic } from "../../../core/icons";
 import { SelectField } from "@dotrix/ui/components/select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -15,7 +18,7 @@ type Published = Schemas["ChatPublicationRead"];
 const destinations = ["requirements", "decisions", "research", "task"] as const;
 
 /** Only mounted for an owner's completed live project reply, never for sample sessions. */
-export function PublishChatOutcome({ scope, runId, reply }: { scope: Scope; runId: string; reply: string }) {
+export function PublishChatOutcome({ scope, runId, reply, compact = false }: { scope: Scope; runId: string; reply: string; compact?: boolean }) {
   const client = useQueryClient();
   const key = ["chat-publications", scope.workspaceId, scope.projectId, runId];
   const path = { workspace_id: scope.workspaceId, project_id: scope.projectId, run_id: runId };
@@ -87,178 +90,198 @@ export function PublishChatOutcome({ scope, runId, reply }: { scope: Scope; runI
       if (project) openDocument(project, item.target);
     }
   };
+  const startPublication = () => {
+    setOpen(true);
+    setPreview(false);
+    setAcknowledged(false);
+    save.reset();
+  };
+  const form = (
+    <section className={compact ? undefined : "panel"} aria-label="Publish selected outcome">
+      <div className="panel-b">
+        {!preview ? (
+          <>
+            <div className="field">
+              <span className="label">Destination</span>
+              <SelectField
+                aria-label="Destination"
+                className="w-full"
+                value={destination}
+                onValueChange={(value) => {
+                  setDestination(value as Draft["destination"]);
+                  setSupersedesPath("");
+                }}
+                options={destinations
+                  .filter((d) => (d === "task" ? canWriteTasks : canWriteDocs))
+                  .map((d) => ({
+                    value: d,
+                    label: d === "task" ? "Task" : d[0].toUpperCase() + d.slice(1),
+                  }))}
+              />
+            </div>
+            <label className="field">
+              Outcome title
+              <input className="input" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <label className="field">
+              Selected content
+              <textarea
+                aria-label="Selected content"
+                className="textarea"
+                rows={10}
+                maxLength={100000}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+              />
+            </label>
+            <div className="field">
+              <span className="label">Link shared document (optional)</span>
+              <SelectField
+                aria-label="Link shared document"
+                className="w-full"
+                value={relatedPath}
+                onValueChange={setRelatedPath}
+                options={[{ value: "", label: "No document link" }, ...sharedFiles.map((file) => ({ value: file.path, label: file.path }))]}
+              />
+            </div>
+            <div className="field">
+              <span className="label">Link existing task (optional)</span>
+              <SelectField
+                aria-label="Link existing task"
+                className="w-full"
+                value={relatedIssue}
+                onValueChange={setRelatedIssue}
+                options={[
+                  { value: "", label: "No task link" },
+                  ...(issues.data ?? []).map((issue) => ({ value: issue.key, label: `${issue.key} — ${issue.title}` })),
+                ]}
+              />
+            </div>
+            {destination === "decisions" && (
+              <div className="field">
+                <span className="label">Supersede decision (optional)</span>
+                <SelectField
+                  aria-label="Supersede decision"
+                  className="w-full"
+                  value={supersedesPath}
+                  onValueChange={setSupersedesPath}
+                  options={[
+                    { value: "", label: "A separate new decision" },
+                    ...sharedFiles.filter((file) => file.path.startsWith("decisions/")).map((file) => ({ value: file.path, label: file.path })),
+                  ]}
+                />
+              </div>
+            )}
+            {(document.isError || predecessor.isError || files.isError || issues.isError) && (
+              <p role="alert">Could not load shared context. Reload it before selecting a link.</p>
+            )}
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={
+                !title.trim() ||
+                !content.trim() ||
+                (!!relatedPath && (!document.data || document.isFetching || document.isError)) ||
+                (!!supersedesPath && (!predecessor.data || predecessor.isFetching || predecessor.isError))
+              }
+              onClick={() => {
+                setReviewed({ document: relatedPath ? document.data : undefined, predecessor: supersedesPath ? predecessor.data : undefined });
+                setPreview(true);
+                setAcknowledged(false);
+                save.reset();
+              }}
+            >
+              Preview publication
+            </button>
+          </>
+        ) : (
+          <>
+            <p>
+              <b>Destination:</b> {destination === "task" ? "A new unassigned task, To do" : `A new document in ${destination}/`}.
+            </p>
+            <p>
+              <b>Visibility:</b> People with access to this project.
+            </p>
+            <div aria-label="Publication preview">
+              <h3>{title}</h3>
+              <Markdown>{content.trim() + (relationships ? `\n\n${relationships}` : "")}</Markdown>
+            </div>
+            {[reviewed.document, reviewed.predecessor]
+              .filter((file): file is Schemas["FileRead"] => !!file)
+              .map((file, index) => (
+                <details key={`${file.path}-${index}`} open={file === reviewed.predecessor}>
+                  <summary>
+                    Reviewed shared document: {file.path}, version {file.version}
+                  </summary>
+                  <Markdown>{file.content}</Markdown>
+                </details>
+              ))}
+            {reviewed.predecessor && <p role="note">The previous decision's text is retained with a “Superseded by” link.</p>}
+            <label>
+              <input type="checkbox" checked={acknowledged} disabled={save.isPending} onChange={(e) => setAcknowledged(e.target.checked)} /> I reviewed this
+              content and want to share it with the project.
+            </label>
+            {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
+            <div className="row" style={{ gap: 8, marginTop: 12 }}>
+              <button
+                className="btn btn-sm btn-secondary"
+                disabled={save.isPending}
+                onClick={() => {
+                  setPreview(false);
+                  setAcknowledged(false);
+                  if (relatedPath) void document.refetch();
+                  if (supersedesPath) void predecessor.refetch();
+                }}
+              >
+                Edit selection
+              </button>
+              <button className="btn btn-sm btn-primary" disabled={!acknowledged || save.isPending} onClick={publish}>
+                {save.isPending ? "Publishing…" : "Publish to project"}
+              </button>
+            </div>
+          </>
+        )}
+        <button className="btn btn-sm btn-ghost" disabled={save.isPending} onClick={() => setOpen(false)}>
+          Close
+        </button>
+      </div>
+    </section>
+  );
+  const shared = saved.data?.map((item) => (
+    <button key={item.target} className="btn btn-sm btn-ghost" onClick={() => openShared(item)}>
+      Open shared {item.destination === "task" ? `task ${item.target}` : item.destination}
+    </button>
+  ));
+  const canPublish = canWriteDocs || canWriteTasks;
+  if (compact) {
+    return (
+      <>
+        {canPublish && (
+          <ActionButton className="ibtn ibtn-xs" aria-label="Save reply to project" data-tip="Save reply to project" onClick={startPublication}>
+            <Ic n="file-plus" s={14} />
+          </ActionButton>
+        )}
+        {shared}
+        <Dialog open={open} onOpenChange={(next) => !next && !save.isPending && setOpen(false)}>
+          <DialogContent showCloseButton={false}>
+            <DialogTitle>Save reply to project</DialogTitle>
+            <DialogDescription>Publish an excerpt as a project document or task. The rest of this chat stays private.</DialogDescription>
+            {form}
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
   return (
     <section aria-label="Shared chat outcomes" style={{ marginTop: 12 }}>
-      {saved.data?.map((item) => (
-        <button key={item.target} className="btn btn-sm btn-ghost" onClick={() => openShared(item)}>
-          Open shared {item.destination === "task" ? `task ${item.target}` : item.destination}
-        </button>
-      ))}
-      {!open && (canWriteDocs || canWriteTasks) && (
+      {shared}
+      {!open && canPublish && (
         <div className="chat-share-action">
-          <button
-            className="btn btn-sm btn-secondary"
-            onClick={() => {
-              setOpen(true);
-              setPreview(false);
-              setAcknowledged(false);
-              save.reset();
-            }}
-          >
+          <button className="btn btn-sm btn-secondary" onClick={startPublication}>
             Share to project…
           </button>
         </div>
       )}
-      {open && (
-        <section className="panel" aria-label="Publish selected outcome">
-          <div className="panel-b">
-            {!preview ? (
-              <>
-                <div className="field">
-                  <span className="label">Destination</span>
-                  <SelectField
-                    aria-label="Destination"
-                    className="w-full"
-                    value={destination}
-                    onValueChange={(value) => {
-                      setDestination(value as Draft["destination"]);
-                      setSupersedesPath("");
-                    }}
-                    options={destinations
-                      .filter((d) => (d === "task" ? canWriteTasks : canWriteDocs))
-                      .map((d) => ({
-                        value: d,
-                        label: d === "task" ? "Task" : d[0].toUpperCase() + d.slice(1),
-                      }))}
-                  />
-                </div>
-                <label className="field">
-                  Outcome title
-                  <input className="input" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
-                </label>
-                <label className="field">
-                  Selected content
-                  <textarea
-                    aria-label="Selected content"
-                    className="textarea"
-                    rows={10}
-                    maxLength={100000}
-                    value={content}
-                    onChange={(e) => setContent(e.target.value)}
-                  />
-                </label>
-                <div className="field">
-                  <span className="label">Link shared document (optional)</span>
-                  <SelectField
-                    aria-label="Link shared document"
-                    className="w-full"
-                    value={relatedPath}
-                    onValueChange={setRelatedPath}
-                    options={[{ value: "", label: "No document link" }, ...sharedFiles.map((file) => ({ value: file.path, label: file.path }))]}
-                  />
-                </div>
-                <div className="field">
-                  <span className="label">Link existing task (optional)</span>
-                  <SelectField
-                    aria-label="Link existing task"
-                    className="w-full"
-                    value={relatedIssue}
-                    onValueChange={setRelatedIssue}
-                    options={[
-                      { value: "", label: "No task link" },
-                      ...(issues.data ?? []).map((issue) => ({ value: issue.key, label: `${issue.key} — ${issue.title}` })),
-                    ]}
-                  />
-                </div>
-                {destination === "decisions" && (
-                  <div className="field">
-                    <span className="label">Supersede decision (optional)</span>
-                    <SelectField
-                      aria-label="Supersede decision"
-                      className="w-full"
-                      value={supersedesPath}
-                      onValueChange={setSupersedesPath}
-                      options={[
-                        { value: "", label: "A separate new decision" },
-                        ...sharedFiles.filter((file) => file.path.startsWith("decisions/")).map((file) => ({ value: file.path, label: file.path })),
-                      ]}
-                    />
-                  </div>
-                )}
-                {(document.isError || predecessor.isError || files.isError || issues.isError) && (
-                  <p role="alert">Could not load shared context. Reload it before selecting a link.</p>
-                )}
-                <button
-                  className="btn btn-sm btn-primary"
-                  disabled={
-                    !title.trim() ||
-                    !content.trim() ||
-                    (!!relatedPath && (!document.data || document.isFetching || document.isError)) ||
-                    (!!supersedesPath && (!predecessor.data || predecessor.isFetching || predecessor.isError))
-                  }
-                  onClick={() => {
-                    setReviewed({ document: relatedPath ? document.data : undefined, predecessor: supersedesPath ? predecessor.data : undefined });
-                    setPreview(true);
-                    setAcknowledged(false);
-                    save.reset();
-                  }}
-                >
-                  Preview publication
-                </button>
-              </>
-            ) : (
-              <>
-                <p>
-                  <b>Destination:</b> {destination === "task" ? "A new unassigned task, To do" : `A new document in ${destination}/`}.
-                </p>
-                <p>
-                  <b>Visibility:</b> People with access to this project.
-                </p>
-                <div aria-label="Publication preview">
-                  <h3>{title}</h3>
-                  <Markdown>{content.trim() + (relationships ? `\n\n${relationships}` : "")}</Markdown>
-                </div>
-                {[reviewed.document, reviewed.predecessor]
-                  .filter((file): file is Schemas["FileRead"] => !!file)
-                  .map((file, index) => (
-                    <details key={`${file.path}-${index}`} open={file === reviewed.predecessor}>
-                      <summary>
-                        Reviewed shared document: {file.path}, version {file.version}
-                      </summary>
-                      <Markdown>{file.content}</Markdown>
-                    </details>
-                  ))}
-                {reviewed.predecessor && <p role="note">The previous decision's text is retained with a “Superseded by” link.</p>}
-                <label>
-                  <input type="checkbox" checked={acknowledged} disabled={save.isPending} onChange={(e) => setAcknowledged(e.target.checked)} /> I reviewed this
-                  content and want to share it with the project.
-                </label>
-                {save.isError && <p role="alert">{errorMessage(save.error)}</p>}
-                <div className="row" style={{ gap: 8, marginTop: 12 }}>
-                  <button
-                    className="btn btn-sm btn-secondary"
-                    disabled={save.isPending}
-                    onClick={() => {
-                      setPreview(false);
-                      setAcknowledged(false);
-                      if (relatedPath) void document.refetch();
-                      if (supersedesPath) void predecessor.refetch();
-                    }}
-                  >
-                    Edit selection
-                  </button>
-                  <button className="btn btn-sm btn-primary" disabled={!acknowledged || save.isPending} onClick={publish}>
-                    {save.isPending ? "Publishing…" : "Publish to project"}
-                  </button>
-                </div>
-              </>
-            )}
-            <button className="btn btn-sm btn-ghost" disabled={save.isPending} onClick={() => setOpen(false)}>
-              Close
-            </button>
-          </div>
-        </section>
-      )}
+      {open && form}
     </section>
   );
 }

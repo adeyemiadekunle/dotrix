@@ -6468,6 +6468,12 @@ export interface components {
             title?: string | null;
             /** Reply */
             reply: string | null;
+            /**
+             * Has Trace
+             * @description Whether this run has kept activity or thinking events
+             * @default false
+             */
+            has_trace: boolean;
             /** Error */
             error: string | null;
             /**
@@ -21376,6 +21382,7 @@ export interface operations {
                 /** @description The last `seq` you have (0: from the start) */
                 after?: number;
                 limit?: number;
+                trace_only?: boolean;
             };
             header?: never;
             path: {

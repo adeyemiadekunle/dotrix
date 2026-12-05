@@ -11571,6 +11571,16 @@
               "default": 200,
               "title": "Limit"
             }
+          },
+          {
+            "name": "trace_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Trace Only"
+            }
           }
         ],
         "responses": {
@@ -30093,6 +30103,12 @@
               }
             ],
             "title": "Reply"
+          },
+          "has_trace": {
+            "type": "boolean",
+            "title": "Has Trace",
+            "description": "Whether this run has kept activity or thinking events",
+            "default": false
           },
           "error": {
             "anyOf": [

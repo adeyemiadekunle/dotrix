@@ -167,11 +167,12 @@ async def list_run_events(
     run_id: uuid.UUID, access: Chatter, agents: Agents,
     after: Annotated[int, Query(ge=0, description="The last `seq` you have (0: from the start)")] = 0,
     limit: Annotated[int, Query(ge=1, le=EVENTS_PAGE_MAX)] = 200,
+    trace_only: bool = False,
 ) -> RunEventPage:
     """What a run did, kept after it: each attempt at a step, its reply as written (about a
     second's worth a piece), what the agents were doing, and each step's outcome, in order. Pass
     the last `seq` you have as `after` to pick up where you were; `active` says more will come."""
-    return await agents.run_events(access, run_id, after, limit)
+    return await agents.run_events(access, run_id, after, limit, trace_only=trace_only)
 
 
 @router.get(

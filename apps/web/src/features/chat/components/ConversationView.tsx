@@ -121,12 +121,17 @@ function RunMessages({
   };
   const shows = !stream || stream.text;
   const broke = failed && !wasStopped(run);
+  const publication =
+    !readOnly && scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply ? (
+      <PublishChatOutcome scope={scope} runId={run.id} reply={run.reply} compact={codeLayout} />
+    ) : null;
   return (
     <>
       {run.source !== "coding_outcome" && (
         <Message
           m={{ id: run.id, role: "user", by: run.requested_by_id ?? D().me, at: ms(run.created_at), text: run.message || runTitle(run) }}
           projectId={projectId}
+          codeLayout={codeLayout}
           tag={WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
           receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
             started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
@@ -137,6 +142,7 @@ function RunMessages({
         <Message
           m={reply}
           codeLayout={codeLayout}
+          footerActions={codeLayout ? publication : undefined}
           projectId={projectId}
           sources={stream ? undefined : run.sources}
           usage={
@@ -164,11 +170,9 @@ function RunMessages({
             </Trace>
           )}
           {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
-          {!readOnly && scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply && (
-            <PublishChatOutcome scope={scope} runId={run.id} reply={run.reply} />
-          )}
+          {!codeLayout && publication}
           {projectId && <RunApprovals run={run} scope={scope} />}
-          {projectId && !stream && <RunSteps scope={scope} runId={run.id} />}
+          {projectId && !stream && run.has_trace && <RunSteps scope={scope} runId={run.id} />}
           {!readOnly && limited && projectId && (
             <LimitNotice
               said={run.error ?? undefined}
@@ -208,6 +212,7 @@ function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
 function RunSteps({ scope, runId }: { scope: Scope | undefined; runId: string }) {
   const [open, setOpen] = useState(false);
   const steps = useRunSteps(scope, runId, open);
+  if (steps.data && !steps.data.steps.length && !steps.data.thinking) return null;
   return (
     <div className="agent-trace-steps">
       <ChainOfThought
@@ -215,8 +220,14 @@ function RunSteps({ scope, runId }: { scope: Scope | undefined; runId: string })
         steps={steps.data?.steps ?? []}
         thinking={steps.data?.thinking || undefined}
         loading={steps.isLoading}
+        empty={steps.isError ? "Couldn’t load steps" : undefined}
         onOpenChange={setOpen}
       />
+      {open && steps.isError && (
+        <ActionButton className="btn btn-xs btn-ghost" onClick={() => void steps.refetch()}>
+          Retry loading steps
+        </ActionButton>
+      )}
     </div>
   );
 }
@@ -780,7 +791,7 @@ export function ConversationView({
                   agent={agent}
                   codeLayout={singleProjectThread}
                   model={chosenModel}
-                  models={projectId ? models.map((m) => [m.id, m.name] as [string, string]) : undefined}
+                  models={projectId ? models.map((m) => [m.id, modelName(m.id, m.name)] as [string, string]) : undefined}
                   setModel={
                     canSelectModel
                       ? setNextModel

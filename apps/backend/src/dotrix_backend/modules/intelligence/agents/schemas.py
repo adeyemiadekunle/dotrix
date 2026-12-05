@@ -350,6 +350,7 @@ class AgentRunRead(BaseModel):
         default=None, description="The conversation's title; set on the first run of a thread"
     )
     reply: str | None
+    has_trace: bool = Field(default=False, description="Whether this run has kept activity or thinking events")
     error: str | None
     error_kind: str | None = Field(
         default=None, description="`model_limit`: it stopped at its model's limit; `interrupted`: its worker stopped "

@@ -74,6 +74,7 @@ export function ChainOfThought({
   thinking,
   loading = false,
   title,
+  empty = "No steps kept",
   defaultOpen,
   onOpenChange,
 }: {
@@ -82,6 +83,7 @@ export function ChainOfThought({
   thinking?: string;
   loading?: boolean;
   title?: string;
+  empty?: string;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -97,24 +99,26 @@ export function ChainOfThought({
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           {thinking ? <Reasoning text={thinking} /> : null}
-          <Trace role="list" aria-label="Steps">
-            {steps.length ? (
-              steps.map((step, i) => {
-                const status = running && i === steps.length - 1 ? "running" : undefined;
-                return (
-                  <TraceLine key={i} role="listitem" status={status}>
-                    <StatusIcon status={status} />
-                    <TraceTitle title={step}>{step}</TraceTitle>
-                  </TraceLine>
-                );
-              })
-            ) : (
-              <TraceLine role="listitem" status="pending">
-                <TraceIcon>{loading ? <Spinner /> : <Ic n="clock" />}</TraceIcon>
-                <TraceTitle>{loading ? "Loading…" : "No steps kept"}</TraceTitle>
-              </TraceLine>
-            )}
-          </Trace>
+          {(!thinking || steps.length > 0 || loading) && (
+            <Trace role="list" aria-label="Steps">
+              {steps.length ? (
+                steps.map((step, i) => {
+                  const status = running && i === steps.length - 1 ? "running" : undefined;
+                  return (
+                    <TraceLine key={i} role="listitem" status={status}>
+                      <StatusIcon status={status} />
+                      <TraceTitle title={step}>{step}</TraceTitle>
+                    </TraceLine>
+                  );
+                })
+              ) : (
+                <TraceLine role="listitem" status="pending">
+                  <TraceIcon>{loading ? <Spinner /> : <Ic n="clock" />}</TraceIcon>
+                  <TraceTitle>{loading ? "Loading…" : empty}</TraceTitle>
+                </TraceLine>
+              )}
+            </Trace>
+          )}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

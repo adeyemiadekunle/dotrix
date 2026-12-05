@@ -42,7 +42,7 @@ from dotrix_engine.outputs import ACTIONS as OUTPUT_ACTIONS
 from dotrix_engine.permissions import DOCS, REVIEWER
 from dotrix_engine.web.note import note_path, render_note
 
-from .events import events_after
+from .events import events_after, has_kept_trace
 from .llm import ModelNotAvailable, is_platform_model_factory
 from .models import (
     ACTIVE_STATUSES,
@@ -437,22 +437,23 @@ class AgentService:
         """A run its requester sees, or one waiting on a decision you may make (privacy.py).
         `acted`: you just decided it, so you see where it got to."""
         stmt = (
-            select(AgentRun)
+            select(AgentRun, has_kept_trace())
             .options(selectinload(AgentRun.approvals), selectinload(AgentRun.output_rows),
                      selectinload(AgentRun.source_rows))
             .where(AgentRun.project_id == access.project.id, AgentRun.id == run_id)
             .execution_options(populate_existing=True)
         )
-        run = await self.session.scalar(stmt if acted else stmt.where(run_openable_by(access.member)))
-        if run is None or not await specialist_result_visible(self.session, run):
+        row = (await self.session.execute(stmt if acted else stmt.where(run_openable_by(access.member)))).one_or_none()
+        if row is None or not await specialist_result_visible(self.session, row[0]):
             raise NotFound("Run not found")
-        return _read(access, run)
+        run, has_trace = row
+        return _read(access, run).model_copy(update={"has_trace": has_trace})
 
     async def list(
         self, access: ProjectAccess, *, thread_id: uuid.UUID | None, limit: int, kind: RunKind | None = None
     ) -> list[AgentRunRead]:
         stmt = (
-            select(AgentRun)
+            select(AgentRun, has_kept_trace())
             .options(selectinload(AgentRun.approvals), selectinload(AgentRun.output_rows),
                      selectinload(AgentRun.source_rows))
             .where(AgentRun.project_id == access.project.id, AgentRun.parent_run_id.is_(None), runs_visible_to(access.member))
@@ -462,7 +463,8 @@ class AgentService:
         if kind is not None:
             stmt = stmt.where(AgentRun.kind == kind)
         stmt = stmt.order_by(AgentRun.created_at.desc()).limit(limit)
-        return [_read(access, r) for r in await self.session.scalars(stmt)]
+        return [_read(access, run).model_copy(update={"has_trace": has_trace})
+                for run, has_trace in await self.session.execute(stmt)]
 
     async def pending_approvals(self, access: ProjectAccess) -> list[ApprovalRead]:
         result = await self.session.execute(
@@ -926,13 +928,15 @@ class AgentService:
         ).order_by(ConversationPlan.version))
         return [PlanRead.model_validate(row) for row in rows]
 
-    async def run_events(self, access: ProjectAccess, run_id: uuid.UUID, after: int, limit: int) -> RunEventPage:
+    async def run_events(
+        self, access: ProjectAccess, run_id: uuid.UUID, after: int, limit: int, *, trace_only: bool = False,
+    ) -> RunEventPage:
         """A run's kept events after `after` (events.py), for whoever may open the run."""
         run = await self.session.scalar(select(AgentRun).where(
             AgentRun.project_id == access.project.id, AgentRun.id == run_id, run_openable_by(access.member)))
         if run is None or not await specialist_result_visible(self.session, run):
             raise NotFound("Run not found")
-        rows = await events_after(self.session, run, after, limit)
+        rows = await events_after(self.session, run, after, limit, trace_only=trace_only)
         return RunEventPage(events=[RunEventRead.model_validate(r) for r in rows],
                             active=run.status in (RunStatus.QUEUED, RunStatus.RUNNING))
 

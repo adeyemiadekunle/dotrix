@@ -238,6 +238,30 @@ async def test_thinking_alone_is_not_a_reply(project, db_client: AsyncClient, ag
     assert done["reply"] == "Here's the summary."
 
 
+async def test_thread_trace_present_only_for_kept_steps(project, db_client, db_session, agent_script) -> None:
+    from dotrix_backend.modules.intelligence.agents.events import add_event
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunEventKind
+
+    ada, _, base = await project()
+    agent_script.say("A plain answer.")
+    done = await run(db_client, base, ada.headers, "A plain question")
+    run_url = f"{base}/agent/runs/{done['id']}"
+    thread_url = f"{base}/agent/runs?thread_id={done['thread_id']}"
+    assert not (await db_client.get(run_url, headers=ada.headers)).json()["has_trace"]
+    assert not (await db_client.get(thread_url, headers=ada.headers)).json()[0]["has_trace"]
+    row = await db_session.get(AgentRun, uuid.UUID(done["id"]))
+    assert row is not None
+    await add_event(db_session, row, RunEventKind.ACTIVITY, {"label": "Read project overview"})
+    await db_session.commit()
+    assert (await db_client.get(run_url, headers=ada.headers)).json()["has_trace"]
+    assert (await db_client.get(thread_url, headers=ada.headers)).json()[0]["has_trace"]
+    saved = await db_client.get(f"{run_url}/events?trace_only=true", headers=ada.headers)
+    assert saved.status_code == 200, saved.text
+    assert [(event["kind"], event["data"]) for event in saved.json()["events"]] == [
+        ("activity", {"label": "Read project overview"}),
+    ]
+
+
 async def test_text_before_an_empty_final_turn_is_the_reply(
     project, db_client: AsyncClient, agent_script
 ) -> None:

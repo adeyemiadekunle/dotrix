@@ -1007,6 +1007,7 @@
 }
 .kt-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
@@ -1337,6 +1338,7 @@
   border-radius: 0;
   padding: 0;
   box-shadow: none;
+  overflow-wrap: anywhere;
 }
 
 .project-code-composer .cmp-controls-right {
