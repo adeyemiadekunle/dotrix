@@ -15,7 +15,7 @@ import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { defaultApproval } from "../../../core/can";
+import { allowed, defaultApproval } from "../../../core/can";
 import { desktopBrowser } from "../../../core/desktop";
 import { Ic } from "../../../core/icons";
 import { go, useRoute } from "../../../core/nav";
@@ -86,8 +86,10 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
 
   const urlThread = search.get("thread");
   const primaryThreadId = liveMode ? (projectThreads.find((thread) => thread.is_primary)?.thread_id ?? null) : (demoThreads.at(-1)?.id ?? null);
-  const activeThreadId = urlThread && urlThread !== "new" ? urlThread : primaryThreadId;
-  const readingHistory = Boolean(activeThreadId && activeThreadId !== primaryThreadId);
+  const newDraft = liveMode && urlThread === "new";
+  const activeThreadId = newDraft ? null : urlThread && urlThread !== "new" ? urlThread : primaryThreadId;
+  const activeChat = projectThreads.find((thread) => thread.thread_id === activeThreadId);
+  const canChat = liveMode && allowed("agents:chat");
 
   const codingSessionsData = useCodingSessions(ws, liveMode).data;
   const projectSessions = useMemo(
@@ -181,27 +183,40 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     go("project", { id: p.key, tab: "conversation" }, { search: `thread=${threadId}` });
   };
 
-  const backToPrimary = () => go("project", { id: p.key, tab: "conversation" });
-  const primaryLink =
-    primaryThreadId && activeThreadId !== primaryThreadId ? (
-      <ActionButton className="btn btn-xs btn-ghost" onClick={backToPrimary}>
-        Back to primary conversation
-      </ActionButton>
-    ) : null;
-
-  const startBrief = (text: string, agent: string) => {
-    if (!liveMode || send.isPending) return;
-    return send
-      .mutateAsync({
+  const starting = useRef(false);
+  const startBrief = async (text: string, agent: string) => {
+    if (!canChat || starting.current) return;
+    starting.current = true;
+    try {
+      const run = await send.mutateAsync({
         message: text,
         threadId: null,
+        newThread: newDraft,
         agent: agent as AgentId,
         model: model || null,
         workMode: mode,
         approvalMode: approval,
-      })
-      .then((run) => openThread(run.thread_id));
+      });
+      openThread(run.thread_id);
+    } finally {
+      starting.current = false;
+    }
   };
+
+  const newChat = canChat && activeThreadId && (
+    <ActionButton
+      className="btn btn-xs btn-ghost"
+      onClick={() => {
+        setMode("discuss");
+        setModel(null);
+        setApproval(defaultApproval());
+        go("project", { id: p.key, tab: "conversation" }, { search: "thread=new" });
+      }}
+    >
+      <Ic n="plus" s={13} />
+      New chat
+    </ActionButton>
+  );
 
   if (liveMode && ownThreads.isLoading) {
     return <Pending text="Loading project conversation…" loading />;
@@ -219,8 +234,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   }
 
   const historyItems = liveMode
-    ? projectThreads.filter((t) => !t.is_primary).map((t) => ({ value: t.thread_id, label: t.title }))
-    : demoThreads.filter((t) => t.id !== primaryThreadId).map((t) => ({ value: t.id, label: t.title }));
+    ? projectThreads.map((t) => ({ value: t.thread_id, label: t.title, archived: !t.can_resume }))
+    : demoThreads.map((t) => ({ value: t.id, label: t.title, archived: false }));
   const threadHistory = (
     <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
       <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Chat history</PopoverTrigger>
@@ -233,7 +248,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
             </ActionButton>
           </div>
         ) : historyItems.length === 0 ? (
-          <p className="session-list-empty">No past chats in this project yet.</p>
+          <p className="session-list-empty">No chats in this project yet.</p>
         ) : (
           <div className="chat-list">
             {historyItems.map((item) => (
@@ -324,7 +339,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       <div className="project-conv-top row" style={{ gap: 8 }}>
         {threadHistory}
         <span className="sp" />
-        {primaryLink}
+        {newChat}
         {inspectToggle}
         {threadAgents}
       </div>
@@ -347,7 +362,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
                   </>
                 ),
               }))}
-              onSelect={(value) => void startBrief(value, "auto")}
+              onSelect={(value) => void startBrief(value, "auto").catch(() => undefined)}
             />
             <ConversationComposer
               codeLayout
@@ -365,7 +380,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               onSend={startBrief}
               onRepositoryLink={onRepositoryLink}
               autoFocus
-              draftOnly={!liveMode}
+              draftOnly={!canChat}
               initial={search.get("q") ?? undefined}
             />
           </div>
@@ -376,7 +391,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     <div className="project-conv-shell">
       <div className="project-conv-top row" style={{ gap: 8 }}>
         {threadHistory}
-        {primaryLink}
+        {newChat}
         {inspectToggle}
         {threadAgents}
       </div>
@@ -389,7 +404,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         id={activeThreadId}
         projectId={p.id}
         embeddedInProject
-        readOnly={readingHistory || (ownThreads.isError && !ownThreads.data)}
+        readOnly={!canChat || activeChat?.can_resume === false || (ownThreads.isError && !ownThreads.data)}
         singleProjectThread
         onRepositoryLink={onRepositoryLink}
         initialDraft={search.get("q") ?? undefined}
@@ -399,7 +414,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         headerExtra={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {threadHistory}
-            {primaryLink}
+            {newChat}
           </div>
         }
         headerActions={inspectToggle}

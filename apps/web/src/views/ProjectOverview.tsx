@@ -51,10 +51,10 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
             <div className="panel-h">
               <h2>About</h2>
               <div className="acts">
-                {onRepository && (
+                {onRepository && !p.repo && (
                   <button type="button" className="btn btn-secondary btn-sm project-repo-button" onClick={onRepository}>
                     <Ic n="github" s={13} />
-                    {p.repo ? "Repo settings" : "Link repo"}
+                    Link repo
                   </button>
                 )}
                 <button className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>

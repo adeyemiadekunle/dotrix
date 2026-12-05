@@ -52,7 +52,7 @@ export function ModelGate({ children }: { children: ReactNode }) {
   });
 
   if (!workspace || access.data?.ready || route === "settings") return children;
-  if (route !== "project" || params.tab !== "conversation" || search.has("thread")) {
+  if (route !== "project" || params.tab !== "conversation" || (search.has("thread") && search.get("thread") !== "new")) {
     const dismissNudge = () => {
       setNudgeHidden(true);
       try {

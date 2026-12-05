@@ -26,12 +26,14 @@ vi.mock("@/lib/agent", () => ({
             project_id: "proj-1",
             title: "Recently active history",
             is_primary: false,
+            can_resume: true,
             waiting: false,
             updated_at: "2026-12-05T08:00:00Z",
           },
           {
             thread_id: "thread-1",
             is_primary: true,
+            can_resume: true,
             project_id: "proj-1",
             title: "Primary project thread",
             waiting: false,
@@ -56,6 +58,7 @@ vi.mock("@/lib/coding", () => ({
 
 vi.mock("../../../core/can", () => ({
   defaultApproval: () => "manual",
+  allowed: () => true,
 }));
 
 vi.mock("../../../core/desktop", () => ({
@@ -128,7 +131,7 @@ describe("ProjectConversation primary selection", () => {
     try {
       const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
       expect(html).toContain('data-thread="thread-1"');
-      expect(html).not.toContain("Back to primary conversation");
+      expect(html).toContain("New chat");
     } finally {
       mockSearch = "thread=thread-1";
     }
@@ -139,18 +142,19 @@ describe("ProjectConversation primary selection", () => {
     try {
       const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
       expect(html).toContain('data-thread="thread-2"');
-      expect(html).toContain("Back to primary conversation");
+      expect(html).toContain("New chat");
     } finally {
       mockSearch = "thread=thread-1";
     }
   });
 
-  it("opens the primary for a retired New brief URL", () => {
+  it("opens a fresh draft when New chat is requested", () => {
     mockSearch = "thread=new";
     try {
       const html = renderToStaticMarkup(<ProjectConversation p={baseProject} />);
-      expect(html).toContain('data-thread="thread-1"');
-      expect(html).not.toContain("Back to primary conversation");
+      expect(html).not.toContain('data-thread="thread-1"');
+      expect(html).toContain("Brief Nova on Unified");
+      expect(html).toContain("Chat history");
     } finally {
       mockSearch = "thread=thread-1";
     }

@@ -194,6 +194,7 @@ export function useSendMessage(scope: Scope | undefined) {
       {
         message,
         threadId,
+        newThread = false,
         agent = "auto",
         model,
         mentions = [],
@@ -203,6 +204,7 @@ export function useSendMessage(scope: Scope | undefined) {
       }: {
         message: string;
         threadId: string | null;
+        newThread?: boolean;
         agent?: AgentId;
         model?: string | null;
         mentions?: string[];
@@ -218,6 +220,7 @@ export function useSendMessage(scope: Scope | undefined) {
           body: {
             message,
             thread_id: threadId,
+            new_thread: newThread,
             agent,
             model: model ?? null,
             mentions,

@@ -58,7 +58,7 @@ from .models import (
     WorkMode,
 )
 from .privacy import run_openable_by, runs_visible_to
-from .project_home import primary_thread_id
+from .project_home import primary_thread_id, resumable_chat_for, thread_can_resume
 from .runner import BRIEFING_PROMPT, AgentRunner
 from .runner import CHECKPOINT_TOOL as CHECKPOINT
 from .schemas import (
@@ -215,20 +215,25 @@ class AgentService:
                 raise UnknownAgent(f"This project has no @{data.agent} agent")
         if interactive:
             data = data.model_copy(update={"agent": "auto", "work_mode": data.work_mode or WorkMode.DISCUSS})
+        if data.new_thread and (not interactive or data.thread_id is not None):
+            raise Unprocessable("A new chat must be interactive and cannot name an existing thread")
         if interactive and project.unified_conversation:
-            # Serialize first messages and follow-ups with normal thread admission. Two
-            # browser tabs starting at once must never make two homes.
+            # Serialize default-chat creation and admission on the same project lock.
             await self.session.scalar(
                 select(Project.id).where(Project.id == project.id, Project.workspace_id == project.workspace_id)
                 .with_for_update()
             )
-            home = await primary_thread_id(self.session, project.workspace_id, project.id, member.user_id)
-            if data.thread_id is not None and data.thread_id != home:
-                # Preserve the existing not-found boundary for somebody else's thread.
-                await self._check_thread(project.id, data.thread_id, member)
-                raise Conflict("This is a past conversation. Open the project conversation to send a message.")
-            if data.thread_id is None and home is not None:
-                data = data.model_copy(update={"thread_id": home})
+            if data.thread_id is not None:
+                if not await thread_can_resume(
+                    self.session, project.workspace_id, project.id, member.user_id, data.thread_id,
+                ):
+                    # Keep someone else's private thread indistinguishable from a missing ID.
+                    await self._check_thread(project.id, data.thread_id, member)
+                    raise Conflict("This conversation is read-only. Start a new chat to send a message.")
+            elif not data.new_thread:
+                home = await primary_thread_id(self.session, project.workspace_id, project.id, member.user_id)
+                if home is not None:
+                    data = data.model_copy(update={"thread_id": home})
         thread_id = data.thread_id or uuid7()
         # Use the requester's own keys for chat and scheduled work.
         run_key = await run_keys(
@@ -584,6 +589,7 @@ class AgentService:
                 Project.name,
                 func.max(AgentRun.updated_at).label("updated_at"),
                 func.bool_or(AgentRun.status == RunStatus.AWAITING_APPROVAL).label("waiting"),
+                func.bool_or(resumable_chat_for(member.user_id)).label("can_resume"),
             )
             .join(Project, Project.id == AgentRun.project_id)
             .where(*filters)
@@ -616,6 +622,7 @@ class AgentService:
                 updated_at=row.updated_at,
                 waiting=bool(row.waiting),
                 is_primary=row.thread_id == primary_id,
+                can_resume=bool(row.can_resume),
             )
             for row in rows
         ]
@@ -745,11 +752,11 @@ class AgentService:
             raise NotFound("Run not found")
         if (
             access.project.unified_conversation and run.orchestration
-            and run.thread_id != await primary_thread_id(
-                self.session, access.project.workspace_id, access.project.id, access.member.user_id,
+            and not await thread_can_resume(
+                self.session, access.project.workspace_id, access.project.id, access.member.user_id, run.thread_id,
             )
         ):
-            raise Conflict("This is a past conversation. Open the project conversation to send a message.")
+            raise Conflict("This conversation is read-only. Start a new chat to send a message.")
         if run.status is not RunStatus.FAILED or run.error_kind not in ("model_limit", "interrupted"):
             raise NothingToContinue("Only a run that stopped at its model's limit, or was interrupted, can be continued")
         later = await self.session.scalar(
@@ -998,7 +1005,7 @@ class AgentService:
         """Compact a conversation's history into a fresh continuation thread, optionally switching models."""
         await self._check_thread(access.project.id, thread_id, access.member)
         if access.project.unified_conversation:
-            raise Conflict("The project has one conversation. Continue here without starting a compacted thread.")
+            raise Conflict("Compaction is disabled for Project Chat. Continue here or start a new chat.")
         runs = list(await self.session.scalars(
             select(AgentRun)
             .where(

@@ -152,6 +152,22 @@ async def test_project_home_is_private_resumable_and_stable(
     assert [(t["thread_id"], t["is_primary"]) for t in response.json()] == [
         (home["thread_id"], True), (recent["thread_id"], False), (legacy["thread_id"], False),
     ]
+    assert [t["can_resume"] for t in response.json()] == [True, True, False]
+    await db_client.patch(base, json={"unified_conversation": True}, headers=ada.headers)
+    cross_user = await db_client.post(
+        f"{base}/agent/runs", json={"message": "Not mine", "thread_id": bob_home["thread_id"]}, headers=ada.headers,
+    )
+    assert cross_user.status_code == 404
+    archived = await db_client.post(
+        f"{base}/agent/runs", json={"message": "Old runtime", "thread_id": legacy["thread_id"]}, headers=ada.headers,
+    )
+    assert archived.status_code == 409
+    conflicting = await db_client.post(
+        f"{base}/agent/runs",
+        json={"message": "Ambiguous start", "thread_id": home["thread_id"], "new_thread": True}, headers=ada.headers,
+    )
+    assert conflicting.status_code == 422
+
     # A tight history cap must not push the home out of the response.
     limited = (await db_client.get(
         f"{ws}/threads", params={"project_id": project_id, "limit": 1}, headers=ada.headers,

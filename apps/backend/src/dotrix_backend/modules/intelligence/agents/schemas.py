@@ -23,6 +23,7 @@ class RunCreate(BaseModel):
         default=None,
         description="Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread.",
     )
+    new_thread: bool = Field(default=False, description="Start a separate private Project Chat; do not include a thread ID")
     agent: AgentChoice = Field(
         default="auto",
         description="`auto` lets Nova advise and coordinate, or name a built-in specialist to involve. "
@@ -145,6 +146,7 @@ class WorkspaceThread(BaseModel):
     updated_at: datetime
     waiting: bool = Field(description="A run in it waits for a decision")
     is_primary: bool = Field(default=False, description="The viewer's home on a project-scoped list")
+    can_resume: bool = Field(default=False, description="A private FX project chat the viewer can keep using")
 
 
 class AgentRunCount(BaseModel):

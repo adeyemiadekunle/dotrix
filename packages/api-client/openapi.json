@@ -42224,6 +42224,12 @@
             "title": "Thread Id",
             "description": "Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread."
           },
+          "new_thread": {
+            "type": "boolean",
+            "title": "New Thread",
+            "description": "Start a separate private Project Chat; do not include a thread ID",
+            "default": false
+          },
           "agent": {
             "type": "string",
             "pattern": "^(auto|[a-z][a-z0-9-]{1,30})$",
@@ -46330,6 +46336,12 @@
             "type": "boolean",
             "title": "Is Primary",
             "description": "The viewer's home on a project-scoped list",
+            "default": false
+          },
+          "can_resume": {
+            "type": "boolean",
+            "title": "Can Resume",
+            "description": "A private FX project chat the viewer can keep using",
             "default": false
           }
         },

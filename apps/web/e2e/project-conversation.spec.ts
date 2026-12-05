@@ -22,7 +22,7 @@ async function sendBeforeRollout(page: Page, projectUrl: string, message: string
   return run;
 }
 
-test("project is the only place to start new work; old threads stay readable", async ({ page }, testInfo) => {
+test("Project Chat stays in one place, with private history you can resume", async ({ page }, testInfo) => {
   const { workspace, key, project } = await signUpWithProject(page, "Launch project", "LCH");
   const home = `/w/${workspace.slug}/p/${key}/chat`;
   const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
@@ -94,19 +94,20 @@ test("project is the only place to start new work; old threads stay readable", a
   await page.getByRole("button", { name: "Chat history", exact: true }).click();
   await page.getByRole("button", { name: "What is the mobile release plan", exact: true }).click();
   await expect(reply("What is the mobile release plan?")).toBeVisible();
-  await expect(page.getByText("Past conversation · read only")).toBeVisible();
+  await expect(composer).toBeVisible();
   await agents.click();
   await expect(agentPanel.getByText("What is the mobile release plan", { exact: false })).toBeVisible();
   await expect(agentPanel.getByText("What is our launch checklist", { exact: false })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
-  await expect(composer).toHaveCount(0);
+  await expect(composer).toBeVisible();
   const historyLink = `/w/${workspace.slug}/chat?thread=${past.thread_id}&project=${key}`;
   await page.goto(historyLink);
   await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id);
   await expect(reply("What is the mobile release plan?")).toBeVisible();
-  await page.getByRole("button", { name: "Back to primary conversation", exact: true }).click();
-  await expect(page).toHaveURL((url) => url.pathname === home && !url.searchParams.has("thread"));
+  await page.getByRole("button", { name: "Chat history", exact: true }).click();
+  await page.getByRole("button", { name: "What is our launch checklist", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === primary.thread_id);
   await page.reload();
   await expect(reply("Add the launch owner to our checklist")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("one-project-conversation.png"), animations: "disabled" });
@@ -119,9 +120,9 @@ test("project is the only place to start new work; old threads stay readable", a
 
   const oldPost = await page.request.post(`${projectUrl}/agent/runs`, {
     headers: writes,
-    data: { message: "Start again in archive", thread_id: past.thread_id },
+    data: { message: "Resume the prior chat", thread_id: past.thread_id },
   });
-  expect(oldPost.status()).toBe(409);
+  expect(oldPost.status()).toBe(202);
   const compact = await page.request.post(`${projectUrl}/agent/threads/${primary.thread_id}/compact`, { headers: writes, data: {} });
   expect(compact.status()).toBe(409);
 });
@@ -142,14 +143,14 @@ test("concurrent first messages share one project home", async ({ page }) => {
   expect(threads[0]).toMatchObject({ thread_id: successes[0].thread_id, is_primary: true });
 });
 
-test("Chat history stays visible before and after the first turn", async ({ page }) => {
+test("New chat starts a fresh prompt and History lists both chats", async ({ page }) => {
   const { workspace, key, project } = await signUpWithProject(page, "History project", "HST");
   const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
   await switchOn(page, projectUrl);
   await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
 
   const history = page.getByRole("button", { name: "Chat history", exact: true });
-  const empty = page.getByText("No past chats in this project yet.", { exact: true });
+  const empty = page.getByText("No chats in this project yet.", { exact: true });
   await history.click();
   await expect(empty).toBeVisible();
   await page.keyboard.press("Escape");
@@ -158,6 +159,34 @@ test("Chat history stays visible before and after the first turn", async ({ page
   await composer.fill("What should we start with?");
   await composer.press("Enter");
   await expect(page.locator('[data-sender="assistant"]').getByText("Test model reply: What should we start with?")).toBeVisible();
+  const first = new URL(page.url()).searchParams.get("thread");
   await history.click();
-  await expect(empty).toBeVisible();
+  await expect(page.getByRole("button", { name: "What should we start with", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(page).toHaveURL(/thread=new$/);
+  await expect(page.locator('[data-sender="assistant"]')).toHaveCount(0);
+  const threadsBefore = await page.request.get(`/v1/workspaces/${workspace.id}/threads?project_id=${project.id}`);
+  expect(await threadsBefore.json()).toHaveLength(1);
+  await composer.fill("A separate question");
+  await composer.press("Enter");
+  await expect(page.locator('[data-sender="assistant"]').getByText("Test model reply: A separate question")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("thread")).not.toBe(first);
+  await expect(page.getByText("Test model reply: What should we start with?")).toHaveCount(0);
+  await history.click();
+  await expect(page.getByRole("button", { name: "A separate question", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "What should we start with", exact: true }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("thread") === first);
+  await expect(composer).toBeVisible();
+});
+
+test("the collapsed sidebar project icon opens Project Chat", async ({ page }) => {
+  const { workspace, key } = await signUpWithProject(page, "Sidebar project", "SIDE");
+  await page.goto(`/w/${workspace.slug}`);
+  await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+  const project = page.getByRole("link", { name: "Sidebar project", exact: true });
+  await project.locator(".pico").click();
+  await expect(page).toHaveURL(new RegExp(`/p/${key}/chat$`));
+  await expect(page.getByRole("heading", { name: "Sidebar project", exact: true })).toBeVisible();
 });

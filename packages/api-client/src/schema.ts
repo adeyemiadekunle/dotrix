@@ -11711,6 +11711,12 @@ export interface components {
              */
             thread_id?: string | null;
             /**
+             * New Thread
+             * @description Start a separate private Project Chat; do not include a thread ID
+             * @default false
+             */
+            new_thread: boolean;
+            /**
              * Agent
              * @description `auto` lets Nova advise and coordinate, or name a built-in specialist to involve. Nova remains the coordinator. `coding-agent` requests Kai's involvement in Build mode. Unsupported handles return 422 `unknown_agent`
              * @default auto
@@ -13472,6 +13478,12 @@ export interface components {
              * @default false
              */
             is_primary: boolean;
+            /**
+             * Can Resume
+             * @description A private FX project chat the viewer can keep using
+             * @default false
+             */
+            can_resume: boolean;
         };
         /**
          * WorkspaceUpdate

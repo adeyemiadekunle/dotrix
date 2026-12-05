@@ -548,7 +548,7 @@ export function ConversationView({
   id,
   projectId,
   embeddedInProject = false,
-  readOnly = false,
+  readOnly: forcedReadOnly = false,
   singleProjectThread = false,
   initialDraft,
   initialMode,
@@ -582,6 +582,22 @@ export function ConversationView({
   const own = useThread(scope, projectId ? id : null);
   const cross = useCrossThread(ws, projectId ? null : id);
   const runs = (projectId ? own.data : cross.data) ?? [];
+  // Deep links can open threads older than the menu's page. Archived or
+  // non-interactive runs still have a readable transcript, not a composer.
+  const readOnly =
+    forcedReadOnly ||
+    (singleProjectThread &&
+      own.isSuccess &&
+      !runs.some(
+        (run) =>
+          run.requested_by_id === D().me &&
+          run.source === "user" &&
+          run.kind === "chat" &&
+          run.chat_runtime === "fx" &&
+          !run.parent_run_id &&
+          !run.automation_id &&
+          !run.mode,
+      ));
   const last = runs.at(-1);
   const lastUser = runs.filter((run) => run.source === "user").at(-1);
   const sentRepoHint = !readOnly && onRepositoryLink && lastUser ? repositoryLinkHint(lastUser.message) : null;

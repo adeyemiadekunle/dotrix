@@ -344,16 +344,7 @@ function Sidebar() {
                   data-tip-pos="right"
                   aria-label={sideCollapsed() ? p.name : undefined}
                 >
-                  <span
-                    className="pico"
-                    style={css({ "--c": pColor(p) })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      u.expanded[p.id] = !open;
-                      rerender();
-                    }}
-                    aria-label="Toggle sub-pages"
-                  >
+                  <span className="pico" style={css({ "--c": pColor(p) })} aria-hidden="true">
                     <Ic n={p.icon} s={12} />
                   </span>
                   <span className="trunc">{p.name}</span>
