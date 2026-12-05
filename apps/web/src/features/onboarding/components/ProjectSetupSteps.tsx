@@ -459,7 +459,10 @@ export function ModelStep({
 }) {
   return (
     <>
-      <Head title="Connect your model" sub="Encrypted personal API key used only for your runs." />
+      <Head
+        title={access.data?.ready ? "Choose your default model" : "Connect your model"}
+        sub={access.data?.ready ? "Use a model that’s already connected to your account." : "Encrypted personal API key used only for your runs."}
+      />
       {models.isError && (
         <p role="alert">
           {errorMessage(models.error)}{" "}
@@ -473,38 +476,42 @@ export function ModelStep({
         <p role="alert">Encrypted key storage isn&apos;t available here. Ask your administrator to configure it.</p>
       )}
       <div className="onb2-fields">
-        <div className="field">
-          <span className="label">Model provider</span>
-          <SelectField
-            aria-label="Model provider"
-            disabled={busy || !models.data}
-            className="w-full onb2-input"
-            value={provider}
-            onValueChange={(value) => {
-              setProvider(value);
-              setApiKey("");
-            }}
-            options={(models.data?.keys ?? []).map((item) => ({ value: item.provider, label: item.label }))}
-          />
-        </div>
-        <label className="field">
-          Model API key
-          <span className="onb2-name">
-            <input
-              className="input onb2-input"
-              type="password"
-              value={apiKey}
-              aria-label="Model API key"
-              autoComplete="off"
-              maxLength={400}
-              spellCheck={false}
-              onChange={(event) => setApiKey(event.target.value)}
-            />
-            <button className="btn btn-secondary onb2-btn" disabled={busy || !access.data?.can_store_keys || apiKey.trim().length < 20} onClick={onSaveKey}>
-              {busy ? "Saving…" : "Save personal key"}
-            </button>
-          </span>
-        </label>
+        {access.isSuccess && !access.data.ready && (
+          <>
+            <div className="field">
+              <span className="label">Model provider</span>
+              <SelectField
+                aria-label="Model provider"
+                disabled={busy || !models.data}
+                className="w-full onb2-input"
+                value={provider}
+                onValueChange={(value) => {
+                  setProvider(value);
+                  setApiKey("");
+                }}
+                options={(models.data?.keys ?? []).map((item) => ({ value: item.provider, label: item.label }))}
+              />
+            </div>
+            <label className="field">
+              Model API key
+              <span className="onb2-name">
+                <input
+                  className="input onb2-input"
+                  type="password"
+                  value={apiKey}
+                  aria-label="Model API key"
+                  autoComplete="off"
+                  maxLength={400}
+                  spellCheck={false}
+                  onChange={(event) => setApiKey(event.target.value)}
+                />
+                <button className="btn btn-secondary onb2-btn" disabled={busy || !access.data?.can_store_keys || apiKey.trim().length < 20} onClick={onSaveKey}>
+                  {busy ? "Saving…" : "Save personal key"}
+                </button>
+              </span>
+            </label>
+          </>
+        )}
         {!!access.data?.models.length && (
           <div className="field">
             <span className="label">Default model</span>

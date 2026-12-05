@@ -128,6 +128,16 @@ export function Project() {
   const key = "p:" + p.id;
   const workspaceId = isLive() && allowed("projects:manage") ? live.ws?.id : undefined;
   const openRepository = workspaceId ? (hint = "") => setRepoDialog({ projectId: p.id, workspaceId, hint }) : undefined;
+  const repositoryFromLink = Boolean(openRepository && search.get("repository") === "1");
+  const openHere = repoDialog?.projectId === p.id && repoDialog.workspaceId === workspaceId;
+  const closeRepository = () => {
+    setRepoDialog(null);
+    if (repositoryFromLink) {
+      const rest = new URLSearchParams(search);
+      rest.delete("repository");
+      go("project", { id: p.key, tab }, { search: rest.toString(), replace: true });
+    }
+  };
   let body;
   if (tab.startsWith("v:")) {
     const sv = views.find((v) => "v:" + v.id === tab);
@@ -158,8 +168,8 @@ export function Project() {
   else body = <TaskViewBody type={tab} k={key} p={p} />;
   return (
     <div className="page flush">
-      {repoDialog?.projectId === p.id && workspaceId && repoDialog.workspaceId === workspaceId && (
-        <ProjectRepositoryDialog key={p.id} project={p} workspaceId={workspaceId} hint={repoDialog.hint} onClose={() => setRepoDialog(null)} />
+      {workspaceId && (openHere || repositoryFromLink) && (
+        <ProjectRepositoryDialog key={p.id} project={p} workspaceId={workspaceId} hint={openHere ? repoDialog.hint : ""} onClose={closeRepository} />
       )}
       <div className="proj-h">
         <div className="t">

@@ -18,13 +18,15 @@ test("an idea needs only a working title and opens an editable Nova discussion w
   await page.getByLabel("Project name", { exact: true }).fill("Booking concept");
   await page.getByLabel("Project key", { exact: true }).fill("IDEA");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect your model", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your idea has a home", exact: true })).toBeVisible();
   const savedUrl = page.url();
   const saved = new URL(savedUrl);
   expect(saved.searchParams.get("intent")).toBe("idea");
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Connect your model", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click();
+  expect(saved.searchParams.get("step")).toBe("ready");
+  saved.searchParams.set("step", "model");
+  await page.goto(saved.href);
+  await expect(page).toHaveURL(/step=ready/);
+  await expect(page.getByLabel("Model API key", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Your idea has a home", exact: true })).toBeVisible();
   const href = await page.getByRole("link", { name: "Explore with Nova", exact: true }).getAttribute("href");
   expect(href).not.toContain("Booking");
@@ -41,9 +43,16 @@ test("an idea needs only a working title and opens an editable Nova discussion w
   expect(agentRequests).toEqual([]);
   const slug = new URL(page.url()).pathname.split("/")[2]!;
   await page.goto(`/w/${slug}/p/IDEA/overview`);
-  await page.getByRole("link", { name: "Connect repository", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("project")).toBe(project.id);
+  await page.locator("#project-purpose").getByRole("button", { name: "Connect repository", exact: true }).click();
+  const connection = page.getByRole("dialog", { name: "Connect repository", exact: true });
+  await expect(connection).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/IDEA\/overview$/);
+  await connection.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("link", { name: "Repository setup", exact: true }).click();
+  await expect(connection).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/IDEA\/overview\?repository=1$/);
+  await connection.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/IDEA\/overview$/);
 });
 
 test("new codebases require a goal before repository setup and restore their saved intention", async ({ page }) => {
@@ -69,7 +78,7 @@ test("new codebases require a goal before repository setup and restore their sav
   await page.getByRole("button", { name: "Continue setup", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue with documents only" }).click();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click();
+  await expect(page.getByRole("heading", { name: "Your project is saved", exact: true })).toBeVisible();
   const href = await page.getByRole("link", { name: "Plan with Nova", exact: true }).getAttribute("href");
   expect(href).not.toContain("consultants");
   const project = await page.evaluate(async ({ workspace, project }) => (await fetch(`/v1/workspaces/${workspace}/projects/${project}`)).json(), {

@@ -74,7 +74,7 @@ export function ProjectReadiness({
   const links: Record<Action, string> = {
     purpose: `${root}/overview#project-purpose`,
     knowledge: `${root}/knowledge${data?.source === "existing_repo" ? "?view=coverage" : ""}`,
-    repository: `/onboarding?${new URLSearchParams({ workspace: workspaceId ?? "", project: projectId, mode: "project", step: "github" })}`,
+    repository: `${root}/overview?repository=1`,
     models: `/w/${slug}/settings/my-models`,
     tasks: `${root}/board`,
     discuss: data ? projectDiscussionHref(slug, projectKey, projectStart(data.source)) : root,

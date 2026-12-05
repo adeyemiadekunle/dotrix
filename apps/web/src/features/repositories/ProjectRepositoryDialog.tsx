@@ -70,7 +70,14 @@ export function ProjectRepositoryDialog({ project, workspaceId, hint, onClose }:
           <div>
             <p>Connect a GitHub account to this workspace first.</p>
             {status.data.install_url && (
-              <ActionButton className="btn btn-secondary btn-sm" onClick={() => installGitHub(status.data, workspaceId)}>
+              <ActionButton
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const next = new URL(location.href);
+                  next.searchParams.set("repository", "1");
+                  installGitHub(status.data, workspaceId, next.pathname + next.search);
+                }}
+              >
                 Add GitHub account
               </ActionButton>
             )}
