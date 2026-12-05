@@ -33,14 +33,12 @@ from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
-from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from . import guard
+from .authorization import AUTHORITY_LOST, authorized_project
 from .inputs import steer_states_in, take_steers_in
 from .live import LiveReplies
 from .models import (
-    CODING_AGENT_NAME,
     CodingAgent,
     CodingLocation,
     CodingRun,
@@ -153,12 +151,9 @@ class LocalRunners:
             await self.session.commit()
             return CodingClaimed(run=None)
         # Checked now, not when it was asked for: they may have lost the project or the right since.
-        project = await ProjectRepository(self.session).get(run.workspace_id, run.project_id)
-        still = await MembershipRepository(self.session).get(run.workspace_id, member.user_id)
-        if project is None or still is None or not can(still, Permission.INSTRUCT_CODING_AGENT) \
-                or not await ProjectRepository(self.session).can_see(project, member.user_id):
-            finish_run(self.session, run, CodingRunStatus.FAILED,
-                       error=f"Whoever asked for this run can no longer instruct {CODING_AGENT_NAME} here.")
+        project = await authorized_project(self.session, run)
+        if project is None:
+            finish_run(self.session, run, CodingRunStatus.FAILED, error=AUTHORITY_LOST)
             await self.session.commit()
             return CodingClaimed(run=None)
         session = await self.session.get(CodingSession, run.session_id)

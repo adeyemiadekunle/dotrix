@@ -27,7 +27,7 @@ from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
 from dotrix_backend.modules.planning.issues.service import IssueService
 from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 from dotrix_backend.modules.workspace.projects.models import Project
-from dotrix_backend.modules.workspace.projects.repository import visible_to
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository, visible_to
 from dotrix_backend.modules.workspace.workspaces.approval_modes import effective
 from dotrix_backend.modules.workspace.workspaces.models import Membership, WorkspaceKind
 from dotrix_backend.modules.workspace.workspaces.permissions import (
@@ -728,6 +728,8 @@ class AgentService:
         admins. What the agents already wrote (after approval) stays; the conversation can
         continue with a new message."""
         member = access.member
+        # Match child admission before taking the parent row lock and writing the audit.
+        await ProjectRepository(self.session).get(member.workspace_id, access.project.id, for_update=True)
         run = await self.session.scalar(
             select(AgentRun)
             .where(AgentRun.project_id == access.project.id, AgentRun.id == run_id)

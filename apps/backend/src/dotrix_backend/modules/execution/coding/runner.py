@@ -73,6 +73,7 @@ from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
 from dotrix_execution.checkpoints import capture_checkpoint, decode_checkpoint, encode_checkpoint
 
 from . import guard
+from .authorization import AUTHORITY_LOST, authorized_project
 from .brief import split_contract, with_task
 from .environments import with_variables
 from .inputs import accepts_steering, steer_states, take_steers
@@ -429,6 +430,8 @@ class CodingWorker:
         async with self.session_factory() as session:
             run = await session.get(CodingRun, run_id)
             assert run is not None
+            if await authorized_project(session, run) is None:
+                raise RunFailed(AUTHORITY_LOST)
             found = (await session.execute(
                 select(ConnectedRepo, GitHubInstallation)
                 .join(GitHubInstallation, GitHubInstallation.id == ConnectedRepo.installation_ref)
@@ -938,6 +941,7 @@ class CodingWorker:
         await self._update(run_id, step=f"Pushing {branch}")
         if push.fork_token and session_branch is None:
             # The fork needs the commit we started from (our checkout is shallow).
+            await self._ensure_running(run_id)
             await self.app.sync_fork(push.ref.full_name, ref.default_branch, token=push.fork_token)
         # Never forced: on the session's branch, this commit sits on top of what's there.
         await self._prepare_publication(run_id, branch=branch, commit_sha=commit_sha, files=files)
@@ -1489,6 +1493,8 @@ class CodingWorker:
                 raise _ReconciliationRequired()
             if run.stop_requested:
                 raise _Stopped("Stopped before publishing changes")
+            if await authorized_project(session, run) is None:
+                raise RunFailed(AUTHORITY_LOST)
 
     async def _prepare_publication(
         self, run_id: uuid.UUID, *, branch: str, commit_sha: str, files: list[dict[str, Any]],
@@ -1502,6 +1508,8 @@ class CodingWorker:
                 raise _ReconciliationRequired()
             if run.stop_requested:
                 raise _Stopped("Stopped before publishing changes")
+            if await authorized_project(session, run) is None:
+                raise RunFailed(AUTHORITY_LOST)
             run.branch, run.commit_sha, run.files_changed = branch, commit_sha, files
             await session.commit()
 

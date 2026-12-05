@@ -32,10 +32,9 @@ from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp, PullRequest
 from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
 from dotrix_backend.modules.knowledge.code.checkouts import remove_tree
-from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 from . import guard
+from .authorization import AUTHORITY_LOST, authorized_project
 from .models import CODING_AGENT_NAME, CodingRun, CodingRunEvent, CodingRunStatus, PrState
 from .runner import MAX_EVENTS, issue_title, issue_to_review, pr_body, turn_ended
 
@@ -88,6 +87,8 @@ async def recover(
                                    write=fork_owner is None, pull_requests=fork_owner is not None)
     push_repo, push_token, head_prefix = repo.full_name, token, ""
     if fork_owner:
+        if (refused := await _refused(session, run)) is not None:
+            return await _settle(session, run, Recovered.UNCLEAR, by, error=refused)
         fork_installation = await app.org_installation(fork_owner)
         upstream_owner, name = repo.full_name.split("/", 1)
         fork = await app.fork(fork_installation, repo.full_name, org=fork_owner, name=f"{upstream_owner}-{name}"[:100])
@@ -185,11 +186,7 @@ async def discard(session: AsyncSession, run: CodingRun, *, by: uuid.UUID) -> No
 
 async def _refused(session: AsyncSession, run: CodingRun) -> str | None:
     """Why the run may not publish or run again for whoever asked for it (None: it may)."""
-    member = await MembershipRepository(session).get(run.workspace_id, run.requested_by_id) \
-        if run.requested_by_id else None
-    if member is None or not can(member, Permission.INSTRUCT_CODING_AGENT):
-        return f"Whoever asked for this run can no longer instruct {CODING_AGENT_NAME}."
-    return None
+    return AUTHORITY_LOST if await authorized_project(session, run) is None else None
 
 
 async def _settle(

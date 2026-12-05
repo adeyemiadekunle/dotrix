@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -68,6 +68,7 @@ def _make_ctx(
         instructed_by_id=user_id,
         approval=approval,
         jobs=jobs,
+        lease_token=3,
     )
 
 
@@ -126,6 +127,9 @@ async def test_spawn_coding_blocks_child_to_child_spawning(parent_run_id: uuid.U
             work_mode=WorkMode.BUILD,
             requested_by_id=user_id,
             selected_plan_id=None,
+            status=RunStatus.RUNNING,
+            lease_token=3,
+            lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
         )
     )
     res = await spawn_coding(
@@ -142,6 +146,7 @@ async def test_spawn_coding_deduplicates_idempotent_calls() -> None:
         id=uuid.uuid4(),
         session_id=uuid.uuid4(),
         issue_key="",
+        location=CodingLocation.CLOUD,
         status=CodingRunStatus.AWAITING_APPROVAL,
         ci_state=None,
         summary=None,
@@ -157,6 +162,9 @@ async def test_spawn_coding_deduplicates_idempotent_calls() -> None:
                 work_mode=WorkMode.BUILD,
                 requested_by_id=user_id,
                 selected_plan_id=None,
+                status=RunStatus.RUNNING,
+                lease_token=3,
+                lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
             ),
             existing,
         ]
@@ -197,6 +205,9 @@ async def test_spawn_coding_validates_context_refs_and_rejects_traversal(monkeyp
         work_mode=WorkMode.BUILD,
         requested_by_id=user_id,
         selected_plan_id=None,
+        status=RunStatus.RUNNING,
+        lease_token=3,
+        lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
     )
     monkeypatch.setattr(ProjectRepository, "get", AsyncMock(return_value=SimpleNamespace(id=proj_id, workspace_id=ws_id)))
     monkeypatch.setattr(ProjectRepository, "can_see", AsyncMock(return_value=True))
@@ -227,6 +238,7 @@ async def test_spawn_coding_validates_context_refs_and_rejects_traversal(monkeyp
 
     monkeypatch.setattr(IssueService, "get", AsyncMock(return_value=SimpleNamespace(key="DOT-9", title="Flaky test", description="Timeout in CI")))
     monkeypatch.setattr(KnowledgeRepository, "get_file", AsyncMock(return_value=SimpleNamespace(deleted=False, version=3, content="Run pytest -q")))
+    monkeypatch.setattr(CodingService, "local_availability", AsyncMock(return_value=(None, "No runner")))
     monkeypatch.setattr(CodingService, "start_standalone", fake_start_standalone)
     session.scalar = AsyncMock(side_effect=[origin, None])
     session.add = lambda *_args, **_kwargs: None
@@ -458,6 +470,9 @@ async def test_spawn_coding_bounds_note_under_5000_chars_with_many_large_docs(mo
         work_mode=WorkMode.BUILD,
         requested_by_id=user_id,
         selected_plan_id=None,
+        status=RunStatus.RUNNING,
+        lease_token=3,
+        lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
     )
     session.scalar = AsyncMock(side_effect=[origin, None])
     session.add = lambda *_args, **_kwargs: None
@@ -484,6 +499,7 @@ async def test_spawn_coding_bounds_note_under_5000_chars_with_many_large_docs(mo
             escalation="approval.required",
         )
 
+    monkeypatch.setattr(CodingService, "local_availability", AsyncMock(return_value=(None, "No runner")))
     monkeypatch.setattr(CodingService, "start_standalone", fake_start_standalone)
 
     res = await spawn_coding(
@@ -511,3 +527,56 @@ def test_spawn_coding_rejects_invalid_branch_at_tool_boundary(bad_branch: str) -
 
     with pytest.raises(ValidationError, match="Use a valid Git branch name|String should match pattern"):
         SpawnCoding(objective="Fix checkout test", base_branch=bad_branch)
+
+
+@pytest.mark.parametrize("lease_state", ["cancelled", "expired", "superseded"])
+async def test_inactive_nova_handoff_does_not_admit_a_child(monkeypatch: pytest.MonkeyPatch, lease_state: str) -> None:
+    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+
+    ws_id, proj_id, thread_id, run_id, user_id = (uuid.uuid4() for _ in range(5))
+    origin = SimpleNamespace(
+        id=run_id, source="user", parent_run_id=None, work_mode=WorkMode.BUILD, requested_by_id=user_id,
+        status=RunStatus.CANCELLED if lease_state == "cancelled" else RunStatus.RUNNING,
+        lease_token=4 if lease_state == "superseded" else 3,
+        lease_expires_at=datetime.now(UTC) + timedelta(minutes=-1 if lease_state == "expired" else 1),
+    )
+    session = AsyncMock()
+    session.scalar.return_value = origin
+    monkeypatch.setattr(ProjectRepository, "get", AsyncMock(return_value=SimpleNamespace(id=proj_id)))
+    start = AsyncMock()
+    monkeypatch.setattr(CodingService, "start_standalone", start)
+    result = await spawn_coding(
+        _make_ctx(session, workspace_id=ws_id, project_id=proj_id, thread_id=thread_id, run_id=run_id, user_id=user_id),
+        SpawnCoding(objective="Add a project README"),
+    )
+    assert result == {"error": "The Nova turn no longer owns this coding handoff"}
+    start.assert_not_awaited()
+    assert "FOR UPDATE" in str(session.scalar.await_args.args[0])
+
+
+@pytest.mark.parametrize(("runner_ready", "requested", "expected_location", "expected_approval"), [
+    (True, None, CodingLocation.LOCAL, ApprovalMode.AUTO),
+    (False, None, CodingLocation.CLOUD, ApprovalMode.MANUAL),
+    (False, CodingLocation.LOCAL, CodingLocation.LOCAL, ApprovalMode.AUTO),
+    (True, CodingLocation.CLOUD, CodingLocation.CLOUD, ApprovalMode.MANUAL),
+])
+async def test_auto_handoff_never_starts_cloud_without_approval(
+    runner_ready, requested, expected_location, expected_approval
+) -> None:
+    from dotrix_backend.modules.intelligence.agents.work_modes import (
+        handoff_approval,
+        handoff_location,
+    )
+
+    ws_id, proj_id, thread_id, run_id, user_id = (uuid.uuid4() for _ in range(5))
+    service = SimpleNamespace(local_availability=AsyncMock(return_value=(
+        object() if runner_ready else None, None if runner_ready else "No local runner",
+    )))
+    access = SimpleNamespace(project=object(), member=SimpleNamespace(user_id=user_id))
+    ctx = _make_ctx(AsyncMock(), workspace_id=ws_id, project_id=proj_id,
+                    thread_id=thread_id, run_id=run_id, user_id=user_id, approval=ApprovalMode.AUTO)
+    location = await handoff_location(service, access, requested)
+    assert location is expected_location
+    assert handoff_approval(ctx, location) is expected_approval
+    if requested is not None:
+        service.local_availability.assert_not_awaited()

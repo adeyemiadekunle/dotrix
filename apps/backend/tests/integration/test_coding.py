@@ -1586,34 +1586,40 @@ async def test_accept_edits_starts_kai_at_once_and_manual_still_waits(
     assert after["status"] in ("pr_opened", "no_changes", "running")
 
 
-async def test_build_in_auto_starts_kai_at_once_without_an_approval_notification(
-    db_client: AsyncClient, coding, github, claude: ScriptedClaude, agent_script
+async def test_build_in_auto_starts_local_kai_but_cloud_needs_approval(
+    db_client: AsyncClient, coding, github, agent_script
 ) -> None:
-    """Only Auto lets Nova's first handoff start Kai at once; Manual and Accept edits wait in Inbox.
-    The requester is recorded as approver, and the PR stays the review point."""
     ada, cat, ws, kun, _, _ = coding
     base = f"{ws}/projects/{kun['id']}"
     await db_client.patch(ws, json={"approval_mode_cap": "auto", "member_permissions": ["agents:code"]}, headers=ada.headers)
+    registered = await db_client.post(f"{ws}/coding/runners", headers=ada.headers, json={
+        "name": "Test local runner", "tools": ["fx"], "isolation": "srt", "project_ids": [kun["id"]],
+    })
+    assert registered.status_code == 200, registered.text
     issue = (await db_client.post(f"{base}/issues", headers=ada.headers, json={"type": "task", "title": "Refunds"})).json()
-    claude.edits = {"src/payments.py": "class PaymentProvider:\n    def refund(self, amount):\n        return amount\n"}
-    model = agent_script.say(tool_call("start_coding", issue_key=issue["key"]), "Looks right.", "Kai has started.")
+    model = agent_script.say(tool_call("start_coding", issue_key=issue["key"]), "Kai is queued locally.")
     await db_client.post(f"{base}/agent/runs", headers=ada.headers,
                          json={"message": "Build it", "work_mode": "build", "approval_mode": "auto"})
     said = [m.content for call in model.received for m in call if m.type == "tool" and m.name == "start_coding"]
-    assert said and "Kai has started" in said[0], said
+    assert said and "local" in said[0], said
     [built] = (await db_client.get(f"{base}/coding/runs?issue={issue['key']}", headers=ada.headers)).json()
-    assert built["approval_mode"] == "auto" and built["status"] != "awaiting_approval", built
+    assert (built["location"], built["approval_mode"], built["status"]) == ("local", "auto", "queued"), built
     assert built["decided_by_id"] == ada.id and built["decision_reason"].startswith("Started at once")
     notes = (await db_client.get(f"{ws}/notifications", params={"kind": "approval"}, headers=ada.headers)).json()
     assert not any(n.get("coding_run_id") == built["id"] for n in notes)
 
-    # Team Members may request Auto within the workspace cap.
-    other = (await db_client.post(f"{base}/issues", headers=ada.headers, json={"type": "task", "title": "Other", "assignee_user_id": cat.id})).json()
-    agent_script.say(tool_call("start_coding", issue_key=other["key"]), "Kai waits for approval.")
+    # The other member has no local runner. Cloud is only proposed, even in Auto.
+    other = (await db_client.post(f"{base}/issues", headers=ada.headers, json={
+        "type": "task", "title": "Other", "assignee_user_id": cat.id,
+    })).json()
+    agent_script.say(tool_call("start_coding", issue_key=other["key"]), "The cloud run waits for approval.")
     await db_client.post(f"{base}/agent/runs", headers=cat.headers,
                          json={"message": "Build it", "work_mode": "build", "approval_mode": "auto"})
     [theirs] = (await db_client.get(f"{base}/coding/runs?issue={other['key']}", headers=cat.headers)).json()
-    assert theirs["approval_mode"] == "auto" and theirs["decided_by_id"] == cat.id, theirs
+    assert (theirs["location"], theirs["approval_mode"], theirs["status"]) == (
+        "cloud", "manual", "awaiting_approval",
+    ), theirs
+    assert theirs["decided_by_id"] is None
 
 
 async def test_changes_to_files_ci_runs_wait_for_a_person_in_every_mode(
