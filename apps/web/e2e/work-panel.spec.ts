@@ -723,7 +723,7 @@ test("a command Kai left running that finished between turns shows with what it 
   await expect(rows.nth(1)).toContainText("Command · Ended");
 });
 
-test("project Chat opens Kai changes and files without leaving the conversation", async ({ page, context, baseURL }) => {
+test("project Chat opens Kai changes and files without leaving the conversation", async ({ page, context, baseURL }, testInfo) => {
   const threadId = "project-home-thread";
   await mockWorkspace(page, context, baseURL!, "p/TEST/conversation", false, undefined, async () => {
     await page.route("**/knowledge", (route) => route.fulfill({ json: { files: [] } }));
@@ -731,6 +731,43 @@ test("project Chat opens Kai changes and files without leaving the conversation"
       route.fulfill({ json: [{ thread_id: threadId, project_id: "p1", title: "Ship navigation", updated_at: date, is_primary: true }] }),
     );
     await page.route("**/coding/sessions", (route) => route.fulfill({ json: [{ ...session, agent: "fx", thread_id: threadId }] }));
+    await page.route(`**/agent/threads/${threadId}/runs`, (route) => {
+      const kai = {
+        run_id: "turn2",
+        session_id: session.session_id,
+        agent: "kai",
+        executor_kind: "coding",
+        status: "waiting_for_approval",
+        escalation: "approval.required",
+        title: "Update navigation",
+      };
+      return route.fulfill({
+        json: {
+          thread_id: threadId,
+          active_escalations: [kai],
+          runs: [
+            kai,
+            {
+              run_id: "reviewer1",
+              parent_run_id: "nova1",
+              agent: "reviewer",
+              executor_kind: "conversation",
+              status: "running",
+              title: "Review the navigation",
+            },
+            {
+              run_id: "restricted",
+              parent_run_id: "nova1",
+              agent: "research",
+              executor_kind: "conversation",
+              status: "running",
+              redacted: true,
+              title: "Hidden task title",
+            },
+          ],
+        },
+      });
+    });
     await page.route("**/agent/runs?**", (route) =>
       route.fulfill({
         json: [
@@ -757,6 +794,17 @@ test("project Chat opens Kai changes and files without leaving the conversation"
 
   const card = page.getByRole("group", { name: "Kai on TEST-1" });
   await expect(card).toBeVisible();
+  await page.getByRole("button", { name: "Agents in this thread" }).click();
+  const agents = page.getByRole("dialog", { name: "Agents in this thread" });
+  await expect(agents.getByRole("region", { name: "Needs attention" })).toContainText("Approval needed");
+  await expect(agents.getByText("Review the navigation")).toBeVisible();
+  await expect(agents.getByText("Hidden task title")).toHaveCount(0);
+  await expect(agents.getByRole("region", { name: "Working and queued" })).toContainText("Juno");
+  await expect(agents).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: testInfo.outputPath("thread-agents-panel.png") });
+  await agents.getByRole("button", { name: /Kai.*Approval needed/ }).click();
+  await expect(agents).toBeHidden();
+  await expect(card).toBeInViewport();
   await card.getByRole("button", { name: "Changes", exact: true }).click();
   const dock = page.getByRole("complementary", { name: "Session panes" });
   await expect(dock).toBeVisible();

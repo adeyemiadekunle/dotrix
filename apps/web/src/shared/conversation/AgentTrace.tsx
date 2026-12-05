@@ -142,7 +142,7 @@ function Subagent({ task, children }: { task: SpecialistTask; children?: ReactNo
   const result = task.task_result;
   const waiting = task.status === "awaiting_approval";
   return (
-    <TraceCollapsible defaultOpen={waiting}>
+    <TraceCollapsible id={`chat-run-${task.id}`} tabIndex={-1} className="thread-run-anchor" data-specialist-task defaultOpen={waiting}>
       <TraceCollapsibleTrigger>
         <TraceLine status={status}>
           <TraceIcon>{status === "running" ? <Spinner /> : <Face c={agent?.c ?? "#57544E"} size={16} mood="idle" />}</TraceIcon>

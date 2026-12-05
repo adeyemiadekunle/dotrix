@@ -37,6 +37,7 @@ import {
   type CodingView,
 } from "../../coding";
 import { ConversationComposer, ConversationView, DemoConversation } from "./ConversationView";
+import { ThreadAgentsPanel, threadCodingAnchor, threadRunAnchor, type ThreadRun } from "./ThreadAgentsPanel";
 
 const PROJECT_SUGGESTIONS = [
   ["sparkles", "Summarise the project"],
@@ -109,13 +110,7 @@ export function ProjectConversation({ p }: { p: Project }) {
       ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status) ||
       (s.status === "pr_opened" && s.pr_state === "open"),
   );
-  const unifiedRuns = useThreadUnifiedRuns(
-    liveMode && p.unifiedConversation ? scope : undefined,
-    activeThreadId,
-    Boolean(liveMode && p.unifiedConversation && activeThreadId),
-    linkedCodingActive,
-  );
-  const activeEscalations = unifiedRuns.data?.active_escalations ?? [];
+  const unifiedRuns = useThreadUnifiedRuns(liveMode ? scope : undefined, activeThreadId, Boolean(liveMode && activeThreadId), linkedCodingActive);
   const fallbackSessionId = threadSessions[0]?.session_id ?? null;
   const inspectedSession = projectSessions.find((s) => s.session_id === (urlCodingId || fallbackSessionId)) ?? null;
   const panes = useMemo(() => paneList(search.get("panel") ?? (search.has("file") ? "files" : null), panesCatalog), [search, panesCatalog]);
@@ -265,6 +260,36 @@ export function ProjectConversation({ p }: { p: Project }) {
     </ActionButton>
   );
 
+  const focusRun = (run: ThreadRun) => {
+    const session = run.session_id && threadSessions.find((item) => item.session_id === run.session_id);
+    const target =
+      (session && document.getElementById(threadCodingAnchor(session.session_id))) ||
+      document.getElementById(threadRunAnchor(run.run_id)) ||
+      document.getElementById(threadRunAnchor(run.parent_run_id ?? run.run_id));
+    if (target) {
+      requestAnimationFrame(() => {
+        if (target.hasAttribute("data-specialist-task")) {
+          target.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+        }
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "nearest" });
+      });
+    } else if (session) {
+      // If an older coding turn isn't in the message window, its work still opens here.
+      openInspect(session, "changes", { turn: run.run_id });
+    }
+  };
+  const threadAgents = (
+    <ThreadAgentsPanel
+      key={activeThreadId ?? p.id}
+      activity={unifiedRuns.data?.thread_id === activeThreadId ? unifiedRuns.data : undefined}
+      loading={unifiedRuns.isLoading}
+      failed={unifiedRuns.isError}
+      onRetry={() => void unifiedRuns.refetch()}
+      onSelect={focusRun}
+    />
+  );
+
   const otherCodingSection =
     otherSessions.length > 0 ? (
       <details className="project-other-coding" style={{ marginTop: 12 }}>
@@ -289,6 +314,7 @@ export function ProjectConversation({ p }: { p: Project }) {
         <span className="sp" />
         {primaryLink}
         {inspectToggle}
+        {threadAgents}
       </div>
       {otherCodingSection}
       <div className="conv new-conversation">
@@ -338,6 +364,7 @@ export function ProjectConversation({ p }: { p: Project }) {
         {threadHistory}
         {primaryLink}
         {inspectToggle}
+        {threadAgents}
       </div>
       <DemoConversation id={activeThreadId} embeddedInProject />
     </div>
@@ -358,14 +385,10 @@ export function ProjectConversation({ p }: { p: Project }) {
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {threadHistory}
             {primaryLink}
-            {p.unifiedConversation && activeEscalations.length > 0 && (
-              <span className="pill" data-testid="unified-escalation-badge">
-                {activeEscalations.length === 1 ? "1 needs attention" : `${activeEscalations.length} need attention`}
-              </span>
-            )}
           </div>
         }
         headerActions={inspectToggle}
+        participantsControl={threadAgents}
         betweenMessagesAndComposer={otherCodingSection}
       />
     </div>

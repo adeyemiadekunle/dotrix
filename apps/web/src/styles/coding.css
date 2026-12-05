@@ -1276,3 +1276,52 @@
 .project-inspector-empty p {
   margin-top: 12px;
 }
+
+.thread-agents-trigger {
+  flex: 0 0 auto;
+  gap: 5px;
+}
+.thread-agents-popup {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(520px, 70dvh);
+  overflow: auto;
+}
+.thread-agents-popup [data-slot="popover-viewport"] {
+  padding: 14px;
+}
+.thread-agents-popup h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.thread-agents-popup p {
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.thread-agents-group h3 {
+  margin: 12px 0 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.thread-agent-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  text-align: left;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+}
+.thread-agent-row:hover {
+  background: var(--surface-2);
+}
+.thread-agent-title {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.thread-run-anchor {
+  scroll-margin-block: 12px;
+}

@@ -67,6 +67,8 @@ vi.mock("../../../core/nav", () => ({
   useRoute: () => ({ search: new URLSearchParams(mockSearch) }),
 }));
 
+vi.mock("../../../data/lists", () => ({ useAgents: () => ({ items: [] }) }));
+
 vi.mock("../../../data/live", () => ({
   live: { ws: { id: "ws-1", permissions: ["agents:chat"] } },
   isLive: () => true,
@@ -86,7 +88,12 @@ vi.mock("../../coding", () => ({
 
 vi.mock("./ConversationView", () => ({
   ConversationComposer: () => null,
-  ConversationView: ({ id, headerExtra }: { id: string; headerExtra?: React.ReactNode }) => <div data-thread={id}>{headerExtra}</div>,
+  ConversationView: ({ id, headerExtra, participantsControl }: { id: string; headerExtra?: React.ReactNode; participantsControl?: React.ReactNode }) => (
+    <div data-thread={id}>
+      {headerExtra}
+      {participantsControl}
+    </div>
+  ),
   DemoConversation: () => null,
 }));
 

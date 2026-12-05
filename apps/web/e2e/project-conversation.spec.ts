@@ -41,12 +41,12 @@ test("project is the only place to start new work; old threads stay readable", a
   await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
   await expect(mainNav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(New brief|Start Kai run|Compact conversation)$/ })).toHaveCount(0);
-  // The avatar's tooltip sits at the right edge of the chat header. Hovering it
+  // The copy tooltip sits at the right edge of the chat header. Hovering it
   // must not widen any ancestor scroller and put a horizontal bar below the composer.
-  const avatar = page.locator(".chat-faces [data-tip]").last();
+  const copyLink = page.getByRole("button", { name: "Copy link to conversation" });
   const overflow = () =>
-    avatar.evaluate((element) => {
-      let current: HTMLElement | null = element;
+    copyLink.evaluate((element) => {
+      let current: Element | null = element;
       const results: number[] = [];
       while (current) {
         results.push(Math.max(0, current.scrollWidth - current.clientWidth));
@@ -55,7 +55,7 @@ test("project is the only place to start new work; old threads stay readable", a
       return results;
     });
   const beforeHover = await overflow();
-  await avatar.hover();
+  await copyLink.hover();
   await expect.poll(overflow).toEqual(beforeHover);
   await composer.hover();
 
@@ -68,6 +68,14 @@ test("project is the only place to start new work; old threads stay readable", a
   await composer.fill("Add the launch owner to our checklist");
   await composer.press("Enter");
   await expect(reply("Add the launch owner to our checklist")).toBeVisible();
+  const agents = page.getByRole("button", { name: "Agents in this thread", exact: true });
+  await agents.click();
+  const agentPanel = page.getByRole("dialog", { name: "Agents in this thread" });
+  await expect(agentPanel.getByText("Nova coordinates work here.", { exact: false })).toBeVisible();
+  await expect(agentPanel.getByRole("region", { name: "Recent activity" })).toBeVisible();
+  await expect(agentPanel.getByText("What is the mobile release plan", { exact: false })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   const threads = await page.request.get(`/v1/workspaces/${workspace.id}/threads?project_id=${project.id}`);
   expect((await threads.json()).map((t: { thread_id: string }) => t.thread_id)).toEqual([primary.thread_id, past.thread_id]);
 
@@ -75,6 +83,11 @@ test("project is the only place to start new work; old threads stay readable", a
   await page.getByRole("button", { name: "What is the mobile release plan", exact: true }).click();
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await expect(page.getByText("Past conversation · read only")).toBeVisible();
+  await agents.click();
+  await expect(agentPanel.getByText("What is the mobile release plan", { exact: false })).toBeVisible();
+  await expect(agentPanel.getByText("What is our launch checklist", { exact: false })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
   await expect(composer).toHaveCount(0);
   const historyLink = `/w/${workspace.slug}/chat?thread=${past.thread_id}&project=${key}`;
   await page.goto(historyLink);

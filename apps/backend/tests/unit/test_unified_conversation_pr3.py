@@ -450,6 +450,7 @@ async def test_list_conversation_runs_preserves_redacted_specialist_status_and_e
 
     assert hidden_approval.id in by_id
     assert by_id[hidden_approval.id].redacted is True
+    assert by_id[hidden_approval.id].title is None
     assert by_id[hidden_approval.id].status == "waiting_for_approval"
     assert by_id[hidden_approval.id].escalation == "approval.required"
     assert {e.run_id for e in result.active_escalations} == {hidden_done.id, hidden_approval.id}

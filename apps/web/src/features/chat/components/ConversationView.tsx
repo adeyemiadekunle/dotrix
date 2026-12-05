@@ -76,6 +76,7 @@ import { toast } from "../../../ui/toast";
 import { ComposerModel, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView } from "../../coding";
 import { PublishChatOutcome } from "./PublishChatOutcome";
 import { RunApprovals } from "./RunApprovals";
+import { threadCodingAnchor, threadRunAnchor } from "./ThreadAgentsPanel";
 
 const MISSING_THREAD = "This conversation isn't here: it was deleted, or isn't one you can see.";
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
@@ -521,6 +522,7 @@ export function ConversationView({
   inspectedCodingSessionId = null,
   headerExtra,
   headerActions,
+  participantsControl,
   betweenMessagesAndComposer,
 }: {
   id: string;
@@ -534,6 +536,7 @@ export function ConversationView({
   inspectedCodingSessionId?: string | null;
   headerExtra?: ReactNode;
   headerActions?: ReactNode;
+  participantsControl?: ReactNode;
   betweenMessagesAndComposer?: ReactNode;
 }) {
   const { items: agents } = useAgents();
@@ -674,16 +677,18 @@ export function ConversationView({
           >
             <Ic n="link" s={14} />
           </ActionButton>
-          <span className="chat-faces hide-m" aria-label="Agents in this conversation">
-            {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
-              const ag = agents.find((x) => x.handle === h);
-              return ag ? (
-                <span key={h} data-tip={`${ag.name} · ${ag.role}`}>
-                  <Face c={ag.c} size={20} mood={moodOf(h)} />
-                </span>
-              ) : null;
-            })}
-          </span>
+          {participantsControl ?? (
+            <span className="chat-faces hide-m" aria-label="Agents in this conversation">
+              {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
+                const ag = agents.find((x) => x.handle === h);
+                return ag ? (
+                  <span key={h} data-tip={`${ag.name} · ${ag.role}`}>
+                    <Face c={ag.c} size={20} mood={moodOf(h)} />
+                  </span>
+                ) : null;
+              })}
+            </span>
+          )}
         </SessionHeader>
         <ChatLayout
           className="dotrix-chat-layout"
@@ -788,7 +793,7 @@ export function ConversationView({
                 </div>
               )}
               {runs.map((r) => (
-                <div key={r.id}>
+                <div key={r.id} id={threadRunAnchor(r.id)} tabIndex={-1} className="thread-run-anchor">
                   <RunMessages run={r} projectId={projectId} scope={scope} readOnly={readOnly} stream={r.id === last?.id && active ? stream : null} />
                   <SpecialistTasks tasks={delegated.filter((task) => task.parent_run_id === r.id)} scope={scope} />
                   {plans
@@ -799,7 +804,9 @@ export function ConversationView({
                   {coded
                     .filter((c) => anchorOf(c) === r.id)
                     .map((c) => (
-                      <EmbeddedCodingRunCard key={c.session_id} cs={c} onInspect={onInspectCoding} inspected={inspectedCodingSessionId === c.session_id} />
+                      <div key={c.session_id} id={threadCodingAnchor(c.session_id)} tabIndex={-1} className="thread-run-anchor">
+                        <EmbeddedCodingRunCard cs={c} onInspect={onInspectCoding} inspected={inspectedCodingSessionId === c.session_id} />
+                      </div>
                     ))}
                 </div>
               ))}
