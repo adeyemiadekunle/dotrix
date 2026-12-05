@@ -148,6 +148,11 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
     if ctx.settings is None:
         return {"error": "Coding is not configured on this server"}
 
+    from dotrix_backend.modules.execution.coding.admission import NOVA_KAI_PAUSED, handoff_paused
+
+    if handoff_paused(ctx.settings):
+        return {"error": NOVA_KAI_PAUSED}
+
     async with ctx.session_factory() as session:
         origin = await session.scalar(
             select(AgentRun).where(

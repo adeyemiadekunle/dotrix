@@ -89,6 +89,9 @@ class Settings(DatabaseSettings):
         validation_alias=AliasChoices("DOTRIX_UNIFIED_CONVERSATION_DEFAULT", "unified_conversation_default"),
     )
 
+    # Pause new Nova-to-Kai handoffs without changing direct coding or admitted runs.
+    nova_kai_handoffs_enabled: bool = True
+
     # Auth. The secret is required and never has a default.
     jwt_secret: SecretStr = Field(min_length=32)
     jwt_issuer: str = "dotrix"

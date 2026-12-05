@@ -85,12 +85,14 @@ class StartCoding(BaseModel):
 
 def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
     """The tools the agent talking to the person gets in `mode` (none outside work modes)."""
+    from dotrix_backend.modules.execution.coding.admission import handoff_paused
+
     if mode is WorkMode.PLAN:
         return [StructuredTool.from_function(
             coroutine=lambda **kw: _save_plan(ctx, SavePlan(**kw)), name="save_plan", args_schema=SavePlan,
             description="Save the plan as the conversation's next version (the person builds from it).",
         )]
-    if mode is WorkMode.BUILD and ctx.settings is not None:
+    if mode is WorkMode.BUILD and ctx.settings is not None and not handoff_paused(ctx.settings):
         from .spawn import SpawnCoding
         from .spawn import spawn_coding as run_spawn_coding
 
@@ -178,6 +180,7 @@ async def _save_plan(ctx: ModeContext, plan: SavePlan) -> dict[str, Any]:
 
 
 async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
+    from dotrix_backend.modules.execution.coding.admission import NOVA_KAI_PAUSED, handoff_paused
     from dotrix_backend.modules.execution.coding.brief import with_task
     from dotrix_backend.modules.execution.coding.models import (
         CodingRun,
@@ -188,6 +191,8 @@ async def _start_coding(ctx: ModeContext, ask: StartCoding) -> dict[str, Any]:
     from dotrix_backend.modules.execution.coding.service import CodingService
 
     assert ctx.settings is not None
+    if handoff_paused(ctx.settings):
+        return {"error": NOVA_KAI_PAUSED}
     async with ctx.session_factory() as session:
         project = await ProjectRepository(session).get(ctx.workspace_id, ctx.project_id)
         member = await MembershipRepository(session).get(ctx.workspace_id, ctx.instructed_by_id) \

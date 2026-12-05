@@ -3144,3 +3144,47 @@ async def test_cloud_recovery_restores_only_a_checkpoint_from_the_same_base(
         assert {file["path"] for file in run["files_changed"]} == {"saved.bin"}
         assert any("Restored unpublished changes" in event["text"] for event in run["events"])
         assert await db_session.scalar(select(CodingRun.cloud_checkpoint).where(CodingRun.id == run_id)) is None
+
+
+async def test_pausing_nova_handoffs_preserves_admitted_runs_and_direct_coding(
+    db_client: AsyncClient, coding, agent_script, monkeypatch, github, claude: ScriptedClaude,
+) -> None:
+    ada, _, ws, project, _, _ = coding
+    base = f"{ws}/projects/{project['id']}"
+    headers = ada.headers
+    await db_client.patch(ws, json={"approval_mode_cap": "accept_edits"}, headers=headers)
+    issue = (await db_client.post(f"{base}/issues", json={"type": "task", "title": "Ship refunds"}, headers=headers)).json()
+    agent_script.say(tool_call("start_coding", issue_key=issue["key"]), "Kai is waiting for approval.")
+    created = await db_client.post(f"{base}/agent/runs", headers=headers, json={
+        "message": "Build refunds", "work_mode": "build", "approval_mode": "accept_edits",
+    })
+    assert created.status_code == 202, created.text
+    [admitted] = (await db_client.get(f"{base}/coding/runs", headers=headers)).json()
+    assert admitted["status"] == "awaiting_approval"
+
+    # The real deployment rebuilds the API and worker settings on restart.
+    monkeypatch.setattr(db_client._transport.app.state.settings, "nova_kai_handoffs_enabled", False)
+    scripted = agent_script.say(tool_call("create_issue", type="task", title="Paused handoff", assignee="coding-agent"),
+                               "Handoffs are paused.")
+    paused = await db_client.post(f"{base}/agent/runs", headers=headers, json={
+        "message": "Assign a new task to Kai", "work_mode": "build", "approval_mode": "accept_edits",
+    })
+    assert paused.status_code == 202, paused.text
+    assert paused.json()["status"] == "completed"
+    assert not {"start_coding", "spawn_coding"} & set(scripted.tools_received[0])
+    assert [i["key"] for i in (await db_client.get(f"{base}/issues", headers=headers)).json()] == [issue["key"]]
+    assert [r["id"] for r in (await db_client.get(f"{base}/coding/runs", headers=headers)).json()] == [admitted["id"]]
+
+    # The admitted handoff still executes and completes. A direct request can
+    # still be linked to a conversation while the switch is off.
+    claude.edits = {"README.md": "# Refunds\n"}
+    agent_script.say("Reviewed.")
+    await _approve(db_client, base, admitted, headers)
+    completed = (await db_client.get(f"{base}/coding/runs/{admitted['id']}", headers=headers)).json()
+    assert completed["status"] == "pr_opened"
+    direct = await db_client.post(f"{base}/coding/sessions", headers=headers, json={
+        "note": "Check logging", "thread_id": created.json()["thread_id"],
+    })
+    assert direct.status_code == 201, direct.text
+    stopped = await db_client.post(f"{base}/coding/runs/{direct.json()['id']}/stop", headers=headers)
+    assert stopped.status_code == 200 and stopped.json()["status"] == "stopped"
