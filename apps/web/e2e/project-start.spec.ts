@@ -43,7 +43,7 @@ test("an idea needs only a working title and opens an editable Nova discussion w
   expect(agentRequests).toEqual([]);
   const slug = new URL(page.url()).pathname.split("/")[2]!;
   await page.goto(`/w/${slug}/p/IDEA/overview`);
-  await page.locator("#project-purpose").getByRole("button", { name: "Connect repository", exact: true }).click();
+  await page.locator("#project-purpose").getByRole("button", { name: "Link repo", exact: true }).click();
   const connection = page.getByRole("dialog", { name: "Connect repository", exact: true });
   await expect(connection).toBeVisible();
   await expect(page).toHaveURL(/\/p\/IDEA\/overview$/);

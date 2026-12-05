@@ -63,6 +63,18 @@ function refsOf(
   return { tasks, docs };
 }
 
+export function ProjectReplyAuthor({ name, role, color, working = false }: { name: string; role?: string; color?: string; working?: boolean }) {
+  return (
+    <div className="who project-reply-author">
+      <span className="project-reply-avatar" aria-hidden="true">
+        <Face c={color ?? "#57544E"} size={20} mood={working ? "working" : "idle"} />
+      </span>
+      <b>{name}</b>
+      {role && <span className="role">{role}</span>}
+    </div>
+  );
+}
+
 export function Message({
   m,
   projectId,
@@ -133,20 +145,24 @@ export function Message({
   return (
     <ChatTranscriptReply
       data-sender="assistant"
-      className="chat-msg dotrix-message"
-      avatar={<Face c={agent?.c ?? "#57544E"} size={24} mood="idle" />}
+      className={codeLayout ? "chat-msg dotrix-message project-reply" : "chat-msg dotrix-message"}
+      avatar={codeLayout ? undefined : <Face c={agent?.c ?? "#57544E"} size={24} mood="idle" />}
       author={
-        <div className="who">
-          <b>{agent?.name ?? agentName(m.by)}</b>
-          {agent && <span className="role">{agent.role}</span>}
-          {!codeLayout && <time>{ago(m.at)}</time>}
-          {tag && <span className="badge">{tag}</span>}
-          {!codeLayout && usage && (usage.mine || admin) ? (
-            <ContextUsage usage={usage} />
-          ) : !codeLayout && m.tokens && admin ? (
-            <span className="faint">{(m.tokens / 1000).toFixed(1)}k tokens</span>
-          ) : null}
-        </div>
+        codeLayout ? (
+          <ProjectReplyAuthor name={agent?.name ?? agentName(m.by)} role={agent?.role} color={agent?.c} />
+        ) : (
+          <div className="who">
+            <b>{agent?.name ?? agentName(m.by)}</b>
+            {agent && <span className="role">{agent.role}</span>}
+            <time>{ago(m.at)}</time>
+            {tag && <span className="badge">{tag}</span>}
+            {usage && (usage.mine || admin) ? (
+              <ContextUsage usage={usage} />
+            ) : m.tokens && admin ? (
+              <span className="faint">{(m.tokens / 1000).toFixed(1)}k tokens</span>
+            ) : null}
+          </div>
+        )
       }
       beforeBody={m.activity?.length ? <ChainOfThought steps={m.activity} /> : undefined}
       bubbleProps={{ className: codeLayout ? "md kt-markdown project-code-reply" : "md" }}

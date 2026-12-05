@@ -690,6 +690,13 @@
 .repo-search-results > .btn[aria-pressed="true"] {
   background: color-mix(in srgb, var(--acc) 12%, transparent);
 }
+.project-repo-button {
+  gap: 6px;
+  min-height: 28px;
+  padding-inline: 8px;
+}
 .project-repo-suggestion {
-  padding: 4px 0 8px;
+  display: flex;
+  align-items: center;
+  margin-block: 4px;
 }

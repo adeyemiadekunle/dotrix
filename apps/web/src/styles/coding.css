@@ -1350,3 +1350,15 @@
   border-radius: var(--r-full);
   padding-inline: 8px;
 }
+
+.project-code-chat .project-reply [data-slot="chat-message-header"] {
+  padding-inline: 0;
+}
+.project-code-chat .chat-msg .project-reply-author {
+  gap: 6px;
+  min-height: 20px;
+}
+.project-reply-avatar {
+  display: inline-flex;
+  flex: none;
+}

@@ -46,7 +46,7 @@ test("search GitHub repositories and require confirmation for a link in Project 
 
   const chat = `/w/${workspace.slug}/p/${key}/chat`;
   await page.goto(chat);
-  await page.getByRole("button", { name: "Connect repository", exact: true }).click();
+  await page.getByRole("button", { name: "Link repo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Connect repository", exact: true });
   await dialog.getByRole("searchbox", { name: "Search repositories" }).fill("already-connected");
   await expect(dialog.getByRole("status").filter({ hasText: "No matching repositories" })).toBeVisible();
@@ -55,8 +55,14 @@ test("search GitHub repositories and require confirmation for a link in Project 
   const message = page.getByLabel("Message", { exact: true });
   const link = repo.html_url + ".git";
   await message.fill(link);
-  const proposal = page.getByRole("button", { name: `Review connection to ${repo.full_name}`, exact: true });
+  const proposal = page.getByRole("button", { name: `Link repo: ${repo.full_name}`, exact: true });
   await expect(proposal).toBeVisible();
+  await expect(proposal).toHaveText("Link repo");
+  const headerAction = page.getByRole("button", { name: "Link repo", exact: true });
+  const draftButton = await proposal.boundingBox();
+  const headerButton = await headerAction.boundingBox();
+  expect(draftButton!.width).toBeLessThan(104);
+  expect(draftButton!.height).toBe(headerButton!.height);
   await proposal.click();
   await expect(dialog.getByRole("status").filter({ hasText: `Selected: ${repo.full_name}` })).toBeVisible();
   expect(writes).toEqual([]);

@@ -213,13 +213,13 @@ export function Project() {
             )}
             {openRepository && (
               <ActionButton
-                className="btn btn-secondary btn-sm"
+                className="btn btn-secondary btn-sm project-repo-button"
                 onClick={() => openRepository()}
-                data-tip={p.repo ? "Project repository" : "Connect repository"}
-                aria-label={p.repo ? "Project repository" : "Connect repository"}
+                data-tip={p.repo ? "Repo settings" : "Link repo"}
+                aria-label={p.repo ? "Repo settings" : "Link repo"}
               >
                 <Ic n="github" s={15} />
-                <span className="hide-m">{p.repo ? "Repository" : "Connect repository"}</span>
+                <span className="hide-m">{p.repo ? "Repo" : "Link repo"}</span>
               </ActionButton>
             )}
             <ActionButton className="ibtn ibtn-sm" onClick={() => editProject(p.id)} data-tip="Project settings" aria-label="Project settings">

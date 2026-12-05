@@ -62,6 +62,7 @@ import {
   Queue,
   Reasoning,
   RunFailure,
+  ProjectReplyAuthor,
   SessionHeader,
   Subagents,
   TraceList,
@@ -292,6 +293,17 @@ function PlanCard({ plan, latest, busy, onBuild }: { plan: Plan; latest: boolean
   );
 }
 
+function RepoConnectionHint({ name, onOpen }: { name: string; onOpen: () => void }) {
+  return (
+    <div className="project-repo-suggestion">
+      <ActionButton className="btn btn-secondary btn-sm project-repo-button" aria-label={`Link repo: ${name}`} title={name} onClick={onOpen}>
+        <Ic n="github" s={14} />
+        Link repo
+      </ActionButton>
+    </div>
+  );
+}
+
 export function ConversationComposer({
   placeholder,
   onSend,
@@ -389,14 +401,7 @@ export function ConversationComposer({
   return (
     <div className="dotrix-composer-wrap">
       {atPicker.menu}
-      {repoHint && (
-        <div className="project-repo-suggestion row">
-          <ActionButton className="btn btn-secondary btn-sm" onClick={() => onRepositoryLink?.(repoHint)}>
-            <Ic n="github" s={14} />
-            Review connection to {repoHint}
-          </ActionButton>
-        </div>
-      )}
+      {repoHint && <RepoConnectionHint name={repoHint} onOpen={() => onRepositoryLink?.(repoHint)} />}
       <ChatComposer
         onSubmit={() => {
           void send();
@@ -842,14 +847,7 @@ export function ConversationView({
                     codeLayout={singleProjectThread}
                     stream={r.id === last?.id && active ? stream : null}
                   />
-                  {sentRepoHint && r.id === lastUser?.id && (
-                    <div className="project-repo-suggestion row">
-                      <ActionButton className="btn btn-secondary btn-sm" onClick={() => onRepositoryLink?.(sentRepoHint)}>
-                        <Ic n="github" s={14} />
-                        Review connection to {sentRepoHint}
-                      </ActionButton>
-                    </div>
-                  )}
+                  {sentRepoHint && r.id === lastUser?.id && <RepoConnectionHint name={sentRepoHint} onOpen={() => onRepositoryLink?.(sentRepoHint)} />}
                   <SpecialistTasks tasks={delegated.filter((task) => task.parent_run_id === r.id)} scope={scope} />
                   {plans
                     .filter((pl) => pl.run_id === r.id)
@@ -870,9 +868,20 @@ export function ConversationView({
                 <ChatMessage
                   side="incoming"
                   bubble={false}
-                  className="chat-msg"
-                  author={agentName(agent)}
-                  avatar={<Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
+                  className={singleProjectThread ? "chat-msg project-reply" : "chat-msg"}
+                  author={
+                    singleProjectThread ? (
+                      <ProjectReplyAuthor
+                        name={agentName(agent)}
+                        role={agents.find((a) => a.handle === agent)?.role}
+                        color={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"}
+                        working
+                      />
+                    ) : (
+                      agentName(agent)
+                    )
+                  }
+                  avatar={singleProjectThread ? undefined : <Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
                 >
                   {stream.activity ? (
                     <Trace className="agent-trace" aria-live="polite">

@@ -39,6 +39,12 @@ test("project is the only place to start new work; old threads stay readable", a
   await expect(reply("What is our launch checklist?")).toBeVisible();
   await expect(page.locator(".project-code-chat .project-code-composer")).toBeVisible();
   await expect(page.locator(".project-code-reply").getByText("Test model reply: What is our launch checklist?")).toBeVisible();
+  const author = page.locator(".project-reply-author").first();
+  const icon = await author.locator(".project-reply-avatar").boundingBox();
+  const name = await author.getByText("Nova", { exact: true }).boundingBox();
+  expect(icon && name).not.toBeNull();
+  expect(Math.abs(icon!.y + icon!.height / 2 - name!.y - name!.height / 2)).toBeLessThanOrEqual(1);
+  expect(icon!.x + icon!.width).toBeLessThan(name!.x);
   await page.getByRole("combobox", { name: "Model", exact: true }).click();
   await expect(page.getByRole("option", { name: /rules/i })).toBeVisible();
   await page.keyboard.press("Escape");
