@@ -729,7 +729,6 @@ export function ConversationView({
             ))}
           {headerExtra}
           <span className="sp" />
-          {headerActions}
           {projectId && !readOnly && !singleProjectThread && (
             <ActionButton
               className="btn btn-xs btn-ghost"
@@ -766,6 +765,7 @@ export function ConversationView({
               })}
             </span>
           )}
+          {headerActions}
         </SessionHeader>
         <ChatLayout
           className={singleProjectThread ? "dotrix-chat-layout project-code-chat" : "dotrix-chat-layout"}

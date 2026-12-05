@@ -341,8 +341,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         {threadHistory}
         <span className="sp" />
         {newChat}
-        {inspectToggle}
         {threadAgents}
+        {inspectToggle}
       </div>
       {otherCodingSection}
       <div className="conv new-conversation project-code-chat">
@@ -380,8 +380,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       <div className="project-conv-top row" style={{ gap: 8 }}>
         {threadHistory}
         {newChat}
-        {inspectToggle}
         {threadAgents}
+        {inspectToggle}
       </div>
       <DemoConversation id={activeThreadId} embeddedInProject />
     </div>

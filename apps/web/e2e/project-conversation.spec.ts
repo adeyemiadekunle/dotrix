@@ -70,6 +70,14 @@ test("Project Chat stays in one place, with private history you can resume", asy
       }
       return results;
     });
+  const agentsButton = page.getByRole("button", { name: "Agents in this thread", exact: true });
+  const workButton = page.getByRole("button", { name: "Show work panel", exact: true });
+  const controls = await Promise.all([copyLink.boundingBox(), agentsButton.boundingBox(), workButton.boundingBox()]);
+  const [copyBox, agentsBox, workBox] = controls;
+  expect(controls.every(Boolean)).toBe(true);
+  expect(copyBox!.x + copyBox!.width).toBeLessThanOrEqual(agentsBox!.x);
+  expect(agentsBox!.x + agentsBox!.width).toBeLessThanOrEqual(workBox!.x);
+
   const beforeHover = await overflow();
   await copyLink.hover();
   await expect.poll(overflow).toEqual(beforeHover);
