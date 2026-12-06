@@ -178,8 +178,8 @@ Decided 2026-11-21: **the beta launches with Kai's runtime as the default engine
 | 0. Released fx 0.0.17 baseline | Done |
 | 1. Shared execution contract and saved-state compatibility | Done. Sessions saved by libfx 0.0.16 and every earlier fork build still read. |
 | 2. Provider capabilities and separate Chat and Code policies | Built. Live checks: NVIDIA only. Anthropic, OpenAI and Google on paid models are open. |
-| 3. Chat on the fork's libfx | Done: `@kunemi-group/kai@0.0.18-kai.2`, the default for compatible providers. |
-| 4. Cloud and local coding on the fork's fx | Done: `0.0.18-kai.2` is pinned in the coding image and is the default for compatible models. A paid turn in a Docker Cloud sandbox is open. |
+| 3. Chat on the fork's libfx | Done: `@kunemi-group/kai@0.0.19-kai.1`, the default for compatible providers (source pin + unit/runtime/cross-version journal checks; deployed verification separate). |
+| 4. Cloud and local coding on the fork's fx | Done: `0.0.19-kai.1` is pinned in the coding image and local CLI (`fx_bridge.py` / `bundled-tools.json`) and is the default for compatible models. Image rebuild and a paid turn in a Docker Cloud sandbox remain open. |
 | 5. Workers, skills, browser and background tasks | Done: worker profiles and limits, pinned skills, the Browser pane, background tasks, and helpers on every engine. |
 | 6. Kai by default; legacy engines retired | First half mostly done: fx is the default and the rollback switches exist. Paid checks, the comparison, the full journey and a live rollback rehearsal are open. The second half comes after the beta. |
 | 7. Kai branding and final names | After the beta |

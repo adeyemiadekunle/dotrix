@@ -18,8 +18,8 @@ import threading
 
 LIMIT = 24 * 1024 * 1024
 # The engine version native execution runs, as `--version` prints it. The Kai runtime's fx
-# reports its whole release (`0.0.18-kai.2`), so one Kai release can't stand in for another. fx_native reads this.
-KAI_FX_VERSION = '0.0.18-kai.2'
+# reports its whole release (`0.0.19-kai.1`), so one Kai release can't stand in for another. fx_native reads this.
+KAI_FX_VERSION = '0.0.19-kai.1'
 
 
 class _SocketChannel:
