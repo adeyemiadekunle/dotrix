@@ -13,6 +13,7 @@ Recording never fails a run: a write that doesn't work is logged and skipped.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 import uuid
@@ -44,15 +45,16 @@ ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.WAITING_CHILDREN)
 
 async def add_event(
     session: AsyncSession, run: AgentRun, kind: RunEventKind, data: dict[str, Any], *, attempt: int | None = None,
-) -> None:
+) -> int:
     """Add an event in the caller's transaction (its seq the run's next)."""
     seq = select(func.coalesce(func.max(AgentRunEvent.seq), 0) + 1).where(
         AgentRunEvent.run_id == run.id).scalar_subquery()
-    await session.execute(insert(AgentRunEvent).values(
+    result = await session.execute(insert(AgentRunEvent).values(
         id=uuid7(), workspace_id=run.workspace_id, run_id=run.id, seq=seq,
         attempt=run.lease_token if attempt is None else attempt, kind=kind, data=data,
         created_at=datetime.now(UTC),
-    ))
+    ).returning(AgentRunEvent.seq))
+    return result.scalar_one()
 
 
 class RunRecorder:
@@ -61,22 +63,24 @@ class RunRecorder:
     def __init__(self, session_factory: SessionFactory, workspace_id: uuid.UUID, run_id: uuid.UUID, attempt: int) -> None:
         self.session_factory, self.workspace_id, self.run_id, self.attempt = session_factory, workspace_id, run_id, attempt
 
-    async def write(self, kind: RunEventKind, data: dict[str, Any]) -> None:
+    async def write(self, kind: RunEventKind, data: dict[str, Any], *, tool: bool = False) -> int | None:
         for _ in range(3):  # a concurrent writer (a fenced-off attempt) may take the same seq
             try:
                 async with self.session_factory() as session:
-                    run = await session.scalar(select(AgentRun).where(
-                        AgentRun.workspace_id == self.workspace_id, AgentRun.id == self.run_id))
-                    if run is None:
-                        return
-                    await add_event(session, run, kind, data, attempt=self.attempt)
+                    query = select(AgentRun).where(
+                        AgentRun.workspace_id == self.workspace_id, AgentRun.id == self.run_id)
+                    run = await session.scalar(query.with_for_update() if tool else query)
+                    if run is None or (tool and run.lease_token != self.attempt):
+                        return None
+                    seq = await add_event(session, run, kind, data, attempt=self.attempt)
                     await session.commit()
-                    return
+                    return seq
             except IntegrityError:
                 continue
             except Exception:
                 logger.warning("agent run %s: couldn't record a %s event", self.run_id, kind, exc_info=True)
-                return
+                return None
+        return None
 
     async def prune(self) -> None:
         try:
@@ -131,6 +135,15 @@ class RecordingStream:
         if label and label != WRITING:  # live only: the reply itself is what's kept
             await self.flush()
             await self.recorder.write(RunEventKind.ACTIVITY, {"label": label})
+
+    async def tool_state(self, call_id: str, label: str, status: str) -> None:
+        data = {"tool_call_id": call_id, "label": label, "status": status}
+        seq = await self.recorder.write(RunEventKind.ACTIVITY, data, tool=True)
+        if seq is not None:
+            try:
+                await self.inner.tool(json.dumps({**data, "seq": seq}))
+            except Exception:
+                logger.warning("agent run %s: couldn't stream a saved tool event", self.recorder.run_id)
 
     async def flush(self) -> None:
         self._since = time.monotonic()
@@ -193,9 +206,22 @@ async def current_step(session: AsyncSession, run: AgentRun) -> tuple[int, str, 
         AgentRunEvent.workspace_id == run.workspace_id, AgentRunEvent.run_id == run.id, AgentRunEvent.seq >= start,
     ).order_by(AgentRunEvent.seq)))
     text = "".join(r.data.get("text", "") for r in rows if r.kind is RunEventKind.TEXT)
-    activity = next((r.data.get("label") for r in reversed(rows) if r.kind is RunEventKind.ACTIVITY), None)
+    activity = next((r.data.get("label") for r in reversed(rows) if r.kind is RunEventKind.ACTIVITY
+                     and "tool_call_id" not in r.data), None)
     thinking = "".join(r.data.get("text", "") for r in rows if r.kind is RunEventKind.THINKING)
     return (rows[-1].seq if rows else start), text, activity, thinking
+
+
+async def _tool_history(session: AsyncSession, run: AgentRun, *, through: int | None = None) -> list[str]:
+    query = select(AgentRunEvent).where(
+        AgentRunEvent.run_id == run.id, AgentRunEvent.workspace_id == run.workspace_id,
+        AgentRunEvent.kind == RunEventKind.ACTIVITY, AgentRunEvent.data["tool_call_id"].astext.is_not(None),
+    )
+    if through is not None:
+        query = query.where(AgentRunEvent.seq <= through)
+    rows = list(await session.scalars(query.order_by(AgentRunEvent.seq.desc()).limit(PAGE_MAX)))
+    latest = {row.data["tool_call_id"]: row for row in reversed(rows)}
+    return [json.dumps({**row.data, "seq": row.seq}) for row in latest.values()]
 
 
 async def follow_kept(
@@ -213,7 +239,10 @@ async def follow_kept(
             yield ("end", "")
             return
         seq, text, activity, thinking = await current_step(session, run)
+        tools = await _tool_history(session, run, through=seq)
     yield ("text", text)
+    for tool in tools:
+        yield ("tool", tool)
     if thinking:
         yield ("thinking_text", thinking)
     if activity:
@@ -239,7 +268,10 @@ async def follow_kept(
             elif row.kind is RunEventKind.THINKING:
                 yield ("thinking", row.data.get("text", ""))
             elif row.kind is RunEventKind.ACTIVITY:
-                yield ("activity", row.data.get("label", ""))
+                if "tool_call_id" in row.data:
+                    yield ("tool", json.dumps({**row.data, "seq": row.seq}))
+                else:
+                    yield ("activity", row.data.get("label", ""))
         if not active and not rows:
             break
         quiet = 0.0 if rows else quiet + poll_seconds
@@ -264,8 +296,18 @@ async def follow_run(
                 break  # no live stream here yet
             if event == "lost":
                 break
+            first_snapshot = not seen and event == "text"
             seen = True
             yield (event, data)
+            if first_snapshot:
+                # The live follower has subscribed. Anything it buffers during this read
+                # is reconciled against the saved event sequence by the client.
+                async with session_factory() as session:
+                    run = await session.scalar(select(AgentRun).where(
+                        AgentRun.workspace_id == workspace_id, AgentRun.id == run_id))
+                    tools = await _tool_history(session, run) if run is not None else []
+                for tool in tools:
+                    yield ("tool", tool)
         async with session_factory() as session:
             status = await session.scalar(select(AgentRun.status).where(
                 AgentRun.workspace_id == workspace_id, AgentRun.id == run_id))

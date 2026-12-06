@@ -101,6 +101,8 @@ def decide_e2e_response(request: dict[str, Any]) -> tuple[str, Any, Any] | tuple
     if lowered.startswith("suggest follow-ups:") and "suggest_next_prompts" in tools_known:
         topic = text.split(":", 1)[1].strip()[:90]
         return ("call", "suggest_next_prompts", {"prompts": [f"What is the next decision for {topic}?"]})
+    if lowered.startswith("read document:") and "read_file" in tools_known:
+        return ("call", "read_file", {"file_path": text.split(":", 1)[1].strip()})
     if lowered.startswith("create issue:"):
         title = text.split(":", 1)[1].strip() or "Untitled"
         return ("call", "create_issue", {"type": "task", "title": title, "priority": "medium"})

@@ -203,6 +203,29 @@ test("new replies preserve history reading until you jump to latest", async ({ p
   await expect(latest).toBeInViewport();
 });
 
+test("Nova’s document read becomes a saved tool activity row", async ({ page }) => {
+  const { workspace, key, project } = await signUpWithProject(page, "Read activity", "RDA");
+  const base = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
+  const saved = await page.request.put(`${base}/knowledge/files/requirements/launch.md`, {
+    headers: writes,
+    data: { content: "# Launch\nCheck the release checklist." },
+  });
+  expect(saved.ok()).toBe(true);
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Read document: /dotrix/requirements/launch.md");
+  await message.press("Enter");
+  const activity = page.getByRole("list", { name: "Tool activity" });
+  const read = activity.getByRole("listitem").filter({ hasText: "Read project document" });
+  await expect(read).toContainText("Completed");
+  await expect(read).toHaveCount(1);
+  const callId = await read.getAttribute("data-tool-call-id");
+  expect(callId).toMatch(/^[a-f0-9]{64}$/);
+  await page.reload();
+  await expect(read).toHaveAttribute("data-tool-call-id", callId!);
+  await expect(read).toContainText("Completed");
+});
+
 test("concurrent first messages share one project home", async ({ page }) => {
   const { workspace, project } = await signUpWithProject(page, "Concurrent project", "CON");
   const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;

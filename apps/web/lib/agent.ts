@@ -8,7 +8,7 @@ import { useEffect } from "react";
 import { toast } from "../src/ui/toast";
 
 import { ApiError, api, errorMessage, unwrap } from "./api";
-import { useEventStream, type StreamedReply } from "./runStream";
+import { mergeToolActivity, readToolActivity, useEventStream, type StreamedReply } from "./runStream";
 import { issueQueriesOf, type Scope } from "./issues";
 
 export type Run = Schemas["AgentRunRead"];
@@ -320,6 +320,7 @@ export function useRunStream(scope: Scope | undefined, runId: string, active: bo
       void queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ["coding-sessions", scope.workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ["specialist-tasks", runId] });
+      void queryClient.invalidateQueries({ queryKey: ["run-events", scope.workspaceId, runId] });
       void queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
       for (const queryKey of issueQueriesOf(scope)) void queryClient.invalidateQueries({ queryKey });
     },
@@ -338,7 +339,13 @@ export function useRunSteps(scope: Scope | undefined, runId: string, enabled: bo
       ),
     enabled: Boolean(scope) && enabled,
     select: (page) => ({
-      steps: page.events.filter((e) => e.kind === "activity").map((e) => String("label" in e.data ? e.data.label : "")),
+      tools: mergeToolActivity(
+        page.events.flatMap((event) => {
+          const row = event.kind === "activity" ? readToolActivity({ ...event.data, seq: event.seq }) : undefined;
+          return row ? [row] : [];
+        }),
+      ),
+      steps: page.events.filter((e) => e.kind === "activity" && !("tool_call_id" in e.data)).map((e) => String("label" in e.data ? e.data.label : "")),
       thinking: page.events
         .filter((e) => e.kind === "thinking")
         .map((e) => String("text" in e.data ? e.data.text : ""))

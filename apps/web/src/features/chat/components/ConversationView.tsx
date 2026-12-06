@@ -30,6 +30,7 @@ import {
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { useCrossStream, useCrossThread, useSendCross, useStopCross } from "@/lib/conversations";
 import type { Scope } from "@/lib/issues";
+import { mergeToolActivity, type ToolActivity, type ToolActivityStatus } from "@/lib/runStream";
 import { useConversationTasks, useReviewRuns } from "@/lib/team";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
@@ -180,7 +181,7 @@ function RunMessages({
           {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
           {!codeLayout && publication}
           {projectId && <RunApprovals run={run} scope={scope} show={dockApprovals ? "decided" : "all"} />}
-          {projectId && !stream && run.has_trace && <RunSteps scope={scope} runId={run.id} grouped={codeLayout} />}
+          {!codeLayout && projectId && !stream && run.has_trace && <RunSteps scope={scope} run={run} />}
           {!readOnly && limited && projectId && (
             <LimitNotice
               said={run.error ?? undefined}
@@ -220,11 +221,33 @@ function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
 }
 
 /** A reply's steps and what its model thought, kept after the run: loaded when first opened. */
-function RunSteps({ scope, runId, grouped }: { scope: Scope | undefined; runId: string; grouped: boolean }) {
+const TOOL_STATUS: Record<ToolActivityStatus, string> = {
+  running: "Running",
+  awaiting_approval: "Waiting for approval",
+  completed: "Completed",
+  rejected: "Rejected",
+  failed: "Failed",
+};
+
+function RunSteps({
+  scope,
+  run,
+  grouped = false,
+  recent = false,
+  stream = null,
+  liveTools = [],
+}: {
+  scope: Scope | undefined;
+  run: Run;
+  grouped?: boolean;
+  recent?: boolean;
+  stream?: RunStreamState | null;
+  liveTools?: ToolActivity[];
+}) {
   const [open, setOpen] = useState(false);
-  const steps = useRunSteps(scope, runId, open);
+  const steps = useRunSteps(scope, run.id, open || (recent && !stream && run.has_trace));
   const labels = steps.data?.steps.filter(Boolean) ?? [];
-  if (steps.data && !labels.length && !steps.data.thinking) return null;
+  const tools = grouped ? mergeToolActivity(steps.data?.tools ?? [], liveTools) : [];
   const activity = grouped
     ? labels
         .reduce<{ label: string; count: number }[]>((groups, label) => {
@@ -235,22 +258,51 @@ function RunSteps({ scope, runId, grouped }: { scope: Scope | undefined; runId: 
         }, [])
         .map(({ label, count }) => (count > 1 ? `${label} · ${count} times` : label))
     : labels;
+  const showDetails = !stream && run.has_trace && (labels.length || steps.data?.thinking || !steps.data || (!recent && tools.length));
   return (
-    <div className="agent-trace-steps">
-      <ChainOfThought
-        title={grouped ? "Activity" : "Steps"}
-        steps={activity}
-        thinking={steps.data?.thinking || undefined}
-        loading={steps.isLoading}
-        empty={steps.isError ? "Couldn’t load steps" : undefined}
-        onOpenChange={setOpen}
-      />
-      {open && steps.isError && (
-        <ActionButton className="btn btn-xs btn-ghost" onClick={() => void steps.refetch()}>
-          Retry loading steps
-        </ActionButton>
+    <>
+      {tools.length > 0 && (recent || open) && (
+        <Trace className="agent-trace" role="list" aria-label="Tool activity">
+          {tools.map((tool) => {
+            const interrupted = (tool.status === "running" || tool.status === "awaiting_approval") && ["failed", "cancelled", "blocked"].includes(run.status);
+            const status = interrupted ? "Interrupted" : TOOL_STATUS[tool.status];
+            return (
+              <TraceLine
+                key={tool.tool_call_id}
+                data-tool-call-id={tool.tool_call_id}
+                role="listitem"
+                status={!interrupted && tool.status === "running" ? "running" : undefined}
+              >
+                <TraceIcon>
+                  <Ic n={tool.status === "completed" ? "check" : tool.status === "failed" ? "warning-circle" : "list-checks"} />
+                </TraceIcon>
+                <TraceTitle>{tool.label}</TraceTitle>
+                <span className="faint" role="status">
+                  {status}
+                </span>
+              </TraceLine>
+            );
+          })}
+        </Trace>
       )}
-    </div>
+      {!!showDetails && (
+        <div className="agent-trace-steps">
+          <ChainOfThought
+            title={grouped ? "Activity" : "Steps"}
+            steps={activity}
+            thinking={steps.data?.thinking || undefined}
+            loading={steps.isLoading}
+            empty={steps.isError ? "Couldn’t load steps" : !recent && tools.length ? "Tool activity shown above" : undefined}
+            onOpenChange={setOpen}
+          />
+          {open && steps.isError && (
+            <ActionButton className="btn btn-xs btn-ghost" onClick={() => void steps.refetch()}>
+              Retry loading steps
+            </ActionButton>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -685,7 +737,8 @@ export function ConversationView({
   }, [pendingSpecialists, queryClient, ws]);
   const working = runs.find((run) => isActive(run) && run.status !== "waiting_dependency");
   const active = Boolean(working);
-  const ownStream = useRunStream(scope, working?.id ?? "", Boolean(projectId) && active);
+  const toolRunId = working?.id ?? last?.id;
+  const ownStream = useRunStream(scope, toolRunId ?? "", Boolean(projectId) && active);
   const crossStream = useCrossStream(ws, working?.id ?? "", !projectId && active);
   const stream = projectId ? ownStream : crossStream;
   const send = useSendMessage(scope);
@@ -987,6 +1040,16 @@ export function ConversationView({
                     stream={r.id === working?.id ? stream : null}
                     dockApprovals={dockApprovals}
                   />
+                  {singleProjectThread && (r.has_trace || (r.id === toolRunId && stream.tools.length > 0)) && (
+                    <RunSteps
+                      scope={scope}
+                      run={r}
+                      grouped
+                      recent={r.id === toolRunId}
+                      stream={r.id === working?.id ? stream : null}
+                      liveTools={r.id === toolRunId ? stream.tools : undefined}
+                    />
+                  )}
                   {sentRepoHint && r.id === lastUser?.id && <RepoConnectionHint name={sentRepoHint} onOpen={() => onRepositoryLink?.(sentRepoHint)} />}
                   <Subagents
                     tasks={delegated.filter((task) => task.parent_run_id === r.id)}

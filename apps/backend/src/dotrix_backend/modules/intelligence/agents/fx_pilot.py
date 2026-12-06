@@ -12,7 +12,7 @@ import json
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import and_, or_, select
 
@@ -58,6 +58,9 @@ from dotrix_engine.runtimes import (
 from dotrix_engine.runtimes.contracts import EventHandler
 from dotrix_engine.runtimes.fx import LIBFX_ARTIFACTS, libfx_version
 from dotrix_engine.work_modes import guide as work_mode_guide
+
+if TYPE_CHECKING:
+    from .fx_tools import ToolActivity
 
 from .board_tools import board_instructions
 from .chat_inputs import accepted, steering
@@ -440,6 +443,7 @@ async def _turn(
     mode_context: ModeContext | None = None, scripts: bool = False, script_calls: OnCall | None = None,
     extra_tools: list | None = None, result_sink: ResultSink | None = None,
     stage_sink: StageSink | None = None, checkpoints: bool = True,
+    tool_activity: ToolActivity | None = None,
     specialist_history_prefix: str | None = None, specialist_results: list[dict[str, Any]] | None = None,
     e2e_models: bool = False,
 ) -> TurnResult:
@@ -736,7 +740,12 @@ async def _turn(
             ChatSuggestions.model_json_schema(), idempotent=True, writes=False, execute_scoped=suggest_next_prompts,
         ))
 
-    config = AgentRuntimeConfig(handle, instructions, tuple(readable_failures(tool) for tool in tools))
+    tools = [readable_failures(tool) for tool in tools]
+    if tool_activity is not None:
+        from .fx_tools import observe_tool
+
+        tools = [observe_tool(tool, tool_activity) for tool in tools]
+    config = AgentRuntimeConfig(handle, instructions, tuple(tools))
     identity = RuntimeIdentity("fx", _DURABLE_VERSION if durable else _VERSION, fx_configuration_digest(
         config, model=connection.model, base_url=connection.digest_url or connection.base_url,
     ))

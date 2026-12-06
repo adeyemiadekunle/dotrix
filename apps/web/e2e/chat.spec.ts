@@ -121,6 +121,13 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await expect(box).toBeInViewport();
   await expect(change.getByText("Waiting for your decision")).toBeVisible();
   const projectChat = page.url();
+  const tool = page.getByRole("list", { name: "Tool activity" }).getByRole("listitem").filter({ hasText: "Create issue" });
+  await expect(tool).toContainText("Waiting for approval");
+  const callId = await tool.getAttribute("data-tool-call-id");
+  expect(callId).toMatch(/^[a-f0-9]{64}$/);
+  await page.reload();
+  await expect(tool).toContainText("Waiting for approval");
+  await expect(tool).toHaveAttribute("data-tool-call-id", callId!);
   await page.goto(`/w/${slugOf(page)}`);
   const notice = page.getByRole("region", { name: "Waiting for you" });
   await expect(notice.getByRole("button", { name: /Nova needs your approval.*Add dark mode/ })).toBeVisible();
@@ -136,6 +143,9 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await page.goto(projectChat);
   await expect(page.getByText("Create issue: Add dark mode", { exact: true })).toBeVisible();
   await expect(page.getByText("Waiting for your decision", { exact: true })).toHaveCount(0);
+  await expect(tool).toContainText("Completed");
+  await expect(tool).toHaveAttribute("data-tool-call-id", callId!);
+  await expect(tool).toHaveCount(1);
 
   // The run resumes in the background and creates the issue; the board shows it once it exists.
   await expect(async () => {
