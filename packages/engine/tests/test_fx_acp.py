@@ -373,11 +373,21 @@ async def test_fx_acp_live_steering_mid_turn(tmp_path: Path) -> None:
         api_key="sk-test",
         fx_bin=str(fake_fx),
     )
+    steer_timeouts: list[object] = []
+    orig_request = rt._request
+
+    async def spy_request(method: str, params: dict, *, timeout: float | None = 30.0) -> dict:
+        if method == "session/prompt" and (params.get("_meta") or {}).get("fx", {}).get("steer"):
+            steer_timeouts.append(timeout)
+        return await orig_request(method, params, timeout=timeout)
+
+    rt._request = spy_request  # type: ignore[method-assign]
     try:
         task = asyncio.create_task(rt.prompt("wait-steer"))
         await asyncio.sleep(0.05)
         steer_res = await rt.steer("Focus on security first")
         assert steer_res["_meta"]["fx"]["steering"] == "applied"
+        assert steer_timeouts == [None]
         out = await asyncio.wait_for(task, timeout=5)
         assert out.turn.text == "Steered: Focus on security first"
         assert out.turn.usage == {"inputTokens": 8, "outputTokens": 4}

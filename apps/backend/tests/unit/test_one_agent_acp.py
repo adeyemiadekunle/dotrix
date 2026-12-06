@@ -926,15 +926,18 @@ async def test_acp_slice2_tools_write_approval_receipt_and_steering(
     assert state["writes"] == []
 
     # 2. Approve & resume -> applies write_file once, persists published document ToolReceipt
+    # Mutate live code_context on resume to verify pinned per-run code_context stays stable across profile_digest
     approval.status = ApprovalStatus.APPROVED
     approval.decided_by_id = user_id
     res1_resume = await acp_host.run_fx_acp_turn(
         sessions, workspace_id=ws_id, run_id=run1_id, token=1, secrets=secrets, settings=settings,
         payload={"kind": "resume"}, tool_activity=tool_activity, approval_mode=ApprovalMode.MANUAL,
-        code_tools=[fake_code_read], code_context="Repo code context", web_tools=[fake_web_search],
+        code_tools=[fake_code_read], code_context="Repo code context MUTATED", web_tools=[fake_web_search],
         effective=effective,
     )
     assert res1_resume.text == "Document updated."
+    resumed_state = json.loads(secrets.decrypt(state["bindings"][-1].encrypted_context))
+    assert resumed_state["code_context"] == "Repo code context"
     assert state["writes"] == [("/roadmap.md", "# Roadmap\n")]
     assert len(state["calls"]) == 1
     call_row = state["calls"][0]
