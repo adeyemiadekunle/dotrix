@@ -9,6 +9,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ## [Unreleased]
 
+### Added
+- Workspace Memory in Project Overview: save or forget a private project correction, and see package-manager evidence tied to the connected repository’s current index.
+
 ### Changed
 - Upgraded the Kai CLI and ACP to 0.0.19-kai.1. Legacy libfx Chat stays on 0.0.18-kai.2 to preserve native steering, restart recovery, and provider error handling.
 - Open pending approvals from the notification bell without leaving Project Chat. A dismissible approval card also appears throughout the workspace. Inbox keeps the full history.

@@ -25,6 +25,7 @@ from dotrix_backend.modules.knowledge.search import models as _search  # noqa: F
 from dotrix_backend.modules.operations.admin import models as _admin  # noqa: F401
 from dotrix_backend.modules.operations.notifications import models as _notifications  # noqa: F401
 from dotrix_backend.modules.planning.issues import models as _issues  # noqa: F401
+from dotrix_backend.modules.workspace.projects import memory as _project_memory  # noqa: F401
 from dotrix_backend.modules.workspace.projects import models as _projects  # noqa: F401
 from dotrix_backend.modules.workspace.workspaces import models as _workspaces  # noqa: F401
 
