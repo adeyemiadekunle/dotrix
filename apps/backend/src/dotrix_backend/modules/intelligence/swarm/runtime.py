@@ -760,12 +760,32 @@ class SwarmRuntimeCoordinator:
                 row.updated_at = now
                 await session.commit()
 
+    async def reconcile_controls(self) -> None:
+        """Apply Stop and Kill persisted by an API or worker process with a separate registry."""
+        if self.swarm_id is None or self._stopped:
+            return
+        async with self.sessions() as session:
+            swarm = await session.get(SwarmSession, self.swarm_id)
+            stopped = swarm is None or swarm.status == "stopped"
+            killed = []
+            if not stopped and self._member_tasks:
+                members = await session.scalars(
+                    select(SwarmMember).where(SwarmMember.swarm_id == self.swarm_id)
+                )
+                killed = [member.name for member in members if member.state == "killed"]
+        if stopped:
+            await self.cancel_all()
+        else:
+            for name in killed:
+                await self.cancel_member(name)
+
     async def await_workers(self) -> None:
         while True:
             pending = [t for t in self._wake_tasks if not t.done()]
             if not pending:
                 return
-            await asyncio.gather(*pending, return_exceptions=True)
+            await asyncio.wait(pending, timeout=1)
+            await self.reconcile_controls()
 
     async def cancel_all(self, *, reason: str = "Stopped by user") -> None:
         self._stopped = True

@@ -489,7 +489,10 @@ for line in sys.stdin:
         await svc_agents.create_run(access, RunCreate(message="/swarm split work"))
 
 
-async def test_swarm_worker_tools_repo_exec_and_live_stop_kill_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("same_process", [True, False])
+async def test_swarm_worker_tools_repo_exec_and_live_stop_kill_cancellation(
+    monkeypatch: pytest.MonkeyPatch, same_process: bool
+) -> None:
     ws_id, proj_id, thread_id, user_id, run_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     state, sessions = _build_swarm_harness(ws_id=ws_id, proj_id=proj_id, thread_id=thread_id, user_id=user_id, run_id=run_id)
     secrets = Secrets(Fernet.generate_key().decode())
@@ -553,11 +556,16 @@ async def test_swarm_worker_tools_repo_exec_and_live_stop_kill_cancellation(monk
         await ctools["swarm_add"].execute({"name": "ui", "role_kind": "author", "brief": "UI", "owned_paths": ["apps/web"]})  # type: ignore[misc]
         await asyncio.wait_for(asyncio.gather(worker_started["api"].wait(), worker_started["ui"].wait()), timeout=2)
 
+        if not same_process:
+            coord.unregister()
+
         # Killing @api cancels its live task and blocks subsequent tool calls from its held handles.
         async with sessions() as s:
             svc = SwarmService(s)  # type: ignore[arg-type]
             killed = await svc.kill_member(ws_id, proj_id, thread_id, user_id, "api")
             assert killed.state == "killed"
+        await coord.reconcile_controls()
+        assert "api" not in coord._member_tasks
 
         with pytest.raises(RuntimeToolError, match="no longer active"):
             await captured_tools["api"]["board_post"].execute({"body": "late post"})  # type: ignore[misc]
@@ -571,7 +579,8 @@ async def test_swarm_worker_tools_repo_exec_and_live_stop_kill_cancellation(monk
         assert cancel_cmds_service.await_count >= 1
         with pytest.raises(RuntimeToolError, match="no longer active"):
             await captured_tools["ui"]["repo_exec"].execute({"command": "npm test"})  # type: ignore[misc]
-        await coord.await_workers()
+        await asyncio.wait_for(coord.await_workers(), timeout=2)
+        assert coord.cancel_event.is_set()
     finally:
         await coord.cancel_all(reason="cleanup")
         coord.unregister()

@@ -97,6 +97,10 @@ TAGS: list[dict[str, str]] = [
         "write pauses for a person to approve or reject it, unless an owner allowed that low-risk action.",
     },
     {
+        "name": "swarm",
+        "description": "Read the thread owner’s Swarm roster and message board, stop a Swarm, or terminate a worker.",
+    },
+    {
         "name": "activity",
         "description": "What people and agents did in a project, for everyone who can see it: issue "
         "changes, document versions, agent runs, and approval decisions.",
