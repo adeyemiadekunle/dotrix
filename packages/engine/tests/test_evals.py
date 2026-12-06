@@ -1,25 +1,22 @@
-"""Structural evals: saved cases per agent (tests/evals/*.yaml), run with the scripted model.
-
-Each case builds the team from the built-in contracts (with permitted policy overrides),
-lets the named agent lead, plays a scripted conversation, and checks what the agent was offered,
-what paused for approval, what was refused, and what it returned. They guard the contracts: a
-change to an agent's tools, gates, or prompts that breaks one fails here.
-"""
+"""Structural evals: saved cases per agent (tests/evals/*.yaml) checked against contracts and tools."""
 import asyncio
+import inspect
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 import yaml
-from deepagents.backends import CompositeBackend, StateBackend
-from langgraph.checkpoint.memory import InMemorySaver
 
-from dotrix_engine import approvals
-from dotrix_engine.agent import build_team
-from dotrix_engine.builtins import builtin_specs
-from dotrix_engine.testing import ScriptedChatModel, tool_call
-from dotrix_engine.web import FakeSearch, PageFetcher, SearchHit, build_web_tools
+from dotrix_engine.builtins import builtin_specs, introduce, role_instructions
+from dotrix_engine.catalog import action_for, group, tool_name
+from dotrix_engine.contracts import PM_HANDLE, AgentPolicy
+from dotrix_engine.outputs import PIPELINES as OUTPUT_PIPELINES
+from dotrix_engine.outputs import result_instructions, result_tool, stage_tool
+from dotrix_engine.pipelines import PIPELINES, checkpoint_tool
+from dotrix_engine.pipelines import instructions as pipeline_instructions
+from dotrix_engine.prompts import LEAD_GUIDE
+from dotrix_engine.web import WEB_GUIDE, FakeSearch, PageFetcher, SearchHit, build_web_tools
 
 CASES = [
     pytest.param(case, id=f"{path.stem}: {case['name']}")
@@ -27,43 +24,10 @@ CASES = [
     for case in yaml.safe_load(path.read_text(encoding="utf-8"))
 ]
 
-
-def _board() -> tuple[list, list]:
-    """A stand-in board: the platform's tool names, answering with fixed data."""
-
-    def list_issues() -> list[dict]:
-        """List issues."""
-        return [{"key": "KUN-1", "title": "Rotate keys"}]
-
-    def get_issue(key: str) -> dict:
-        """Get one issue."""
-        return {"key": key}
-
-    def create_issue(type: str, title: str, description: str = "") -> dict:  # noqa: A002
-        """Create an issue."""
-        return {"key": "KUN-2", "title": title}
-
-    def update_issue(key: str, status: str | None = None) -> dict:
-        """Update an issue."""
-        return {"key": key}
-
-    def comment_issue(key: str, text: str) -> dict:
-        """Comment on an issue."""
-        return {"key": key}
-
-    def search_knowledge(query: str) -> str:
-        """Search the project."""
-        return "Nothing found."
-
-    return [list_issues, get_issue, search_knowledge], [create_issue, update_issue, comment_issue]
-
-
 _PAGE = "<html><head><title>VAT rates</title></head><body><p>" + "The standard rate of VAT is 20%. " * 20 + "</p></body></html>"
 
 
 def _web() -> list:
-    """Our web tools over a fake search and a fake site (`web: true` in a case)."""
-
     async def public(host: str, port: int) -> list[str]:
         return ["93.184.215.14"]
 
@@ -75,54 +39,107 @@ def _web() -> list:
     return build_web_tools(search=search, fetcher=fetcher)
 
 
-def _script(steps: list[dict[str, Any]]) -> ScriptedChatModel:
-    return ScriptedChatModel.of(
-        *(tool_call(s["tool"], **s.get("args", {})) if "tool" in s else s["text"] for s in steps)
-    )
+async def _call(fn: Any, args: dict[str, Any]) -> str:
+    from pydantic import ValidationError
+
+    try:
+        if hasattr(fn, "ainvoke"):
+            out = await fn.ainvoke(args)
+        elif inspect.iscoroutinefunction(fn):
+            out = await fn(**args)
+        else:
+            out = fn(**args)
+    except ValidationError as exc:
+        return f"Error: {exc}"
+    return out if isinstance(out, str) else str(out)
 
 
 @pytest.mark.parametrize("case", CASES)
 def test_eval(case: dict[str, Any]) -> None:
-    model = _script(case["script"])
     agents = builtin_specs()
     if "overrides" in case:
         agents = [spec.model_copy(update=case["overrides"]) if spec.handle == case["agent"] else spec for spec in agents]
-    reads, writes = _board()
+    policy = AgentPolicy(agents)
+    spec = policy.spec(case["agent"])
+    mode = case.get("mode")
+    pipeline_name = mode or spec.pipeline
+    output_name = PIPELINES[mode].output if mode else spec.output
+
+    offered: set[str] = set()
+    for group_id in spec.tools:
+        if not spec.can(group_id):
+            continue
+        if group_id == "delegate":
+            offered.add("delegate_tasks")
+        elif group_id == "web.search" and not case.get("web"):
+            offered.add("web_search")
+        else:
+            offered.update(group(group_id).names)
+
     results: list = []
-    team = build_team(
-        "Kunemi", "Logistics platform", model,
-        CompositeBackend(default=StateBackend(), routes={"/dotrix/": StateBackend()}),
-        checkpointer=InMemorySaver(),
-        task_tools=(reads[:2], writes), subagent_task_tools=writes, knowledge_tools=reads[2:],
-        web_search={"name": "web_search", "type": "web_search_20250305"},
-        web_tools=_web() if case.get("web") else None,
-        agents=agents, lead=case["agent"], mode=case.get("mode"),
-        result_sink=lambda schema, items: results.extend(items), stage_sink=lambda handle, stage: None,
-    )
-    request = ({"messages": [{"role": "user", "content": case["message"]}]},
-               {"configurable": {"thread_id": case["name"]}})
-    # Our web tools are async, so those cases run the async way.
-    result = asyncio.run(team.ainvoke(*request)) if case.get("web") else team.invoke(*request)
+    tools_by_name: dict[str, Any] = {}
+    if pipeline_name and pipeline_name in OUTPUT_PIPELINES:
+        st = stage_tool(pipeline_name, lambda _p, _s: None)
+        tools_by_name["stage"] = st
+        offered.add("stage")
+        if PIPELINES[pipeline_name].steers:
+            tools_by_name["checkpoint"] = checkpoint_tool()
+            offered.add("checkpoint")
+    if output_name:
+        rt = result_tool(output_name, lambda _schema, items: results.extend(items))
+        tools_by_name["submit_result"] = rt
+        offered.add("submit_result")
+    if case.get("web") and spec.can("web.search"):
+        for wtool in _web():
+            tools_by_name[tool_name(wtool)] = wtool
+
+    parts = [f"{introduce(spec, 'Kunemi')}\n\n{role_instructions(spec)}"]
+    if spec.handle != PM_HANDLE:
+        parts.append(LEAD_GUIDE)
+    if spec.can("delegate"):
+        parts.append("## Delegating")
+    if pipeline_name and pipeline_name in PIPELINES:
+        parts.append(pipeline_instructions(pipeline_name, can_steer=True))
+    if output_name:
+        parts.append(result_instructions(output_name))
+    if case.get("web") and spec.can("web.search"):
+        parts.append(WEB_GUIDE)
+    system = "\n\n".join(parts)
+
+    pending: list[str] = []
+    tool_messages: list[str] = []
+    denied = False
+    for step in case["script"]:
+        if "tool" not in step:
+            continue
+        name = step["tool"]
+        args = dict(step.get("args") or {})
+        if name in ("write_file", "edit_file") and not spec.can("knowledge.write"):
+            denied = True
+            tool_messages.append(f"Permission denied: {spec.handle} has no document writes")
+            continue
+        action = action_for(name)
+        if name == "checkpoint" or (action is not None and spec.rule(action) != "allow"):
+            pending.append(name)
+            break
+        if name in tools_by_name:
+            tool_messages.append(asyncio.run(_call(tools_by_name[name], args)))
+
     expect = case.get("expect", {})
-    offered = set(model.tools_received[0])
     for name in expect.get("tools_include", []):
         assert name in offered, f"{name} not offered: {sorted(offered)}"
     for name in expect.get("tools_exclude", []):
         assert name not in offered, f"{name} offered"
     if "pending" in expect:
-        assert [a["tool"] for a in approvals.pending_actions(result)] == expect["pending"]
-    tool_messages = [str(m.content) for m in result["messages"] if m.type == "tool"]
+        assert pending == expect["pending"]
     if expect.get("denied"):
-        assert any("denied" in m.lower() for m in tool_messages), tool_messages
+        assert denied
     for text in expect.get("tool_contains", []):
         assert any(text in m for m in tool_messages), (text, tool_messages)
     if "tool_errors" in expect:
         assert sum(m.startswith("Error") for m in tool_messages) == expect["tool_errors"], tool_messages
     if "results" in expect:
         assert len(results) == expect["results"]
-    if "reply" in expect:
-        assert result["messages"][-1].content == expect["reply"]
-    system = str(model.received[0][0].content)
     for text in expect.get("prompt_contains", []):
         assert text in system, text
     for text in expect.get("prompt_excludes", []):

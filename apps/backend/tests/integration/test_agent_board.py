@@ -132,7 +132,11 @@ async def test_only_the_pm_edits_and_closes(project, db_client: AsyncClient, age
     issue = (await db_client.get(f"{base}/issues/KUN-1", headers=ada.headers)).json()
     assert issue["status"] == "done" and issue["priority"] == "medium"  # architecture's edit refused
     # Specialists aren't even given update_issue; the service refuses it too (see below).
-    assert any("update_issue is not a valid tool" in text for text in tool_results(model))
+    architect_toolsets = [
+        tools for prompt, tools in zip(model.received, model.tools_received, strict=True)
+        if any(msg.type == "system" and "You are Orion" in str(msg.content) for msg in prompt)
+    ]
+    assert architect_toolsets and all("update_issue" not in tools for tools in architect_toolsets)
     last = issue["log"][-1]
     assert last["author_agent"] == "project-manager" and last["body"] == "Reviewed and accepted"
 

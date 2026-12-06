@@ -273,13 +273,14 @@ async def test_only_reports_are_saved_as_notes(world, db_client: AsyncClient, ag
 
 async def test_the_end_to_end_model_researches_on_the_fake_web(world, db_client: AsyncClient, agent_script) -> None:
     """What the browser test drives: the rule-based model on the canned web."""
+    from dotrix_backend.modules.intelligence.agents.e2e_fx import decide_e2e_response
     from dotrix_backend.modules.intelligence.research.service import fake_web_research
-    from dotrix_engine.testing import RuleBasedChatModel
+    from dotrix_engine.testing import ScriptedModel
 
     ada, _, _, base = await world()
     runner = db_client._transport.app.state.runner  # type: ignore[attr-defined]
     runner.web = fake_web_research()
-    agent_script.model = RuleBasedChatModel()
+    agent_script.model = ScriptedModel(responder=decide_e2e_response)
     try:
         run = await _research(db_client, base, ada.headers, "research: uk vat rate")
     finally:

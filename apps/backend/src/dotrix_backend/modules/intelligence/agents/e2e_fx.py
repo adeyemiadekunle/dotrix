@@ -1,6 +1,6 @@
 """Deterministic local OpenAI-compatible SSE server for `e2e:` models on the Kai runtime (`fx`).
 
-Mirrors `RuleBasedChatModel` for Playwright end-to-end tests without LangChain dependencies so
+Provides deterministic replies for Playwright end-to-end tests so
 `DOTRIX_E2E_MODELS=true` exercises the real `fx` runtime across processes, approvals, and resumes.
 """
 from __future__ import annotations

@@ -23,6 +23,7 @@ from .pipelines import DEFAULTS as DEFAULT_PIPELINES
 from .pipelines import PIPELINES
 
 SPECIALISTS = (PRODUCT, ARCH, RESEARCH, REVIEWER, DOCS)
+DEFAULT_RUN_TOKEN_BUDGET = 250_000
 
 PM_INSTRUCTIONS = """Keep /dotrix/ (project.md, requirements/, architecture/, decisions/,
 research/, progress/, docs/) as the single source of truth. Ingested
@@ -169,6 +170,7 @@ def builtin_specs() -> list[AgentSpec]:
         issue_types=_issue_types(PM, _TOOLS[PM]),
         can_call=["*"],
         pipeline=DEFAULT_PIPELINES[PM],
+        budget_tokens=DEFAULT_RUN_TOKEN_BUDGET,
     )
     specialists = [
         AgentSpec(
@@ -183,6 +185,7 @@ def builtin_specs() -> list[AgentSpec]:
             can_call=[other for other in SPECIALISTS if other != role],
             pipeline=DEFAULT_PIPELINES[role],
             output=PIPELINES[DEFAULT_PIPELINES[role]].output,
+            budget_tokens=DEFAULT_RUN_TOKEN_BUDGET,
         )
         for role, (name, description, instructions) in _SPECIALIST_TEXT.items()
     ]

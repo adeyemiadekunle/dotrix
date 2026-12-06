@@ -6,8 +6,6 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from langchain.agents.middleware import AgentMiddleware
-from langchain_core.messages import HumanMessage
 from sqlalchemy import case, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
@@ -26,7 +24,6 @@ from .runtime_sessions import admit_runtime_run
 from .schemas import ChatInputCreate, ChatInputRead, RunCreate
 from .storage_backend import SessionFactory
 
-STEERING_MARK = "dotrix_chat_steering"
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
@@ -167,62 +164,20 @@ async def accepted(sessions: SessionFactory, workspace_id: uuid.UUID, run_id: uu
             await session.commit()
 
 
-class ChatSteering(AgentMiddleware):
-    def __init__(self, sessions, workspace_id, run_id, token):
-        self.sessions, self.workspace_id, self.run_id, self.token = sessions, workspace_id, run_id, token
-
-    async def abefore_model(self, state, runtime):
-        rows = await steering(self.sessions, self.workspace_id, self.run_id, self.token, state["messages"])
-        if rows:
-            return {"messages": [HumanMessage(content=text, id=str(key), additional_kwargs={STEERING_MARK: True}) for key, text in rows]}
-        return None
-
-
-async def finish_steering(session: AsyncSession, run: AgentRun, messages: Any = ()) -> None:
-    seen = {getattr(message, "id", None) for message in messages or ()}
+async def finish_steering(session: AsyncSession, run: AgentRun) -> None:
     for item in await session.scalars(select(ChatInput).where(
         ChatInput.workspace_id == run.workspace_id, ChatInput.run_id == run.id, ChatInput.kind == "steer",
         ChatInput.status.in_(("pending", "sending")),
     ).with_for_update()):
-        if str(item.id) in seen:
-            item.status = "accepted"
-            audit(session, item, "accepted")
-        elif messages is not None and run.status not in ACTIVE_STATUSES:
+        if run.status not in ACTIVE_STATUSES:
             item.status, item.error = "rejected", "The turn ended before delivery could be confirmed"
         item.updated_at = now()
 
 
-async def reconcile_failed_steering(session: AsyncSession, run: AgentRun, checkpointer: Any, *, graph: Any = None) -> None:
-    """A failed model call can already have checkpointed its steering message."""
-    pending = await session.scalar(select(ChatInput.id).where(
-        ChatInput.workspace_id == run.workspace_id, ChatInput.run_id == run.id,
-        ChatInput.kind == "steer", ChatInput.status.in_(("pending", "sending")),
-    ).limit(1))
-    if pending is None:
-        return
-    messages: Any = ()
-    if run.chat_runtime is ChatRuntime.DEEPAGENTS:
-        try:
-            config = {"configurable": {"thread_id": str(run.thread_id)}}
-            if graph is not None:
-                # The graph restores DeltaChannel history and pending writes;
-                # a raw checkpoint's channel_values can omit saved messages.
-                saved = await graph.aget_state(config)
-                messages = saved.values.get("messages", ())
-            else:
-                saved = await checkpointer.aget_tuple(config)
-                messages = () if saved is None else None
-        except Exception:
-            # Do not claim rejection when saved instructions might execute on
-            # continuation. The next attempt can reconcile their stable IDs.
-            logger.warning("Could not reconcile steering checkpoint for run %s", run.id, exc_info=True)
-            messages = None
-    await finish_steering(session, run, messages)
-
-
 def waits_for_continuation(run: AgentRun) -> bool:
-    # Both runtimes resume a turn: DeepAgents from its checkpoint, fx from its journal.
-    return run.status is RunStatus.FAILED and run.error_kind in ("model_limit", "interrupted")
+    # Only FX journals are resumable.
+    return (run.chat_runtime is ChatRuntime.FX and run.status is RunStatus.FAILED
+            and run.error_kind in ("model_limit", "interrupted"))
 
 
 async def deliver_queued(sessions: SessionFactory, runner: AgentRunner, *, workspace_id: uuid.UUID | None = None,
@@ -244,7 +199,7 @@ async def deliver_queued(sessions: SessionFactory, runner: AgentRunner, *, works
         query = select(ChatInput.id, ChatInput.workspace_id, ChatInput.project_id).where(
             ChatInput.kind == "queue", ChatInput.status == "pending",
             ~exists(select(AgentRun.id).where(*same_thread, AgentRun.status.in_(ACTIVE_STATUSES))),
-            or_(latest_status != RunStatus.FAILED, latest_runtime != ChatRuntime.DEEPAGENTS, latest_error.is_(None),
+            or_(latest_status != RunStatus.FAILED, latest_runtime != ChatRuntime.FX, latest_error.is_(None),
                 latest_error.not_in(("model_limit", "interrupted"))))
         if workspace_id is not None:
             query = query.where(ChatInput.workspace_id == workspace_id, ChatInput.thread_id == thread_id)

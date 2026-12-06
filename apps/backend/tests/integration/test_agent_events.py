@@ -154,15 +154,37 @@ async def test_tool_event_can_be_recorded_while_another_event_holds_the_run_key(
         assert seq is not None
 
 
+async def test_parallel_activity_writes_keep_every_label(
+    db_client: AsyncClient, signup, create_team, add_member, agent_script,
+) -> None:
+    ada, _, team, base = await _project(db_client, signup, create_team, add_member)
+    agent_script.say("Ready.")
+    response = await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={"message": "Hi"})
+    assert response.status_code == 202, response.text
+    run_id = uuid.UUID(response.json()["id"])
+    factory = _factory(db_client)
+    async with factory() as session:
+        await session.execute(update(AgentRun).where(AgentRun.id == run_id).values(status=RunStatus.RUNNING, lease_token=2))
+        await session.commit()
+    recorder = RunRecorder(factory, uuid.UUID(team["id"]), run_id, 2)
+    labels = [f"Parallel read {index}" for index in range(16)]
+    await asyncio.gather(*(recorder.write(RunEventKind.ACTIVITY, {"label": label}) for label in labels))
+
+    response = await db_client.get(f"{base}/agent/runs/{run_id}/events", headers=ada.headers)
+    assert response.status_code == 200, response.text
+    events = response.json()["events"]
+    assert sorted(event["data"]["label"] for event in events if event["kind"] == "activity") == sorted(labels)
+    assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+
+
 async def test_nova_s_thinking_is_kept_apart_from_its_reply(
     db_client: AsyncClient, signup, create_team, add_member, agent_script
 ) -> None:
-    from langchain_core.messages import AIMessage
+    from dotrix_engine.testing import assistant_message
 
     ada, _, _, base = await _project(db_client, signup, create_team, add_member)
     thought = "This isn't about the project: no documents to read, I'll answer directly."
-    agent_script.say(AIMessage(content=[{"type": "thinking", "thinking": thought, "signature": "s"},
-                                        {"type": "text", "text": "Paris."}]))
+    agent_script.say(assistant_message(content="Paris.", reasoning=thought))
     run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers,
                                 json={"message": "What is the capital of France?"})).json()
     assert run["status"] == "completed" and run["reply"] == "Paris.", run

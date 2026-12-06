@@ -1,11 +1,15 @@
 """Agents acting without approval: an owner's standing rule in the agent's contract, and every
 guard around it (the workspace pause, briefings, automations' own switch, the instructing
 person's rights, closing issues, folder access, the caps)."""
+import json
 import uuid
 
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
 
+from dotrix_backend.modules.intelligence.agents import fx_pilot
+from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
 from dotrix_backend.modules.intelligence.agents.unattended import Unattended, effective_specs
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine.contracts import AgentPolicy, AgentSpec
@@ -31,7 +35,7 @@ def world(db_client: AsyncClient, create_team, signup, add_member):
     """Ada owns a team with project KUN and Nova allowed to act unasked; Bob is an
     admin, Cat is a member."""
 
-    async def _make():
+    async def _make(autonomy=None):
         ada = await signup()
         bob = await signup(email="bob@example.com", name="Bob")
         cat = await signup(email="cat@example.com", name="Cat")
@@ -43,7 +47,7 @@ def world(db_client: AsyncClient, create_team, signup, add_member):
                                         headers=ada.headers)).json()
         nova = (await db_client.get(f"{ws}/agents/{NOVA}", headers=ada.headers)).json()
         fields = {k: nova[k] for k in NOVA_FIELDS}
-        saved = await db_client.put(f"{ws}/agents/{NOVA}", json={"agent": fields | {"autonomy": WRITER["autonomy"]}},
+        saved = await db_client.put(f"{ws}/agents/{NOVA}", json={"agent": fields | {"autonomy": WRITER["autonomy"] if autonomy is None else autonomy}},
                                     headers=ada.headers)
         assert saved.status_code == 200, saved.text
         return ada, bob, cat, ws, f"{ws}/projects/{project['id']}"
@@ -100,6 +104,41 @@ async def test_allowed_changes_go_through_recorded_as_the_owner_s_rule(
     assert write["approved_by_id"] == ada.id and write["details"]["rule"] == {
         "agent": NOVA, "action": "knowledge.write", "version": 1,
     }
+
+
+@pytest.mark.parametrize("legacy_binding", [False, True])
+async def test_unattended_guidance_does_not_change_an_approval_waits_binding(
+    world, db_client: AsyncClient, db_session, agent_script, monkeypatch, legacy_binding,
+):
+    # Nova can create issues without asking, but this document write still needs approval.
+    ada, _, _, _, base = await world({"issues.create": "allow"})
+    model = agent_script.say(
+        tool_call("write_file", file_path="/dotrix/progress/review.md", content="# Review\n"), "Done.",
+    )
+    marker = "What you may change without asking"
+    context = db_client._transport.app.state
+    run_query = select(AgentRuntimeBinding)
+    with monkeypatch.context() as before:
+        if legacy_binding:
+            before.setattr(fx_pilot, "_unattended_guidance", lambda _spec: "")
+        run = await _ask(db_client, base, ada.headers, "Write the review")
+        assert run["status"] == "awaiting_approval", run
+    [approval] = run["approvals"]
+    assert (marker in str(model.received[0][0].content)) is not legacy_binding
+    run_query = run_query.where(AgentRuntimeBinding.run_id == uuid.UUID(run["id"]))
+    binding = (await db_session.execute(run_query)).scalar_one()
+    before_digest = binding.config_digest
+    snapshot = json.loads(context.secrets.decrypt(binding.encrypted_context))
+    assert ("unattended_guidance" in snapshot) is not legacy_binding
+    await db_session.rollback()
+
+    res = await db_client.post(f"{base}/agent/runs/{run['id']}/decisions", headers=ada.headers,
+                               json={"decisions": [{"approval_id": approval["id"], "decision": "approve"}]})
+    assert res.status_code == 200 and res.json()["status"] == "completed", res.text
+    binding = (await db_session.execute(run_query)).scalar_one()
+    assert binding.config_digest == before_digest
+    history = await db_client.get(f"{base}/knowledge/files/progress/review.md/versions", headers=ada.headers)
+    assert history.status_code == 200 and len(history.json()) == 1, history.text
 
 
 async def test_paused_workspace_and_a_member_s_request_wait_for_approval(

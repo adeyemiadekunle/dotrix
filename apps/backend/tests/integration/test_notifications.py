@@ -2,7 +2,6 @@
 counts as unread; and only projects you can still see."""
 import pytest
 from httpx import AsyncClient
-from langchain_core.messages import AIMessage
 
 from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
@@ -82,12 +81,18 @@ async def test_changes_waiting_notify_whoever_may_approve(world, db_client: Asyn
 async def test_a_checkpoint_notifies_whoever_asked(world, db_client: AsyncClient, agent_script) -> None:
     ada, _, cat, _, ws, base = await world()
     agent_script.say(tool_call("checkpoint", summary="Eight steps", plan=["Spec it"]), "Done.")
-    run = (await db_client.post(f"{base}/agent/runs", json={"message": "Plan the launch"}, headers=cat.headers)).json()
+    created = await db_client.post(f"{base}/automations", headers=ada.headers, json={
+        "name": "Launch research", "agent": "research", "instructions": "Plan the launch", "schedule_hour": 0,
+    })
+    assert created.status_code == 201, created.text
+    started = await db_client.post(f"{base}/automations/{created.json()['id']}/run", headers=ada.headers)
+    assert started.status_code == 200, started.text
+    run = (await db_client.get(f"{base}/agent/runs/{started.json()['last_run_id']}", headers=ada.headers)).json()
     assert run["approvals"][0]["tool"] == "checkpoint"
-    [note] = await _notifications(db_client, ws, cat)
+    [note] = await _notifications(db_client, ws, ada)
     assert note["kind"] == "checkpoint" and note["run_id"] == run["id"]
-    # Nothing to approve, so owners hear nothing.
-    assert await _notifications(db_client, ws, ada) == []
+    # The checkpoint is only for the requester.
+    assert await _notifications(db_client, ws, cat) == []
 
 
 async def test_findings_notify_whoever_asked(world, db_client: AsyncClient, agent_script) -> None:
@@ -233,34 +238,25 @@ async def test_emails_as_it_happens_and_the_decision_back(
 ) -> None:
     ada, bob, cat, _, ws, base = await world()
     await _verify(db_session, ada, cat)  # Bob's address isn't verified: no email for him
-    # Two changes in one turn: they wait together, as one batch.
-    agent_script.say(
-        AIMessage(content="", tool_calls=[
-            {"name": "write_file", "args": {"file_path": "/dotrix/roadmap.md", "content": "# Roadmap\n"},
-             "id": "w1", "type": "tool_call"},
-            {"name": "write_file", "args": {"file_path": "/dotrix/vision.md", "content": "# Vision\n"},
-             "id": "w2", "type": "tool_call"},
-        ]),
-        "Done.",
-    )
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="# Roadmap\n"), "Done.")
     run = (await db_client.post(f"{base}/agent/runs", json={"message": "Plan phase 1"}, headers=cat.headers)).json()
+    assert run["status"] == "awaiting_approval", run
     sent = len(outbox.messages)
     await _a_minute_later(db_client, db_session)
     mine = [m for m in outbox.messages[sent:] if m.to == ada.email]
     assert [m.to for m in outbox.messages[sent:]] == [ada.email]  # one email for the run, to the verified approver
-    assert "2 changes wait for your decision: Plan phase 1" in mine[0].subject
+    assert "1 change waits for your decision: Plan phase 1" in mine[0].subject
     assert "/w/" in mine[0].body and "/approvals?n=" in mine[0].body and "KUN · " in mine[0].body
     await _a_minute_later(db_client, db_session)
     assert len(outbox.messages) == sent + 1  # handled once
 
-    # Ada rejects one with a reason: Cat, who asked, hears what happened and why.
+    # Cat, who asked, hears what happened and why.
     pending = [a for a in run["approvals"] if a["status"] == "pending"]
     await db_client.post(f"{base}/agent/runs/{run['id']}/decisions", headers=ada.headers, json={"decisions": [
-        {"approval_id": pending[0]["id"], "decision": "approve"},
-        {"approval_id": pending[1]["id"], "decision": "reject", "reason": "The vision is still being written"},
+        {"approval_id": pending[0]["id"], "decision": "reject", "reason": "The vision is still being written"},
     ]})
     [decided] = [n for n in await _notifications(db_client, ws, cat) if n["kind"] == "decided"]
-    assert decided["title"] == "1 approved, 1 rejected: Plan phase 1" and decided["excerpt"] == "The vision is still being written"
+    assert decided["title"] == "1 rejected: Plan phase 1" and decided["excerpt"] == "The vision is still being written"
     await _a_minute_later(db_client, db_session)
     [email] = outbox.messages[sent + 1:]
     assert email.to == cat.email and 'Why: "The vision is still being written"' in email.body

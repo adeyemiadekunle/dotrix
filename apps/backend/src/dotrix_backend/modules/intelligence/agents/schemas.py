@@ -42,7 +42,7 @@ class RunCreate(BaseModel):
     )
     chat_runtime: ChatRuntime | None = Field(
         default=None,
-        description="For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. "
+        description="New project conversations use `fx`. Historical `deepagents` conversations are read-only. "
         "A conversation keeps its runtime; omit on follow-up.",
     )
     work_mode: WorkMode | None = Field(

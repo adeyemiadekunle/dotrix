@@ -106,7 +106,7 @@ async def test_set_a_first_password(db_client: AsyncClient, signup, db_session) 
     ada = await signup()
     user = await db_session.get(User, __import__("uuid").UUID(ada.id))
     user.password_hash = None  # as if she'd signed up with GitHub or an email link
-    await db_session.flush()
+    await db_session.commit()  # the HTTP request uses a separate database session
     res = await db_client.put("/v1/me/password", json={"new_password": "my first password"}, headers=ada.headers)
     assert res.status_code == 200, res.text
     methods = (await db_client.get("/v1/me/sign-in-methods", headers=ada.headers)).json()
