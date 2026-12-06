@@ -53,7 +53,7 @@ from dotrix_execution import (
     validate_scratch_path,
 )
 
-from .acp_subagents import cancel_run_subagents
+from .acp_subagents import cancel_run_subagents, reconcile_subagent_approvals
 from .defaults import default_model
 from .events import add_event, events_after, has_kept_trace
 from .llm import ModelNotAvailable
@@ -758,6 +758,18 @@ class AgentService:
                 details={"tool": approval.tool, "run_id": str(run.id), "reason": decision.reason},
             )
         run.status, run.updated_at = RunStatus.QUEUED, now
+        rejected_outcomes = {
+            a.id: ("rejected", a.reason or "Rejected by user")
+            for a in pending
+            if a.status is ApprovalStatus.REJECTED
+        }
+        if rejected_outcomes:
+            await reconcile_subagent_approvals(
+                self.session,
+                run.workspace_id,
+                run_id=run.id,
+                approval_outcomes=rejected_outcomes,
+            )
         decided = [a for a in changes if a.status in (ApprovalStatus.APPROVED, ApprovalStatus.REJECTED)]
         if decided and run.requested_by_id is not None:
             rejected = [a for a in decided if a.status is ApprovalStatus.REJECTED]

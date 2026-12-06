@@ -35,6 +35,8 @@ from dotrix_backend.modules.intelligence.agents.acp_subagents import (
     MAX_ACP_SUBAGENTS,
     AcpSubagentCoordinator,
     SubagentRefused,
+    bind_child_tool,
+    reconcile_subagent_approvals,
 )
 from dotrix_backend.modules.intelligence.agents.delegation import (
     DelegationRefused,
@@ -70,7 +72,7 @@ from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolE
 
 
 def _write_fake_fx_subagents(tmp_path: Path) -> Path:
-    """Fake fx ACP CLI checking parent (`max_subagents=5`, `subagent='ask'`) and child (`max_subagents=0`)."""
+    """Fake fx ACP CLI checking native bypass disabled on parent (`max_subagents=0`) and real child tool execution."""
     body = f"""#!{sys.executable}
 import json, os, pathlib, sys, urllib.request
 
@@ -132,6 +134,16 @@ for line in sys.stdin:
             assert settings["max_subagents"] == 0, settings
             assert settings["permission"]["subagent"] == "deny", settings
             assert "run_subagent" not in names
+            read_res = mcp_req(
+                "tools/call",
+                {{
+                    "name": "read_file",
+                    "arguments": {{"file_path": "/dotrix/README.md"}},
+                    "_meta": {{"executionId": "exec-child-read"}},
+                }},
+            )
+            assert read_res["result"]["isError"] is False, read_res
+            assert "# Subagent read ok" in read_res["result"]["content"][0]["text"], read_res
             send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "Child clean report"}}}}}}}})
             send({{"id": rpc_id, "result": {{"stopReason": "end_turn", "usage": {{"inputTokens": 40, "outputTokens": 15}}}}}})
         elif "Primary disabled gate" in text:
@@ -141,8 +153,9 @@ for line in sys.stdin:
             send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "Subagents disabled"}}}}}}}})
             send({{"id": rpc_id, "result": {{"stopReason": "end_turn"}}}})
         elif "Primary real child" in text:
-            assert settings["max_subagents"] == 5
-            assert settings["permission"]["subagent"] == "ask"
+            # Native FX `subagent` tool MUST be denied on parent so only Dotrix MCP `run_subagent` works.
+            assert settings["max_subagents"] == 0
+            assert settings["permission"]["subagent"] == "deny"
             assert {{"run_subagent", "subagent_status", "cancel_subagent"}} <= names
             sub = mcp_req(
                 "tools/call",
@@ -234,6 +247,12 @@ def _build_subagent_harness():
                     and (thread_id is None or s.thread_id == thread_id)
                     and (parent_id is None or s.parent_run_id == parent_id)
                 )
+            if "FROM acp_subagents" in sql:
+                params = stmt.compile().params
+                for v in params.values():
+                    if isinstance(v, uuid.UUID) and v in state["subagents"]:
+                        return state["subagents"][v]
+                return None
             if "FROM agent_approvals" in sql:
                 return next(
                     (a for a in reversed(state["approvals"]) if a.status is ApprovalStatus.PENDING),
@@ -243,7 +262,17 @@ def _build_subagent_harness():
                 bindings = state["bindings"]
                 if "JOIN agent_runs" in sql:
                     return bindings[-1] if bindings else None
-                return next((b for b in bindings if b.run_id == state["current_run_id"]), None)
+                params = stmt.compile().params
+                sid = next((v for k, v in params.items() if "session_id" in k), None)
+                rid = next((v for k, v in params.items() if "run_id" in k), None) or state["current_run_id"]
+                return next(
+                    (
+                        b
+                        for b in bindings
+                        if (rid is None or b.run_id == rid) and (sid is None or b.session_id == sid)
+                    ),
+                    None,
+                )
             if "FROM agent_runtime_calls" in sql:
                 return next((c for c in state["calls"] if c.run_id == state["current_run_id"]), None)
             if "FROM agent_runs" in sql:
@@ -261,6 +290,13 @@ def _build_subagent_harness():
             if "FROM acp_subagents" in sql:
                 params = stmt.compile().params
                 statuses = next((tuple(v) for v in params.values() if isinstance(v, (list, tuple))), None)
+                if statuses is None:
+                    single_status = next(
+                        (v for k, v in params.items() if "status" in k and isinstance(v, str)),
+                        None,
+                    )
+                    if single_status is not None:
+                        statuses = (single_status,)
                 parent_id = next((v for k, v in params.items() if "parent_run_id" in k), None)
                 rows = [
                     s
@@ -448,6 +484,7 @@ async def test_slice4_fx_acp_subagent_flag_gate_and_real_child_no_nesting(
     monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", fake_admit)
     monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.repo_executor.connected_repo_for_project", AsyncMock(return_value=None))
     monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.MembershipRepository.get", AsyncMock(return_value=member))
     monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
     monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
     monkeypatch.setattr(acp_host.ProjectRepository, "get", AsyncMock(return_value=project))
@@ -456,6 +493,18 @@ async def test_slice4_fx_acp_subagent_flag_gate_and_real_child_no_nesting(
     monkeypatch.setattr(acp_host, "project_rules", AsyncMock(return_value={"base": "", PM_HANDLE: ""}))
     monkeypatch.setattr(acp_host, "build_context_pack", AsyncMock(return_value=""))
     monkeypatch.setattr(acp_host, "_connection", lambda *_a, **_kw: SimpleNamespace(model="gpt-5.5", base_url="https://api.openai.com/v1", api_key="sk-test"))
+
+    from dataclasses import dataclass
+
+    @dataclass
+    class _FakeDocRead:
+        content: str | None = "# Subagent read ok"
+        error: str | None = None
+
+    monkeypatch.setattr(
+        "dotrix_backend.modules.intelligence.agents.storage_backend.PlatformKnowledgeBackend.aread",
+        AsyncMock(return_value=_FakeDocRead()),
+    )
 
     # 1. Subagent flag OFF -> run_subagent omitted, settings.max_subagents=0, subagent='deny'.
     r_off = AgentRun(
@@ -705,3 +754,263 @@ async def test_slice4_cap_queue_reconnect_writes_budget_and_stop(monkeypatch: py
     assert app.status is ApprovalStatus.REJECTED
     assert wait_row.status == "cancelled"
     assert all(r.status == "cancelled" for r in state["subagents"].values())
+
+
+async def test_slice4_pr438_child_auth_native_gate_and_approval_slot_release(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from dotrix_backend.core.errors import Forbidden
+    from dotrix_backend.modules.intelligence.agents.runtime_tools import (
+        RuntimeRunScope,
+        _authorize_read,
+    )
+    from dotrix_engine.runtimes import RuntimeHandoff
+
+    ws_id, proj_id, thread_id, user_id, run_id = (
+        uuid.uuid4(),
+        uuid.uuid4(),
+        uuid.uuid4(),
+        uuid.uuid4(),
+        uuid.uuid4(),
+    )
+    now = datetime.now(UTC)
+    state, _, sessions = _build_subagent_harness()
+    ws = Workspace(id=ws_id, slug="p", name="Personal", kind=WorkspaceKind.PERSONAL, created_at=now)
+    member = Membership(id=uuid.uuid4(), workspace_id=ws_id, user_id=user_id, role=Role.OWNER, created_at=now)
+    member.workspace = ws
+    project = SimpleNamespace(id=proj_id, workspace_id=ws_id, key="REL", name="Release", model="openai:gpt-5.5")
+    state["membership"] = member
+
+    parent = AgentRun(
+        id=run_id,
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        kind=RunKind.CHAT,
+        status=RunStatus.RUNNING,
+        message="Write files",
+        requested_by_id=user_id,
+        work_mode=WorkMode.BUILD,
+        approval_mode="manual",
+        conversation_model="openai:gpt-5.5",
+        chat_runtime=ChatRuntime.FX_ACP,
+        model="openai:gpt-5.5",
+        source="chat",
+        orchestration=False,
+        continue_at_reset=False,
+        input_tokens=0,
+        output_tokens=0,
+        cached_input_tokens=0,
+        model_calls=0,
+        usage={},
+        created_at=now,
+        updated_at=now,
+        lease_token=1,
+        lease_expires_at=now + timedelta(minutes=5),
+    )
+    state["runs"][run_id] = parent
+    state["current_run_id"] = run_id
+    state["bindings"].append(
+        AgentRuntimeBinding(
+            id=uuid.uuid4(),
+            workspace_id=ws_id,
+            run_id=run_id,
+            runtime="fx_acp",
+            runtime_version="1",
+            config_digest="0" * 64,
+            session_id=f"acp-{run_id}",
+            created_at=now,
+        )
+    )
+
+    async def fake_admit(_s, _w, rid, _t, **_kw):
+        return state["runs"][rid]
+
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.ProjectRepository.get", AsyncMock(return_value=project))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr(
+        "dotrix_backend.modules.intelligence.agents.runtime_tools.AgentDefinitionRepository.resolve",
+        AsyncMock(return_value=[SimpleNamespace(spec=builtin(PM_HANDLE))]),
+    )
+
+    # 1. Native subagent gate always fails closed so unmanaged FX helpers cannot bypass coordinator.
+    settings = Settings(env="development", jwt_secret="x" * 32, one_agent_subagents_enabled=True, one_agent_max_subagents=1)
+    conn = SimpleNamespace(model="gpt-5.5", base_url="https://api.openai.com/v1", api_key="sk-test")
+
+    sub_row = AcpSubagent(
+        id=uuid.uuid4(),
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        parent_run_id=run_id,
+        owner_user_id=user_id,
+        label="reader",
+        brief="read",
+        mode="read_only",
+        status="running",
+        stop_requested=False,
+        created_at=now,
+        started_at=now,
+    )
+    state["subagents"][sub_row.id] = sub_row
+    child_scope = RuntimeRunScope(
+        workspace_id=ws_id,
+        project_id=proj_id,
+        run_id=run_id,
+        requested_by_id=user_id,
+        agent=PM_HANDLE,
+        lease_token=1,
+        session_id=f"acp-sub-{sub_row.id}",
+        subagent_id=sub_row.id,
+    )
+    await _authorize_read(
+        sessions,
+        child_scope,
+        RuntimeToolContext(session_id=f"acp-sub-{sub_row.id}", execution_id="e1"),
+        "knowledge.read",
+    )
+    with pytest.raises(Forbidden):
+        await _authorize_read(
+            sessions,
+            child_scope,
+            RuntimeToolContext(session_id=f"acp-{run_id}", execution_id="e1"),
+            "knowledge.read",
+        )
+    sub_row.stop_requested = True
+    with pytest.raises(Forbidden, match="no longer active"):
+        await _authorize_read(
+            sessions,
+            child_scope,
+            RuntimeToolContext(session_id=f"acp-sub-{sub_row.id}", execution_id="e1"),
+            "knowledge.read",
+        )
+
+    # bind_child_tool enforces child session ID and namespaces execution_id per subagent.
+    seen_exec_ids: list[str | None] = []
+
+    async def raw_tool(_args: dict[str, Any], ctx: RuntimeToolContext) -> str:
+        seen_exec_ids.append(ctx.execution_id)
+        return "ok"
+
+    bound = bind_child_tool(
+        RuntimeTool(name="scratch_patch", description="p", input_schema={"type": "object"}, execute_scoped=raw_tool, writes=True),
+        expected_session_id=f"acp-sub-{sub_row.id}",
+        subagent_id=sub_row.id,
+        authorize_child=AsyncMock(),
+    )
+    assert await bound.execute_scoped({}, RuntimeToolContext(session_id=f"acp-sub-{sub_row.id}", execution_id="exec-7")) == "ok"
+    assert seen_exec_ids == [f"sub:{sub_row.id}:exec-7"]
+    with pytest.raises(Forbidden, match="not bound to the subagent"):
+        await bound.execute_scoped({}, RuntimeToolContext(session_id=f"acp-{run_id}", execution_id="exec-7"))
+
+    # 2. Approval slot release: awaiting_approval occupies cap=1 until linked approval is decided, then unblocks queued helpers.
+    state["subagents"].clear()
+    approval_row = AgentApproval(
+        id=uuid.uuid4(),
+        workspace_id=ws_id,
+        run_id=run_id,
+        project_id=proj_id,
+        position=1,
+        interrupt_id="fx:sub-patch-1",
+        activity_id="sub-patch-1",
+        tool="repo_patch",
+        args={"path": "a.py"},
+        target="a.py",
+        status=ApprovalStatus.PENDING,
+        created_at=now,
+    )
+    state["approvals"].append(approval_row)
+
+    async def approval_child(sub: AcpSubagent, _tools: tuple[RuntimeTool, ...], _handle: Any) -> TurnResult:
+        if sub.label == "first-write":
+            return TurnResult(text="Waiting for approval", stop_reason="handoff", handoff=RuntimeHandoff())
+        return TurnResult(text="Second completed", stop_reason="end_turn")
+
+    coord = AcpSubagentCoordinator(
+        sessions,
+        settings=settings,
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        owner_user_id=user_id,
+        run_id=run_id,
+        token=1,
+        selected_model="openai:gpt-5.5",
+        connection=conn,
+        work_mode=WorkMode.BUILD,
+        max_subagents=1,
+        poll_interval=0.01,
+        run_child_fn=approval_child,
+    )
+    assert await coord.gate_native_subagent({"rawInput": {"action": "spawn"}}) is False
+
+    res1 = await coord.run_helper(label="first-write", brief="edit a", mode="write", write_paths=["a.py"])
+    assert res1["status"] == "awaiting_approval"
+    assert res1["approval_id"] == str(approval_row.id)
+
+    t2 = asyncio.create_task(coord.run_helper(label="second-after-decision", brief="edit b", mode="write", write_paths=["b.py"]))
+    await asyncio.sleep(0.06)
+    second_row = next(r for r in state["subagents"].values() if r.label == "second-after-decision")
+    assert second_row.status == "queued"
+
+    # Decide approval -> reconcile_subagent_approvals (called directly & in _wait_for_slot) releases slot -> 2nd helper runs!
+    approval_row.status = ApprovalStatus.REJECTED
+    approval_row.reason = "No thanks"
+    async with sessions() as s:
+        assert await reconcile_subagent_approvals(
+            s,
+            ws_id,
+            run_id=run_id,
+            approval_outcomes={approval_row.id: ("rejected", "No thanks")},
+        ) == 1
+        await s.commit()
+
+    res2 = await asyncio.wait_for(t2, timeout=2.0)
+    assert res2["status"] == "completed"
+    first_row = state["subagents"][uuid.UUID(res1["subagent_id"])]
+    assert first_row.status == "rejected"
+    assert first_row.finished_at is not None
+
+    # Reconciling APPROVED approval via DB lookup also frees awaiting_approval slot cleanly.
+    app2 = AgentApproval(
+        id=uuid.uuid4(),
+        workspace_id=ws_id,
+        run_id=run_id,
+        project_id=proj_id,
+        position=2,
+        interrupt_id="fx:sub-patch-2",
+        activity_id="sub-patch-2",
+        tool="repo_patch",
+        args={"path": "c.py"},
+        target="c.py",
+        status=ApprovalStatus.APPROVED,
+        created_at=now,
+    )
+    state["approvals"].append(app2)
+    third_waiting = AcpSubagent(
+        id=uuid.uuid4(),
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        parent_run_id=run_id,
+        owner_user_id=user_id,
+        label="third-approved",
+        brief="edit c",
+        mode="write",
+        write_paths=["c.py"],
+        status="awaiting_approval",
+        stop_requested=False,
+        approval_id=app2.id,
+        created_at=now,
+        started_at=now,
+    )
+    state["subagents"][third_waiting.id] = third_waiting
+    async with sessions() as s:
+        assert await reconcile_subagent_approvals(s, ws_id, thread_id=thread_id, owner_user_id=user_id) == 1
+    assert third_waiting.status == "completed"
+    assert third_waiting.finished_at is not None

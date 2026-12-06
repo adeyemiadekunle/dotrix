@@ -5,7 +5,7 @@ import asyncio
 import contextlib
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -127,6 +127,92 @@ def _scope_write_tool(tool: RuntimeTool, allowed_paths: set[str] | None) -> Runt
     )
 
 
+def bind_child_tool(
+    tool: RuntimeTool,
+    *,
+    expected_session_id: str,
+    subagent_id: uuid.UUID,
+    authorize_child: Callable[[], Awaitable[None]],
+) -> RuntimeTool:
+    """Bind a RuntimeTool to one active child ACP session and namespace execution IDs."""
+    prefix = f"sub:{subagent_id}:"
+    orig_scoped = tool.execute_scoped
+    orig_exec = tool.execute
+
+    async def guarded_scoped(arguments: dict[str, Any], ctx: RuntimeToolContext) -> Any:
+        if ctx.session_id != expected_session_id:
+            raise Forbidden("This runtime session is not bound to the subagent")
+        await authorize_child()
+        child_ctx = (
+            replace(ctx, execution_id=f"{prefix}{ctx.execution_id}")
+            if ctx.execution_id and not ctx.execution_id.startswith(prefix)
+            else ctx
+        )
+        assert orig_scoped is not None
+        return await orig_scoped(arguments, child_ctx)
+
+    async def guarded_exec(arguments: dict[str, Any]) -> Any:
+        await authorize_child()
+        assert orig_exec is not None
+        return await orig_exec(arguments)
+
+    if orig_scoped is not None:
+        return replace(tool, execute=None, execute_scoped=guarded_scoped)
+    return replace(tool, execute=guarded_exec)
+
+
+async def reconcile_subagent_approvals(
+    session: Any,
+    workspace_id: uuid.UUID,
+    *,
+    thread_id: uuid.UUID | None = None,
+    owner_user_id: uuid.UUID | None = None,
+    run_id: uuid.UUID | None = None,
+    approval_outcomes: dict[uuid.UUID, tuple[str, str | None]] | None = None,
+) -> int:
+    """Release awaiting_approval subagent slots once linked AgentApprovals are decided."""
+    filters = [
+        AcpSubagent.workspace_id == workspace_id,
+        AcpSubagent.status == "awaiting_approval",
+    ]
+    if thread_id is not None:
+        filters.append(AcpSubagent.thread_id == thread_id)
+    if owner_user_id is not None:
+        filters.append(AcpSubagent.owner_user_id == owner_user_id)
+    if run_id is not None:
+        filters.append(AcpSubagent.parent_run_id == run_id)
+    rows = list(await session.scalars(select(AcpSubagent).where(*filters).with_for_update()))
+    now = _now()
+    released = 0
+    for row in rows:
+        if row.approval_id is None:
+            continue
+        if approval_outcomes is not None and row.approval_id in approval_outcomes:
+            outcome, detail = approval_outcomes[row.approval_id]
+            if outcome in TERMINAL_SUBAGENT_STATUSES:
+                row.status = outcome
+                if outcome == "completed":
+                    if detail:
+                        row.result_summary = detail
+                else:
+                    default_err = "Rejected by user" if outcome == "rejected" else "Execution failed"
+                    row.error = (detail or default_err)[:500]
+                row.finished_at = now
+                released += 1
+            continue
+        approval = await session.get(AgentApproval, row.approval_id)
+        if approval is None or approval.status is ApprovalStatus.REJECTED:
+            row.status = "rejected"
+            row.error = ((approval.reason if approval is not None else None) or "Rejected by user")[:500]
+            row.finished_at = now
+            released += 1
+        elif approval.status is ApprovalStatus.APPROVED:
+            row.status = "completed"
+            row.finished_at = now
+            released += 1
+    return released
+
+
 async def cancel_run_subagents(
     session: Any,
     workspace_id: uuid.UUID,
@@ -220,6 +306,9 @@ class AcpSubagentCoordinator:
         cancel_event: asyncio.Event | None = None,
         poll_interval: float = 0.05,
         run_child_fn: Callable[..., Awaitable[TurnResult]] | None = None,
+        child_tools_factory: (
+            Callable[[AcpSubagent], tuple[tuple[RuntimeTool, ...], tuple[RuntimeTool, ...]]] | None
+        ) = None,
     ) -> None:
         self.sessions = sessions
         self.settings = settings
@@ -241,6 +330,7 @@ class AcpSubagentCoordinator:
         self.cancel_event = cancel_event or asyncio.Event()
         self.poll_interval = poll_interval
         self.run_child_fn = run_child_fn
+        self.child_tools_factory = child_tools_factory
 
         self._stopped = False
         self._gate = asyncio.Lock()
@@ -313,6 +403,14 @@ class AcpSubagentCoordinator:
                     ):
                         raise SubagentRefused("Your role does not permit write subagents in this workspace")
 
+                if await reconcile_subagent_approvals(
+                    session,
+                    self.workspace_id,
+                    thread_id=self.thread_id,
+                    owner_user_id=self.owner_user_id,
+                ):
+                    await session.flush()
+
                 active_count = int(
                     (
                         await session.scalar(
@@ -384,6 +482,14 @@ class AcpSubagentCoordinator:
                     if row.status == "running":
                         self._queued_ids.discard(subagent_id)
                         return row
+
+                    if await reconcile_subagent_approvals(
+                        session,
+                        self.workspace_id,
+                        thread_id=self.thread_id,
+                        owner_user_id=self.owner_user_id,
+                    ):
+                        await session.commit()
 
                     active_count = int(
                         (
@@ -506,12 +612,24 @@ class AcpSubagentCoordinator:
                 await self._verify_parent_live(session)
             self._check_budget()
 
+            if self.child_tools_factory is not None:
+                raw_reads, raw_writes = self.child_tools_factory(admitted)
+                child_reads = tuple(
+                    t for t in raw_reads if t.name not in ("run_subagent", "subagent_status", "cancel_subagent")
+                )
+                child_writes = tuple(
+                    t for t in raw_writes if t.name not in ("run_subagent", "subagent_status", "cancel_subagent")
+                )
+            else:
+                child_reads = self.read_tools
+                child_writes = self.write_tools
+
             if admitted.mode == "read_only":
-                child_tools = self.read_tools
+                child_tools = child_reads
             else:
                 allowed = set(admitted.write_paths) if admitted.write_paths else None
-                scoped_writes = tuple(_scope_write_tool(t, allowed) for t in self.write_tools)
-                child_tools = (*self.read_tools, *scoped_writes)
+                scoped_writes = tuple(_scope_write_tool(t, allowed) for t in child_writes)
+                child_tools = (*child_reads, *scoped_writes)
 
             runner_fn = self.run_child_fn or self._default_run_child
 
@@ -545,18 +663,42 @@ class AcpSubagentCoordinator:
                     row.finished_at = now
                 elif turn.handoff or turn.stop_reason == "handoff":
                     # Waiting for approval still occupies an active subagent slot until finished/cancelled.
-                    pending_app = await session.scalar(
-                        select(AgentApproval)
-                        .where(
-                            AgentApproval.workspace_id == self.workspace_id,
-                            AgentApproval.run_id == self.run_id,
-                            AgentApproval.status == ApprovalStatus.PENDING,
+                    pending_apps = list(
+                        await session.scalars(
+                            select(AgentApproval)
+                            .where(
+                                AgentApproval.workspace_id == self.workspace_id,
+                                AgentApproval.run_id == self.run_id,
+                                AgentApproval.status == ApprovalStatus.PENDING,
+                            )
+                            .order_by(AgentApproval.created_at.desc())
                         )
-                        .order_by(AgentApproval.created_at.desc())
-                        .limit(1)
                     )
+                    linked_ids = {
+                        aid
+                        for aid in await session.scalars(
+                            select(AcpSubagent.approval_id).where(
+                                AcpSubagent.workspace_id == self.workspace_id,
+                                AcpSubagent.parent_run_id == self.run_id,
+                                AcpSubagent.approval_id.is_not(None),
+                                AcpSubagent.id != sub_id,
+                            )
+                        )
+                        if aid is not None
+                    }
+                    unlinked = [a for a in pending_apps if a.id not in linked_ids]
+                    matched: AgentApproval | None = None
+                    if admitted.write_paths and unlinked:
+                        allowed_set = set(admitted.write_paths)
+                        for cand in unlinked:
+                            cand_target = (cand.target or "").removeprefix("/dotrix/").lstrip("/")
+                            if cand_target and _paths_overlap({cand_target}, allowed_set):
+                                matched = cand
+                                break
+                    if matched is None:
+                        matched = unlinked[0] if unlinked else (pending_apps[0] if pending_apps else None)
                     row.status = "awaiting_approval"
-                    row.approval_id = pending_app.id if pending_app is not None else row.approval_id
+                    row.approval_id = matched.id if matched is not None else row.approval_id
                     row.result_summary = turn.text or "Waiting for approval"
                 else:
                     row.status = "completed"
@@ -620,6 +762,13 @@ class AcpSubagentCoordinator:
 
     async def status_snapshot(self) -> list[dict[str, Any]]:
         async with self.sessions() as session:
+            if await reconcile_subagent_approvals(
+                session,
+                self.workspace_id,
+                thread_id=self.thread_id,
+                owner_user_id=self.owner_user_id,
+            ):
+                await session.commit()
             rows = list(
                 await session.scalars(
                     select(AcpSubagent)
@@ -741,30 +890,6 @@ class AcpSubagentCoordinator:
             "remaining_pending": remaining,
         }
 
-    async def gate_native_subagent(self, tool_call: dict[str, Any]) -> bool:
-        """Admission gate for FX's built-in `subagent` permission callback."""
-        if self._stopped or self.cancel_event.is_set() or self.max_subagents <= 0:
-            return False
-        raw_input = tool_call.get("rawInput") or {}
-        if isinstance(raw_input, dict) and raw_input.get("action") == "close":
-            return True
-        try:
-            self._check_budget()
-            async with self.sessions() as session:
-                await self._verify_parent_live(session)
-                active_count = int(
-                    (
-                        await session.scalar(
-                            select(func.count(AcpSubagent.id)).where(
-                                AcpSubagent.workspace_id == self.workspace_id,
-                                AcpSubagent.thread_id == self.thread_id,
-                                AcpSubagent.owner_user_id == self.owner_user_id,
-                                AcpSubagent.status.in_(ACTIVE_SUBAGENT_STATUSES),
-                            )
-                        )
-                    )
-                    or 0
-                )
-            return active_count < self.max_subagents
-        except SubagentRefused:
-            return False
+    async def gate_native_subagent(self, _tool_call: dict[str, Any]) -> bool:
+        """Fail-closed gate: native FX delegation is disabled so every helper runs under Dotrix admission."""
+        return False
