@@ -93,3 +93,4 @@ class RepositoryReadiness(BaseModel):
     default_branch: str | None = None
     commit_sha: str | None = None
     reason: str | None = None
+    empty: bool = False  # verified separately from a missing default branch

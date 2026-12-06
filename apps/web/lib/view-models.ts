@@ -193,7 +193,8 @@ export function toNotif(n: Schemas["NotificationRead"]): Notif {
     text: n.title,
     snippet: n.excerpt ?? "",
     at: ms(n.created_at),
-    read: n.read || n.resolved,
+    // A pending decision still needs attention even if an older client marked it read.
+    read: n.kind === "approval" || n.kind === "checkpoint" ? n.resolved : n.read,
   };
 }
 

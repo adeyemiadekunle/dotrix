@@ -36,7 +36,8 @@ export function useConversationTasks(scope: Scope | undefined, runs: Run[]) {
             params: { path: { workspace_id: scope!.workspaceId, project_id: scope!.projectId, run_id: run.id } },
           }),
         ),
-      refetchInterval: isActive(run) ? 1500 : (false as const),
+      refetchInterval: (query: { state: { data: SpecialistTask[] | undefined } }) =>
+        isActive(run) || query.state.data?.some((task) => ["queued", "running", "awaiting_approval"].includes(task.status)) ? 1500 : (false as const),
     })),
   }).flatMap((query) => query.data ?? []);
 }
@@ -52,7 +53,8 @@ export function useReviewRunQueries(scope: Scope | undefined, ids: string[]) {
             params: { path: { workspace_id: scope!.workspaceId, project_id: scope!.projectId, run_id: id } },
           }),
         ),
-      refetchInterval: (query: { state: { data: Run | undefined } }) => (!query.state.data || isActive(query.state.data) ? 1500 : false),
+      refetchInterval: (query: { state: { data: Run | undefined } }) =>
+        !query.state.data || isActive(query.state.data) || query.state.data.status === "awaiting_approval" ? 1500 : false,
     })),
   });
 }

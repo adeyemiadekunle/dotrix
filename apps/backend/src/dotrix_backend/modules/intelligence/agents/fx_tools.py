@@ -232,7 +232,15 @@ def fx_change_tools(
                 await session.commit()
             try:
                 with agent_role(scope.agent):
-                    result = await change.make(approver)(args)
+                    if change.name == "spawn_coding" and mode_context is not None:
+                        # The LangChain adapter injects the call ID from a ToolCall envelope.
+                        # FX already has a host-owned, journaled call key; use it directly,
+                        # never an ID from the model's arguments.
+                        from .spawn import SpawnCoding, spawn_coding
+
+                        result = await spawn_coding(mode_context, SpawnCoding.model_validate(args), call_id=key)
+                    else:
+                        result = await change.make(approver)(args)
             except ValidationError as exc:
                 result = {"error": str(exc)}
             async with sessions() as session:

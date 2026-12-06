@@ -80,6 +80,7 @@ from .inputs import accepts_steering, steer_states, take_steers
 from .live import LiveReplies, LiveWriter, live_replies
 from .models import (
     CODING_AGENT_NAME,
+    DRAFT_SANDBOXES,
     CodingAgent,
     CodingLocation,
     CodingRun,
@@ -425,29 +426,39 @@ class CodingWorker:
             logger.warning("coding run %s: preserving workspace after cleanup was uncertain", run_id, exc_info=True)
 
     async def _run(self, run_id: uuid.UUID, work: Path, publication: _Publication) -> None:
-        if self.app is None:
-            raise RunFailed("Coding runs aren't set up on this server (the GitHub App)")
         async with self.session_factory() as session:
             run = await session.get(CodingRun, run_id)
             assert run is not None
             if await authorized_project(session, run) is None:
                 raise RunFailed(AUTHORITY_LOST)
-            found = (await session.execute(
-                select(ConnectedRepo, GitHubInstallation)
-                .join(GitHubInstallation, GitHubInstallation.id == ConnectedRepo.installation_ref)
-                .where(ConnectedRepo.project_id == run.project_id, ConnectedRepo.workspace_id == run.workspace_id)
-            )).first()
-            if found is None:
-                raise RunFailed("The project's repository was disconnected")
-            repo, installation = found
-            if (repo.github_repo_id != run.source_repo_id if run.source_repo_id is not None
-                    else repo.full_name.casefold() != run.repo_full_name.casefold()):
-                raise RunFailed("The project's connected repository changed after this turn was requested")
-            if installation.suspended_at is not None:
-                raise RunFailed(f"The GitHub App is suspended on {installation.account_login}")
-            ref = RepoRef(run.workspace_id, run.project_id, installation.installation_id, repo.full_name,
-                          run.base_branch)
-            github_repo_id, agent, brief, model = repo.github_repo_id, run.agent, run.brief, run.model
+            draft = run.draft_workspace
+            ref: RepoRef | None = None
+            github_repo_id: int | None = None
+            if draft:
+                if (run.location is not CodingLocation.CLOUD or run.work_mode != "build"
+                        or self.sandbox is None or self.sandbox.kind not in DRAFT_SANDBOXES
+                        or run.branch or run.pr_number or run.accepted_at or run.revert_of or run.execution_plan):
+                    raise RunFailed("A private draft must build in an isolated cloud workspace without publishing")
+            else:
+                if self.app is None:
+                    raise RunFailed("Coding runs aren't set up on this server (the GitHub App)")
+                found = (await session.execute(
+                    select(ConnectedRepo, GitHubInstallation)
+                    .join(GitHubInstallation, GitHubInstallation.id == ConnectedRepo.installation_ref)
+                    .where(ConnectedRepo.project_id == run.project_id, ConnectedRepo.workspace_id == run.workspace_id)
+                )).first()
+                if found is None:
+                    raise RunFailed("The project's repository was disconnected")
+                repo, installation = found
+                if (repo.github_repo_id != run.source_repo_id if run.source_repo_id is not None
+                        else repo.full_name.casefold() != run.repo_full_name.casefold()):
+                    raise RunFailed("The project's connected repository changed after this turn was requested")
+                if installation.suspended_at is not None:
+                    raise RunFailed(f"The GitHub App is suspended on {installation.account_login}")
+                ref = RepoRef(run.workspace_id, run.project_id, installation.installation_id, repo.full_name,
+                              run.base_branch)
+                github_repo_id = repo.github_repo_id
+            agent, brief, model = run.agent, run.brief, run.model
             workspace_id, session_id = run.workspace_id, run.session_id
             sess = await _session_row(session, run)
             claude_session, transcript_key, cost_before = sess.claude_session, sess.transcript_key, sess.cost_reported
@@ -461,13 +472,13 @@ class CodingWorker:
             from .secrets import for_turn as secrets_for_turn
 
             turn_secrets = await secrets_for_turn(session, self.secrets, await session.get(Project, run.project_id),
-                                                  run.secret_snapshot, allow)
+                                                  None if draft else run.secret_snapshot, allow)
             sess.last_active_at = datetime.now(UTC)
             await session.commit()
             # A follow-up builds on its session's branch and PR (carried over when it was asked for).
             source_sha = run.source_sha
-            environment_image_id = run.environment_image_id
-            environment = dict(run.environment_snapshot) if run.environment_snapshot else None
+            environment_image_id = None if draft else run.environment_image_id
+            environment = dict(run.environment_snapshot) if run.environment_snapshot and not draft else None
             execution_plan = run.execution_plan
             plan_mode = run.work_mode == "plan"
             session_branch, session_pr = run.branch, (run.pr_number, run.pr_url) if run.pr_number else None
@@ -504,44 +515,52 @@ class CodingWorker:
                     raise RunFailed(f"There's no {tool.provider} key for {CODING_AGENT_NAME} here any "
                                     "more (connect your own in Account → Your models)")
 
-        # 1. Our checkout, with a token for this repo only (an hour long, never stored). With a fork
-        # owner, the branch goes to the app's fork: the PR's CI then gets none of the repo's secrets,
-        # and this token may only read the repo and open the PR.
-        fork_owner = self.settings.coding_fork_owner
-        token = await self.app.access_token(ref.installation_id, repository_id=github_repo_id,
-                                            write=fork_owner is None, pull_requests=fork_owner is not None)
-        url = await self.repo_url(ref)
-        env = auth_env(url, token)
-        push = await self._fork(ref, fork_owner) if fork_owner else _PushTarget(ref, url, env)
         host = work / "host"
         await run_git(work, "init", "-q", str(host))
-        try:
-            source = push if session_branch else _PushTarget(ref, url, env)
-            await run_git(host, "fetch", "-q", "--depth", "1", "--no-tags", source.url,
-                          f"refs/heads/{session_branch or ref.default_branch}", env=source.env, timeout=FETCH_TIMEOUT)
-        except CheckoutError as exc:
-            if session_branch is None:
-                raise RunFailed(f"Couldn't fetch the base branch {ref.default_branch}. Check GitHub App access and "
-                                "make sure the repository has an initial commit on that branch before starting Kai.") from exc
-            raise RunFailed(f"The session's branch {session_branch} is gone (merged or deleted?): "
-                            "start a new session from the issue") from exc
-        await run_git(host, "checkout", "-q", "--detach", "FETCH_HEAD")
-        base_sha = (await run_git(host, "rev-parse", "HEAD")).strip()
+        if draft:
+            # No remote, token, fork, or branch exists for this run, even if the project later connects a repository.
+            base_sha = await _baseline(host)
+            await self._update(run_id, base_sha=base_sha, step="Initialized an empty Git workspace for this private draft")
+            token = None
+            push = None
+        else:
+            # 1. Our checkout, with a token for this repo only (an hour long, never stored). With a fork
+            # owner, the branch goes to the app's fork: the PR's CI then gets none of the repo's secrets,
+            # and this token may only read the repo and open the PR.
+            assert self.app is not None and ref is not None and github_repo_id is not None
+            fork_owner = self.settings.coding_fork_owner
+            token = await self.app.access_token(ref.installation_id, repository_id=github_repo_id,
+                                                write=fork_owner is None, pull_requests=fork_owner is not None)
+            url = await self.repo_url(ref)
+            env = auth_env(url, token)
+            push = await self._fork(ref, fork_owner) if fork_owner else _PushTarget(ref, url, env)
+            try:
+                source = push if session_branch else _PushTarget(ref, url, env)
+                await run_git(host, "fetch", "-q", "--depth", "1", "--no-tags", source.url,
+                              f"refs/heads/{session_branch or ref.default_branch}", env=source.env, timeout=FETCH_TIMEOUT)
+            except CheckoutError as exc:
+                if session_branch is None:
+                    raise RunFailed(f"Couldn't fetch the base branch {ref.default_branch}. Check GitHub App access and "
+                                    "make sure the repository has an initial commit on that branch before starting Kai.") from exc
+                raise RunFailed(f"The session's branch {session_branch} is gone (merged or deleted?): "
+                                "start a new session from the issue") from exc
+            await run_git(host, "checkout", "-q", "--detach", "FETCH_HEAD")
+            base_sha = (await run_git(host, "rev-parse", "HEAD")).strip()
 
-        if not publish_only and source_sha and not session_branch and base_sha != source_sha:
-            raise RunFailed("The starting branch changed after this turn was requested; start a new coding session")
+            if not publish_only and source_sha and not session_branch and base_sha != source_sha:
+                raise RunFailed("The starting branch changed after this turn was requested; start a new coding session")
 
-        if not publish_only and not plan_mode and execution_plan:
-            expected = execution_plan.get("execution") or {}
-            if expected.get("base_sha") != base_sha or expected.get("repository") != ref.full_name:
-                raise RunFailed("The repository changed since the selected plan; refresh the plan before building")
+            if not publish_only and not plan_mode and execution_plan:
+                expected = execution_plan.get("execution") or {}
+                if expected.get("base_sha") != base_sha or expected.get("repository") != ref.full_name:
+                    raise RunFailed("The repository changed since the selected plan; refresh the plan before building")
 
-        await self._update(run_id, base_sha=base_sha, step=f"Checked out {session_branch}" if session_branch
-                           else "Checked out the repository")
-        if publish_only:
-            await self._publish_only(run_id, work, host, source, ref, push, token, session_branch,
-                                     session_pr, publication, accepted=accepted, revert=revert)
-            return
+            await self._update(run_id, base_sha=base_sha, step=f"Checked out {session_branch}" if session_branch
+                               else "Checked out the repository")
+            if publish_only:
+                await self._publish_only(run_id, work, host, source, ref, push, token, session_branch,
+                                         session_pr, publication, accepted=accepted, revert=revert)
+                return
         assert tool is not None and key is not None and self.sandbox is not None
 
         if environment and not plan_mode and self.sandbox.kind == "local":
@@ -589,6 +608,7 @@ class CodingWorker:
         if not plan_mode and execution_plan and self.settings.coding_parallel:
             from .parallel import execute as execute_tasks
 
+            assert ref is not None and push is not None and token is not None
             dependencies = {i: task.get("depends_on", []) for i, task in enumerate(execution_plan["tasks"], 1)}
             summary, patch = await execute_tasks(self, run_id, work, host, tool, key, model, brief, allow,
                                                  execution_plan["execution"], dependencies)
@@ -614,7 +634,8 @@ class CodingWorker:
             credential = hashlib.sha256(f"{credential}\n{turn_secrets.digest}".encode()).hexdigest()
         if environment:
             credential = hashlib.sha256((credential + json.dumps(environment, sort_keys=True) + (environment_image_id or "")).encode()).hexdigest()
-        restored_patch = self._checkpoint_patch(checkpoint, run_id, github_repo_id, base_sha, key) if checkpoint else None
+        restored_patch = (self._checkpoint_patch(checkpoint, run_id, github_repo_id, base_sha, key)
+                          if checkpoint and github_repo_id is not None and not draft else None)
         if restored_patch:
             # Validate against the real Git checkout before applying inside the replacement sandbox.
             await _stage(work, host, restored_patch)
@@ -650,7 +671,10 @@ class CodingWorker:
         resumed = warm and resumable
         if box is None:
             copy = work / "upload" / "repo"
-            await _export(host, copy)
+            if draft:
+                copy.mkdir(parents=True)
+            else:
+                await _export(host, copy)
             await _baseline(copy)
             box = await run_sandbox.open(run_id, copy, tool, key, **({"allow": allow} if allow else {}),
                                          **({"secrets": turn_secrets.secrets} if turn_secrets.secrets else {}))
@@ -693,6 +717,7 @@ class CodingWorker:
             await self._update(run_id, step=f"Sandbox ready ({where}); {CODING_AGENT_NAME} is "
                                + ("continuing the session" if resumed else "working"))
             if plan_mode:
+                assert ref is not None
                 brief = planning_brief(brief, ref.full_name, base_sha)
                 resumed = False
                 claude_session = uuid.uuid4()
@@ -705,12 +730,13 @@ class CodingWorker:
                                                  checkpoint=(lambda: self._checkpoint(
                                                      run_id, box, baseline, base_sha, github_repo_id, key))
                                                  if self.secrets.configured and run_sandbox.kind != "local" and not plan_mode
-                                                 else None)
+                                                 and github_repo_id is not None and not draft else None)
             if plan_mode:
                 try:
                     result_plan = parse_plan(summary)
                 except ValueError as exc:
                     raise RunFailed("Kai did not return a valid plan; revise the request and try again") from exc
+                assert ref is not None
                 if result_plan.get("execution") and (
                     result_plan["execution"]["base_sha"] != base_sha
                     or result_plan["execution"]["repository"] != ref.full_name
@@ -742,12 +768,15 @@ class CodingWorker:
                 raise RunFailed(f"The changes are larger than {guard.MAX_PATCH_BYTES // 1_000_000} MB")
             if not patch.strip():
                 await self._end(run_id, CodingRunStatus.NO_CHANGES, summary=summary)
-                keep = True
+                keep = not draft
                 return
 
             # 3. Apply to our checkout and check, before anything leaves this machine.
             _refuse_leaked_key(key, patch, summary)
             paths, files = await _stage(work, host, patch)
+            if draft:
+                await self._save_draft(run_id, patch, files, summary)
+                return
 
             async def sandbox_moves_on(heading: str) -> None:
                 # The sandbox's own history moves on with the branch: the next turn's changes are its own.
@@ -762,11 +791,12 @@ class CodingWorker:
                 return
 
             # 4. Commit, push a new branch, open the PR.
+            assert ref is not None and push is not None and token is not None
             await self._publish(run_id, host, ref, push, token, summary, files, paths, patch,
                                 session_branch, session_pr, publication, after_push=sandbox_moves_on)
         finally:
             # The conversation moved on even when the turn didn't push: save it for the next turn.
-            if tool.resumes and not plan_mode:
+            if tool.resumes and not plan_mode and not draft:
                 await self._save_transcript(box, tool, claude_session, session_id, workspace_id)
             if reported is not None and not plan_mode:
                 await self._session(session_id, cost_reported=reported)
@@ -857,6 +887,24 @@ class CodingWorker:
             await self._update(run_id, step=f"The sandbox blocked {shown}. Owners and admins can allow hosts in the "
                                             "project's network access (Settings → Environments); a new session "
                                             "gets them")
+
+    async def _save_draft(
+        self, run_id: uuid.UUID, patch: bytes, files: list[dict[str, Any]], summary: str | None,
+    ) -> None:
+        """Persist the checked binary patch privately under the current lease; never publish drafts."""
+        async with self.session_factory() as session:
+            run = await session.scalar(select(CodingRun).where(CodingRun.id == run_id).with_for_update())
+            if run is None or run.status is not CodingRunStatus.RUNNING or not self._holds(run) or not run.draft_workspace:
+                raise _ReconciliationRequired()
+            if run.stop_requested:
+                raise _Stopped("Stopped before saving the private draft")
+            if await authorized_project(session, run) is None:
+                raise RunFailed(AUTHORITY_LOST)
+            run.files_changed = files
+            run.draft_patch = patch
+            run.diff = patch.decode("utf-8", errors="replace")
+            add_events(run, session, step="Private draft saved as a patch; nothing was pushed")
+            await self._finish(session, run, CodingRunStatus.DRAFT_READY, summary=summary)
 
     async def _hold_for_acceptance(
         self, run_id: uuid.UUID, diff: bytes, files: list[dict[str, Any]], summary: str | None,
@@ -1510,6 +1558,8 @@ class CodingWorker:
                 raise _Stopped("Stopped before publishing changes")
             if await authorized_project(session, run) is None:
                 raise RunFailed(AUTHORITY_LOST)
+            if run.draft_workspace:
+                raise RunFailed("Private drafts cannot be published")
             run.branch, run.commit_sha, run.files_changed = branch, commit_sha, files
             await session.commit()
 
@@ -1765,6 +1815,8 @@ def turn_ended(session: AsyncSession, run: CodingRun, *, by: uuid.UUID | None = 
         title = f"{CODING_AGENT_NAME}'s turn on {key} is on PR #{run.pr_number}" if run.pr_number \
             else f"{CODING_AGENT_NAME} finished {key}"
         why = None
+    elif run.status is CodingRunStatus.DRAFT_READY:
+        title, why = f"{CODING_AGENT_NAME}'s private draft for {key} is ready", None
     elif run.status is CodingRunStatus.NO_CHANGES:
         title = (f"{CODING_AGENT_NAME}'s plan for {key} is ready" if run.work_mode == "plan"
                  else f"{CODING_AGENT_NAME} finished {key} without changing anything")

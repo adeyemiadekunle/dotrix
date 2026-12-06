@@ -1364,10 +1364,17 @@ async def test_recovery_waits_for_a_live_lease_and_gives_up_after_two_attempts(
     assert failed["status"] == "failed" and failed["error"].startswith("Cut off 2 times")
 
 
-async def test_the_sweep_settles_each_uncertain_run_once(db_client: AsyncClient, coding, github, origin: Path) -> None:
+@pytest.mark.parametrize("draft", [False, True])
+async def test_the_sweep_settles_each_uncertain_run_once(
+    db_client: AsyncClient, coding, github, origin: Path, draft: bool,
+) -> None:
     github.branch_heads = _heads(origin)
-    _, run = await _asked(db_client, coding)
-    await _set_run(db_client, run["id"], status=CodingRunStatus.RECOVERY_REQUIRED, lease_token=1)
+    base, run = await _asked(db_client, coding)
+    if draft:
+        removed = await db_client.delete(f"{base}/repository", headers=coding[0].headers)
+        assert removed.status_code == 204
+    await _set_run(db_client, run["id"], status=CodingRunStatus.RECOVERY_REQUIRED, lease_token=1,
+                   draft_workspace=draft)
     app = db_client._transport.app  # type: ignore[attr-defined]
     factory, worker = app.state.jobs.ctx.session_factory, app.state.jobs.ctx.coding
     queued: list[uuid.UUID] = []
@@ -1375,14 +1382,22 @@ async def test_the_sweep_settles_each_uncertain_run_once(db_client: AsyncClient,
     async def requeue(session, row) -> None:
         queued.append(row.id)
 
-    assert await recover_uncertain_runs(factory, worker.app, worker.settings, requeue) == 1
+    assert await recover_uncertain_runs(factory, None if draft else worker.app, worker.settings, requeue) == 1
     assert queued == [uuid.UUID(run["id"])]
     async with factory() as session:
         row = await session.get(CodingRun, uuid.UUID(run["id"]))
         assert row is not None and row.status is CodingRunStatus.QUEUED and row.recovery_checked_at is not None
         row.status = CodingRunStatus.RECOVERY_REQUIRED  # cut off again: a person settles it this time
+        row.lease_token = 2
         await session.commit()
-    assert await recover_uncertain_runs(factory, worker.app, worker.settings, requeue) == 0
+    assert await recover_uncertain_runs(factory, None if draft else worker.app, worker.settings, requeue) == 0
+    if draft:
+        failed = await db_client.post(f"{base}/coding/runs/{run['id']}/recover", json={"action": "check"},
+                                      headers=coding[0].headers)
+        assert failed.status_code == 200, failed.text
+        assert failed.json()["status"] == "failed"
+        assert failed.json()["error"].startswith("Cut off 2 times")
+        assert not github.pulls
 
 
 async def test_a_worker_that_lost_its_lease_is_fenced_off(db_client: AsyncClient, coding, github) -> None:
@@ -3246,3 +3261,77 @@ async def test_pausing_nova_handoffs_preserves_admitted_runs_and_direct_coding(
     assert direct.status_code == 201, direct.text
     stopped = await db_client.post(f"{base}/coding/runs/{direct.json()['id']}/stop", headers=headers)
     assert stopped.status_code == 200 and stopped.json()["status"] == "stopped"
+
+
+@pytest.mark.parametrize("connected", [False, True])
+async def test_fresh_cloud_draft_builds_without_publishing_and_exports_only_to_requester(
+    db_client: AsyncClient, coding, github, origin: Path, claude: ScriptedClaude, agent_script,
+    connected: bool, monkeypatch, tmp_path: Path,
+) -> None:
+    ada, cat, ws, project, _, sandbox = coding
+    base = f"{ws}/projects/{project['id']}"
+    app = db_client._transport.app  # type: ignore[attr-defined]
+    app.state.settings.coding_sandbox = "openshell"
+    monkeypatch.setattr(sandbox, "kind", "openshell")
+    if connected:
+        github.branch_heads = lambda repo, branch: None
+        github.branch_lists["kunemi/api"] = []
+    else:
+        deleted = await db_client.delete(f"{base}/repository", headers=ada.headers)
+        assert deleted.status_code == 204, deleted.text
+        app.state.settings.github_app_id = None
+        worker = app.state.jobs.ctx.coding
+        app.state.jobs.ctx = dataclasses.replace(app.state.jobs.ctx, coding=dataclasses.replace(worker, app=None))
+
+    async def no_remote(ref):
+        pytest.fail("A private draft must not fetch or push a GitHub remote")
+
+    worker = app.state.jobs.ctx.coding
+    app.state.jobs.ctx = dataclasses.replace(app.state.jobs.ctx, coding=dataclasses.replace(worker, repo_url=no_remote))
+    original = _git(origin, "rev-parse", "main")
+    agent_script.say("Review")
+    claude.edits = {"README.md": "# Fresh project\n", "binary.bin": b"\x00\xff\x00\xc2"}
+    claude.checks = [["sh", "-c", 'test -z "$(git remote)" && test -z "$(git ls-tree --name-only HEAD)"']]
+    asked = await db_client.post(f"{base}/coding/sessions", headers=ada.headers, json={
+        "note": "Create starter files", "location": "cloud", "approval_mode": "manual",
+    })
+    assert asked.status_code == 201, asked.text
+    run = asked.json()
+    assert run["draft_workspace"] and run["status"] == "awaiting_approval" and sandbox.opened == 0
+    run = await _approve(db_client, base, run, ada.headers)
+    assert run["status"] == "draft_ready", run
+    assert not run["can_decide"] and not run["pr_url"] and not run["branch"] and not run["commit_sha"]
+    assert not github.pulls and not github.forks and _git(origin, "rev-parse", "main") == original
+    url = f"{base}/coding/runs/{run['id']}"
+    download = await db_client.get(f"{url}/draft.patch", headers=ada.headers)
+    assert download.status_code == 200, download.text
+    assert download.headers["Cache-Control"] == "private, no-store"
+    assert b"GIT binary patch" in download.content
+    assert (await db_client.get(f"{url}/draft.patch", headers=cat.headers)).status_code == 404
+    restored = tmp_path / "restored"
+    restored.mkdir()
+    _git(restored, "init", "-q")
+    patch = tmp_path / "export.patch"
+    patch.write_bytes(download.content)
+    _git(restored, "apply", "--index", str(patch))
+    assert (restored / "README.md").read_text() == "# Fresh project\n"
+    assert (restored / "binary.bin").read_bytes() == b"\x00\xff\x00\xc2"
+    diff = await db_client.get(f"{url}/diff", headers=ada.headers)
+    assert diff.status_code == 200 and "Fresh project" in diff.json()["diff"]
+    assert (await db_client.post(f"{url}/decision", headers=ada.headers, json={"decision": "approve"})).status_code == 409
+
+
+@pytest.mark.parametrize("branch_list,branch", [(["other"], None), (403, None), ([], "missing")])
+async def test_missing_or_unverified_branch_does_not_fall_back_to_private_draft(
+    db_client: AsyncClient, coding, github, branch_list, branch,
+) -> None:
+    ada, _, ws, project, _, sandbox = coding
+    app = db_client._transport.app  # type: ignore[attr-defined]
+    app.state.settings.coding_sandbox = "openshell"
+    github.branch_heads = lambda name, branch: None
+    github.branch_lists["kunemi/api"] = branch_list
+    asked = await db_client.post(f"{ws}/projects/{project['id']}/coding/sessions", headers=ada.headers, json={
+        "note": "Build", "location": "cloud", **({"base_branch": branch} if branch else {}),
+    })
+    assert asked.status_code == 409, asked.text
+    assert sandbox.opened == 0 and not github.pulls

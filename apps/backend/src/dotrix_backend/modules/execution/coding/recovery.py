@@ -1,6 +1,7 @@
 """Recovering a coding run whose outcome is uncertain (`recovery_required`).
 
-What GitHub shows decides it, never a guess. A run records its branch and the exact commit before it
+Private drafts cannot publish, so they use the bounded retry path directly.
+For other runs, recovery checks GitHub. A run records its branch and exact commit before it
 pushes (`CodingWorker._prepare_publication`), so:
 
 - the branch at that commit: the push landed. With its PR (found on GitHub, or the session's), the
@@ -62,12 +63,16 @@ def lease_live(run: CodingRun) -> bool:
 
 
 async def recover(
-    session: AsyncSession, app: GitHubApp, settings: Settings, run: CodingRun, requeue: Requeue, *,
+    session: AsyncSession, app: GitHubApp | None, settings: Settings, run: CodingRun, requeue: Requeue, *,
     by: uuid.UUID | None,
 ) -> Recovered:
-    """Settle a locked `recovery_required` run from what GitHub shows, and commit."""
+    """Settle a locked `recovery_required` run and commit."""
     assert run.status is CodingRunStatus.RECOVERY_REQUIRED and not lease_live(run)
     run.recovery_checked_at = datetime.now(UTC)
+    if run.draft_workspace:
+        return await _retry_unpublished(session, run, requeue, by)
+    if app is None:
+        return await _settle(session, run, Recovered.UNCLEAR, by, error="GitHub is unavailable for recovery")
     found = (await session.execute(
         select(ConnectedRepo, GitHubInstallation)
         .join(GitHubInstallation, GitHubInstallation.id == ConnectedRepo.installation_ref)
@@ -120,42 +125,51 @@ async def recover(
         return await _settle(session, run, Recovered.OPENED_PR, by, pr=pr)
 
     if run.commit_sha is None or head is None or head == run.base_sha:  # nothing of this turn was published
-        if run.stop_requested:
-            return await _settle(session, run, Recovered.STOPPED, by, error="Stopped before it published anything")
-        # Accepted changes (Manual) are pushed in a pass of their own, with attempts of its own.
-        if run.lease_token >= MAX_ATTEMPTS * (2 if run.accepted_at is not None else 1):
-            return await _settle(session, run, Recovered.FAILED, by, error=(
-                f"Cut off {run.lease_token} times before anything was published; ask {CODING_AGENT_NAME} again"))
-        if (refused := await _refused(session, run)) is not None:
-            return await _settle(session, run, Recovered.FAILED, by, error=refused)
-        stale = run.workspace_path
-        if run.pr_number is None:
-            run.branch = None  # a new session's branch is named again; a follow-up keeps its session's
-        run.commit_sha, run.files_changed, run.workspace_path = None, [], None
-        run.status, run.error, run.started_at, run.finished_at = CodingRunStatus.QUEUED, None, None, None
-        await requeue(session, run)
-        outcome = await _settle(session, run, Recovered.RETRIED, by)
-        if stale:  # this host's copy of the cut-off attempt, if the run was cut off here
-            await asyncio.to_thread(remove_tree, Path(stale))
-        return outcome
+        return await _retry_unpublished(session, run, requeue, by)
 
     return await _settle(session, run, Recovered.UNCLEAR, by, error=(
         f"{run.branch} has moved on from this turn's commit, so it's unclear whether it was pushed: "
         "look at the branch and PR on GitHub, then discard this run"))
 
 
+async def _retry_unpublished(
+    session: AsyncSession, run: CodingRun, requeue: Requeue, by: uuid.UUID | None,
+) -> Recovered:
+    if run.stop_requested:
+        return await _settle(session, run, Recovered.STOPPED, by, error="Stopped before it published anything")
+    # Accepted changes (Manual) are pushed in a pass of their own, with attempts of its own.
+    if run.lease_token >= MAX_ATTEMPTS * (2 if run.accepted_at is not None else 1):
+        return await _settle(session, run, Recovered.FAILED, by, error=(
+            f"Cut off {run.lease_token} times before anything was published; ask {CODING_AGENT_NAME} again"))
+    if (refused := await _refused(session, run)) is not None:
+        return await _settle(session, run, Recovered.FAILED, by, error=refused)
+    stale = run.workspace_path
+    if run.pr_number is None:
+        run.branch = None  # a new session's branch is named again; a follow-up keeps its session's
+    run.commit_sha, run.files_changed, run.workspace_path = None, [], None
+    run.status, run.error, run.started_at, run.finished_at = CodingRunStatus.QUEUED, None, None, None
+    await requeue(session, run)
+    outcome = await _settle(session, run, Recovered.RETRIED, by)
+    if stale:  # this host's copy of the cut-off attempt, if the run was cut off here
+        await asyncio.to_thread(remove_tree, Path(stale))
+    return outcome
+
+
 async def recover_uncertain_runs(
-    session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]], app: GitHubApp, settings: Settings,
+    session_factory: Callable[[], AbstractAsyncContextManager[AsyncSession]], app: GitHubApp | None, settings: Settings,
     requeue: Requeue, *, limit: int = 20,
 ) -> int:
     """The worker's sweep: settle each uncertain run once, when its lease has run out. What it can't
     settle (GitHub unreachable, the branch moved) waits for a person's Recover."""
     now = datetime.now(UTC)
     async with session_factory() as session:
-        candidates = list((await session.execute(select(CodingRun.workspace_id, CodingRun.id).where(
+        query = select(CodingRun.workspace_id, CodingRun.id).where(
             CodingRun.status == CodingRunStatus.RECOVERY_REQUIRED, CodingRun.recovery_checked_at.is_(None),
             or_(CodingRun.lease_expires_at.is_(None), CodingRun.lease_expires_at < now),
-        ).order_by(CodingRun.created_at).limit(limit))).all())
+        )
+        if app is None:
+            query = query.where(CodingRun.draft_workspace.is_(True))
+        candidates = list((await session.execute(query.order_by(CodingRun.created_at).limit(limit))).all())
     settled = 0
     for workspace_id, run_id in candidates:
         async with session_factory() as session:

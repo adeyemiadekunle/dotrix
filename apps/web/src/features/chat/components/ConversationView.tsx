@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { repositoryLinkHint } from "../../repositories";
 import {
   APPROVAL_MODES,
@@ -209,7 +210,15 @@ function SpecialistTasks({ tasks, scope }: { tasks: SpecialistTask[]; scope: Sco
 
 function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
   const run = useReviewRuns(scope, [id])[0];
-  return run ? <RunApprovals run={run} scope={scope} /> : null;
+  if (!run)
+    return (
+      <p className="muted" role="status">
+        Loading the specialist approval…
+      </p>
+    );
+  const pending = (run.approvals ?? []).filter((approval) => approval.status === "pending");
+  if (!pending.length) return <p className="muted">This approval is no longer pending.</p>;
+  return <RunApprovals run={{ ...run, approvals: pending }} scope={scope} />;
 }
 
 /** A reply's steps and what its model thought, kept after the run: loaded when first opened. */
@@ -331,6 +340,7 @@ export function ConversationComposer({
   draftOnly = false,
   codeLayout = false,
   environmentPicker,
+  draftActions,
   suggestions,
   onRepositoryLink,
 }: {
@@ -357,6 +367,7 @@ export function ConversationComposer({
   draftOnly?: boolean;
   codeLayout?: boolean;
   environmentPicker?: ReactNode;
+  draftActions?: ReactNode;
   suggestions?: string[];
   onRepositoryLink?: (name: string) => void;
 }) {
@@ -422,6 +433,7 @@ export function ConversationComposer({
       )}
       {atPicker.menu}
       {repoHint && <RepoConnectionHint name={repoHint} onOpen={() => onRepositoryLink?.(repoHint)} />}
+      {text.trim() && draftActions}
       <ChatComposer
         onSubmit={() => {
           void send();
@@ -571,6 +583,7 @@ export function ConversationView({
   embeddedInProject = false,
   readOnly: forcedReadOnly = false,
   singleProjectThread = false,
+  focusRunId,
   initialDraft,
   initialMode,
   canPickEnvironment = false,
@@ -589,6 +602,7 @@ export function ConversationView({
   embeddedInProject?: boolean;
   readOnly?: boolean;
   singleProjectThread?: boolean;
+  focusRunId?: string;
   initialDraft?: string;
   initialMode?: WorkMode;
   canPickEnvironment?: boolean;
@@ -629,6 +643,35 @@ export function ConversationView({
   const lastUser = runs.filter((run) => run.source === "user").at(-1);
   const sentRepoHint = !readOnly && onRepositoryLink && lastUser ? repositoryLinkHint(lastUser.message) : null;
   const delegated = useConversationTasks(scope, runs);
+  const queryClient = useQueryClient();
+  const transcript = useRef<HTMLDivElement>(null);
+  const focusedRun = useRef<string | null>(null);
+  const focusRunReady = Boolean(focusRunId && (runs.some((run) => run.id === focusRunId) || delegated.some((task) => task.id === focusRunId)));
+  useEffect(() => {
+    if (!focusRunId) {
+      focusedRun.current = null;
+      return;
+    }
+    if (!focusRunReady || focusRunId === focusedRun.current) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(threadRunAnchor(focusRunId));
+      if (!target || !transcript.current?.contains(target)) return;
+      focusedRun.current = focusRunId;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusRunId, focusRunReady]);
+  const pendingSpecialists = delegated
+    .filter((task) => task.status === "awaiting_approval")
+    .map((task) => task.id)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!ws || !pendingSpecialists) return;
+    // The parent can stay in waiting_children without emitting a terminal SSE event.
+    void queryClient.invalidateQueries({ queryKey: ["notifications", ws] });
+  }, [pendingSpecialists, queryClient, ws]);
   const working = runs.find((run) => isActive(run) && run.status !== "waiting_dependency");
   const active = Boolean(working);
   const ownStream = useRunStream(scope, working?.id ?? "", Boolean(projectId) && active);
@@ -791,23 +834,6 @@ export function ConversationView({
               </p>
             ) : (
               <div className={singleProjectThread ? "chat-input kt-input" : "chat-input"}>
-                {inputBusy && (
-                  <div className="chat-delivery-row">
-                    <label htmlFor="chat-delivery-kind">Send as</label>
-                    <SelectField
-                      id="chat-delivery-kind"
-                      size="sm"
-                      className="chat-delivery-select"
-                      aria-label="Delivery action"
-                      value={awaitingApproval ? "queue" : inputKind}
-                      onValueChange={(value) => setInputKind(value as "queue" | "steer")}
-                      options={[
-                        { value: "queue", label: "Queue after this turn" },
-                        ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : []),
-                      ]}
-                    />
-                  </div>
-                )}
                 <Queue
                   entries={chatInputs
                     .filter(
@@ -842,6 +868,25 @@ export function ConversationView({
                 <ConversationComposer
                   placeholder={singleProjectThread ? "Ask Nova about this project" : "Ask Nova, or type /compact or @ to pick a mode"}
                   key={initialDraft ?? ""}
+                  draftActions={
+                    inputBusy && (
+                      <div className="chat-delivery-row">
+                        <label htmlFor="chat-delivery-kind">Send as</label>
+                        <SelectField
+                          id="chat-delivery-kind"
+                          size="sm"
+                          className="chat-delivery-select"
+                          aria-label="Delivery action"
+                          value={awaitingApproval ? "queue" : inputKind}
+                          onValueChange={(value) => setInputKind(value as "queue" | "steer")}
+                          options={[
+                            { value: "queue", label: "Queue after this turn" },
+                            ...(!awaitingApproval ? [{ value: "steer", label: "Steer this turn" }] : []),
+                          ]}
+                        />
+                      </div>
+                    )
+                  }
                   initial={initialDraft}
                   agent={agent}
                   codeLayout={singleProjectThread}
@@ -876,14 +921,14 @@ export function ConversationView({
                   }
                   onStop={active ? halt : undefined}
                   stopDisabled={stop.isPending || stopCross.isPending}
-                  autoFocus
+                  autoFocus={!focusRunId}
                 />
               </div>
             )
           }
         >
           <ChatMessageList followKey={last?.id}>
-            <div className={singleProjectThread ? "chat-col kt-col" : "chat-col"}>
+            <div ref={transcript} className={singleProjectThread ? "chat-col kt-col" : "chat-col"}>
               {runs.length === 0 && (own.isLoading || cross.isLoading || send.isPending || sendCross.isPending) && (
                 <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
                   <Ic n="spinner-gap" s={14} cls="animate-spin" />

@@ -2,6 +2,7 @@
 what the platform enforces by mode is execution intent: only Build engages Kai. Plan saves
 versions of the conversation's plan. Build's `start_coding` and Review's coding evidence with
 real coding runs are in test_coding.py (they need a connected repo)."""
+import pytest
 from httpx import AsyncClient
 
 from dotrix_engine.testing import tool_call
@@ -41,7 +42,7 @@ async def test_without_a_mode_the_team_works_as_before(db_client: AsyncClient, s
     run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={"message": "Write it down"})).json()
     assert run["status"] == "awaiting_approval" and run["work_mode"] == "discuss"
     offered = set(model.tools_received[0])
-    assert "write_file" in offered and not offered & {"start_coding", "save_plan", "coding_evidence"}
+    assert "write_file" in offered and not offered & {"start_coding", "save_plan"}
 
 
 async def test_plan_saves_versions_of_the_conversation_s_plan(
@@ -94,14 +95,17 @@ async def test_a_conversation_s_plans_are_as_private_as_the_conversation(
     assert (await db_client.get(f"{base}/agent/threads/{run['thread_id']}/plans", headers=bob.headers)).status_code == 404
 
 
-async def test_review_reads_the_conversation_s_coding(db_client: AsyncClient, signup, create_team, agent_script) -> None:
+@pytest.mark.parametrize("mode", ["discuss", "build", "review"])
+async def test_chat_reads_the_conversation_s_coding(db_client: AsyncClient, signup, create_team, agent_script, mode: str) -> None:
     ada, base = await _project(db_client, signup, create_team)
     model = agent_script.say(tool_call("coding_evidence"), "Nothing was coded from this conversation yet.")
     run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={
-        "message": "What changed?", "work_mode": "review",
+        "message": "What changed?", "work_mode": mode,
     })).json()
     assert run["status"] == "completed", run
-    assert "coding_evidence" in model.tools_received[0] and "start_coding" not in model.tools_received[0]
+    assert "coding_evidence" in model.tools_received[0]
+    if mode != "build":
+        assert "start_coding" not in model.tools_received[0]
     said = [m.content for m in model.received[1] if m.type == "tool"]
     assert any("No coding has been started" in str(c) for c in said)
 

@@ -166,6 +166,36 @@ async def test_fx_nova_answers_directly_with_layered_rules(fx, monkeypatch):
     assert tasks.status_code == 200 and tasks.json() == [], tasks.text
 
 
+async def test_fx_build_passes_trusted_call_id_to_standalone_kai_handoff(fx, monkeypatch):
+    seen = []
+    observed = []
+
+    async def spawn(ctx, ask, *, call_id=None):
+        seen.append((ctx.run_id, ask.objective, ask.issue_key, call_id))
+        return {"said": "Private draft waiting for approval"}
+
+    def respond(request):
+        messages = _tool_msgs(request)
+        if messages:
+            observed.extend(m["content"] for m in messages)
+            return ("text", "The handoff was handled.")
+        return ("call", "spawn_coding", {"objective": "Create a private smoke-test note", "location": "cloud"})
+
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.spawn.spawn_coding", spawn)
+    with chat_server(respond) as url:
+        monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
+        response = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+            "message": "Build a private smoke-test note", "work_mode": "build", "coding_location": "cloud",
+        })
+    assert response.status_code == 202, response.text
+    run = response.json()
+    assert run["status"] == "completed", run
+    [(run_id, objective, issue_key, call_id)] = seen
+    assert str(run_id) == run["id"] and objective == "Create a private smoke-test note" and issue_key is None
+    assert call_id and ":" in call_id  # durable key from the FX host, not a model argument
+    assert any("Private draft waiting for approval" in msg for msg in observed)
+
+
 async def test_fx_chat_can_switch_model_without_starting_another_thread(fx, monkeypatch):
     settings = fx.client._transport.app.state.settings
     settings.models = [*settings.models, "openai:second-test-model"]
@@ -272,11 +302,25 @@ async def test_fx_mutating_specialist_child_approvals_and_role_attribution(fx, m
         child_detail = (await fx.client.get(f"{fx.base}/runs/{child['id']}", headers=fx.headers)).json()
         [approval] = child_detail["approvals"]
         assert approval["tool"] == "write_file" and approval["agent"] == "documentation"
+        notes = (await fx.client.get(f"{fx.ws_base}/notifications", params={"kind": "approval"},
+                                     headers=fx.headers)).json()
+        [note] = [n for n in notes if n["run_id"] == child["id"]]
+        assert note["thread_id"] == root["thread_id"] and note["actor_agent"] == "documentation"
+        assert not note["resolved"], note
+        counts = (await fx.client.get(f"{fx.ws_base}/notifications/counts", headers=fx.headers)).json()
+        assert counts["by_kind"]["approval"] == 1
+        read = await fx.client.post(f"{fx.ws_base}/notifications/read", headers=fx.headers, json={"ids": [note["id"]]})
+        assert read.json()["by_kind"]["approval"] == 1
 
         decided = await fx.client.post(f"{fx.base}/runs/{child['id']}/decisions", headers=fx.headers, json={
             "decisions": [{"approval_id": approval["id"], "decision": "approve"}],
         })
         assert decided.status_code == 200, decided.text
+        notes = (await fx.client.get(f"{fx.ws_base}/notifications", params={"kind": "approval"},
+                                     headers=fx.headers)).json()
+        assert next(n for n in notes if n["id"] == note["id"])["resolved"]
+        counts = (await fx.client.get(f"{fx.ws_base}/notifications/counts", headers=fx.headers)).json()
+        assert counts["by_kind"]["approval"] == 0
 
     finished_root = (await fx.client.get(f"{fx.base}/runs/{root['id']}", headers=fx.headers)).json()
     assert finished_root["status"] == "completed" and "guide.md" in finished_root["reply"]

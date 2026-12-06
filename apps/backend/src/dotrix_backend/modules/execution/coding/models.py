@@ -72,6 +72,7 @@ class CodingRunStatus(enum.StrEnum):
     # Manual: the turn's changes (checked by the guard, not pushed) wait for a person to accept them;
     # accepted, they're pushed (a publish-only job), rejected, discarded. Nothing has left the worker.
     CHANGES_READY = "changes_ready"
+    DRAFT_READY = "draft_ready"  # done: private, exportable patch; never sent to GitHub
     PR_OPENED = "pr_opened"  # done: the PR is up, a person reviews and merges it
     NO_CHANGES = "no_changes"  # done: the agent changed nothing
     FAILED = "failed"
@@ -103,6 +104,9 @@ class PrState(enum.StrEnum):
     OPEN = "open"
     MERGED = "merged"
     CLOSED = "closed"
+
+
+DRAFT_SANDBOXES = frozenset({"docker-cloud", "openshell"})
 
 
 ACTIVE = frozenset({
@@ -137,6 +141,9 @@ class CodingRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     task_title: Mapped[str | None] = mapped_column(String(200))
     source_repo_id: Mapped[int | None] = mapped_column(BigInteger)
     source_sha: Mapped[str | None] = mapped_column(String(40))
+    # An isolated workspace from an empty tree, never a publishable branch. Pin at admission.
+    draft_workspace: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    draft_patch: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     # A session is a run and its follow-ups (turns), on one branch and one PR: the first turn's id.
     session_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     turn: Mapped[int] = mapped_column(Integer, default=1, server_default="1")

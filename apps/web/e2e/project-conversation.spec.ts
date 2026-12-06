@@ -104,7 +104,7 @@ test("Project Chat stays in one place, with private history you can resume", asy
   expect((await threads.json()).map((t: { thread_id: string }) => t.thread_id)).toEqual([primary.thread_id, past.thread_id]);
 
   await page.getByRole("button", { name: "Chat history", exact: true }).click();
-  await page.getByRole("button", { name: "What is the mobile release plan", exact: true }).click();
+  await page.getByRole("button", { name: /^What is the mobile release plan(?: |$)/ }).click();
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await expect(composer).toBeVisible();
   await agents.click();
@@ -118,7 +118,7 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id);
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await page.getByRole("button", { name: "Chat history", exact: true }).click();
-  await page.getByRole("button", { name: "What is our launch checklist", exact: true }).click();
+  await page.getByRole("button", { name: /^What is our launch checklist(?: |$)/ }).click();
   await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === primary.thread_id);
   await page.reload();
   await expect(reply("Add the launch owner to our checklist")).toBeVisible();
@@ -173,7 +173,7 @@ test("New chat starts a fresh prompt and History lists both chats", async ({ pag
   await expect(page.locator('[data-sender="assistant"]').getByText("Test model reply: What should we start with?")).toBeVisible();
   const first = new URL(page.url()).searchParams.get("thread");
   await history.click();
-  await expect(page.getByRole("button", { name: "What should we start with", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("button", { name: /^What should we start with(?: |$)/ })).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "New chat", exact: true }).click();
@@ -187,8 +187,8 @@ test("New chat starts a fresh prompt and History lists both chats", async ({ pag
   expect(new URL(page.url()).searchParams.get("thread")).not.toBe(first);
   await expect(page.getByText("Test model reply: What should we start with?")).toHaveCount(0);
   await history.click();
-  await expect(page.getByRole("button", { name: "A separate question", exact: true })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "What should we start with", exact: true }).click();
+  await expect(page.getByRole("button", { name: /^A separate question(?: |$)/ })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: /^What should we start with(?: |$)/ }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("thread") === first);
   await expect(composer).toBeVisible();
 });
@@ -354,4 +354,31 @@ test("Project Chat saves the Kai environment without starting a coding session",
   expect(geometry.bottom).toBeLessThan(844);
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(env("Auto")).toBeVisible();
+});
+
+test("switching Nova's model on idle Chat applies to the next message in the same thread", async ({ page }) => {
+  const { workspace, key, project } = await signUpWithProject(page, "Model switching", "MODEL");
+  const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
+  await switchOn(page, projectUrl);
+  const first = await sendBeforeRollout(page, projectUrl, "Start in the original model.");
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat?thread=${first.thread_id}`);
+
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
+  await expect(model).toContainText(/rules/i);
+  await model.click();
+  await page.getByRole("option", { name: /alternate/i }).click();
+  await expect(model).toContainText(/alternate/i);
+  const response = await page.request.get(`${projectUrl}/agent/runs/${first.id}`);
+  expect((await response.json()).conversation_model).toBe("e2e:rules");
+
+  const sent = page.waitForResponse((r) => r.url().endsWith(`${projectUrl}/agent/runs`) && r.request().method() === "POST");
+  const composer = page.getByLabel("Message", { exact: true });
+  await composer.fill("Reply in the newly selected model.");
+  await composer.press("Enter");
+  const next = await (await sent).json();
+  expect(next.thread_id).toBe(first.thread_id);
+  expect(next.conversation_model).toBe("e2e:alternate");
+  await expect(page.getByText("Test model reply: Reply in the newly selected model.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(model).toContainText(/alternate/i);
 });

@@ -96,6 +96,7 @@ class GitHubApp(Protocol):
         self, installation_id: int, repo_id: int, full_name: str, branch: str, files: dict[str, str], *, message: str
     ) -> str: ...
     async def branch_head(self, full_name: str, branch: str, *, token: str) -> str | None: ...
+    async def has_branches(self, full_name: str, *, token: str) -> bool: ...
     async def find_pull_request(self, full_name: str, head: str, *, token: str) -> PullRequest | None: ...
     async def org_installation(self, org: str) -> int: ...
     async def fork(self, installation_id: int, full_name: str, *, org: str, name: str) -> Repo: ...
@@ -309,10 +310,18 @@ class GitHubAppClient:
     async def branch_head(self, full_name: str, branch: str, *, token: str) -> str | None:
         """The commit `branch` points at in `full_name`, or None when there's no such branch."""
         try:
-            data = await self._get(f"/repos/{full_name}/git/ref/heads/{quote(branch, safe='/')}", token)
+            data = await self._get(f"/repos/{full_name}/git/ref/heads/{quote(branch, safe='/')}", token,
+                                   empty_git_is_missing=True)
         except NotFound:
             return None
-        return str(data["object"]["sha"])
+        return str(data["object"]["sha"]) if data is not None else None
+
+    async def has_branches(self, full_name: str, *, token: str) -> bool:
+        """Prove a repository has no branches with a successful, repository-scoped read."""
+        branches = await self._get(f"/repos/{full_name}/branches?per_page=1", token)
+        if not isinstance(branches, list):
+            raise GitHubUnavailable("GitHub returned an invalid branch list")
+        return bool(branches)
 
     async def find_pull_request(self, full_name: str, head: str, *, token: str) -> PullRequest | None:
         """The latest pull request into `full_name` from `head` ("owner:branch", the owner even for the
@@ -494,7 +503,7 @@ class GitHubAppClient:
             raise GitHubUnavailable("GitHub didn't give the app access; check its ID and private key")
         return str(res.json()["token"])
 
-    async def _get(self, path: str, token: str) -> Any:
+    async def _get(self, path: str, token: str, *, empty_git_is_missing: bool = False) -> Any:
         async with httpx.AsyncClient(transport=self.transport, timeout=15) as http:
             try:
                 res = await http.get(f"{API_URL}{path}", headers={**HEADERS, "Authorization": f"Bearer {token}"})
@@ -502,6 +511,13 @@ class GitHubAppClient:
                 raise GitHubUnavailable("GitHub couldn't be reached; try again shortly") from exc
         if res.status_code == 404:
             raise NotFound("GitHub says that isn't there, or the app can't see it")
+        if empty_git_is_missing and res.status_code == 409:
+            try:
+                data = res.json()
+            except ValueError:
+                data = None
+            if isinstance(data, dict) and data.get("message") == "Git Repository is empty.":
+                return None
         if res.status_code != 200:
             raise GitHubUnavailable(f"GitHub answered {res.status_code}; try again shortly")
         return res.json()

@@ -104,6 +104,11 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await expectComposerMode(page, "Discuss");
   await expect(page.getByRole("button", { name: "Steps", exact: true })).toHaveCount(0);
 
+  await page.getByRole("button", { name: "Chat history", exact: true }).click();
+  const history = page.getByLabel("Chat history", { exact: true }).filter({ has: page.locator("time") });
+  await expect(history.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}T/);
+  await page.keyboard.press("Escape");
+
   // A second instruction continues in the same project thread.
   await openChat(page, "?project=KUM");
   await expect(page.getByText("Test model reply: What's open?", { exact: true })).toBeVisible();
@@ -113,11 +118,22 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await expect(page.getByText("1 change waits for your approval")).toBeVisible();
   const change = page.locator(".change", { hasText: "Create issue" });
   await expect(change.getByText("Waiting for your decision")).toBeVisible();
+  const projectChat = page.url();
+  await page.goto(`/w/${slugOf(page)}`);
+  const notice = page.getByRole("region", { name: "Waiting for you" });
+  await expect(notice.getByRole("button", { name: /Nova needs your approval.*Add dark mode/ })).toBeVisible();
+  await notice.getByRole("button", { name: /Nova needs your approval.*Add dark mode/ }).click();
+  await expect(page).toHaveURL(/\/inbox\?n=/);
+  await expect(page.getByRole("tab", { name: "Needs you 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Project Chat" })).toBeVisible();
+  const inboxChange = page.locator(".change", { hasText: "Create issue" });
+  await expect(inboxChange.getByText("Waiting for your decision")).toBeVisible();
   const decision = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/decisions"));
-  await change.getByRole("button", { name: "Approve" }).click();
+  await inboxChange.getByRole("button", { name: "Approve" }).click();
   expect((await decision).ok()).toBe(true);
-  await expect(page.getByText("Waiting for your decision", { exact: true })).toHaveCount(0);
+  await page.goto(projectChat);
   await expect(page.getByText("Create issue: Add dark mode", { exact: true })).toBeVisible();
+  await expect(page.getByText("Waiting for your decision", { exact: true })).toHaveCount(0);
 
   // The run resumes in the background and creates the issue; the board shows it once it exists.
   await expect(async () => {
@@ -125,6 +141,43 @@ test("the agents answer, and a change waits for approval before it happens", asy
     await expect(page.getByRole("region", { name: "Backlog", exact: true })).toBeVisible();
     await expect(page.getByText("Add dark mode")).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
+});
+
+test("Echo’s live approval appears in Inbox, opens the exact Chat card and clears after decision", async ({ page }) => {
+  await signUp(page);
+  await addProject(page, "Approval parity", "PAR");
+  await openChat(page, "?project=PAR");
+  await pickMode(page, "Build");
+  await pickChatOption(page, "Approvals", "Manual");
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Involve documentation: approval parity fixture");
+  await message.press("Enter");
+  const specialist = page.locator("[data-specialist-task]").filter({ hasText: "Echo" });
+  await expect(specialist).toContainText("Waiting for approval", { timeout: 30_000 });
+  const childAnchor = await specialist.getAttribute("id");
+  expect(childAnchor).toMatch(/^chat-run-/);
+  const approval = page.locator(".change", { hasText: "docs/approval-parity.md" });
+  await expect(approval.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+
+  await page.locator(".topbar").getByRole("button", { name: "Inbox", exact: true }).click();
+  const needs = page.getByRole("tab", { name: "Needs you 1" });
+  await needs.click();
+  const row = page.locator("#inbox-list").getByRole("button", { name: /Echo needs your approval/ });
+  await row.click();
+  await expect(approval.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await expect(approval.getByText("A verified document change.", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Open Project Chat", exact: true }).click();
+  await expect(page).toHaveURL(/focusRun=/);
+  await expect(specialist).toBeFocused();
+  const decided = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/decisions"));
+  await approval.getByRole("button", { name: "Approve", exact: true }).click();
+  expect((await decided).ok()).toBe(true);
+  await expect(specialist).toContainText("Done");
+  await page.locator(".topbar").getByRole("button", { name: "Inbox", exact: true }).click();
+  await page.getByRole("tab", { name: "Needs you", exact: true }).click();
+  await expect(page.locator("#inbox-list").getByRole("button", { name: /Echo needs your approval|Echo approval resolved/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: "All", exact: true }).click();
+  await expect(page.locator("#inbox-list").getByRole("button", { name: /Echo approval resolved/ })).toBeVisible();
 });
 
 test("in Accept edits what you ask for goes through, approved by you", async ({ page }) => {
@@ -280,22 +333,31 @@ test("active project chat can queue, cancel, and steer without losing a failed d
   });
   try {
     await page.goto(location);
-    await expect(page.getByLabel("Delivery action", { exact: true })).toHaveAttribute("data-value", "queue");
+    const delivery = page.getByLabel("Delivery action", { exact: true });
     const box = page.getByLabel("Message", { exact: true });
     const stop = page.getByRole("button", { name: "Stop" });
     await expect(stop).toBeVisible();
+    await expect(delivery).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
+    await box.fill("  ");
+    await expect(delivery).toHaveCount(0);
     await box.fill("Compare the alternatives afterward");
+    await expect(delivery).toHaveAttribute("data-value", "queue");
     await expect(page.getByRole("button", { name: "Send", exact: true })).toBeEnabled();
     await expect(stop).toBeVisible();
     await box.press("Enter");
     await expect(box).toHaveText("");
+    await expect(delivery).toHaveCount(0);
     await expect(page.getByText("Compare the alternatives afterward")).toBeVisible();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByText("Compare the alternatives afterward")).toBeHidden();
-    await pickSelect(page, page.getByLabel("Delivery action", { exact: true }), "Steer this turn");
-    reject = true;
     await box.fill("Only consider self-hosted options");
+    await pickSelect(page, delivery, "Steer this turn");
+    await box.fill("");
+    await expect(delivery).toHaveCount(0);
+    await box.fill("Only consider self-hosted options");
+    await expect(delivery).toHaveAttribute("data-value", "steer");
+    reject = true;
     await box.press("Enter");
     await expect(page.getByRole("region", { name: "Notifications" }).getByText("The turn has just finished")).toBeVisible();
     await expect(box).toHaveText("Only consider self-hosted options");
@@ -303,6 +365,7 @@ test("active project chat can queue, cancel, and steer without losing a failed d
     await expect(box).toBeEnabled();
     await box.press("Enter");
     await expect(page.locator(".chat-input-message", { hasText: "Only consider self-hosted options" })).toBeVisible();
+    await expect(delivery).toHaveCount(0);
     expect(entries[0]?.kind).toBe("steer");
   } finally {
     // Polling may leave a route.fetch response active when the assertions finish.

@@ -15,6 +15,8 @@ import type { Notif, NotifType } from "../data/types";
 import { isLive, live, liveCommentsOf, notifsRead } from "../data/live";
 import { useCodingRun, useDecideCoding } from "../../lib/coding";
 import { useIssue } from "../../lib/issues";
+import { useReviewRunQueries } from "../../lib/team";
+import { RunApprovals } from "../features/chat";
 import { CellAssignee, CellDue, CellPrio, CellStatus, CommentBox, CommentItem } from "../features/tasks";
 import { Av, CommentText, Empty } from "../ui/helpers";
 
@@ -28,6 +30,14 @@ function NotifText({ n }: { n: Notif }) {
   const t = n.task ? task(n.task) : null;
   const th = !t && n.thread ? D().threads.find((x) => x.id === n.thread) : null;
   const p = projOf(n);
+  if (isLive() && staysUnread(n.type)) {
+    return (
+      <>
+        <b style={{ fontWeight: 600 }}>{who(n.by)?.name ?? (n.codingRun ? "Kai" : "Agent")}</b>{" "}
+        <span className="muted">{n.read ? "approval resolved" : n.type === "checkpoint" ? "needs a plan decision" : "needs your approval"}</span>
+      </>
+    );
+  }
   if (!n.by && p && !t) return <b style={{ fontWeight: 600 }}>{n.text}</b>;
   if (!n.by && t)
     return (
@@ -114,7 +124,7 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <NotifText n={n} />
         </div>
         <div className="trunc muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-          <CommentText text={n.snippet} />
+          <CommentText text={n.snippet || (isLive() && staysUnread(n.type) ? n.text : "")} />
         </div>
         <div className="row" style={{ gap: 6, marginTop: 5, fontSize: 11.5, color: "var(--text-3)" }}>
           <Ic n={TYPE_IC[n.type] ?? "bell"} s={11} />
@@ -128,17 +138,19 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <span>{ago(n.at)}</span>
         </div>
       </ActionButton>
-      <ActionButton
-        className="ibtn ibtn-xs"
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleRead(n.id);
-        }}
-        data-tip={n.read ? "Mark as unread" : "Mark as read"}
-        aria-label={`${n.read ? "Mark as unread" : "Mark as read"}: ${who(n.by)?.name ? `${who(n.by)!.name} ` : ""}${n.text}`}
-      >
-        <Ic n={n.read ? "mail" : "mail-open"} s={13} />
-      </ActionButton>
+      {(!isLive() || !staysUnread(n.type)) && (
+        <ActionButton
+          className="ibtn ibtn-xs"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleRead(n.id);
+          }}
+          data-tip={n.read ? "Mark as unread" : "Mark as read"}
+          aria-label={`${n.read ? "Mark as unread" : "Mark as read"}: ${who(n.by)?.name ? `${who(n.by)!.name} ` : ""}${n.text}`}
+        >
+          <Ic n={n.read ? "mail" : "mail-open"} s={13} />
+        </ActionButton>
+      )}
     </div>
   );
 }
@@ -242,6 +254,12 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   );
   const t = n.task ? task(n.task) : null;
   const p = projOf(n);
+  const linkedScope = n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
+  const linkedRun = useCodingRun(linkedScope, n.codingRun ?? "").data;
+  const agentApprovalScope =
+    isLive() && staysUnread(n.type) && n.run && !n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
+  const [agentApproval] = useReviewRunQueries(agentApprovalScope, agentApprovalScope && n.run && !n.read ? [n.run] : []);
+  const pending = agentApproval?.data?.approvals?.filter((approval) => approval.status === "pending") ?? [];
   const changes = th?.messages.flatMap((m) => m.changes ?? []) ?? [];
   return (
     <>
@@ -258,16 +276,28 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </>
         )}
         <span className="sp" />
-        {th && (
+        {isLive() && p && n.thread ? (
+          <ActionButton
+            className="btn btn-sm btn-secondary"
+            onClick={() => {
+              const search = new URLSearchParams({ thread: n.thread! });
+              if (n.run && staysUnread(n.type)) search.set("focusRun", n.run);
+              go("project", { id: p.key, tab: "conversation" }, { search: search.toString() });
+            }}
+          >
+            <Ic n="message-square" s={14} />
+            Open Project Chat
+          </ActionButton>
+        ) : th ? (
           <ActionButton className="btn btn-sm btn-secondary" onClick={() => go("chat", {}, { search: `thread=${th.id}` })}>
             <Ic n="message-square" s={14} />
             Open the conversation
           </ActionButton>
-        )}
+        ) : null}
         {cs && (
-          <ActionButton className="btn btn-sm btn-secondary" onClick={() => go("codes", {}, { search: `session=${cs.id}` })}>
+          <ActionButton className="btn btn-sm btn-secondary" onClick={() => openCodingFromInbox(cs.id, p?.key, linkedRun?.thread_id)}>
             <Ic n="code" s={14} />
-            Open the session
+            {p && linkedRun?.thread_id ? "Open Project Chat" : "Open the session"}
           </ActionButton>
         )}
         {n.type === "stale" && p && (
@@ -293,6 +323,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
         <div className="faint" style={{ fontSize: 12, marginBottom: 16 }}>
           {ago(n.at)}
           {th && ` · in “${th.title}”`}
+          {isLive() && staysUnread(n.type) && (n.snippet || n.text) && <p className="trunc">{n.snippet || n.text}</p>}
         </div>
         {n.type === "limit" && (
           <LimitNotice
@@ -302,7 +333,23 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
             onContinue={(w) => continueLimited({ thread: n.thread, project: n.project, run: n.run, notif: n.id }, w)}
           />
         )}
-        {th && n.type !== "limit" && (
+        {agentApprovalScope &&
+          (n.read ? (
+            <p className="muted" role="status">
+              This change no longer needs approval.
+            </p>
+          ) : agentApproval?.data && pending.length > 0 ? (
+            <RunApprovals run={{ ...agentApproval.data, approvals: pending }} scope={agentApprovalScope} />
+          ) : (
+            <p className="muted" role="status">
+              {!agentApproval || agentApproval.isPending
+                ? "Loading approval…"
+                : agentApproval.isError
+                  ? "This approval isn’t available."
+                  : "This change no longer needs approval."}
+            </p>
+          ))}
+        {th && n.type !== "limit" && !agentApprovalScope && (
           <>
             <div className="eyebrow" style={{ marginBottom: 2 }}>
               {n.type === "checkpoint" ? "The plan" : "Changes"}
@@ -344,7 +391,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </div>
         )}
         {!cs && n.codingRun && p && live.ws && <CodingDecision workspaceId={live.ws.id} projectId={p.id} runId={n.codingRun} />}
-        {!th && !cs && !n.codingRun && (
+        {!th && !cs && !n.codingRun && !agentApprovalScope && (
           <div className="alert info">
             <Ic n={TYPE_IC[n.type] ?? "bell"} s={16} />
             <div>
@@ -364,12 +411,27 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   );
 }
 
+function openCodingFromInbox(sessionId: string, projectKey?: string, threadId?: string | null) {
+  if (projectKey && threadId) {
+    go(
+      "project",
+      { id: projectKey, tab: "conversation" },
+      {
+        search: new URLSearchParams({ thread: threadId, coding: sessionId, panel: "changes" }).toString(),
+      },
+    );
+  } else {
+    go("codes", {}, { search: `session=${sessionId}` });
+  }
+}
+
 /** A turn of Kai's a notification is about, as it is now: approve it to start, or accept its changes. */
 function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string; projectId: string; runId: string }) {
   const scope = { workspaceId, projectId };
   const run = useCodingRun(scope, runId);
   const decide = useDecideCoding(scope, run.data?.issue_key ?? "");
   const r = run.data;
+  const projectKey = proj(projectId)?.key;
   if (run.isError) return <p className="muted">This coding turn isn't one you can see any more.</p>;
   if (!r) return <p className="muted">Loading the coding turn…</p>;
   const decision = (approve: boolean) => decide.mutate({ runId: r.id, decision: approve ? "approve" : "reject" });
@@ -383,8 +445,8 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
           {r.issue_key} · turn {r.turn}
         </b>
         <span className="sp" />
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("codes", {}, { search: `session=${r.session_id}` })}>
-          Open the session
+        <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCodingFromInbox(r.session_id, projectKey, r.thread_id)}>
+          {projectKey && r.thread_id ? "Open Project Chat" : "Open the session"}
         </ActionButton>
       </div>
       {r.note && <div className="change-b">{r.note}</div>}
@@ -439,7 +501,7 @@ export function Inbox() {
   const { search } = useRoute();
   const tab = tabOf(search.get("tab") || S.ui.inboxCat);
   const all = notifs.slice().sort((a, b) => b.at - a.at);
-  const inTab = (n: Notif, k: string) => typesOf(k)?.includes(n.type) ?? true;
+  const inTab = (n: Notif, k: string) => (typesOf(k)?.includes(n.type) ?? true) && (k !== "needs" || !n.read);
   const count = (k: string) => all.filter((n) => !n.read && inTab(n, k)).length;
   const unread = count("all");
   let ns = all.filter((n) => inTab(n, tab));

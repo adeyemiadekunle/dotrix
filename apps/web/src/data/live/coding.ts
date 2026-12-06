@@ -63,11 +63,12 @@ export async function codingSessionDecided(projectId: string, sessionId: string,
 }
 
 /** Approve or reject every change an agent's run waits on you for. */
-export async function runChangesDecided(projectId: string, runId: string, approve: boolean): Promise<boolean> {
+export async function runChangesDecided(projectId: string, runId: string, approve: boolean, singleChange = false): Promise<boolean> {
   try {
     const approvals = await unwrap(api.GET("/v1/workspaces/{workspace_id}/approvals", { params: { path: { workspace_id: wsId() } } }));
     const pending = approvals.filter((a) => a.run_id === runId && a.status === "pending");
     if (!pending.length) return nothingWaits();
+    if (singleChange && (pending.length !== 1 || pending[0]?.tool === "checkpoint")) return false;
     const decision: "approve" | "reject" = approve ? "approve" : "reject";
     const done = await write({
       what: approve ? "The approval" : "The rejection",

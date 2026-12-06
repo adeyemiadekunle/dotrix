@@ -123,6 +123,16 @@ def decide_e2e_response(request: dict[str, Any]) -> tuple[str, Any, Any] | tuple
     if lowered.startswith("plan:"):
         steps = [s.strip() for s in text.split(":", 1)[1].split(";") if s.strip()] or ["Do it"]
         return ("call", "checkpoint", {"summary": "A plan for this request", "plan": steps})
+    # Fixed, harmless document draft for the real browser/FX approval regression.
+    if lowered == "involve documentation: approval parity fixture" and "delegate_tasks" in tools_known:
+        return ("call", "delegate_tasks", {"tasks": [{
+            "key": "approval-parity", "agent": "documentation", "brief": "Write the approval parity fixture",
+            "expected_result": "Guide written after approval", "changes_project": True,
+        }]})
+    if "write the approval parity fixture" in lowered and {"submit_specialist_result", "write_file"} <= tools_known:
+        return ("call", "write_file", {
+            "file_path": "/dotrix/docs/approval-parity.md", "content": "# Approval parity\n\nA verified document change.\n",
+        })
     if "delegate_tasks" in tools_known and (involved := re.search(r"involve (\w+)", lowered)):
         agent = involved.group(1)
         return (

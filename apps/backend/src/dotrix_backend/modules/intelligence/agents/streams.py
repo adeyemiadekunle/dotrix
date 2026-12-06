@@ -41,6 +41,7 @@ class Stream(Protocol):
 class Streams(Protocol):
     async def open(self, run_id: uuid.UUID, *, observe_nova: bool = False) -> Stream: ...
     async def close(self, run_id: uuid.UUID) -> None: ...
+    async def is_open(self, run_id: uuid.UUID) -> bool: ...
     def follow(self, run_id: uuid.UUID, heartbeat_seconds: float = 15) -> AsyncIterator[tuple[str, str]]: ...
 
 
@@ -96,6 +97,9 @@ class RunStreams:
         stream = self._streams.pop(run_id, None)
         if stream is not None:
             stream.close()
+
+    async def is_open(self, run_id: uuid.UUID) -> bool:
+        return run_id in self._streams
 
     async def follow(self, run_id: uuid.UUID, heartbeat_seconds: float = 15) -> AsyncIterator[tuple[str, str]]:
         """Yield ("text", everything so far), ("thinking_text", the thinking so far) and the current
@@ -203,6 +207,9 @@ class RedisRunStreams:
         await self.redis.delete(keys.active, keys.activity, keys.thinking)
         await self.redis.expire(keys.text, 60)
         await self.redis.publish(keys.channel, json.dumps({"end": -1}))
+
+    async def is_open(self, run_id: uuid.UUID) -> bool:
+        return bool(await self.redis.exists(self._keys(run_id).active))
 
     async def follow(self, run_id: uuid.UUID, heartbeat_seconds: float = 15) -> AsyncIterator[tuple[str, str]]:
         keys = self._keys(run_id)

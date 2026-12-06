@@ -1,5 +1,6 @@
 """Durable delegation exercises real database transitions and checkpoint resumption."""
 import asyncio
+import hashlib
 import uuid
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -347,7 +348,7 @@ async def test_private_child_activity_and_cancellation(nova_world, db_client, db
         await service.submit(root.workspace_id, root.id, 1, "batch", batch("a"))
 
 
-@pytest.mark.parametrize("status", [CodingRunStatus.PR_OPENED, CodingRunStatus.FAILED])
+@pytest.mark.parametrize("status", [CodingRunStatus.PR_OPENED, CodingRunStatus.FAILED, CodingRunStatus.DRAFT_READY])
 async def test_coding_outcomes_and_juno_return_once_to_original_chat(nova_world, db_client, db_session, agent_script, status):
     from dotrix_backend.modules.intelligence.agents.coding_outcomes import (
         start_ready_outcomes,
@@ -357,10 +358,12 @@ async def test_coding_outcomes_and_juno_return_once_to_original_chat(nova_world,
     origin = await parent_run(db_session, nova_world)
     issue = (await db_client.post(f"{base}/issues", headers=person.headers,
         json={"type": "task", "title": "Build a change"})).json()
+    draft = status is CodingRunStatus.DRAFT_READY
     coding = CodingRun(id=uuid7(), workspace_id=origin.workspace_id, project_id=origin.project_id,
         issue_id=uuid.UUID(issue["id"]), issue_key=issue["key"], session_id=uuid7(), agent=CodingAgent.CODEX,
         status=status, origin_run_id=origin.id, thread_id=origin.thread_id, brief="Implement the requested change",
-        repo_full_name="example/project", base_branch="main", commit_sha="a" * 40,
+        repo_full_name="" if draft else "example/project", base_branch="main", draft_workspace=draft,
+        commit_sha=None if draft else "a" * 40,
         files_changed=[{"path": "src/main.py", "added": 1, "removed": 0}], diff="+print('changed')",
         summary="Implemented; checks were reported, not independently verified", requested_by_id=origin.requested_by_id,
         created_at=datetime.now(UTC), finished_at=datetime.now(UTC))
@@ -381,7 +384,12 @@ async def test_coding_outcomes_and_juno_return_once_to_original_chat(nova_world,
     assert len(outcomes) == 1
     outcome = outcomes[0]
     assert outcome.thread_id == origin.thread_id and outcome.status is RunStatus.COMPLETED
-    assert outcome.review_context["revision"] == "a" * 40
+    assert outcome.review_context["revision"] == (hashlib.sha256(coding.diff.encode()).hexdigest() if draft else "a" * 40)
+    if draft:
+        assert outcome.review_context["status"] == "draft_ready"
+        assert outcome.review_context["pr_url"] is None
+        assert "private draft is ready to download from Code" in outcome.message
+        assert "Nothing was published to GitHub" in outcome.message
     assert "unchecked" in outcome.reply
     children = list(await db_session.scalars(select(AgentRun).where(AgentRun.parent_run_id == outcome.id)))
     if status is CodingRunStatus.PR_OPENED:

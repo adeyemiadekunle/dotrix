@@ -2,6 +2,7 @@
 client was (`after`); the stream falls back to them when the live one is gone and the run still works."""
 import asyncio
 import uuid
+from contextlib import aclosing
 from datetime import UTC, datetime
 
 from httpx import AsyncClient
@@ -9,7 +10,7 @@ from sqlalchemy import update
 
 from dotrix_backend.modules.intelligence.agents.events import RunRecorder, follow_run
 from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunEventKind, RunStatus
-from dotrix_backend.modules.intelligence.agents.streams import RunStreams
+from dotrix_backend.modules.intelligence.agents.streams import RedisRunStreams, RunStreams
 from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 
@@ -108,3 +109,34 @@ async def test_nova_s_thinking_is_kept_apart_from_its_reply(
     assert "".join(e["data"]["text"] for e in events if e["kind"] == "text") == "Paris."
     kinds = [e["kind"] for e in events]
     assert kinds.index("thinking") < kinds.index("text")  # in the order it happened
+
+
+async def test_queued_sse_attaches_to_the_worker_stream_when_it_opens(
+    db_client: AsyncClient, signup, create_team, add_member, agent_script, redis,
+) -> None:
+    ada, _, team, base = await _project(db_client, signup, create_team, add_member)
+    agent_script.say("Hello.")
+    run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={"message": "Hi"})).json()
+    run_id, workspace_id = uuid.UUID(run["id"]), uuid.UUID(team["id"])
+    factory = _factory(db_client)
+    # Model a reconnect during dispatch: the response has arrived but the worker has not
+    # opened the Redis stream yet. Each client gets its own cursor on the same Redis keys.
+    async with factory() as session:
+        await session.execute(update(AgentRun).where(AgentRun.id == run_id).values(status=RunStatus.QUEUED))
+        await session.commit()
+    streams = RedisRunStreams(redis, prefix=f"dotrix:test:{uuid.uuid4().hex}")
+    async with aclosing(follow_run(streams, factory, workspace_id, run_id)) as follower:
+        first = await anext(follower)
+        assert first[0] == "text"
+        live = await streams.open(run_id)
+        try:
+            await live.publish("First")
+            # A switch replaces the durable snapshot, rather than appending a duplicate.
+            assert await asyncio.wait_for(anext(follower), 3) == ("text", "First")
+            await live.publish(" piece")
+            # A publisher has not flushed a durable event or completed, but the browser
+            # must now receive this individual delta through the Redis live stream.
+            assert await asyncio.wait_for(anext(follower), 3) == ("delta", " piece")
+        finally:
+            await streams.close(run_id)
+        assert await anext(follower) == ("end", "")

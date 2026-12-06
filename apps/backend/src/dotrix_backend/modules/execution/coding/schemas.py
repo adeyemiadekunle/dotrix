@@ -204,6 +204,7 @@ class CodingRunRead(BaseModel):
     turn: int
     origin: CodingOrigin = Field(description="`start`, `assigned` (the issue was assigned to a coding tool), or `follow_up`")
     status: CodingRunStatus
+    draft_workspace: bool = Field(default=False, description="Private workspace from an empty Git tree; not publishable")
     brief: str = Field(description="Exactly what the agent is told")
     note: str | None
     repo_full_name: str
@@ -305,6 +306,7 @@ class CodingSessionRead(BaseModel):
     issue_title: str
     agent: CodingAgent
     status: CodingRunStatus
+    draft_workspace: bool = Field(default=False, description="Private workspace from an empty Git tree; not publishable")
     turns: int
     branch: str | None
     pr_number: int | None

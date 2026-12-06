@@ -23,6 +23,7 @@ export const STATUS: Record<CodingSession["status"], [string, string]> = {
   running: ["Working", "accent"],
   changes_ready: ["Changes ready", "amber"],
   pr_opened: ["PR opened", "green"],
+  draft_ready: ["Draft ready", "green"],
   no_changes: ["No changes", ""],
   failed: ["Failed", "red"],
   recovery_required: ["Needs recovery", "amber"],

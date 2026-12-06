@@ -38,11 +38,11 @@ def _context(settings: Settings) -> ModeContext:
 
 def test_switch_is_opt_in_and_hides_only_build_handoff_tools(monkeypatch):
     monkeypatch.delenv("DOTRIX_NOVA_KAI_HANDOFFS_ENABLED", raising=False)
-    assert {t.name for t in lead_tools(WorkMode.BUILD, _context(_settings()))} == {"start_coding", "spawn_coding"}
+    assert {t.name for t in lead_tools(WorkMode.BUILD, _context(_settings()))} == {"start_coding", "spawn_coding", "coding_evidence"}
 
     monkeypatch.setenv("DOTRIX_NOVA_KAI_HANDOFFS_ENABLED", "false")
     ctx = _context(_settings())
-    assert lead_tools(WorkMode.BUILD, ctx) == []
+    assert {t.name for t in lead_tools(WorkMode.BUILD, ctx)} == {"coding_evidence"}
     assert {t.name for t in lead_tools(WorkMode.PLAN, ctx)} == {"save_plan"}
     assert {t.name for t in lead_tools(WorkMode.REVIEW, ctx)} == {"coding_evidence"}
 

@@ -177,6 +177,22 @@ async def get_coding_run_diff(
     return await TurnFiles(session, checkouts).diff(access, run)
 
 
+@router.get(
+    "/runs/{coding_run_id}/draft.patch",
+    response_class=Response,
+    responses={200: {"content": {"application/octet-stream": {}}, "description": "Private draft patch"}},
+)
+async def export_coding_draft(
+    coding_run_id: uuid.UUID, access: ProjectViewer, coding: Coding,
+) -> Response:
+    """Download the exact Git patch for an unpublished draft. Only its requester may export it."""
+    return Response(
+        await coding.export_draft(access, coding_run_id),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="dotrix-draft.patch"', "Cache-Control": "private, no-store"},
+    )
+
+
 @router.get("/runs/{coding_run_id}/tree", responses=errors(409))
 async def get_coding_run_tree(
     coding_run_id: uuid.UUID, access: ProjectViewer, coding: Coding, session: SessionDep, checkouts: Checkouts,

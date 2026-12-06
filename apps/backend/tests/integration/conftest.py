@@ -50,6 +50,7 @@ class FakeGitHub:
         self.forks: list[dict[str, Any]] = []  # forks asked for
         self.synced: list[tuple[str, str]] = []  # forks' branches brought up to their upstream
         self.codes = {"code-1", "code-2", "code-3"}
+        self.branch_lists: dict[str, list[str] | int] = {}
         self.branch_heads: Any = None  # (repo, branch) -> the commit it points at, or None; set by a test
         self.fail_pulls = 0  # how many PR requests to answer with a 502 (a reply lost on the way)
         self.reviews: list[dict[str, Any]] = []  # reviews posted on pull requests
@@ -113,6 +114,11 @@ class FakeGitHub:
             self.synced.append((path.removeprefix("/repos/").removesuffix("/merge-upstream"),
                                 json.loads(request.content)["branch"]))
             return httpx.Response(200, json={"merge_type": "fast-forward"})
+        if path.startswith("/repos/") and path.endswith("/branches") and request.method == "GET":
+            result = self.branch_lists.get(path.removeprefix("/repos/").removesuffix("/branches"), 404)
+            if isinstance(result, int):
+                return httpx.Response(result)
+            return httpx.Response(200, json=[{"name": branch} for branch in result])
         if "/git/ref/heads/" in path and request.method == "GET":
             full_name, branch = path.removeprefix("/repos/").split("/git/ref/heads/", 1)
             sha = self.branch_heads(full_name, branch) if self.branch_heads else None

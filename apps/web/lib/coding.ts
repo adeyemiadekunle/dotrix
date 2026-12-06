@@ -24,6 +24,7 @@ const STATUS_LABELS: Record<CodingRunStatus, string> = {
   running: "Coding",
   changes_ready: "Changes ready",
   pr_opened: "PR opened",
+  draft_ready: "Draft ready",
   no_changes: "No changes",
   failed: "Failed",
   recovery_required: "Needs recovery",
@@ -35,6 +36,10 @@ export function statusLabel(run: Pick<CodingRun, "status" | "location" | "runner
   if (run.location === "local" && run.status === "queued") return "Waiting for your computer";
   if (run.location === "local" && run.status === "running") return `Coding on ${run.runner_name ?? "your computer"}`;
   return STATUS_LABELS[run.status];
+}
+
+export function codingDraftHref(scope: Scope, runId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(scope.workspaceId)}/projects/${encodeURIComponent(scope.projectId)}/coding/runs/${encodeURIComponent(runId)}/draft.patch`;
 }
 
 /** Where a coding session opens in Codes. */

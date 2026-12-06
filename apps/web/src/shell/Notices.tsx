@@ -49,7 +49,9 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
   const out: Notice[] = [];
   // One notice per reply: a single change can be approved here, several open the conversation.
   const byMsg = new Map<string, ReturnType<typeof waitingChanges>>();
-  for (const w of waitingChanges()) byMsg.set(w.msg.id, [...(byMsg.get(w.msg.id) ?? []), w]);
+  if (!isLive()) {
+    for (const w of waitingChanges()) byMsg.set(w.msg.id, [...(byMsg.get(w.msg.id) ?? []), w]);
+  }
   for (const ws of byMsg.values()) {
     const w = ws[0]!;
     const a = D().agents.find((x) => x.handle === w.agent);
@@ -106,7 +108,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
     if ((n.type === "approval" || n.type === "checkpoint") && n.by) {
       const a = D().agents.find((x) => x.handle === n.by);
       // the seeded workspace's notifications repeat its conversations' changes, shown above
-      if (!a || (n.thread && D().threads.some((t) => t.id === n.thread))) continue;
+      if (!a || (!isLive() && n.thread && D().threads.some((t) => t.id === n.thread))) continue;
       out.push({
         key: n.id,
         at: n.at,
@@ -294,7 +296,7 @@ function ChangeNoticeActions({
 }) {
   const approvals = useWorkspaceApprovals(workspaceId);
   const pending = (approvals.data ?? []).filter((a) => a.run_id === runId && a.status === "pending");
-  if (!pending.length)
+  if (pending.length !== 1 || pending[0]?.tool === "checkpoint")
     return (
       <button className="btn btn-sm btn-secondary" onClick={open}>
         Open
@@ -302,8 +304,8 @@ function ChangeNoticeActions({
     );
   return (
     <Decide
-      approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true) : undefined}
-      reject={() => runChangesDecided(projectId, runId, false)}
+      approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true, true) : undefined}
+      reject={() => runChangesDecided(projectId, runId, false, true)}
       done={done}
     />
   );
@@ -351,8 +353,10 @@ async function systemAction(n: Notice, action: string | null) {
     // The same decisions as the notice's buttons (they say how it went, and refetch what it changed).
     let ok: boolean;
     if (n.coding) ok = await codingRunDecided(n.coding.projectId, n.coding.runId, approve);
-    else if (n.changes) ok = await runChangesDecided(n.changes.projectId, n.changes.runId, approve);
-    else if (n.session) ok = await codingSessionDecided(n.session.projectId, n.session.sessionId, approve);
+    else if (n.changes) {
+      ok = await runChangesDecided(n.changes.projectId, n.changes.runId, approve, true);
+      if (!ok) return n.open();
+    } else if (n.session) ok = await codingSessionDecided(n.session.projectId, n.session.sessionId, approve);
     else if (n.decide) ok = (approve ? n.decide.approve() : n.decide.reject(), true);
     else return n.open();
     if (!ok) return;
