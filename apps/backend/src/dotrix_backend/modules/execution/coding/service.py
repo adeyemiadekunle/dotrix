@@ -501,7 +501,9 @@ class CodingService:
         return self._read(run, access)
 
     async def follow_up(self, access: ProjectAccess, session_id: uuid.UUID, data: CodingFollowUp, *,
-                        origin_run_id: uuid.UUID | None = None, plan_id: uuid.UUID | None = None) -> CodingRunRead:
+                        origin_run_id: uuid.UUID | None = None, plan_id: uuid.UUID | None = None,
+                        idempotency_key: str | None = None,
+                        spawn_context_refs: list[dict[str, Any]] | None = None) -> CodingRunRead:
         """Another turn in a session: the same agent, on the session's branch, pushing to its PR
         (or opening one, if no turn has yet). It waits for an approval like the first."""
         self._require_handoff_enabled(origin_run_id)
@@ -565,6 +567,9 @@ class CodingService:
                     later = [i for i in order if i != index]
         run.thread_id, run.plan_id = thread_id, turns[-1].plan_id
         run.origin_run_id = origin_run_id or turns[-1].origin_run_id
+        run.idempotency_key = idempotency_key
+        if spawn_context_refs:
+            run.spawn_context_refs = spawn_context_refs
         if data.source_plan_id is None:
             await self._attach_plan(access, run, plan_id or turns[-1].plan_id)
             if plan_id is None:
@@ -1235,6 +1240,8 @@ class CodingService:
             # Its conversation, for whoever's it is (conversations are private: nobody else gets its id).
             if run.thread_id is not None and run.requested_by_id == member.user_id:
                 sessions[run.session_id].thread_id = run.thread_id
+                if run.origin_run_id is not None:
+                    sessions[run.session_id].origin_run_id = run.origin_run_id
         for sid, read in sessions.items():
             row = rows_by_id.get(sid)
             if row is not None:
@@ -1326,7 +1333,9 @@ class CodingService:
                     "owned_paths": item.get("owned_paths", []), "checks": item.get("checks", []),
                     "usage": item.get("usage", {}) if usage else {}}
                    for key, item in (run.task_records or {}).items()],
-            thread_id=run.thread_id, plan_id=run.plan_id, approval_mode=run.approval_mode or "manual",
+            thread_id=run.thread_id if run.requested_by_id == access.member.user_id else None,
+            plan_id=run.plan_id if run.requested_by_id == access.member.user_id else None,
+            approval_mode=run.approval_mode or "manual",
             origin_run_id=run.origin_run_id if run.requested_by_id == access.member.user_id else None,
             spawn_context_refs=list(run.spawn_context_refs or []),
             escalation=escalation_for(run, questions=questions),

@@ -167,7 +167,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     });
   }, []);
 
-  const [mode, setMode] = useState<WorkMode>(() => (search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : "discuss"));
+  const [mode, setMode] = useState<WorkMode | undefined>(() => (search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : undefined));
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const [draftEnvironment, setDraftEnvironment] = useState<{ projectId: string; value: ChatCodingLocation } | null>(null);
   const canPickEnvironment = canChat && allowed("agents:code");
@@ -202,6 +202,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         agent: agent as AgentId,
         model: model || null,
         workMode: mode,
+        automaticWorkMode: !mode,
         approvalMode: approval,
         codingLocation,
       });
@@ -216,7 +217,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     <ActionButton
       className="btn btn-xs btn-ghost"
       onClick={() => {
-        setMode("discuss");
+        setMode(undefined);
         setModel(null);
         setApproval(defaultApproval());
         openThread("new");
@@ -374,6 +375,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               context={p.name}
               mode={mode}
               setMode={setMode}
+              onAutomaticMode={() => setMode(undefined)}
               modeOptions={WORK_MODES}
               approval={approval}
               setApproval={setApproval}
@@ -418,6 +420,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         readOnly={!canChat || activeChat?.can_resume === false || (ownThreads.isError && !ownThreads.data)}
         singleProjectThread
         focusRunId={search.get("focusRun") ?? undefined}
+        focusCodingSessionId={search.get("focusCoding") ?? undefined}
         canPickEnvironment={canPickEnvironment}
         onRepositoryLink={onRepositoryLink}
         initialDraft={search.get("q") ?? undefined}

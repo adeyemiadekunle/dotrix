@@ -10,16 +10,22 @@ import uuid
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from dotrix_backend.core.errors import DomainError
 from dotrix_backend.modules.execution.coding.models import (
     CodingLocation,
     CodingRun,
     CodingRunStatus,
+    CodingSession,
+    CodingSessionState,
 )
 from dotrix_backend.modules.execution.coding.planning import escalation_for
-from dotrix_backend.modules.execution.coding.schemas import CodingRunCreate, StandaloneCodingCreate
+from dotrix_backend.modules.execution.coding.schemas import (
+    CodingFollowUp,
+    CodingRunCreate,
+    StandaloneCodingCreate,
+)
 from dotrix_backend.modules.execution.coding.service import CodingService
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
@@ -108,6 +114,12 @@ class SpawnCoding(BaseModel):
         return StandaloneCodingCreate.valid_branch_path(cleaned)
 
 
+class SpawnOrContinueCoding(SpawnCoding):
+    session_id: uuid.UUID | None = Field(
+        default=None, description="Resume the existing Kai session from coding_evidence when the person asks to continue it",
+    )
+
+
 def _clean_doc_path(raw: str) -> str:
     stripped = raw.strip().removeprefix("/dotrix/").removeprefix("dotrix/").lstrip("/")
     if not stripped or "\\" in stripped or stripped.startswith("/"):
@@ -123,6 +135,8 @@ def _idempotency_key_for(run_id: uuid.UUID, ask: SpawnCoding, call_id: str | Non
     if not raw:
         # Preserve the pre-location fingerprint for old calls and their retries.
         payload = ask.model_dump(mode="json")
+        if payload.get("session_id") is None:
+            payload.pop("session_id", None)
         if ask.location is None:
             payload.pop("location")
         raw = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:24]
@@ -208,6 +222,22 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
                 deduplicated=True,
             )
 
+        prior = None
+        if isinstance(ask, SpawnOrContinueCoding) and ask.session_id is not None:
+            prior = await session.scalar(select(CodingRun).outerjoin(
+                CodingSession, CodingSession.id == CodingRun.session_id,
+            ).where(
+                CodingRun.workspace_id == ctx.workspace_id, CodingRun.project_id == ctx.project_id,
+                CodingRun.thread_id == ctx.thread_id, CodingRun.session_id == ask.session_id,
+                CodingRun.requested_by_id == member.user_id,
+                or_(CodingSession.id.is_(None), CodingSession.state != CodingSessionState.CLOSED),
+                CodingSession.archived_at.is_(None),
+            ).order_by(CodingRun.turn.desc()).limit(1))
+            if prior is None:
+                return {"error": "This Kai session is unavailable in this conversation"}
+            if ask.base_branch is not None or (ask.issue_key and ask.issue_key != prior.issue_key):
+                return {"error": "A follow-up keeps the session's repository, issue and base branch"}
+
         validated_refs: list[dict[str, Any]] = []
         excerpt_blocks: list[str] = []
         remaining_budget = _MAX_NOTE_CHARS - len(ask.objective) - len(f"\n\n{_REF_HEADER}\n")
@@ -270,9 +300,17 @@ async def spawn_coding(ctx: ModeContext, ask: SpawnCoding, *, call_id: str | Non
         service = CodingService(session, ctx.settings, ctx.jobs or _NO_JOBS, github=ctx.github)
 
         try:
-            location = await handoff_location(service, access, requested_coding_location(origin, ask.location))
+            preference = requested_coding_location(origin, ask.location)
+            location = prior.location if prior is not None and preference is None else await handoff_location(service, access, preference)
             first_mode = handoff_approval(ctx, location)
-            if ask.issue_key:
+            if prior is not None:
+                run = await service.follow_up(
+                    access, prior.session_id,
+                    CodingFollowUp(message=scoped_note, approval_mode=first_mode, location=location),
+                    origin_run_id=ctx.run_id, plan_id=origin.selected_plan_id, idempotency_key=idem_key,
+                    spawn_context_refs=validated_refs,
+                )
+            elif ask.issue_key:
                 run = await service.start(
                     access,
                     ask.issue_key,

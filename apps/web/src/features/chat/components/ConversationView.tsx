@@ -141,7 +141,7 @@ function RunMessages({
           m={{ id: run.id, role: "user", by: run.requested_by_id ?? D().me, at: ms(run.created_at), text: run.message || runTitle(run) }}
           projectId={projectId}
           codeLayout={codeLayout}
-          tag={WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
+          tag={!run.automatic_work_mode ? WORK_MODES.find(([v]) => v === run.work_mode)?.[1] : undefined}
           receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
             started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
           })}
@@ -392,6 +392,7 @@ export function ConversationComposer({
   setContext,
   mode,
   setMode,
+  onAutomaticMode,
   approval,
   setApproval,
   onStop,
@@ -419,6 +420,7 @@ export function ConversationComposer({
   setContext?: (v: string) => void;
   mode?: WorkMode;
   setMode?: (m: WorkMode) => void;
+  onAutomaticMode?: () => void;
   approval?: ApprovalMode;
   setApproval?: (m: ApprovalMode) => void;
   onStop?: () => void;
@@ -450,11 +452,18 @@ export function ConversationComposer({
   const a = useAgents().items.find((x) => x.handle === agent);
   // "+" offers the work modes (projects already live in the context card and @-mentions); Nova always answers.
   const choices = useMemo(
-    () => (setMode ? modeOptions.map(([id, label]) => ({ id: `mode:${id}`, label, auxiliaryData: { group: "Modes" } })) : []),
-    [setMode, modeOptions],
+    () =>
+      setMode
+        ? [
+            ...(onAutomaticMode ? [{ id: "mode:automatic", label: "Let Nova choose", auxiliaryData: { group: "Modes" } }] : []),
+            ...modeOptions.map(([id, label]) => ({ id: `mode:${id}`, label, auxiliaryData: { group: "Modes" } })),
+          ]
+        : [],
+    [setMode, onAutomaticMode, modeOptions],
   );
   const choose = (id: string) => {
-    if (id.startsWith("mode:")) setMode?.(id.slice(5) as WorkMode);
+    if (id === "mode:automatic") onAutomaticMode?.();
+    else if (id.startsWith("mode:")) setMode?.(id.slice(5) as WorkMode);
     return "";
   };
   const hasAgentChip = Boolean(agent !== "auto" && a && setAgent);
@@ -500,7 +509,7 @@ export function ConversationComposer({
       {(_value, _change, close) => (
         <div className="composer-options-menu">
           {choices.map((choice, index) => {
-            const selected = choice.id === `mode:${mode}`;
+            const selected = choice.id === `mode:${mode ?? "automatic"}`;
             const groupChanged = index === 0 || choices[index - 1]?.auxiliaryData.group !== choice.auxiliaryData.group;
             return (
               <Fragment key={choice.id}>
@@ -515,7 +524,7 @@ export function ConversationComposer({
                   }
                   variant="ghost"
                   className="composer-menu-option"
-                  icon={<Ic n={MODE_ICONS[choice.id.slice(5) as WorkMode]} s={15} />}
+                  icon={<Ic n={choice.id === "mode:automatic" ? "sparkles" : MODE_ICONS[choice.id.slice(5) as WorkMode]} s={15} />}
                   aria-pressed={selected}
                   onClick={() => {
                     choose(choice.id);
@@ -603,8 +612,7 @@ export function ConversationComposer({
                 <span>{WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}</span>
               </span>
             )}
-            {mode &&
-              approval &&
+            {approval &&
               (setApproval && approvals.length > 1 ? (
                 <ApprovalPick value={approval} onChange={setApproval} options={approvals} />
               ) : (
@@ -647,6 +655,7 @@ export function ConversationView({
   readOnly: forcedReadOnly = false,
   singleProjectThread = false,
   focusRunId,
+  focusCodingSessionId,
   initialDraft,
   initialMode,
   canPickEnvironment = false,
@@ -666,6 +675,7 @@ export function ConversationView({
   readOnly?: boolean;
   singleProjectThread?: boolean;
   focusRunId?: string;
+  focusCodingSessionId?: string;
   initialDraft?: string;
   initialMode?: WorkMode;
   canPickEnvironment?: boolean;
@@ -761,8 +771,8 @@ export function ConversationView({
   const retryInput = useRef<{ signature: string; client_id: string } | null>(null);
   const agent = "auto";
   // How you're working: what you picked, else how the conversation was going, else Discuss.
-  const [pickedMode, setMode] = useState<WorkMode | null>(null);
-  const mode = pickedMode ?? initialMode ?? lastUser?.work_mode ?? "discuss";
+  const [pickedMode, setMode] = useState<WorkMode | undefined>(initialMode);
+  const mode = singleProjectThread ? pickedMode : (pickedMode ?? lastUser?.work_mode ?? "discuss");
   // How much goes through without waiting: what you picked, else how the conversation was going (if you still may), else the default.
   const [pickedApproval, setApproval] = useState<ApprovalMode | null>(null);
   const lastApproval = lastUser?.approval_mode && approvalModes().includes(lastUser.approval_mode) ? lastUser.approval_mode : null;
@@ -775,7 +785,19 @@ export function ConversationView({
   const plans = useThreadPlans(scope, projectId ? id : null, runs.filter((r) => !isActive(r)).length).data ?? [];
   // Kai's sessions started from this conversation, each after the message that started it.
   const coded = (useCodingSessions(ws, Boolean(projectId)).data ?? []).filter((c) => c.thread_id === id);
-  const anchorOf = (c: CodingSession) => runs.filter((r) => ms(r.created_at) <= ms(c.started_at)).at(-1)?.id ?? last?.id;
+  const anchorOf = (c: CodingSession) =>
+    (runs.some((r) => r.id === c.origin_run_id) ? c.origin_run_id : runs.filter((r) => ms(r.created_at) <= ms(c.started_at)).at(-1)?.id) ?? last?.id;
+  const focusCodingReady = Boolean(runs.length && coded.some((c) => c.session_id === focusCodingSessionId));
+  useEffect(() => {
+    if (!focusCodingSessionId || !focusCodingReady) return;
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(threadCodingAnchor(focusCodingSessionId));
+      if (!target || !transcript.current?.contains(target)) return;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusCodingSessionId, focusCodingReady]);
   const latestPlan = plans.at(-1);
   const currentModel = lastUser?.conversation_model ?? lastUser?.model ?? last?.conversation_model ?? undefined;
   const [nextModel, setNextModel] = useState<string | null>(null);
@@ -792,7 +814,8 @@ export function ConversationView({
       toast(error instanceof Error ? error.message : "Couldn't compact this conversation", { kind: "err" });
     }
   };
-  const say = (message: string, m: WorkMode = mode) => {
+  const say = (message: string, m = mode) => {
+    const automaticWorkMode = singleProjectThread && !m;
     const trimmed = message.trim();
     if (readOnly) return;
     if (projectId && !singleProjectThread && /^\/compact(?:\s|$)/i.test(trimmed)) {
@@ -806,19 +829,48 @@ export function ConversationView({
       const signature = JSON.stringify([id, projectId, message, kind, m, approval, queuedLocation]);
       const client_id = retry?.signature === signature ? retry.client_id : crypto.randomUUID();
       retryInput.current = { signature, client_id };
-      return submitInput.mutateAsync({ message, kind, client_id, work_mode: m, approval_mode: approval, coding_location: queuedLocation }).then((queued) => {
-        retryInput.current = null;
-        // The turn had just finished: this is a new message, not a follow-up.
-        if (!queued) return send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, codingLocation }).then(() => {});
-      });
+      return submitInput
+        .mutateAsync({
+          message,
+          kind,
+          client_id,
+          work_mode: kind === "queue" && automaticWorkMode ? null : (m ?? "discuss"),
+          automatic_work_mode: kind === "queue" && automaticWorkMode,
+          approval_mode: approval,
+          coding_location: queuedLocation,
+        })
+        .then((queued) => {
+          retryInput.current = null;
+          // The turn had just finished: this is a new message, not a follow-up.
+          if (!queued)
+            return send
+              .mutateAsync({
+                message,
+                threadId: id,
+                agent,
+                workMode: kind === "steer" ? (working?.work_mode ?? m ?? "discuss") : m,
+                automaticWorkMode: kind === "queue" && automaticWorkMode,
+                approvalMode: approval,
+                codingLocation,
+              })
+              .then(() => {});
+        });
     }
     return projectId
-      ? send.mutateAsync({ message, threadId: id, agent, workMode: m, approvalMode: approval, codingLocation, model: canSelectModel ? nextModel : null })
+      ? send.mutateAsync({
+          message,
+          threadId: id,
+          agent,
+          workMode: m,
+          automaticWorkMode,
+          approvalMode: approval,
+          codingLocation,
+          model: canSelectModel ? nextModel : null,
+        })
       : sendCross.mutateAsync({ message, thread_id: id, agent });
   };
   const build = (plan: Plan) => {
     if (readOnly) return;
-    setMode("build");
     send.mutate({
       message: `Build plan version ${plan.version}: ${plan.title}`,
       threadId: id,
@@ -996,6 +1048,7 @@ export function ConversationView({
                   onRepositoryLink={onRepositoryLink}
                   mode={projectId ? mode : undefined}
                   setMode={projectId ? setMode : undefined}
+                  onAutomaticMode={singleProjectThread ? () => setMode(undefined) : undefined}
                   modeOptions={WORK_MODES}
                   approval={projectId ? approval : undefined}
                   setApproval={projectId ? setApproval : undefined}
@@ -1011,7 +1064,7 @@ export function ConversationView({
                   }
                   onStop={active ? halt : undefined}
                   stopDisabled={stop.isPending || stopCross.isPending}
-                  autoFocus={!singleProjectThread && !focusRunId}
+                  autoFocus={!singleProjectThread && !focusRunId && !focusCodingSessionId}
                 />
               </div>
             )

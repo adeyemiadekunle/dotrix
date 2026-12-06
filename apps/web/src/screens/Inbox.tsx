@@ -13,6 +13,7 @@ import { D, S, commentsOf, mutate, pColor, proj, render, task, toolName, who } f
 import { useCodingSessions, useNotifs, useThreads } from "../data/lists";
 import type { Notif, NotifType } from "../data/types";
 import { isLive, live, liveCommentsOf, notifsRead } from "../data/live";
+import { useThread } from "../../lib/agent";
 import { useCodingRun, useDecideCoding } from "../../lib/coding";
 import { useIssue } from "../../lib/issues";
 import { useReviewRunQueries } from "../../lib/team";
@@ -256,6 +257,8 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   const p = projOf(n);
   const linkedScope = n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const linkedRun = useCodingRun(linkedScope, n.codingRun ?? "").data;
+  const linkedThread = useThread(linkedScope, linkedRun?.requested_by_id === D().me ? (linkedRun.thread_id ?? null) : null);
+  const activityThreadId = linkedThread.isSuccess && linkedThread.data.length > 0 ? linkedRun?.thread_id : null;
   const agentApprovalScope =
     isLive() && staysUnread(n.type) && n.run && !n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const [agentApproval] = useReviewRunQueries(agentApprovalScope, agentApprovalScope && n.run && !n.read ? [n.run] : []);
@@ -295,9 +298,9 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </ActionButton>
         ) : null}
         {cs && (
-          <ActionButton className="btn btn-sm btn-secondary" onClick={() => openCodingFromInbox(cs.id, p?.key, linkedRun?.thread_id)}>
+          <ActionButton className="btn btn-sm btn-secondary" onClick={() => openCodingFromInbox(cs.id, p?.key, activityThreadId)}>
             <Ic n="code" s={14} />
-            {p && linkedRun?.thread_id ? "Open Project Chat" : "Open the session"}
+            {p && activityThreadId ? "View activity" : "Open in Code"}
           </ActionButton>
         )}
         {n.type === "stale" && p && (
@@ -417,7 +420,7 @@ function openCodingFromInbox(sessionId: string, projectKey?: string, threadId?: 
       "project",
       { id: projectKey, tab: "conversation" },
       {
-        search: new URLSearchParams({ thread: threadId, coding: sessionId, panel: "changes" }).toString(),
+        search: new URLSearchParams({ thread: threadId, focusCoding: sessionId }).toString(),
       },
     );
   } else {
@@ -432,6 +435,8 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
   const decide = useDecideCoding(scope, run.data?.issue_key ?? "");
   const r = run.data;
   const projectKey = proj(projectId)?.key;
+  const linkedThread = useThread(scope, r?.requested_by_id === D().me ? (r.thread_id ?? null) : null);
+  const activityThreadId = linkedThread.isSuccess && linkedThread.data.length > 0 ? r?.thread_id : null;
   if (run.isError) return <p className="muted">This coding turn isn't one you can see any more.</p>;
   if (!r) return <p className="muted">Loading the coding turn…</p>;
   const decision = (approve: boolean) => decide.mutate({ runId: r.id, decision: approve ? "approve" : "reject" });
@@ -445,8 +450,8 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
           {r.issue_key} · turn {r.turn}
         </b>
         <span className="sp" />
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCodingFromInbox(r.session_id, projectKey, r.thread_id)}>
-          {projectKey && r.thread_id ? "Open Project Chat" : "Open the session"}
+        <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCodingFromInbox(r.session_id, projectKey, activityThreadId)}>
+          {projectKey && activityThreadId ? "View activity" : "Open in Code"}
         </ActionButton>
       </div>
       {r.note && <div className="change-b">{r.note}</div>}

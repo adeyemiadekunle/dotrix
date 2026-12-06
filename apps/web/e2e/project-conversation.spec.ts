@@ -469,3 +469,36 @@ test("switching Nova's model on idle Chat applies to the next message in the sam
   await page.reload();
   await expect(model).toContainText(/alternate/i);
 });
+
+test("Nova chooses a hidden work mode and respects an explicitly selected Plan", async ({ page }) => {
+  const { workspace, key, project } = await signUpWithProject(page, "Routing project", "RTE");
+  const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
+  await switchOn(page, projectUrl);
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+
+  const composer = page.getByLabel("Message", { exact: true });
+  const send = async (message: string) => {
+    await composer.fill(message);
+    const started = page.waitForResponse((response) => response.url().endsWith("/agent/runs") && response.request().method() === "POST");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
+    const response = await started;
+    expect(response.ok()).toBe(true);
+    const run = await response.json();
+    await expect.poll(async () => (await (await page.request.get(`${projectUrl}/agent/runs/${run.id}`)).json()).status).toBe("completed");
+    return await (await page.request.get(`${projectUrl}/agent/runs/${run.id}`)).json();
+  };
+
+  const plan = await send("Save plan: Keyboard navigation; Add a focus indicator");
+  expect(plan).toMatchObject({ automatic_work_mode: true, work_mode: "plan" });
+  await expect(page.getByText("Keyboard navigation", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Work mode: Plan")).toHaveCount(0);
+  const build = await send("Implement the keyboard navigation change");
+  expect(build).toMatchObject({ thread_id: plan.thread_id, automatic_work_mode: true, work_mode: "build" });
+  await expect(page.getByLabel("Work mode: Build")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Chat options" }).click();
+  await page.getByRole("button", { name: "Plan", exact: true }).click();
+  await expect(page.getByLabel("Work mode: Plan")).toBeVisible();
+  const explicit = await send("Implement the keyboard navigation change carefully");
+  expect(explicit).toMatchObject({ thread_id: plan.thread_id, automatic_work_mode: false, work_mode: "plan" });
+});

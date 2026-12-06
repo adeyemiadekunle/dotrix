@@ -11,6 +11,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ### Changed
 - Open pending approvals from the notification bell without leaving Project Chat. A dismissible approval card also appears throughout the workspace. Inbox keeps the full history.
+- Let Nova infer Project Chat work modes and continue Kai’s linked session. Inbox opens Kai’s activity inline for the conversation owner.
 - Stream durable tool activity in Nova’s Project Chat for document reads, document changes, and issue creation.
 - Give Project Chat a compact composer, a dedicated area for pending decisions and queued prompts, and a transcript that follows only while you are at the latest message.
 - Give project Chat the Code transcript layout and a per-turn FX model picker. Old project conversation links now open at the canonical Chat URL.

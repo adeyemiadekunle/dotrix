@@ -207,6 +207,7 @@ class AgentService:
         `available` lists the models a conversation may start on (`llm.available_models`)."""
         project, member = access.project, access.member
         interactive = mode is None and automation_id is None and kind is RunKind.CHAT
+        requested_automatic = data.automatic_work_mode and data.work_mode is None
         requested_agent = data.agent
         if data.agent not in ("auto", PM_ROLE, "coding-agent"):
             handles = {a.spec.handle for a in await AgentDefinitionRepository(self.session).resolve(
@@ -283,6 +284,7 @@ class AgentService:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
             if runtime is None:
                 runtime = ChatRuntime.FX
+        automatic_work_mode = requested_automatic and interactive and runtime is ChatRuntime.FX
         selected_plan = None
         if data.plan_id is not None and (data.work_mode is not WorkMode.BUILD or data.thread_id is None):
             raise Unprocessable("A selected plan requires Build mode and its existing conversation")
@@ -313,7 +315,8 @@ class AgentService:
             title=(title or title_from_message(data.message)) if data.thread_id is None else None,
             agent=None if data.agent in ("auto", PM_ROLE) else data.agent,
             mode=mode,
-            work_mode=data.work_mode,
+            work_mode=None if automatic_work_mode else data.work_mode,
+            automatic_work_mode=automatic_work_mode,
             selected_plan_id=selected_plan.id if selected_plan else None,
             coding_location=data.coding_location if interactive else None,
             # Automations work in Manual (their own switch governs changes without approval).
@@ -357,7 +360,8 @@ class AgentService:
             details={"kind": kind.value, "thread_id": str(thread_id), "agent": data.agent, "model": model,
                      "chat_runtime": runtime.value,
                      **({"mode": mode} if mode else {}),
-                     **({"work_mode": data.work_mode.value} if data.work_mode else {}),
+                     **({"automatic_work_mode": True} if automatic_work_mode else
+                        {"work_mode": data.work_mode.value} if data.work_mode else {}),
                      **({"automation_id": str(automation_id)} if automation_id else {})},
         )
         message = data.message

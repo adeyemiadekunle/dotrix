@@ -784,7 +784,7 @@ test("project Chat opens Kai changes and files without leaving the conversation"
   await card.getByRole("button", { name: "Files", exact: true }).click();
   await expect(paneTab(page, "Files")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Kai is reviewing the navigation.", { exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: "Open in Code", exact: true })).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Open in Code", exact: true })).toBeVisible();
 
   // The archive can't write, but the attached session can turn a review finding
   // into a draft without leaving Project Chat or changing its open Work Panel.
@@ -807,4 +807,36 @@ test("project Chat opens Kai changes and files without leaving the conversation"
   await expect(dock.getByRole("tabpanel")).toContainText("Kai’s work will appear here");
   await expect(dock.getByText(path, { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL((next) => next.searchParams.get("thread") === "new" && !next.searchParams.has("coding"));
+});
+
+test("Inbox focuses Kai's inline activity and leaves the work panel closed", async ({ page, context, baseURL }) => {
+  const threadId = "project-home-thread";
+  await mockProjectKai(page, context, baseURL!, "pr_opened", async () => {
+    await page.route(/\/v1\/workspaces\/w1\/notifications(?:\?|$)/, (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: "kai-activity",
+            kind: "coding",
+            title: "Kai updated navigation",
+            project_id: "p1",
+            coding_run_id: "turn2",
+            coding_session_id: session.session_id,
+            created_at: date,
+            read: true,
+          },
+        ],
+      }),
+    );
+    await page.route("**/coding/runs/turn2", (route) => route.fulfill({ json: { ...turn(2), thread_id: threadId, requested_by_id: "u1" } }));
+  });
+  await page.goto("/w/test-workspace/inbox?n=kai-activity");
+  await page.getByRole("button", { name: "View activity", exact: true }).click();
+
+  await expect(page).toHaveURL(/\/p\/TEST\/chat\?thread=project-home-thread&focusCoding=session1$/);
+  const card = page.getByRole("group", { name: "Kai on TEST-1" });
+  await expect(page.locator(".thread-run-anchor").filter({ has: card }).last()).toBeFocused();
+  await expect(card.getByText("Updated the navigation.")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Open in Code", exact: true })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Session panes" })).toBeHidden();
 });

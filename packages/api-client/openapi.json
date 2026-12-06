@@ -30469,6 +30469,11 @@
             ],
             "description": "How the person was working when they sent it"
           },
+          "automatic_work_mode": {
+            "type": "boolean",
+            "title": "Automatic Work Mode",
+            "default": false
+          },
           "approval_mode": {
             "$ref": "#/components/schemas/ApprovalMode",
             "description": "The approval mode in effect when it was sent",
@@ -32009,8 +32014,20 @@
             "title": "Message"
           },
           "work_mode": {
-            "$ref": "#/components/schemas/WorkMode",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": "discuss"
+          },
+          "automatic_work_mode": {
+            "type": "boolean",
+            "title": "Automatic Work Mode",
+            "default": false
           },
           "approval_mode": {
             "$ref": "#/components/schemas/ApprovalMode",
@@ -34668,6 +34685,19 @@
             ],
             "title": "Thread Id",
             "description": "The conversation it was started from (Build mode), when that conversation is yours: its turns show there, inline. Null: a session of its own."
+          },
+          "origin_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Run Id",
+            "description": "First linked chat turn, only visible to its requester"
           },
           "location": {
             "$ref": "#/components/schemas/CodingLocation",
@@ -42684,6 +42714,12 @@
               }
             ],
             "description": "How you're working: `discuss` (advice), `plan` (a versioned plan for the conversation, `.../threads/{id}/plans`), `build` (what you asked for: code goes to Kai), `review` (what changed, with its evidence). Plan permits reads and private plan saves only; only `build` engages Kai. Omit for no mode (as before work modes: no plans or evidence tools)"
+          },
+          "automatic_work_mode": {
+            "type": "boolean",
+            "title": "Automatic Work Mode",
+            "description": "Let Nova resolve the work mode for this turn",
+            "default": false
           },
           "approval_mode": {
             "anyOf": [

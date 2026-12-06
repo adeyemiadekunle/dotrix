@@ -98,6 +98,17 @@ def decide_e2e_response(request: dict[str, Any]) -> tuple[str, Any, Any] | tuple
     }
     text = _latest_user_text(messages)
     lowered = text.lower()
+    if not tools_known and any(
+        "Classify the latest person's request." in _text_of(message.get("content"))
+        for message in messages if message.get("role") == "system"
+    ):
+        mode = (
+            "plan" if lowered.startswith("save plan:")
+            else "build" if lowered.startswith("implement ")
+            else "review" if lowered.startswith("review ")
+            else "discuss"
+        )
+        return ("text", mode)
     if lowered.startswith("suggest follow-ups:") and "suggest_next_prompts" in tools_known:
         topic = text.split(":", 1)[1].strip()[:90]
         return ("call", "suggest_next_prompts", {"prompts": [f"What is the next decision for {topic}?"]})

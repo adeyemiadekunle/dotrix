@@ -329,6 +329,7 @@ class CodingSessionRead(BaseModel):
         description="The conversation it was started from (Build mode), when that conversation is yours: "
         "its turns show there, inline. Null: a session of its own.",
     )
+    origin_run_id: uuid.UUID | None = Field(default=None, description="First linked chat turn, only visible to its requester")
     location: CodingLocation = Field(default=CodingLocation.CLOUD, description="Where its latest turn codes")
     started_at: datetime
     updated_at: datetime

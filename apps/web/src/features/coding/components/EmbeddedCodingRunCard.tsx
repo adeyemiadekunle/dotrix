@@ -252,12 +252,10 @@ export function EmbeddedCodingRunCard({
             Work with Kai
           </ActionButton>
         )}
-        {!onInspect && (
-          <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCoding(openCodeSearch.toString())}>
-            View session details
-            <Ic n="arrow-right" s={12} />
-          </ActionButton>
-        )}
+        <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCoding(openCodeSearch.toString())}>
+          Open in Code
+          <Ic n="arrow-right" s={12} />
+        </ActionButton>
       </div>
     </div>
   );
