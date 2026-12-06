@@ -219,11 +219,67 @@ vi.mock("@/lib/agent", () => ({
     isLoading: false,
     isError: false,
   }),
+  useThreadWorkspace: () => ({
+    data: {
+      allocated: true,
+      kind: "repo",
+      location: "local",
+      runner_name: "macbook-runner",
+      repo_full_name: "acme/demo",
+      base_branch: "main",
+      base_sha: "deadbeef",
+      revision: 2,
+      diff: SAMPLE_DIFF,
+      files: [{ path: "notes.md", status: "added", additions: 2, deletions: 0 }],
+      tree: [{ path: "notes.md", status: "added", size: 20 }],
+      terminal: [
+        {
+          command_id: "cmd-1",
+          run_id: "run-1",
+          command: "pytest -q",
+          exit_code: 0,
+          stdout: "2 passed",
+          stderr: "",
+          timed_out: false,
+          cancelled: false,
+          duration_ms: 42,
+        },
+      ],
+      review: {
+        summary: "Added notes.md and ran checks.",
+        verdict: "ready",
+        independent: false,
+        reviewer_note: "Private assistant self-review (not an independent review)",
+        findings: [
+          {
+            severity: "low",
+            file: "notes.md",
+            line: 2,
+            title: "Expand README note",
+            detail: "Follow up later.",
+          },
+        ],
+        checks: [{ command: "pytest -q", exit_code: 0, status: "passed" }],
+      },
+    },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+  useThreadWorkspaceFile: () => ({
+    data: { path: "notes.md", content: "# Notes\nOne agent\n", sha256: "abc", size_bytes: 20 },
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
 }));
 
 vi.mock("@/lib/coding", () => ({
   useCodingSessions: () => ({ data: [] }),
   useCodingRun: () => ({ data: undefined }),
+  useCodingAvailability: () => ({
+    data: { available: true, cloud_environment_name: "Docker Cloud", local_available: true, local_runner: "macbook-runner" },
+  }),
 }));
 
 vi.mock("@/lib/conversations", () => ({
@@ -326,6 +382,7 @@ vi.mock("../../../data/store", () => ({
 }));
 
 import { ConversationView } from "./ConversationView";
+import { ProjectConversation } from "./ProjectConversation";
 import { ScratchWorkPanel } from "./ScratchWorkPanel";
 import { ApprovalBell, Notices } from "../../../shell/Notices";
 
@@ -420,6 +477,75 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     expect(el.textContent).toContain("+2");
     expect(el.textContent).not.toContain("Download patch");
     expect(el.querySelector('a[href*="draft.patch"]')).toBeNull();
+  });
+
+  it("renders Terminal and private Self-review tabs in ScratchWorkPanel on desktop and 390px mobile sheet", () => {
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-width: 900px"),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      const el = mount(
+        <ScratchWorkPanel
+          scope={{ workspaceId: "ws-1", projectId: "proj-1" }}
+          threadId="thread-1"
+          active="terminal"
+          views={["changes", "files", "terminal", "review"]}
+          onAdd={vi.fn()}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+          onCloseAll={vi.fn()}
+        />,
+      );
+
+      expect(el.textContent).toContain("acme/demo");
+      expect(el.textContent).toContain("Local (macbook-runner)");
+      expect(el.textContent).toContain("$ pytest -q");
+      expect(el.textContent).toContain("2 passed");
+      expect(el.textContent).toContain("Passed");
+
+      act(() => {
+        root!.render(
+          <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+            <ScratchWorkPanel
+              scope={{ workspaceId: "ws-1", projectId: "proj-1" }}
+              threadId="thread-1"
+              active="review"
+              views={["changes", "files", "terminal", "review"]}
+              onAdd={vi.fn()}
+              onSelect={vi.fn()}
+              onClose={vi.fn()}
+              onCloseAll={vi.fn()}
+            />
+          </QueryClientProvider>,
+        );
+      });
+
+      expect(el.textContent).toContain("Self-review");
+      expect(el.textContent).toContain("Expand README note");
+      expect(el.textContent).toContain("passed");
+      expect(el.textContent).not.toContain("Independent review");
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
+  });
+
+  it("shows environment picker in oneAgent ProjectConversation without inline cards", () => {
+    mockRouteState.route = "project";
+    mockRouteState.params = { id: "ONE", tab: "conversation" };
+    mockRouteState.search = new URLSearchParams("thread=thread-1");
+
+    const el = mount(<ProjectConversation p={mockProject} />);
+    expect(el.querySelector('[aria-label^="Kai environment:"]')).not.toBeNull();
+    expect(el.textContent).not.toContain("Legacy specialist brief");
+    expect(el.textContent).not.toContain("Old Plan Card");
   });
 
   it("deduplicates canonical approvals in ApprovalBell and suppresses duplicate floating overlay on active thread", () => {

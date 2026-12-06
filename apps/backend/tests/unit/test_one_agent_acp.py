@@ -552,7 +552,7 @@ async def test_stop_cancels_awaiting_approval_and_rejects_pending_approvals(
     session.add = MagicMock()
     session.get = AsyncMock(return_value=SimpleNamespace(display_name="Ada"))
     session.scalar = AsyncMock(return_value=run)
-    session.scalars = AsyncMock(side_effect=[[], [approval]])
+    session.scalars = AsyncMock(side_effect=[[], [], [approval]])
 
     events_written: list[tuple[str, dict]] = []
 

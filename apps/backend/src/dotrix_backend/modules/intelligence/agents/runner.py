@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Conflict
 from dotrix_backend.core.events import AutomationEvent, emit_event, get_notifier
+from dotrix_backend.core.model_prices import cost_of
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.db.base import Base
 from dotrix_backend.modules.execution.models import RunDispatch
@@ -58,10 +59,11 @@ from dotrix_backend.modules.workspace.workspaces.models import Workspace
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.code import build_code_tools
-from dotrix_engine.contracts import AgentPolicy, AgentSpec
+from dotrix_engine.contracts import PM_HANDLE, AgentPolicy, AgentSpec
 from dotrix_engine.delegation import SpecialistResult
 from dotrix_engine.prompts import PM_ROLE
 from dotrix_engine.work_modes import planning_spec
+from dotrix_execution.providers.base import CodingSandbox
 
 from .activity import WEIGHING_SPECIALISTS, WRITING, activity_label, result_label
 from .delegation import DelegationService
@@ -79,6 +81,7 @@ from .models import (
     RunStatus,
 )
 from .queue import RunQueue
+from .repo_executor import CloudRepoExecutor
 from .scripts import OnCall
 from .specialist_sessions import seal_history, specialist_history, specialist_result_visible
 from .storage_backend import SessionFactory
@@ -203,11 +206,13 @@ class AgentRunner:
         secrets: Secrets | None = None,
         settings: Settings | None = None,
         github: GitHubApp | None = None,
+        sandbox: CodingSandbox | None = None,
     ) -> None:
         self.session_factory = session_factory
         # The server's settings, for asking Kai to code from a conversation (None: Build can't).
         self.settings = settings
         self.github = github
+        self.sandbox = sandbox
         # Where a coding run asked for from a conversation goes when it starts at once (set once the
         # app's jobs exist; None: it waits for an approval).
         self.jobs: Any = None
@@ -217,6 +222,7 @@ class AgentRunner:
         self.unattended_limits = unattended_limits
         # Connected repos' checkouts, for the agents' code tools (None: agents don't read code).
         self.checkouts = checkouts
+        self._cloud_repo_executor = CloudRepoExecutor(sandbox=sandbox, checkouts=checkouts)
         # Agents' web tools (search, reading pages, sources); None: only the model's own search.
         self.web = web
         # The search index's embedding model (None: agents search by keywords only).
@@ -484,6 +490,7 @@ class AgentRunner:
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
+        await self._cloud_repo_executor.close_all()
 
     # -- execution -------------------------------------------------------------------
 
@@ -585,6 +592,7 @@ class AgentRunner:
                     used=(run.input_tokens or 0) + (run.output_tokens or 0),
                     stages=(run.usage or {}).get("stages"),
                 )
+                usage.reported_fields = set((run.usage or {}).get("fx_usage_fields") or [])
                 usage.fx_baseline = {name: getattr(run, name) or 0 for name in usage.details()}
                 await session.commit()
                 executing = True
@@ -692,18 +700,28 @@ class AgentRunner:
                     effective=(policy.spec(speaker), policy, unattended),
                     e2e_models=bool(getattr(self.settings, "e2e_models", False)),
                     model_factory=self.model_factory,
+                    checkouts=self.checkouts,
+                    sandbox=self.sandbox,
+                    cloud_executor=self._cloud_repo_executor,
                 )
                 if turn.usage:
-                    usage.input_tokens += int(
-                        turn.usage.get("inputTokens") or turn.usage.get("input_tokens") or 0
-                    )
-                    usage.output_tokens += int(
-                        turn.usage.get("outputTokens") or turn.usage.get("output_tokens") or 0
-                    )
-                    usage.cached_input_tokens += int(
-                        turn.usage.get("cachedInputTokens") or turn.usage.get("cached_input_tokens") or 0
-                    )
+                    in_tok = int(turn.usage.get("inputTokens") or turn.usage.get("input_tokens") or 0)
+                    out_tok = int(turn.usage.get("outputTokens") or turn.usage.get("output_tokens") or 0)
+                    cached_tok = int(turn.usage.get("cachedInputTokens") or turn.usage.get("cached_input_tokens") or 0)
+                    usage.input_tokens += in_tok
+                    usage.output_tokens += out_tok
+                    usage.cached_input_tokens += cached_tok
                     usage.model_calls += 1
+                    agent_bucket = usage.by_agent[PM_HANDLE]
+                    agent_bucket["input_tokens"] += in_tok
+                    agent_bucket["output_tokens"] += out_tok
+                    agent_bucket["model_calls"] += 1
+                    if "inputTokens" in turn.usage or "input_tokens" in turn.usage:
+                        usage.reported_fields.add("input_tokens")
+                    if "outputTokens" in turn.usage or "output_tokens" in turn.usage:
+                        usage.reported_fields.add("output_tokens")
+                    if "cachedInputTokens" in turn.usage or "cached_input_tokens" in turn.usage:
+                        usage.reported_fields.add("cached_input_tokens")
                 await recording.flush()
                 if usage.budget is not None and usage.used > usage.budget:
                     raise TokenBudgetExceeded(usage.used, usage.budget)
@@ -1244,7 +1262,19 @@ def _add_tokens(run: AgentRun, usage: TokenUsage) -> dict[str, int]:
     run.output_tokens = (run.output_tokens or 0) + tokens["output_tokens"]
     run.cached_input_tokens = (run.cached_input_tokens or 0) + tokens["cached_input_tokens"]
     run.model_calls = (run.model_calls or 0) + tokens["model_calls"]
-    run.usage = {**(run.usage or {}), **merge_breakdown(run.usage, breakdown)}
+    merged = {**(run.usage or {}), **merge_breakdown(run.usage, breakdown)}
+    if run.chat_runtime is ChatRuntime.FX_ACP:
+        if usage.reported_fields:
+            merged["fx_usage_fields"] = sorted(usage.reported_fields)
+        cost = cost_of(
+            run.model,
+            input_tokens=run.input_tokens or 0,
+            output_tokens=run.output_tokens or 0,
+            cached_input_tokens=run.cached_input_tokens or 0,
+        )
+        if cost is not None:
+            merged["fx_acp_cost_usd"] = cost
+    run.usage = merged
     if run.chat_runtime is ChatRuntime.FX:
         # The host already persisted each call before proceeding, including
         # calls before an approval or an interrupted attempt.

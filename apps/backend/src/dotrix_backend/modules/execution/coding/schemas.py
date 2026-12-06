@@ -531,3 +531,40 @@ class SharedCodingOutcomeRead(BaseModel):
     review_url: str | None
     ci_review_url: str | None
     session_id: uuid.UUID | None = Field(description="Only present for the coding session's owner")
+
+
+class WorkspaceCommandClaim(BaseModel):
+    """One bounded workspace command leased by a `dotrix runner`."""
+
+    command_id: uuid.UUID
+    project_id: uuid.UUID
+    thread_workspace_id: uuid.UUID
+    run_id: uuid.UUID
+    lease_token: int
+    lease_seconds: int
+    repo_full_name: str
+    base_branch: str
+    base_sha: str | None = None
+    op: Literal["list", "read", "patch", "diff", "exec"]
+    payload: dict[str, Any] = Field(default_factory=dict)
+
+
+class WorkspaceCommandClaimed(BaseModel):
+    command: WorkspaceCommandClaim | None = None
+
+
+class WorkspaceCommandHeartbeat(BaseModel):
+    lease_token: int = Field(ge=1)
+    base_sha: str | None = Field(default=None, max_length=64)
+
+
+class WorkspaceCommandHeartbeatRead(BaseModel):
+    stop: bool = False
+
+
+class WorkspaceCommandResult(BaseModel):
+    lease_token: int = Field(ge=1)
+    outcome: Literal["completed", "failed", "cancelled"]
+    base_sha: str | None = Field(default=None, max_length=64)
+    result: dict[str, Any] | None = None
+    error: str | None = Field(default=None, max_length=2_000)

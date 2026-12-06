@@ -27,6 +27,7 @@ class TokenUsage:
         self.budget = budget or None
         self.used_before = used
         self.fx_baseline: dict[str, int] = {}
+        self.reported_fields: set[str] = set()
         self.stages = dict(stages or {})
         # The step's web use (dotrix_engine.web.WebUsage: run totals, seeded from earlier steps).
         self.web: Any = None

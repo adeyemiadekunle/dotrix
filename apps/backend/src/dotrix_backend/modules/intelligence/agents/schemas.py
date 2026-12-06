@@ -346,7 +346,16 @@ class TaskLifecycle(BaseModel):
 class ArtifactRef(BaseModel):
     """Reference to an artifact produced or touched by a tool execution."""
 
-    kind: Literal["scratch_file", "scratch_patch", "document", "issue", "graph_link", "plan"]
+    kind: Literal[
+        "scratch_file",
+        "scratch_patch",
+        "repo_file",
+        "command_output",
+        "document",
+        "issue",
+        "graph_link",
+        "plan",
+    ]
     path: str | None = None
     sha256: str | None = None
     size_bytes: int | None = None
@@ -397,6 +406,61 @@ class ScratchDiffRead(BaseModel):
     revision: int = 0
     diff: str = ""
     files: list[ScratchDiffFileRead] = Field(default_factory=list)
+
+
+class ThreadTerminalEntryRead(BaseModel):
+    command_id: str
+    run_id: str | None = None
+    command: str
+    exit_code: int | None = None
+    stdout: str = ""
+    stderr: str = ""
+    timed_out: bool = False
+    cancelled: bool = False
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    duration_ms: int = 0
+
+
+class ThreadReviewFindingRead(BaseModel):
+    severity: Literal["high", "medium", "low"] = "medium"
+    file: str | None = None
+    line: int | None = None
+    title: str
+    detail: str = ""
+
+
+class ThreadReviewCheckRead(BaseModel):
+    command: str
+    exit_code: int | None = None
+    status: Literal["passed", "failed", "unrun"] = "unrun"
+    finished_at: datetime | None = None
+
+
+class ThreadPrivateReviewRead(BaseModel):
+    summary: str
+    verdict: Literal["ready", "needs_changes", "incomplete"] = "incomplete"
+    independent: bool = False
+    reviewer_note: str = "Private assistant self-review (not an independent review)"
+    findings: list[ThreadReviewFindingRead] = Field(default_factory=list)
+    checks: list[ThreadReviewCheckRead] = Field(default_factory=list)
+    updated_at: datetime | None = None
+
+
+class ThreadWorkspaceRead(BaseModel):
+    allocated: bool
+    kind: Literal["none", "scratch", "repo"] = "none"
+    location: Literal["cloud", "local"] | None = None
+    runner_name: str | None = None
+    repo_full_name: str | None = None
+    base_branch: str | None = None
+    base_sha: str | None = None
+    revision: int = 0
+    diff: str = ""
+    files: list[ScratchDiffFileRead] = Field(default_factory=list)
+    tree: list[ScratchTreeEntry] = Field(default_factory=list)
+    terminal: list[ThreadTerminalEntryRead] = Field(default_factory=list)
+    review: ThreadPrivateReviewRead | None = None
 
 
 class AgentRunRead(BaseModel):

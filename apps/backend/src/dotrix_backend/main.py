@@ -109,6 +109,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 else:
                     app.state.jobs = local_jobs = LocalJobs(job_context, JOBS)
             app.state.email_sender = QueuedEmailSender(app.state.jobs)
+            from dotrix_execution.providers import build_sandbox
+
             app.state.runner = runner = AgentRunner(
                 session_factory=sessionmaker,
                 embedder=app.state.embedder,
@@ -120,6 +122,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 inline=settings.jobs == "inline",
                 queue=queue,
                 streams=streams,
+                sandbox=build_sandbox(settings),
             )
             runner.jobs = app.state.jobs
             if isinstance(app.state.jobs, InlineJobs | LocalJobs):

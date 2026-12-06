@@ -85,6 +85,8 @@ async def startup(ctx: dict[str, Any]) -> None:
         jobs=QueuedJobs(redis, session_factory=sessionmaker),
     )
     runs = RunQueue(redis)
+    from dotrix_execution.providers import build_sandbox
+
     ctx["runner"] = AgentRunner(
         session_factory=sessionmaker,
         embedder=embedder,
@@ -97,6 +99,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         stop_reasons=runs,
         outbox=runs,  # follow-ups it delivers are dispatched like the API's runs
         streams=RedisRunStreams(redis, operations=operations),
+        sandbox=build_sandbox(settings),
     )
     # A coding run asked for from a conversation that starts at once: dispatched like any other.
     ctx["runner"].jobs = QueuedJobs(redis, session_factory=sessionmaker)

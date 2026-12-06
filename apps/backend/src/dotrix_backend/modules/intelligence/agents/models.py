@@ -425,3 +425,62 @@ class ScratchWorkspace(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ThreadRepoWorkspace(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
+    """Lazily allocated private repository workspace pinned to Cloud or a Local runner for one thread."""
+
+    __tablename__ = "thread_repo_workspaces"
+    __table_args__ = (UniqueConstraint("thread_id", "owner_user_id"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    thread_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    repo_full_name: Mapped[str] = mapped_column(String(200))
+    base_branch: Mapped[str] = mapped_column(String(120))
+    base_sha: Mapped[str | None] = mapped_column(String(64))
+    location: Mapped[str] = mapped_column(String(16))  # cloud | local
+    runner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("coding_runners.id", ondelete="SET NULL"), index=True
+    )
+    runner_name: Mapped[str | None] = mapped_column(String(120))
+    sandbox_ref: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(24), default="ready", server_default="ready")
+    diff_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    files_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    tree_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    terminal_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    review_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WorkspaceCommand(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
+    """One command transported to a Local runner worktree on behalf of an ACP thread workspace."""
+
+    __tablename__ = "workspace_commands"
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    thread_workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("thread_repo_workspaces.id", ondelete="CASCADE"), index=True
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"), index=True)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    runner_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("coding_runners.id", ondelete="SET NULL"), index=True
+    )
+    repo_full_name: Mapped[str] = mapped_column(String(200))
+    base_branch: Mapped[str] = mapped_column(String(120))
+    base_sha: Mapped[str | None] = mapped_column(String(64))
+    op: Mapped[str] = mapped_column(String(16))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="queued", server_default="queued", index=True)
+    lease_token: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    stop_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    result_json: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
