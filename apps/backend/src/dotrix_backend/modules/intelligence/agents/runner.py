@@ -698,6 +698,12 @@ class AgentRunner:
                 if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
                     await self._finish(run_id, None, usage, speaker=speaker)
                     return
+                if turn.stop_reason == "max_tokens":
+                    raise RuntimeError("The ACP model reached its output token limit before completing the reply")
+                if turn.stop_reason == "refusal":
+                    raise RuntimeError("The ACP model refused to complete the reply")
+                if turn.stop_reason != "end_turn" or not turn.text.strip():
+                    raise RuntimeError("The ACP turn stopped before completing a reply")
                 await self._finish(run_id, turn.text, usage, speaker=speaker)
                 return
             if payload["kind"] == "delegation_ready":

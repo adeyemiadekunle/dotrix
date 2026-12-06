@@ -833,7 +833,7 @@ class FxAcpRuntime:
         finally:
             self._on_event = None
 
-        raw_stop = str(result.get("stopReason", "end_turn")) if isinstance(result, dict) else "end_turn"
+        raw_stop = str(result.get("stopReason") or "unknown") if isinstance(result, dict) else "unknown"
         handoff = self._mcp.handoff_execution_id
         stop_reason = "handoff" if handoff is not None else ("cancelled" if self._cancelled else raw_stop)
         usage = result.get("usage") if isinstance(result, dict) and isinstance(result.get("usage"), dict) else None

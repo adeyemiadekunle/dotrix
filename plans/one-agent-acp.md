@@ -4,7 +4,7 @@ Target decision for staging baseline `f6b64510`. This replaces the old Nova-to-K
 
 ## Rollout Status
 
-- **Phase 1 (`kai-runtime` `0.0.19-kai.1`)**: Done (commit `8485a20e` on `feat/kai-runtime-0.0.19-kai.1`). Upgraded Chat (`libfx` host + `LIBFX_ARTIFACTS`) and Code (`infra/coding/Dockerfile`, `fx_bridge.py`, `bundled-tools.json`) pins to `0.0.19-kai.1` with cross-version journal compatibility (`0.0.18-kai.2 -> 0.0.19-kai.1`), `handoff.test.mjs`, and unit/pin tests passing.
+- **Phase 1:** ACP and coding CLI target 0.0.19-kai.1; existing embedded libfx Chat remains on 0.0.18-kai.2. The newer SDK regressed steering, restart recovery, and provider error reporting in the existing Chat host. Keep the operating pins separate until migration parity.
 - **Slice 1 (opt-in `fx acp` + repo-less scratch)**: In progress on branch `feat/one-agent-acp-slice-1`. Updated per user feedback: removed patch download (`scratch_export` / `draft.patch`), enabled project skills + bounded on-demand ACP sub-agents (`max_subagents=2`, MCP-only boundary), and clean Antigravity-style chat thread without inline cards (Changes/Files panel stays on demand).
 
 ## What users get

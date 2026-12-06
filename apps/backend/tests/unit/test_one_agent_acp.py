@@ -52,6 +52,7 @@ from dotrix_engine.contracts import PM_HANDLE
 def _settings(*, one_agent_acp: bool = False, fx_bin: str = "fx") -> Settings:
     return Settings(
         jwt_secret="x" * 32,
+        database_url="postgresql+asyncpg://localhost/unused",
         one_agent_acp=one_agent_acp,
         one_agent_fx_bin=fx_bin,
     )
@@ -59,7 +60,7 @@ def _settings(*, one_agent_acp: bool = False, fx_bin: str = "fx") -> Settings:
 
 def _write_fake_fx_for_slice1(tmp_path: Path) -> Path:
     body = f"""#!{sys.executable}
-import json, os, pathlib, sys, urllib.request
+import json, os, pathlib, sys, urllib.request, uuid
 
 if sys.argv[1:] == ["config", "get", "project_config"]:
     sys.stdout.write("false\\n")
@@ -88,7 +89,7 @@ for banned in ("bash", "shell", "edit", "write", "read"):
 
 mcp_url = None
 mcp_headers = {{}}
-session_id = "acp-primary-1"
+session_id = "acp-primary-" + uuid.uuid4().hex
 sessions_dir = fx_home / "sessions"
 sessions_dir.mkdir(parents=True, exist_ok=True)
 
@@ -145,6 +146,8 @@ for line in sys.stdin:
             send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "Refused unsafe path"}}}}}}}})
             send({{"id": rpc_id, "result": {{"stopReason": "end_turn"}}}})
         elif "Approval decisions" in text:
+            assert "Second-turn project evidence" in text
+            assert "Project changed while waiting" not in text
             tools_res = mcp_list_tools()
             tool_names = {{t["name"] for t in tools_res["result"]["tools"]}}
             assert "scratch_export" not in tool_names
@@ -155,6 +158,7 @@ for line in sys.stdin:
             send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "Created notes.md"}}}}}}}})
             send({{"id": rpc_id, "result": {{"stopReason": "end_turn", "usage": {{"inputTokens": 12, "outputTokens": 6}}}}}})
         elif "Create notes.md" in text:
+            assert "Second-turn project evidence" in text
             mcp_call("scratch_patch", {{"path": "notes.md", "content": "# Notes\\n\\nOne agent\\n"}}, "exec-notes-1")
             cancel_msg = json.loads(sys.stdin.readline())
             assert cancel_msg["method"] == "session/cancel"
@@ -190,7 +194,7 @@ async def test_features_and_admission_respect_one_agent_acp_flag(monkeypatch: py
     )
     access = ProjectAccess(project=project, member=member)
 
-    async def run_create(*, flag: bool) -> AgentRun:
+    async def run_create(*, flag: bool, runtime: ChatRuntime | None = None) -> AgentRun:
         session = AsyncMock()
         session.add = MagicMock()
         session.scalar = AsyncMock(return_value=None)
@@ -212,12 +216,14 @@ async def test_features_and_admission_respect_one_agent_acp_flag(monkeypatch: py
             AsyncMock(return_value=SimpleNamespace(value="openai:gpt-5")),
         )
         monkeypatch.setattr(svc, "get", AsyncMock(return_value=MagicMock()))
-        await svc.create_run(access, RunCreate(message="Hello"))
+        await svc.create_run(access, RunCreate(message="Hello", chat_runtime=runtime))
         return session.add.call_args_list[0].args[0]
 
     run_default = await run_create(flag=False)
     assert run_default.chat_runtime is ChatRuntime.FX
     assert run_default.orchestration is True
+    with pytest.raises(Unprocessable, match="ACP is not available"):
+        await run_create(flag=False, runtime=ChatRuntime.FX_ACP)
 
     run_acp = await run_create(flag=True)
     assert run_acp.chat_runtime is ChatRuntime.FX_ACP
@@ -348,7 +354,9 @@ async def test_two_turn_acp_question_then_lazy_scratch_approval_receipt_and_idem
         AsyncMock(return_value=SimpleNamespace(keys={"openai": "sk-test"})),
     )
     monkeypatch.setattr(acp_host, "project_rules", AsyncMock(return_value={"base": "", PM_HANDLE: ""}))
-    monkeypatch.setattr(acp_host, "build_context_pack", AsyncMock(return_value="Project context"))
+    context = AsyncMock(side_effect=["First-turn project evidence", "Second-turn project evidence",
+                                     "Project changed while waiting"])
+    monkeypatch.setattr(acp_host, "build_context_pack", context)
     from dotrix_engine.runtimes import RuntimeTool
 
     async def fake_read_skill(args, _ctx):
@@ -399,7 +407,7 @@ async def test_two_turn_acp_question_then_lazy_scratch_approval_receipt_and_idem
     assert state["scratch"] is None
     assert len(state["bindings"]) == 1
     first_acp_sid = json.loads(secrets.decrypt(state["bindings"][0].encrypted_context))["acp_session_id"]
-    assert first_acp_sid == "acp-primary-1"
+    assert first_acp_sid.startswith("acp-primary-")
 
     # Turn 2: create notes.md in Manual mode -> reuses same acp_session_id, pauses for approval with ONE shared ID
     run2_id = uuid.uuid4()
@@ -418,6 +426,9 @@ async def test_two_turn_acp_question_then_lazy_scratch_approval_receipt_and_idem
     )
     assert res2.stop_reason == "handoff"
     assert state["scratch"] is None  # still not allocated before approval!
+    second_state = json.loads(secrets.decrypt(state["bindings"][-1].encrypted_context))
+    assert second_state["acp_session_id"] == first_acp_sid
+    assert second_state["context_pack"] == "Second-turn project evidence"
     assert len(state["approvals"]) == 1
     approval = state["approvals"][0]
     assert approval.tool == "scratch_patch"
@@ -456,6 +467,7 @@ async def test_two_turn_acp_question_then_lazy_scratch_approval_receipt_and_idem
         payload={"kind": "resume"}, tool_activity=tool_activity, approval_mode=ApprovalMode.MANUAL,
     )
     assert res2_resume.text == "Created notes.md"
+    assert context.await_count == 2
     assert state["scratch"] is not None
     assert state["scratch"].revision == 1
     assert "notes.md" in state["scratch"].files_json

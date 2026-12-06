@@ -302,6 +302,8 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
 
 # Routes that need a query string or an uploaded file to get past validation.
 QUERIES: dict[tuple[str, str], dict[str, str]] = {
+    ("GET", "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file"):
+        {"path": "README.md"},
     (
         "GET",
         "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/file",

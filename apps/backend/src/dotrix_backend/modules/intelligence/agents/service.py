@@ -295,9 +295,12 @@ class AgentService:
             runtime = data.chat_runtime
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
+            one_agent_acp = bool(getattr(getattr(self.runner, "settings", None), "one_agent_acp", False))
+            acp_enabled = interactive and one_agent_acp
+            if runtime is ChatRuntime.FX_ACP and not acp_enabled:
+                raise Unprocessable("One-agent ACP is not available for new conversations here")
             if runtime is None:
-                one_agent_acp = bool(getattr(getattr(self.runner, "settings", None), "one_agent_acp", False))
-                runtime = ChatRuntime.FX_ACP if (interactive and one_agent_acp) else ChatRuntime.FX
+                runtime = ChatRuntime.FX_ACP if acp_enabled else ChatRuntime.FX
         selected_plan = None
         if data.plan_id is not None and (data.work_mode is not WorkMode.BUILD or data.thread_id is None):
             raise Unprocessable("A selected plan requires Build mode and its existing conversation")

@@ -11,6 +11,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/cha
 import { canApplyAgentApproval } from "../core/can";
 import { continueLimited, decideChange, decideCoding } from "../core/agents";
 import { desktopNotify } from "../core/desktop";
+import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
 import { waitingChanges } from "../core/presence";
@@ -257,9 +258,10 @@ export function Notices({ suppressed = false }: { suppressed?: boolean }) {
   const { items: projects } = useProjects();
   const activeProject =
     route === "project" && (!params.tab || params.tab === "conversation") ? projects.find((p) => p.key === params.id || p.id === params.id) : undefined;
+  const oneAgent = useOneAgentAcp();
   const activeThread = search.get("thread");
   const visibleInline = (n: Notice) =>
-    Boolean(activeProject && n.changes?.projectId === activeProject.id && activeThread !== "new" && (!activeThread || n.threadId === activeThread));
+    Boolean(oneAgent && activeProject && n.activityId && n.changes?.projectId === activeProject.id && activeThread && n.threadId === activeThread);
   const all = notices(liveNotifs);
   useSystemNotices(all, !isLive() || liveNotifs !== undefined);
   const pending = approvalNotices(liveNotifs).filter((n) => !S.ui.noticesShut.includes(n.key) && !visibleInline(n));

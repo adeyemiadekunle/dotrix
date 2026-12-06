@@ -31,8 +31,9 @@ export function teams(): boolean {
 
 /** Whether unified single-agent Project Chat (`fx acp`) is enabled on this server. */
 export function useOneAgentAcp(): boolean {
-  const enabled = useQuery(featuresQuery).data?.one_agent_acp ?? false;
-  return isLive() ? enabled : false;
+  const live = isLive();
+  const query = useQuery({ ...featuresQuery, enabled: live });
+  return live && (query.data?.one_agent_acp ?? false);
 }
 
 /** Synchronous check inside a workspace (returns false outside live mode or before features load). */

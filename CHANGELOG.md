@@ -10,7 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Changed
-- Upgraded Chat (`packages/engine` `libfx` host + `LIBFX_ARTIFACTS`) and Code (`infra/coding/Dockerfile`, `apps/cli/src/dotrix_cli/fx_bridge.py`, `apps/cli/scripts/bundled-tools.json`) pins to Kai runtime `0.0.19-kai.1` (`fx` 0.0.19: OpenShell `SSL_CERT_FILE`, crash-safe turn resume, ACP compaction, and blocking workspace hooks when `project_config` is off), preserving journal compatibility from `0.0.18-kai.2` and earlier.
+- Upgraded the Kai CLI and ACP to 0.0.19-kai.1. Legacy libfx Chat stays on 0.0.18-kai.2 to preserve native steering, restart recovery, and provider error handling.
 - Open pending approvals from the notification bell without leaving Project Chat. A dismissible approval card also appears throughout the workspace. Inbox keeps the full history.
 - Stream durable tool activity in Nova’s Project Chat for document reads, document changes, and issue creation.
 - Give Project Chat a compact composer, a dedicated area for pending decisions and queued prompts, and a transcript that follows only while you are at the latest message.
