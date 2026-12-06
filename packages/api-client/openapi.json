@@ -10615,6 +10615,95 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-defaults": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Chat Defaults",
+        "description": "Effective defaults for a new Nova chat without an explicit model; no model calls or writes.",
+        "operationId": "get_chat_defaults",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDefaultsRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runtime-options": {
       "get": {
         "tags": [
@@ -31851,6 +31940,53 @@
         ],
         "title": "Body_upload_document"
       },
+      "ChatDefaultsRead": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/ModelDefault"
+          },
+          "model_listed_available": {
+            "type": "boolean",
+            "title": "Model Listed Available"
+          },
+          "project_model": {
+            "type": "string",
+            "title": "Project Model"
+          },
+          "specialist_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Model"
+          },
+          "automatic_model_routing": {
+            "type": "boolean",
+            "title": "Automatic Model Routing"
+          },
+          "approval_default": {
+            "$ref": "#/components/schemas/ApprovalMode"
+          },
+          "approval_workspace_cap": {
+            "$ref": "#/components/schemas/ApprovalMode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "model_listed_available",
+          "project_model",
+          "specialist_model",
+          "automatic_model_routing",
+          "approval_default",
+          "approval_workspace_cap"
+        ],
+        "title": "ChatDefaultsRead"
+      },
       "ChatInputCreate": {
         "properties": {
           "client_id": {
@@ -38603,6 +38739,29 @@
           "can_store_keys"
         ],
         "title": "ModelAccessRead"
+      },
+      "ModelDefault": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "project",
+              "personal_default",
+              "personal_agent_preference"
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "source"
+        ],
+        "title": "ModelDefault"
       },
       "ModelEffortRead": {
         "properties": {

@@ -22,6 +22,7 @@ from dotrix_backend.modules.workspace.projects.deps import (
 from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
+from .defaults import ChatDefaultsRead, chat_defaults
 from .events import PAGE_MAX as EVENTS_PAGE_MAX
 from .events import follow_run
 from .llm import available_models
@@ -85,6 +86,18 @@ async def list_chat_suggestions(access: Chatter, session: SessionDep, response: 
     """Read this person's recent Nova suggestions for the project without starting a model."""
     response.headers["Cache-Control"] = "private, no-store"
     return await latest_suggestions(session, access)
+
+
+@router.get("/chat-defaults")
+async def get_chat_defaults(
+    access: Chatter, session: SessionDep, settings: SettingsDep, connected: Connected, response: Response,
+) -> ChatDefaultsRead:
+    """Effective defaults for a new Nova chat without an explicit model; no model calls or writes."""
+    from dotrix_engine.contracts import PM_HANDLE
+
+    response.headers["Cache-Control"] = "private, no-store"
+    available = available_models(settings, access.project.model, connected=connected)
+    return await chat_defaults(session, access, PM_HANDLE, connected, available)
 
 
 @router.get("/runtime-options")

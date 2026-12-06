@@ -14,7 +14,6 @@ from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessa
 from dotrix_backend.core.events import get_notifier
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import User
-from dotrix_backend.modules.intelligence.agent_definitions.preferences import preferences_for
 from dotrix_backend.modules.intelligence.agent_definitions.repository import (
     AgentDefinitionRepository,
 )
@@ -43,6 +42,7 @@ from dotrix_engine.pipelines import ARCHITECTURE_DRAFT, ARCHITECTURE_OVERVIEW
 from dotrix_engine.prompts import PM_ROLE
 from dotrix_engine.web.note import note_path, render_note
 
+from .defaults import default_model
 from .events import events_after, has_kept_trace
 from .llm import ModelNotAvailable
 from .models import (
@@ -273,15 +273,8 @@ class AgentService:
         else:
             model = data.model
             if model is None and automation_id is None:
-                # Their own model for this agent, else their default, where they may use it.
-                user = await self.session.get(User, member.user_id)
                 handle = PM_ROLE if data.agent in ("auto", PM_ROLE) else data.agent
-                pref = (await preferences_for(self.session, project.workspace_id, member.user_id)).get(handle)
-                preferred = (pref.model if pref else None) or (user.default_model if user else None)
-                if preferred and preferred.partition(":")[0] in run_key.keys and (
-                    available is None or preferred in available
-                ):
-                    model = preferred
+                model = (await default_model(self.session, access, handle, set(run_key.keys), available)).value
             model = model or project.model
             if model != project.model and available is not None and model not in available:
                 raise ModelNotAvailable(f"{model} can't run here; choose one of: {', '.join(available) or 'none'}")
