@@ -471,6 +471,7 @@ export function ConversationComposer({
   stopDisabled = false,
   modeOptions = WORK_MODES,
   oneAgent = false,
+  swarmEnabled = false,
   disabled = false,
   draftOnly = false,
   codeLayout = false,
@@ -499,6 +500,7 @@ export function ConversationComposer({
   stopDisabled?: boolean;
   modeOptions?: typeof WORK_MODES;
   oneAgent?: boolean;
+  swarmEnabled?: boolean;
   disabled?: boolean;
   draftOnly?: boolean;
   codeLayout?: boolean;
@@ -602,6 +604,24 @@ export function ConversationComposer({
             );
           })}
           {choices.length === 0 && <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>}
+          {oneAgent && swarmEnabled && (
+            <>
+              <div className="composer-menu-sep" />
+              <span className="composer-menu-heading">Swarm</span>
+              <DesignButton
+                label={<span>Start swarm (/swarm)</span>}
+                variant="ghost"
+                className="composer-menu-option"
+                icon={<Ic n="users" s={15} />}
+                onClick={() => {
+                  if (!/^\/swarm\b/i.test(text.trimStart())) setText((prev) => `/swarm ${prev.trimStart()}`);
+                  if (mode === "plan") setMode?.("build");
+                  close();
+                  ref.current?.focus();
+                }}
+              />
+            </>
+          )}
           {hasAgentChip && a && setAgent && (
             <>
               <div className="composer-menu-sep" />
@@ -742,6 +762,7 @@ export function ConversationView({
   readOnly: forcedReadOnly = false,
   singleProjectThread = false,
   oneAgent,
+  swarmEnabled = false,
   focusRunId,
   initialDraft,
   initialMode,
@@ -762,6 +783,7 @@ export function ConversationView({
   readOnly?: boolean;
   singleProjectThread?: boolean;
   oneAgent?: boolean;
+  swarmEnabled?: boolean;
   focusRunId?: string;
   initialDraft?: string;
   initialMode?: WorkMode;
@@ -1106,6 +1128,7 @@ export function ConversationView({
                   setMode={projectId ? setMode : undefined}
                   modeOptions={oneAgentMode ? ONE_AGENT_WORK_MODES : WORK_MODES}
                   oneAgent={oneAgentMode}
+                  swarmEnabled={oneAgentMode && swarmEnabled}
                   approval={projectId ? approval : undefined}
                   setApproval={projectId ? setApproval : undefined}
                   environmentPicker={

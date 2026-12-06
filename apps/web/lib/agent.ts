@@ -123,6 +123,8 @@ const agentKeys = {
   scratch: (s: Scope, threadId: string) => ["scratch", s.workspaceId, s.projectId, threadId] as const,
   workspaceProject: (s: Scope) => ["workspace", s.workspaceId, s.projectId] as const,
   workspace: (s: Scope, threadId: string) => ["workspace", s.workspaceId, s.projectId, threadId] as const,
+  swarmProject: (s: Scope) => ["swarm", s.workspaceId, s.projectId] as const,
+  swarm: (s: Scope, threadId: string) => ["swarm", s.workspaceId, s.projectId, threadId] as const,
   workspaceApprovals: (workspaceId: string) => ["approvals", workspaceId] as const,
 };
 
@@ -207,6 +209,7 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
       await queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
       await queryClient.invalidateQueries({ queryKey: agentKeys.scratchProject(scope) });
       await queryClient.invalidateQueries({ queryKey: agentKeys.workspaceProject(scope) });
+      await queryClient.invalidateQueries({ queryKey: agentKeys.swarmProject(scope) });
       await queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
@@ -520,4 +523,45 @@ export function useThreadWorkspaceFile(scope: Scope | undefined, threadId: strin
       ),
     enabled: Boolean(scope && threadId && filePath) && enabled,
   });
+}
+
+export type SwarmState = Schemas["SwarmStateRead"];
+export type SwarmMember = Schemas["SwarmMemberRead"];
+export type SwarmMessage = Schemas["SwarmMessageRead"];
+
+/** Read the latest owner-scoped Swarm state, roster, and public board messages for one thread. */
+export function useThreadSwarm(scope: Scope | undefined, threadId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId ? agentKeys.swarm(scope, threadId) : ["swarm", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+    refetchInterval: (query) => (query.state.data?.status === "active" ? POLL_MS : false),
+  });
+}
+
+/** Stop the active Swarm session and running workers for a thread. */
+export function useStopThreadSwarm(scope: Scope | undefined) {
+  return useAgentMutation(scope, (s, threadId: string) =>
+    unwrap(
+      api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm/stop", {
+        params: { path: { ...path(s), thread_id: threadId } },
+      }),
+    ),
+  );
+}
+
+/** Terminate a single non-coordinator member in an active Swarm session. */
+export function useKillSwarmMember(scope: Scope | undefined) {
+  return useAgentMutation(scope, (s, { threadId, name }: { threadId: string; name: string }) =>
+    unwrap(
+      api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm/members/{name}/kill", {
+        params: { path: { ...path(s), thread_id: threadId, name } },
+      }),
+    ),
+  );
 }

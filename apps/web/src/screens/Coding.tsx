@@ -197,7 +197,7 @@ function DemoSession({ id }: { id: string }) {
   const tree = buildTree(entries);
   const title = session.title ?? D().tasks.find((item) => item.id === session.task)?.title ?? "Coding session";
   const active = session.turns[turn];
-  const labels: Record<CodingView, string> = { changes: "Changes", files: "Files", terminal: "Terminal", review: "Review", browser: "Browser" };
+  const labels: Record<CodingView, string> = { changes: "Changes", files: "Files", terminal: "Terminal", review: "Review", browser: "Browser", swarm: "Swarm" };
   const showPanel = openViews.length > 0;
   const activeType = activeView ? codingPaneType(activeView) : null;
   const openChanges = () => {

@@ -144,6 +144,7 @@ const PANE_DESCRIPTIONS: Record<CodingView, string> = {
   terminal: "Command output and logs",
   review: "Code review and checks",
   browser: "Preview running app",
+  swarm: "Swarm roster and board",
 };
 
 /** A tab strip over the panes, as a browser's: one tab per open pane (its icon, name, and a close button;
@@ -534,7 +535,7 @@ function NoTurn({ query }: { query: ReturnType<typeof useCodingSession> }) {
 }
 
 /** What Coding's panel shows; the session header's buttons pick it (screens/Chat.tsx Session). */
-export type CodingView = "changes" | "files" | "terminal" | "review" | "browser";
+export type CodingView = "changes" | "files" | "terminal" | "review" | "browser" | "swarm";
 export type CodingPaneId = CodingView | `${"terminal" | "browser"}-${number}`;
 
 export function codingPaneType(id: CodingPaneId): CodingView {
