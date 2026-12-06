@@ -44,6 +44,9 @@ from .schemas import (
     RunCreate,
     RunEventPage,
     RunStopRead,
+    ScratchDiffRead,
+    ScratchFileRead,
+    ScratchTreeRead,
     ThreadCompactRequest,
     ThreadRead,
     ThreadRename,
@@ -176,10 +179,10 @@ async def get_run(run_id: uuid.UUID, access: Chatter, agents: Agents) -> AgentRu
 
 @router.post("/runs/{run_id}/stop", responses=errors(409))
 async def stop_run(run_id: uuid.UUID, access: Chatter, agents: Agents) -> RunStopRead:
-    """Stop a run that's still working (queued or running). Whoever asked can stop it, and so
-    can owners and admins. Changes already approved stay; the conversation can continue. A run
-    waiting for approval isn't stopped: reject its actions instead. Returns only the run ID
-    and status; reading its conversation requires the usual run access."""
+    """Stop a run that's still working or waiting for approval. Whoever asked can stop it, and so
+    can owners and admins. Pending approvals are cancelled and invalidated; changes already approved
+    stay, and the conversation can continue. Returns only the run ID and status; reading its
+    conversation requires the usual run access."""
     return await agents.stop(access, run_id)
 
 
@@ -264,6 +267,37 @@ async def compact_thread(
 ) -> AgentRunRead:
     """Compact a conversation's history into a fresh continuation thread, optionally switching to a new model."""
     return await agents.compact_thread(access, thread_id, data)
+
+
+@router.get("/threads/{thread_id}/scratch/tree", responses=errors(404))
+async def get_thread_scratch_tree(
+    thread_id: uuid.UUID, access: Chatter, agents: Agents, response: Response
+) -> ScratchTreeRead:
+    """List files in the viewer's private repo-less scratch workspace for this thread without allocating one."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await agents.scratch_tree(access, thread_id)
+
+
+@router.get("/threads/{thread_id}/scratch/file", responses=errors(404, 422))
+async def get_thread_scratch_file(
+    thread_id: uuid.UUID,
+    access: Chatter,
+    agents: Agents,
+    response: Response,
+    path: str = Query(min_length=1, max_length=240),
+) -> ScratchFileRead:
+    """Read one file from the viewer's private repo-less scratch workspace for this thread."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await agents.scratch_file(access, thread_id, path)
+
+
+@router.get("/threads/{thread_id}/scratch/diff", responses=errors(404))
+async def get_thread_scratch_diff(
+    thread_id: uuid.UUID, access: Chatter, agents: Agents, response: Response
+) -> ScratchDiffRead:
+    """Inspect unified diff of the viewer's private repo-less scratch workspace without allocating one."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await agents.scratch_diff(access, thread_id)
 
 
 @router.get("/approvals")

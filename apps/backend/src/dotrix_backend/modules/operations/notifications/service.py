@@ -47,12 +47,17 @@ def _resolved() -> Any:
         and_(Notification.kind == NotificationKind.CHECKPOINT, AgentApproval.tool == "checkpoint"),
         and_(Notification.kind == NotificationKind.APPROVAL, AgentApproval.tool != "checkpoint"),
     )
+    approval_match = or_(
+        Notification.approval_id.is_(None),
+        AgentApproval.id == Notification.approval_id,
+    )
     still_waiting = exists().where(
         AgentApproval.run_id == Notification.run_id,
         AgentApproval.status == ApprovalStatus.PENDING,
         agent_run.id == AgentApproval.run_id,
         agent_run.status == RunStatus.AWAITING_APPROVAL,
         pending_kind,
+        approval_match,
     ) & not_(superseded)
     waiting_run = aliased(CodingRun)  # (the list joins coding_runs itself)
     coding_waiting = exists().where(
@@ -143,6 +148,8 @@ class NotificationService:
                 count=n.count,
                 excerpt=n.excerpt,
                 run_id=n.run_id,
+                approval_id=n.approval_id,
+                activity_id=n.activity_id,
                 thread_id=thread_id,
                 issue_key=issue_key,
                 coding_run_id=n.coding_run_id,

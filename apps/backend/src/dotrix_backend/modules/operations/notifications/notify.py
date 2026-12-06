@@ -48,11 +48,12 @@ class Notifier:
     async def approvals_waiting(
         self, project: Project, run_id: uuid.UUID, title: str, count: int, at: datetime, agent: str | None,
         *, requester_id: uuid.UUID | None, managers_only: bool = False,
+        approval_id: uuid.UUID | None = None, activity_id: str | None = None,
     ) -> None:
         """A run paused on changes: everyone who may approve them and can see the project."""
         for user_id in await self._approvers(project, requester_id, managers_only=managers_only):
             self._add(project, user_id, NotificationKind.APPROVAL, at, run_id=run_id, title=title,
-                      count=count, actor_agent=agent)
+                      count=count, actor_agent=agent, approval_id=approval_id, activity_id=activity_id)
 
     async def coding_waiting(
         self, project: Project, coding_run_id: uuid.UUID, issue_id: uuid.UUID | None, title: str, at: datetime,
@@ -213,17 +214,19 @@ class Notifier:
         self, project: Project, user_id: uuid.UUID, kind: NotificationKind, at: datetime, *, title: str,
         count: int = 1, run_id: uuid.UUID | None = None, issue_id: uuid.UUID | None = None,
         actor_user_id: uuid.UUID | None = None, actor_agent: str | None = None, excerpt: str | None = None,
-        coding_run_id: uuid.UUID | None = None,
+        coding_run_id: uuid.UUID | None = None, approval_id: uuid.UUID | None = None,
+        activity_id: str | None = None,
     ) -> None:
         self._add_at(project.workspace_id, project.id, user_id, kind, at, title=title, count=count, run_id=run_id,
                      issue_id=issue_id, actor_user_id=actor_user_id, actor_agent=actor_agent, excerpt=excerpt,
-                     coding_run_id=coding_run_id)
+                     coding_run_id=coding_run_id, approval_id=approval_id, activity_id=activity_id)
 
     def _add_at(
         self, workspace_id: uuid.UUID, project_id: uuid.UUID, user_id: uuid.UUID, kind: NotificationKind,
         at: datetime, *, title: str, count: int = 1, run_id: uuid.UUID | None = None,
         issue_id: uuid.UUID | None = None, actor_user_id: uuid.UUID | None = None, actor_agent: str | None = None,
         excerpt: str | None = None, coding_run_id: uuid.UUID | None = None,
+        approval_id: uuid.UUID | None = None, activity_id: str | None = None,
     ) -> None:
         self.session.add(
             Notification(
@@ -232,6 +235,8 @@ class Notifier:
                 user_id=user_id,
                 kind=kind,
                 run_id=run_id,
+                approval_id=approval_id,
+                activity_id=activity_id,
                 issue_id=issue_id,
                 coding_run_id=coding_run_id,
                 actor_user_id=actor_user_id,

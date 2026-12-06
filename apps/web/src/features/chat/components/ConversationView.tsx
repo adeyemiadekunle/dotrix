@@ -37,10 +37,11 @@ import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
 import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
 import { SelectField } from "@dotrix/ui/components/select";
-import { Trace, TraceIcon, TraceLine, TraceTitle } from "@dotrix/ui/components/trace";
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@dotrix/ui/components/trace";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { approvalModes, defaultApproval } from "../../../core/can";
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { go } from "../../../core/nav";
 import { moodOf } from "../../../core/presence";
@@ -103,6 +104,7 @@ function RunMessages({
   stream,
   readOnly = false,
   codeLayout = false,
+  oneAgent = false,
   dockApprovals = false,
 }: {
   run: Run;
@@ -111,6 +113,7 @@ function RunMessages({
   stream: RunStreamState | null;
   readOnly?: boolean;
   codeLayout?: boolean;
+  oneAgent?: boolean;
   dockApprovals?: boolean;
 }) {
   const cont = useContinueRun(scope);
@@ -147,11 +150,12 @@ function RunMessages({
           })}
         />
       )}
-      {shows && (reply.text || hasApprovals || limited || broke) ? (
+      {shows && (reply.text || (!oneAgent && hasApprovals) || limited || broke) ? (
         <Message
           m={reply}
           codeLayout={codeLayout}
-          footerActions={codeLayout ? publication : undefined}
+          hideRole={oneAgent}
+          footerActions={!oneAgent && codeLayout ? publication : undefined}
           projectId={projectId}
           sources={stream ? undefined : run.sources}
           usage={
@@ -168,7 +172,7 @@ function RunMessages({
                 }
           }
         >
-          {stream && stream.activity && (
+          {!oneAgent && stream && stream.activity && (
             <Trace className="agent-trace" aria-live="polite">
               <TraceLine status="running">
                 <TraceIcon>
@@ -179,9 +183,9 @@ function RunMessages({
             </Trace>
           )}
           {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
-          {!codeLayout && publication}
-          {projectId && <RunApprovals run={run} scope={scope} show={dockApprovals ? "decided" : "all"} />}
-          {!codeLayout && projectId && !stream && run.has_trace && <RunSteps scope={scope} run={run} />}
+          {!oneAgent && !codeLayout && publication}
+          {projectId && !(oneAgent && dockApprovals) && <RunApprovals run={run} scope={scope} show={dockApprovals ? "decided" : "all"} />}
+          {!oneAgent && !codeLayout && projectId && !stream && run.has_trace && <RunSteps scope={scope} run={run} />}
           {!readOnly && limited && projectId && (
             <LimitNotice
               said={run.error ?? undefined}
@@ -233,6 +237,7 @@ function RunSteps({
   scope,
   run,
   grouped = false,
+  oneAgent = false,
   recent = false,
   stream = null,
   liveTools = [],
@@ -240,6 +245,7 @@ function RunSteps({
   scope: Scope | undefined;
   run: Run;
   grouped?: boolean;
+  oneAgent?: boolean;
   recent?: boolean;
   stream?: RunStreamState | null;
   liveTools?: ToolActivity[];
@@ -247,17 +253,83 @@ function RunSteps({
   const [open, setOpen] = useState(false);
   const steps = useRunSteps(scope, run.id, open || (recent && !stream && run.has_trace));
   const labels = steps.data?.steps.filter(Boolean) ?? [];
-  const tools = grouped ? mergeToolActivity(steps.data?.tools ?? [], liveTools) : [];
-  const activity = grouped
-    ? labels
-        .reduce<{ label: string; count: number }[]>((groups, label) => {
-          const previous = groups.at(-1);
-          if (previous?.label === label) previous.count++;
-          else groups.push({ label, count: 1 });
-          return groups;
-        }, [])
-        .map(({ label, count }) => (count > 1 ? `${label} · ${count} times` : label))
-    : labels;
+  const tools = grouped || oneAgent ? mergeToolActivity(steps.data?.tools ?? [], liveTools) : [];
+  const activity =
+    grouped || oneAgent
+      ? labels
+          .reduce<{ label: string; count: number }[]>((groups, label) => {
+            const previous = groups.at(-1);
+            if (previous?.label === label) previous.count++;
+            else groups.push({ label, count: 1 });
+            return groups;
+          }, [])
+          .map(({ label, count }) => (count > 1 ? `${label} · ${count} times` : label))
+      : labels;
+  if (oneAgent) {
+    const running = Boolean(stream) && isActive(run);
+    const hasContent = Boolean(tools.length || activity.length || steps.data?.thinking || (!stream && run.has_trace));
+    if (!hasContent) return null;
+    const summary = running
+      ? stream?.activity || tools.at(-1)?.label || "Working…"
+      : tools.length
+        ? `${tools.length} tool ${tools.length === 1 ? "call" : "calls"}`
+        : activity.length
+          ? `${activity.length} step${activity.length === 1 ? "" : "s"}`
+          : "Activity";
+    return (
+      <Trace className="agent-trace">
+        <TraceCollapsible open={open} onOpenChange={setOpen}>
+          <TraceCollapsibleTrigger>
+            <TraceLine status={running ? "running" : undefined}>
+              <TraceIcon>{running ? <Ic n="spinner-gap" cls="animate-spin" /> : <Ic n="list-checks" />}</TraceIcon>
+              <TraceTitle>{summary}</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent>
+            {steps.data?.thinking ? <Reasoning text={steps.data.thinking} /> : null}
+            {tools.length > 0 ? (
+              <Trace role="list" aria-label="Tool activity">
+                {tools.map((tool) => {
+                  const interrupted =
+                    (tool.status === "running" || tool.status === "awaiting_approval") && ["failed", "cancelled", "blocked"].includes(run.status);
+                  const status = interrupted ? "Interrupted" : TOOL_STATUS[tool.status];
+                  return (
+                    <TraceLine
+                      key={tool.tool_call_id}
+                      data-tool-call-id={tool.tool_call_id}
+                      role="listitem"
+                      status={!interrupted && tool.status === "running" ? "running" : undefined}
+                    >
+                      <TraceIcon>
+                        <Ic n={tool.status === "completed" ? "check" : tool.status === "failed" ? "warning-circle" : "list-checks"} />
+                      </TraceIcon>
+                      <TraceTitle>{tool.label}</TraceTitle>
+                      <span className="faint" role="status">
+                        {status}
+                      </span>
+                    </TraceLine>
+                  );
+                })}
+              </Trace>
+            ) : activity.length > 0 ? (
+              <Trace role="list" aria-label="Steps">
+                {activity.map((step, i) => (
+                  <TraceLine key={i} role="listitem">
+                    <TraceIcon>
+                      <Ic n="check-circle" />
+                    </TraceIcon>
+                    <TraceTitle title={step}>{step}</TraceTitle>
+                  </TraceLine>
+                ))}
+              </Trace>
+            ) : steps.isLoading ? (
+              <p className="muted">Loading…</p>
+            ) : null}
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      </Trace>
+    );
+  }
   const showDetails = !stream && run.has_trace && (labels.length || steps.data?.thinking || !steps.data || (!recent && tools.length));
   return (
     <>
@@ -646,6 +718,7 @@ export function ConversationView({
   embeddedInProject = false,
   readOnly: forcedReadOnly = false,
   singleProjectThread = false,
+  oneAgent,
   focusRunId,
   initialDraft,
   initialMode,
@@ -665,6 +738,7 @@ export function ConversationView({
   embeddedInProject?: boolean;
   readOnly?: boolean;
   singleProjectThread?: boolean;
+  oneAgent?: boolean;
   focusRunId?: string;
   initialDraft?: string;
   initialMode?: WorkMode;
@@ -680,12 +754,14 @@ export function ConversationView({
   onRepositoryLink?: (name: string) => void;
 }) {
   const { items: agents } = useAgents();
+  const serverOneAgent = useOneAgentAcp();
   const ws = wsId();
   const p = proj(projectId ?? "");
   const scope = useMemo(() => (ws && projectId ? { workspaceId: ws, projectId } : undefined), [ws, projectId]);
   const own = useThread(scope, projectId ? id : null);
   const cross = useCrossThread(ws, projectId ? null : id);
   const runs = (projectId ? own.data : cross.data) ?? [];
+  const oneAgentMode = oneAgent ?? (serverOneAgent || runs.some((r) => r.chat_runtime === "fx_acp"));
   // Deep links can open threads older than the menu's page. Archived or
   // non-interactive runs still have a readable transcript, not a composer.
   const readOnly =
@@ -697,7 +773,7 @@ export function ConversationView({
           run.requested_by_id === D().me &&
           run.source === "user" &&
           run.kind === "chat" &&
-          run.chat_runtime === "fx" &&
+          (run.chat_runtime === "fx" || run.chat_runtime === "fx_acp") &&
           !run.parent_run_id &&
           !run.automation_id &&
           !run.mode,
@@ -830,7 +906,8 @@ export function ConversationView({
       model: canSelectModel ? nextModel : null,
     });
   };
-  const halt = () => working && (projectId ? stop.mutate(working.id) : stopCross.mutate(working.id));
+  const stoppable = working ?? (oneAgentMode ? runs.find((run) => run.status === "awaiting_approval") : undefined);
+  const halt = () => stoppable && (projectId ? stop.mutate(stoppable.id) : stopCross.mutate(stoppable.id));
   const about = [...new Set(runs.flatMap((r) => r.project_ids ?? []))].map((pid) => proj(pid)?.name).filter(Boolean);
   // The address named a project (or "across"), so the list wasn't needed to open it; the runs say if it exists.
   const query = projectId ? own : cross;
@@ -930,9 +1007,9 @@ export function ConversationView({
             ) : (
               <div className={singleProjectThread ? "chat-input kt-input" : "chat-input"}>
                 {singleProjectThread ? (
-                  (waitingRuns.length > 0 || waitingSpecialists.length > 0 || queueEntries.length > 0) && (
+                  (waitingRuns.length > 0 || (!oneAgentMode && waitingSpecialists.length > 0) || queueEntries.length > 0) && (
                     <div className="project-chat-dock">
-                      {(waitingRuns.length > 0 || waitingSpecialists.length > 0) && (
+                      {(waitingRuns.length > 0 || (!oneAgentMode && waitingSpecialists.length > 0)) && (
                         <section className="project-chat-approvals" aria-label="Pending decisions">
                           <div className="project-chat-approvals-title">
                             <Ic n="hand-palm" s={14} />
@@ -941,12 +1018,13 @@ export function ConversationView({
                           {waitingRuns.map((run) => (
                             <RunApprovals key={run.id} run={run} scope={scope} show="pending" />
                           ))}
-                          {waitingSpecialists.map((task) => (
-                            <div key={task.id}>
-                              <div className="project-chat-approval-agent">{agentName(handleOf(task.agent))}</div>
-                              <TaskApproval scope={scope} id={task.id} />
-                            </div>
-                          ))}
+                          {!oneAgentMode &&
+                            waitingSpecialists.map((task) => (
+                              <div key={task.id}>
+                                <div className="project-chat-approval-agent">{agentName(handleOf(task.agent))}</div>
+                                <TaskApproval scope={scope} id={task.id} />
+                              </div>
+                            ))}
                         </section>
                       )}
                       <Queue entries={queueEntries} />
@@ -956,7 +1034,13 @@ export function ConversationView({
                   <Queue entries={queueEntries} />
                 )}
                 <ConversationComposer
-                  placeholder={singleProjectThread ? "Ask Nova about this project" : "Ask Nova, or type /compact or @ to pick a mode"}
+                  placeholder={
+                    singleProjectThread
+                      ? oneAgentMode
+                        ? "Ask about this project"
+                        : "Ask Nova about this project"
+                      : "Ask Nova, or type /compact or @ to pick a mode"
+                  }
                   key={initialDraft ?? ""}
                   draftActions={
                     inputBusy && (
@@ -1000,7 +1084,7 @@ export function ConversationView({
                   approval={projectId ? approval : undefined}
                   setApproval={projectId ? setApproval : undefined}
                   environmentPicker={
-                    scope && codingLocation ? (
+                    !oneAgentMode && scope && codingLocation ? (
                       <ChatEnvironmentPicker
                         scope={scope}
                         value={codingLocation}
@@ -1009,7 +1093,7 @@ export function ConversationView({
                       />
                     ) : undefined
                   }
-                  onStop={active ? halt : undefined}
+                  onStop={stoppable ? halt : undefined}
                   stopDisabled={stop.isPending || stopCross.isPending}
                   autoFocus={!singleProjectThread && !focusRunId}
                 />
@@ -1040,6 +1124,7 @@ export function ConversationView({
                     scope={scope}
                     readOnly={readOnly}
                     codeLayout={singleProjectThread}
+                    oneAgent={oneAgentMode}
                     stream={r.id === working?.id ? stream : null}
                     dockApprovals={dockApprovals}
                   />
@@ -1048,34 +1133,41 @@ export function ConversationView({
                       scope={scope}
                       run={r}
                       grouped
+                      oneAgent={oneAgentMode}
                       recent={r.id === toolRunId}
                       stream={r.id === working?.id ? stream : null}
                       liveTools={r.id === toolRunId ? stream.tools : undefined}
                     />
                   )}
-                  {sentRepoHint && r.id === lastUser?.id && <RepoConnectionHint name={sentRepoHint} onOpen={() => onRepositoryLink?.(sentRepoHint)} />}
-                  <Subagents
-                    tasks={delegated.filter((task) => task.parent_run_id === r.id)}
-                    approval={dockApprovals ? undefined : (task) => <TaskApproval scope={scope} id={task.id} />}
-                  />
-                  {plans
-                    .filter((pl) => pl.run_id === r.id)
-                    .map((pl) => (
-                      <PlanCard key={pl.id} plan={pl} latest={!readOnly && pl.id === latestPlan?.id} busy={active} onBuild={() => build(pl)} />
-                    ))}
-                  {coded
-                    .filter((c) => anchorOf(c) === r.id)
-                    .map((c) => (
-                      <div key={c.session_id} id={threadCodingAnchor(c.session_id)} tabIndex={-1} className="thread-run-anchor">
-                        <EmbeddedCodingRunCard
-                          cs={c}
-                          onInspect={onInspectCoding}
-                          onWorkWithKai={onWorkWithKai}
-                          followedInDialog={kaiDialogSessionId === c.session_id}
-                          inspected={inspectedCodingSessionId === c.session_id}
-                        />
-                      </div>
-                    ))}
+                  {!oneAgentMode && sentRepoHint && r.id === lastUser?.id && (
+                    <RepoConnectionHint name={sentRepoHint} onOpen={() => onRepositoryLink?.(sentRepoHint)} />
+                  )}
+                  {!oneAgentMode && (
+                    <>
+                      <Subagents
+                        tasks={delegated.filter((task) => task.parent_run_id === r.id)}
+                        approval={dockApprovals ? undefined : (task) => <TaskApproval scope={scope} id={task.id} />}
+                      />
+                      {plans
+                        .filter((pl) => pl.run_id === r.id)
+                        .map((pl) => (
+                          <PlanCard key={pl.id} plan={pl} latest={!readOnly && pl.id === latestPlan?.id} busy={active} onBuild={() => build(pl)} />
+                        ))}
+                      {coded
+                        .filter((c) => anchorOf(c) === r.id)
+                        .map((c) => (
+                          <div key={c.session_id} id={threadCodingAnchor(c.session_id)} tabIndex={-1} className="thread-run-anchor">
+                            <EmbeddedCodingRunCard
+                              cs={c}
+                              onInspect={onInspectCoding}
+                              onWorkWithKai={onWorkWithKai}
+                              followedInDialog={kaiDialogSessionId === c.session_id}
+                              inspected={inspectedCodingSessionId === c.session_id}
+                            />
+                          </div>
+                        ))}
+                    </>
+                  )}
                 </div>
               ))}
               {betweenMessagesAndComposer}
@@ -1088,7 +1180,7 @@ export function ConversationView({
                     singleProjectThread ? (
                       <ProjectReplyAuthor
                         name={agentName(agent)}
-                        role={agents.find((a) => a.handle === agent)?.role}
+                        role={oneAgentMode ? undefined : agents.find((a) => a.handle === agent)?.role}
                         color={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"}
                         working
                       />

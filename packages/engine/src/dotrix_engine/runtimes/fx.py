@@ -46,6 +46,7 @@ LIBFX_ARTIFACTS: dict[str, tuple[str, ...]] = {
     "0.0.17-kai.3": ("0.0.17-kai.2", "0.0.17-kai.1", "0.0.16"),
     "0.0.18-kai.1": ("0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16"),
     "0.0.18-kai.2": ("0.0.18-kai.1", "0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16"),
+    "0.0.19-kai.1": ("0.0.18-kai.2", "0.0.18-kai.1", "0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16"),
 }
 # The package each version comes from. fx's own releases are `libfx` on npm; the Kai runtime's
 # (adeyemiadekunle/kai-runtime) are `@kunemi-group/kai` on GitHub Packages, versioned
@@ -498,6 +499,11 @@ class FxRuntime:
                 for session_id in list(self._active):
                     await asyncio.wait_for(self._request({"op": "cancel", "sessionId": session_id}), timeout=5)
                 await asyncio.wait_for(self._request({"op": "close"}), timeout=5)
+        except RuntimeError:
+            # The host can reject shutdown after a meter refusal cancels the turn.
+            # The turn already surfaces the original policy error to the caller.
+            if self._meter_error is None:
+                raise
         finally:
             if self.process.stdin:
                 self.process.stdin.close()

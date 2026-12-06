@@ -160,6 +160,21 @@ def test_0_0_18_kai_2_resumes_bindings_made_on_0_0_18_kai_1_every_0_0_17_kai_and
     }
 
 
+def test_0_0_19_kai_1_resumes_bindings_made_on_0_0_18_kai_2_and_earlier():
+    from dotrix_backend.modules.intelligence.agents import fx_pilot
+
+    assert fx_pilot._earlier_bindings("0.0.19-kai.1") == {
+        "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
+        "libfx-0.0.16-pilot-2": False, "libfx-0.0.16-delegation-2": False,
+        "libfx-0.0.16-chat-3": False, "libfx-0.0.16-delegation-3": False,
+        "libfx-0.0.17-kai.1-chat-3": False, "libfx-0.0.17-kai.1-delegation-3": False,
+        "libfx-0.0.17-kai.2-chat-3": False, "libfx-0.0.17-kai.2-delegation-3": False,
+        "libfx-0.0.17-kai.3-chat-3": False, "libfx-0.0.17-kai.3-delegation-3": False,
+        "libfx-0.0.18-kai.1-chat-3": False, "libfx-0.0.18-kai.1-delegation-3": False,
+        "libfx-0.0.18-kai.2-chat-3": False, "libfx-0.0.18-kai.2-delegation-3": False,
+    }
+
+
 def test_a_later_artifact_upgrades_only_the_bindings_it_was_shown_to_resume(monkeypatch):
     from dotrix_backend.modules.intelligence.agents import fx_pilot
     from dotrix_engine.runtimes import fx as fx_module

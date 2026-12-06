@@ -46,11 +46,13 @@ async def test_features_say_whether_teams_are_available(db_client: AsyncClient) 
     assert (await db_client.get("/v1/features")).json() == {
         "teams": True,
         "unified_conversation_default": False,
+        "one_agent_acp": False,
     }
     _settings(db_client).teams = False
     assert (await db_client.get("/v1/features")).json() == {
         "teams": False,
         "unified_conversation_default": False,
+        "one_agent_acp": False,
     }
 
 

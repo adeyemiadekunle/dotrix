@@ -107,9 +107,8 @@ def test_native_execution_runs_only_the_kai_runtime_s_fx_with_project_config_off
             require_kai_fx(str(binary))
 
 
-def test_native_execution_expects_the_kai_release_the_coding_image_and_chat_pin() -> None:
-    """Local native Code runs only the Kai release the cloud runs: the coding image's fx and Chat's libfx, so a
-    pin change that misses one of the three fails here."""
+def test_native_execution_matches_the_kai_release_in_the_coding_image() -> None:
+    """Local and cloud Code share the CLI/ACP pin; embedded Chat has its own compatibility tests."""
     import re
 
     from dotrix_cli import fx_native
@@ -117,10 +116,8 @@ def test_native_execution_expects_the_kai_release_the_coding_image_and_chat_pin(
 
     root = Path(__file__).resolve().parents[3]
     image = re.search(r"^ARG KAI_CLI_VERSION=(\S+)$", (root / "infra/coding/Dockerfile").read_text(), re.M)
-    chat = json.loads((root / "packages/engine/src/dotrix_engine/runtimes/fx_host/package.json").read_text())
     assert re.fullmatch(r"\d+\.\d+\.\d+-kai\.\d+", KAI_FX_VERSION)
     assert image is not None and image.group(1) == KAI_FX_VERSION
-    assert chat["dependencies"]["libfx"] == f"npm:@kunemi-group/kai@{KAI_FX_VERSION}"
     assert fx_native.KAI_FX_VERSION == KAI_FX_VERSION
 
 

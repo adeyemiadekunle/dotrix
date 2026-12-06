@@ -52,6 +52,7 @@ class WorkMode(enum.StrEnum):
 class ChatRuntime(enum.StrEnum):
     DEEPAGENTS = "deepagents"
     FX = "fx"
+    FX_ACP = "fx_acp"
 
 
 class RunStatus(enum.StrEnum):
@@ -188,6 +189,9 @@ class AgentRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     output_rows: Mapped[list[AgentRunOutput]] = relationship(order_by="AgentRunOutput.created_at", lazy="raise")
     # The web pages its agents found or read (research/models.py), by id: S1, S2, ...
     source_rows: Mapped[list[ResearchSource]] = relationship(order_by="ResearchSource.number", lazy="raise")
+    runtime_calls: Mapped[list[AgentRuntimeCall]] = relationship(
+        order_by="AgentRuntimeCall.started_at", lazy="raise"
+    )
 
 
 class AgentApproval(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
@@ -200,6 +204,7 @@ class AgentApproval(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     # Order within one pause; decisions are sent back in this order.
     position: Mapped[int]
     interrupt_id: Mapped[str | None] = mapped_column(String(128))
+    activity_id: Mapped[str | None] = mapped_column(String(128), index=True)
     tool: Mapped[str] = mapped_column(String(64))
     # The handle of the agent whose change this is (null before agents said so, and checkpoints).
     agent: Mapped[str | None] = mapped_column(String(32))
@@ -300,6 +305,7 @@ class AgentRuntimeCall(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     tool: Mapped[str] = mapped_column(String(64))
     approval_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_approvals.id", ondelete="SET NULL"))
     encrypted_result: Mapped[str | None] = mapped_column(Text)
+    receipt: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -404,3 +410,18 @@ class ChatPublication(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     fingerprint: Mapped[str] = mapped_column(String(64))
     destination: Mapped[str] = mapped_column(String(16))
     target: Mapped[str] = mapped_column(String(500))
+
+
+class ScratchWorkspace(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
+    """Lazily created private repo-less scratch files for one person's project conversation thread."""
+
+    __tablename__ = "scratch_workspaces"
+    __table_args__ = (UniqueConstraint("thread_id", "owner_user_id"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    thread_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    files_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    revision: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

@@ -62,6 +62,10 @@ vi.mock("../../../core/can", () => ({
   allowed: () => true,
 }));
 
+vi.mock("../../../core/features", () => ({
+  useOneAgentAcp: () => false,
+}));
+
 vi.mock("../../../core/desktop", () => ({
   desktopBrowser: () => null,
 }));

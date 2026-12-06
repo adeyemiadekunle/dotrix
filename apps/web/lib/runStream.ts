@@ -14,14 +14,23 @@ export interface ToolActivity {
   label: string;
   status: ToolActivityStatus;
   seq: number;
+  activity_id?: string;
+  approval_id?: string;
 }
 
 export function readToolActivity(value: unknown): ToolActivity | undefined {
   if (!value || typeof value !== "object") return;
-  const { tool_call_id, label, status, seq } = value as Partial<ToolActivity>;
+  const { tool_call_id, label, status, seq, activity_id, approval_id } = value as Partial<ToolActivity>;
   if (typeof tool_call_id !== "string" || typeof label !== "string" || typeof seq !== "number") return;
   if (status !== "running" && status !== "awaiting_approval" && status !== "completed" && status !== "rejected" && status !== "failed") return;
-  return { tool_call_id, label, status, seq };
+  return {
+    tool_call_id,
+    label,
+    status,
+    seq,
+    ...(typeof activity_id === "string" ? { activity_id } : {}),
+    ...(typeof approval_id === "string" ? { approval_id } : {}),
+  };
 }
 
 export function mergeToolActivity(...lists: ToolActivity[][]): ToolActivity[] {
