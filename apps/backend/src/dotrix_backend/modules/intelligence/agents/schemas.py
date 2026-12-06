@@ -346,7 +346,7 @@ class TaskLifecycle(BaseModel):
 class ArtifactRef(BaseModel):
     """Reference to an artifact produced or touched by a tool execution."""
 
-    kind: Literal["scratch_file", "scratch_patch", "document", "issue", "plan"]
+    kind: Literal["scratch_file", "scratch_patch", "document", "issue", "graph_link", "plan"]
     path: str | None = None
     sha256: str | None = None
     size_bytes: int | None = None

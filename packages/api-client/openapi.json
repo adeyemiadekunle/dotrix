@@ -31442,6 +31442,7 @@
               "scratch_patch",
               "document",
               "issue",
+              "graph_link",
               "plan"
             ],
             "title": "Kind"

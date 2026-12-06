@@ -422,7 +422,7 @@ class FxAcpRuntime:
         streaming=True,
         cancellation=True,
         resume=True,
-        steering=False,
+        steering=True,
     )
 
     def __init__(
@@ -458,6 +458,7 @@ class FxAcpRuntime:
         self._correlation_id: str | None = None
         self._text: list[str] = []
         self._tools: list[str] = []
+        self._steer_usage: list[dict[str, Any]] = []
         self._reader_task = asyncio.create_task(self._read_loop())
 
     @property
@@ -488,6 +489,7 @@ class FxAcpRuntime:
         context_window: int = 128_000,
         session_bundle: bytes | None = None,
         max_subagents: int = 0,
+        bound_session_id: str | None = None,
     ) -> FxAcpRuntime:
         root_dir = tempfile.TemporaryDirectory(prefix="dotrix-fx-acp-")
         root_path = Path(root_dir.name)
@@ -569,7 +571,7 @@ class FxAcpRuntime:
 
             mcp = _DotrixMcpServer(
                 config.tools,
-                session_id_fn=lambda: runtime_ref[0].acp_session_id if runtime_ref else "",
+                session_id_fn=lambda: bound_session_id or (runtime_ref[0].acp_session_id if runtime_ref else ""),
                 on_handoff=handle_handoff,
             )
             await mcp.start()
@@ -819,6 +821,7 @@ class FxAcpRuntime:
         self._correlation_id = correlation_id
         self._text.clear()
         self._tools.clear()
+        self._steer_usage.clear()
         self._mcp.handoff_execution_id = None
         self._cancelled = False
         try:
@@ -836,7 +839,18 @@ class FxAcpRuntime:
         raw_stop = str(result.get("stopReason") or "unknown") if isinstance(result, dict) else "unknown"
         handoff = self._mcp.handoff_execution_id
         stop_reason = "handoff" if handoff is not None else ("cancelled" if self._cancelled else raw_stop)
-        usage = result.get("usage") if isinstance(result, dict) and isinstance(result.get("usage"), dict) else None
+        usage: dict[str, Any] | None = (
+            dict(result.get("usage"))
+            if isinstance(result, dict) and isinstance(result.get("usage"), dict)
+            else None
+        )
+        if self._steer_usage:
+            merged = dict(usage or {})
+            for extra in self._steer_usage:
+                for key, val in extra.items():
+                    if isinstance(val, (int, float)):
+                        merged[key] = merged.get(key, 0) + val
+            usage = merged
         turn = TurnResult(
             text="".join(self._text),
             stop_reason=stop_reason,
@@ -852,6 +866,30 @@ class FxAcpRuntime:
             profile_digest=self._profile_digest,
             resumed=self._resumed,
         )
+
+    async def steer(self, text: str) -> dict[str, Any]:
+        """Deliver a steering prompt to the currently running ACP session (`_meta.fx.steer`)."""
+        cleaned = text.strip()
+        if not cleaned:
+            raise ValueError("Steering text must be nonempty")
+        if self._closed or self._cancelled or not self._acp_session_id:
+            raise RuntimeError("fx ACP session is not active")
+        result = await self._request(
+            "session/prompt",
+            {
+                "sessionId": self._acp_session_id,
+                "prompt": [{"type": "text", "text": cleaned}],
+                "_meta": {"fx": {"steer": True}},
+            },
+            timeout=None,
+        )
+        if isinstance(result, dict):
+            extra_usage = result.get("usage")
+            steering_how = (result.get("_meta") or {}).get("fx", {}).get("steering")
+            if isinstance(extra_usage, dict) and not steering_how:
+                self._steer_usage.append(extra_usage)
+            return result
+        return {}
 
     async def cancel(self) -> None:
         if self._cancelled:
