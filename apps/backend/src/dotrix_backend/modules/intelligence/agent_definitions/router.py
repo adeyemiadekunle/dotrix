@@ -189,7 +189,7 @@ async def list_my_agent_preference_versions(handle: Handle, member: Chatter, ses
     return await AgentPreferences(session).versions(member, handle)
 
 
-@mine_router.put("/{handle}", responses=errors(403, 422))
+@mine_router.put("/{handle}", responses=errors(403, 409, 422))
 async def save_my_agent_preference(
     handle: Handle, data: AgentPreferenceSave, member: Chatter, session: SessionDep, settings: SettingsDep,
     connected: Connected,
@@ -198,12 +198,16 @@ async def save_my_agent_preference(
     model, for the runs you start. Within limits: it can't change the agent's tools, folder
     access, or what it may do without asking. Pick a model from your connected providers.
     Empty instructions and no model remove the preference."""
+    _check_profile_edit_allowed(settings, handle)
     return await AgentPreferences(session).save(
         member, handle, data, available=available_models(settings, connected=connected)
     )
 
 
-@mine_router.delete("/{handle}", status_code=status.HTTP_204_NO_CONTENT)
-async def remove_my_agent_preference(handle: Handle, member: Chatter, session: SessionDep) -> None:
+@mine_router.delete("/{handle}", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403, 409))
+async def remove_my_agent_preference(
+    handle: Handle, member: Chatter, session: SessionDep, settings: SettingsDep
+) -> None:
     """Back to the agent as the workspace set it up, for your runs."""
+    _check_profile_edit_allowed(settings, handle)
     await AgentPreferences(session).remove(member, handle)

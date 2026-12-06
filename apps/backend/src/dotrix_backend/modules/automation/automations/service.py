@@ -22,6 +22,7 @@ from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.intelligence.agent_definitions.repository import (
     AgentDefinitionRepository,
 )
+from dotrix_backend.modules.intelligence.agent_definitions.router import RETIRED_ROLE_HANDLES
 from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
 from dotrix_backend.modules.knowledge.models import AuthorType
@@ -57,6 +58,15 @@ def _now() -> datetime:
 
 def _day_start(at: datetime) -> datetime:
     return at.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _one_agent_acp_enabled(settings: object | None) -> bool:
+    if settings is None:
+        return False
+    enabled = getattr(settings, "one_agent_acp_enabled", None)
+    if isinstance(enabled, bool):
+        return enabled
+    return bool(getattr(settings, "one_agent_acp", False))
 
 
 def next_run(hour: int | None, weekday: int | None, after: datetime) -> datetime | None:
@@ -98,6 +108,8 @@ class AutomationService:
     async def create(self, access: ProjectAccess, data: AutomationCreate) -> AutomationRead:
         project = access.project
         agent = await self._agent(project, data.agent)
+        if _one_agent_acp_enabled(getattr(self.runner, "settings", None)) and agent in RETIRED_ROLE_HANDLES:
+            raise Unprocessable("Retired specialist roles cannot be assigned to new automations; use Auto instead.")
         row = Automation(
             workspace_id=project.workspace_id, project_id=project.id, name=data.name, agent=agent,
             instructions=data.instructions, events=[e.value for e in data.events],
@@ -116,7 +128,14 @@ class AutomationService:
         row = await self._get(access.project, automation_id)
         fields = data.model_fields_set
         if "agent" in fields and data.agent is not None:
-            row.agent = await self._agent(access.project, data.agent)
+            new_agent = await self._agent(access.project, data.agent)
+            if (
+                new_agent != row.agent
+                and _one_agent_acp_enabled(getattr(self.runner, "settings", None))
+                and new_agent in RETIRED_ROLE_HANDLES
+            ):
+                raise Unprocessable("Retired specialist roles cannot be assigned to new automations; use Auto instead.")
+            row.agent = new_agent
             if (row.last_error or "").startswith("Custom agents are no longer supported"):
                 row.last_error = None
         if data.enabled is True:

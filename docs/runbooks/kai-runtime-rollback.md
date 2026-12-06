@@ -10,6 +10,21 @@ Use the handoff switch when Nova-to-Kai delegation causes failures, duplicate or
 
 Don't use `DOTRIX_UNIFIED_CONVERSATION_DEFAULT` as a backend pause; it sets defaults for new projects. Don't set `DOTRIX_CHAT_DEFAULT_RUNTIME=deepagents` or `DOTRIX_CODING_AGENT=legacy` to roll back: those runtime paths are retired.
 
+## Roll back unified `fx acp` admission
+
+1. Set `DOTRIX_ONE_AGENT_ACP=false` (and optionally `DOTRIX_ONE_AGENT_SUBAGENTS_ENABLED=false`) on **all API and worker replicas**.
+2. New interactive Project Chat conversations route back to embedded `libfx` (`ChatRuntime.FX`), while existing `fx_acp` and `fx` threads continue on their recorded `chat_runtime` without losing approvals, outcomes, or workspace state.
+3. Retired role profiles (`agent_definitions` and `my-agents`) and new retired-role automations become writable again whenever `DOTRIX_ONE_AGENT_ACP=false`.
+
+## Check legacy drain before retiring adapters
+
+- Query `GET /v1/admin/observe/legacy-drain` in the admin console to inspect platform-wide aggregate counts (no user messages or briefs):
+  - `active_chat_runs_by_runtime` (`fx_acp`, `fx`, `deepagents`) and `recent_chat_runs_by_runtime`
+  - `active_legacy_non_chat_runs` (active non-chat runs such as daily briefings on `fx`/`deepagents`)
+  - `active_specialist_runs`, `active_acp_subagents`, and `queued_acp_subagents`
+  - `active_automations_on_retired_roles`, `active_legacy_automations` (all enabled automations, including `Auto`/`project-manager`, until automation execution moves off embedded `fx`), `custom_agent_definitions`, and `retired_role_preferences`
+  - `ready_to_retire_legacy_chat`: `true` once zero active `fx`/`deepagents` chat runs, zero active legacy non-chat runs, zero active specialist runs, and zero enabled legacy automations remain.
+
 ## Drain safely
 
 - Preserve the current FX host and coding image, run/dispatch records, and journals. Do not delete history or queue records, or blindly re-enqueue work.

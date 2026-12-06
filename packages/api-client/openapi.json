@@ -2976,6 +2976,80 @@
         }
       }
     },
+    "/v1/admin/observe/legacy-drain": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Observe Legacy Drain",
+        "description": "Aggregate rollout and legacy-drain inventory across chat runtimes, specialist runs, ACP subagents, and retired roles.",
+        "operationId": "observe_legacy_drain",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "How many days back",
+              "default": 7,
+              "title": "Days"
+            },
+            "description": "How many days back"
+          },
+          {
+            "name": "dtx_admin_access",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dtx Admin Access"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyDrainInventory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/observe/workspaces": {
       "get": {
         "tags": [
@@ -10620,6 +10694,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request body or parameters failed validation",
             "content": {
@@ -10684,6 +10768,26 @@
           },
           "404": {
             "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -39366,6 +39470,94 @@
         "type": "object",
         "title": "IssueUpdate",
         "description": "Only the fields you send change. Send `null` to clear a field."
+      },
+      "LegacyDrainInventory": {
+        "properties": {
+          "one_agent_acp_enabled": {
+            "type": "boolean",
+            "title": "One Agent Acp Enabled"
+          },
+          "one_agent_subagents_enabled": {
+            "type": "boolean",
+            "title": "One Agent Subagents Enabled"
+          },
+          "effective_one_agent_max_subagents": {
+            "type": "integer",
+            "title": "Effective One Agent Max Subagents"
+          },
+          "active_chat_runs_by_runtime": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Active Chat Runs By Runtime"
+          },
+          "recent_chat_runs_by_runtime": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Recent Chat Runs By Runtime"
+          },
+          "active_legacy_non_chat_runs": {
+            "type": "integer",
+            "title": "Active Legacy Non Chat Runs"
+          },
+          "active_specialist_runs": {
+            "type": "integer",
+            "title": "Active Specialist Runs"
+          },
+          "active_acp_subagents": {
+            "type": "integer",
+            "title": "Active Acp Subagents"
+          },
+          "queued_acp_subagents": {
+            "type": "integer",
+            "title": "Queued Acp Subagents"
+          },
+          "active_automations_on_retired_roles": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Active Automations On Retired Roles"
+          },
+          "active_legacy_automations": {
+            "type": "integer",
+            "title": "Active Legacy Automations"
+          },
+          "custom_agent_definitions": {
+            "type": "integer",
+            "title": "Custom Agent Definitions"
+          },
+          "retired_role_preferences": {
+            "type": "integer",
+            "title": "Retired Role Preferences"
+          },
+          "ready_to_retire_legacy_chat": {
+            "type": "boolean",
+            "title": "Ready To Retire Legacy Chat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "one_agent_acp_enabled",
+          "one_agent_subagents_enabled",
+          "effective_one_agent_max_subagents",
+          "active_chat_runs_by_runtime",
+          "recent_chat_runs_by_runtime",
+          "active_legacy_non_chat_runs",
+          "active_specialist_runs",
+          "active_acp_subagents",
+          "queued_acp_subagents",
+          "active_automations_on_retired_roles",
+          "active_legacy_automations",
+          "custom_agent_definitions",
+          "retired_role_preferences",
+          "ready_to_retire_legacy_chat"
+        ],
+        "title": "LegacyDrainInventory",
+        "description": "Aggregate rollout & legacy-drain readiness counts across the platform (no user content)."
       },
       "Link": {
         "properties": {

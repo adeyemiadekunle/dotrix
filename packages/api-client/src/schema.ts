@@ -968,6 +968,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/observe/legacy-drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observe Legacy Drain
+         * @description Aggregate rollout and legacy-drain inventory across chat runtimes, specialist runs, ACP subagents, and retired roles.
+         */
+        get: operations["observe_legacy_drain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/observe/workspaces": {
         parameters: {
             query?: never;
@@ -10082,6 +10102,46 @@ export interface components {
             /** @description Set when a coding tool (Claude Code, Codex, the coding agent) is acting. It can only work on issues assigned to it: comment, add sub-tasks, and move its issue up to `review`. */
             as_agent?: components["schemas"]["AgentAssignee"] | null;
         };
+        /**
+         * LegacyDrainInventory
+         * @description Aggregate rollout & legacy-drain readiness counts across the platform (no user content).
+         */
+        LegacyDrainInventory: {
+            /** One Agent Acp Enabled */
+            one_agent_acp_enabled: boolean;
+            /** One Agent Subagents Enabled */
+            one_agent_subagents_enabled: boolean;
+            /** Effective One Agent Max Subagents */
+            effective_one_agent_max_subagents: number;
+            /** Active Chat Runs By Runtime */
+            active_chat_runs_by_runtime: {
+                [key: string]: number;
+            };
+            /** Recent Chat Runs By Runtime */
+            recent_chat_runs_by_runtime: {
+                [key: string]: number;
+            };
+            /** Active Legacy Non Chat Runs */
+            active_legacy_non_chat_runs: number;
+            /** Active Specialist Runs */
+            active_specialist_runs: number;
+            /** Active Acp Subagents */
+            active_acp_subagents: number;
+            /** Queued Acp Subagents */
+            queued_acp_subagents: number;
+            /** Active Automations On Retired Roles */
+            active_automations_on_retired_roles: {
+                [key: string]: number;
+            };
+            /** Active Legacy Automations */
+            active_legacy_automations: number;
+            /** Custom Agent Definitions */
+            custom_agent_definitions: number;
+            /** Retired Role Preferences */
+            retired_role_preferences: number;
+            /** Ready To Retire Legacy Chat */
+            ready_to_retire_legacy_chat: boolean;
+        };
         /** Link */
         Link: {
             /**
@@ -16536,6 +16596,49 @@ export interface operations {
             };
         };
     };
+    observe_legacy_drain: {
+        parameters: {
+            query?: {
+                /** @description How many days back */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                dtx_admin_access?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegacyDrainInventory"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     observe_workspaces: {
         parameters: {
             query?: {
@@ -21556,6 +21659,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Request body or parameters failed validation */
             422: {
                 headers: {
@@ -21596,8 +21708,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Not found, or not visible to you */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
