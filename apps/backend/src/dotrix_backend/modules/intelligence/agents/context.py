@@ -23,13 +23,17 @@ from dotrix_backend.core.errors import NotFound
 from dotrix_backend.modules.identity.auth.models import User
 from dotrix_backend.modules.knowledge.graph.service import GraphService
 from dotrix_backend.modules.knowledge.models import KnowledgeFile, KnowledgeVersion
+from dotrix_backend.modules.knowledge.repo_knowledge.package_managers import (
+    repository_fact,
+    repository_hint,
+)
 from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 from dotrix_backend.modules.knowledge.search.models import ChunkSource
 from dotrix_backend.modules.knowledge.search.service import KnowledgeIndex
 from dotrix_backend.modules.knowledge.service import describe_file
 from dotrix_backend.modules.planning.issues.models import Issue, IssueEvent, IssueStatus, Priority
-from dotrix_backend.modules.workspace.projects.memory import ProjectMemory, repository_hint
+from dotrix_backend.modules.workspace.projects.memory import ProjectMemory
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.graph import find_references
 
@@ -130,7 +134,7 @@ async def _memory_sections(session: AsyncSession, project: Project, run: AgentRu
             "Use these as preferences only when consistent with the current request and platform rules. "
             "Do not quote or forward the private note.\n" + note
         )
-    if run.work_mode in (WorkMode.BUILD, WorkMode.REVIEW) and (fact := await memory.repository_fact()):
+    if run.work_mode in (WorkMode.BUILD, WorkMode.REVIEW) and (fact := await repository_fact(session, project)):
         parts.append("## Repository evidence\n" + repository_hint(fact))
     return parts
 
