@@ -192,10 +192,12 @@ function Checkpoint({ a, onAnswer, busy }: { a: Approval; onAnswer: (c: Choice) 
 }
 
 /** A run's changes and checkpoints, with "Approve all" when several changes wait. */
-export function RunApprovals({ run, scope }: { run: Run; scope: Scope | undefined }) {
+export function RunApprovals({ run, scope, show = "all" }: { run: Run; scope: Scope | undefined; show?: "all" | "pending" | "decided" }) {
   const decide = useDecide(scope);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const approvals = run.approvals ?? [];
+  const approvals = (run.approvals ?? []).filter(
+    (approval) => show === "all" || (show === "pending" ? approval.status === "pending" : approval.status !== "pending"),
+  );
   if (!approvals.length) return null;
   const waiting = approvals.filter((a) => a.status === "pending" && a.tool !== CHECKPOINT);
   const send = (decisions: Record<string, Choice>) =>
