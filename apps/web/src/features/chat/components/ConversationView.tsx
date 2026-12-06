@@ -657,6 +657,9 @@ export function ConversationView({
       const target = document.getElementById(threadRunAnchor(focusRunId));
       if (!target || !transcript.current?.contains(target)) return;
       focusedRun.current = focusRunId;
+      if (target.hasAttribute("data-specialist-task")) {
+        target.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click();
+      }
       target.focus({ preventScroll: true });
       target.scrollIntoView({ block: "nearest" });
     });

@@ -180,6 +180,66 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
   await expect(page.locator("#inbox-list").getByRole("button", { name: /Echo approval resolved/ })).toBeVisible();
 });
 
+test("a specialist card shows authorized details on its originating turn", async ({ page }, testInfo) => {
+  await signUp(page);
+  await addProject(page, "Specialist activity", "SPA");
+  await openChat(page, "?project=SPA");
+
+  const childId = "54a029b5-0837-4e1b-a767-b2d09dcfe8e6";
+  let redacted = false;
+  await page.route("**/agent/runs/*/tasks", (route) => {
+    const parentId = new URL(route.request().url()).pathname.split("/").at(-2);
+    return route.fulfill({
+      json: [
+        {
+          id: childId,
+          parent_run_id: parentId,
+          agent: "reviewer",
+          status: "completed",
+          message: redacted ? "Specialist details are unavailable" : "Review the release plan",
+          task_result: redacted
+            ? null
+            : {
+                summary: "The release checklist covers rollback.",
+                findings: ["A rollback owner is named."],
+                risks: ["The on-call handoff remains open."],
+                evidence: ["requirements/release.md:12"],
+              },
+        },
+      ],
+    });
+  });
+
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill("Check the release assumptions.");
+  await message.press("Enter");
+  const turn = page.locator(".thread-run-anchor").filter({ has: page.getByText("Check the release assumptions.", { exact: true }) });
+  const card = turn.locator("[data-specialist-task]");
+  const trigger = card.getByRole("button", { name: /Juno.*Review the release plan/ });
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await expect(card.getByRole("status")).toHaveText("Done");
+  await expect(card.getByText("The release checklist covers rollback.")).toBeHidden();
+  await trigger.click();
+  await expect(card.getByText("The release checklist covers rollback.")).toBeVisible();
+  await expect(card.getByRole("list", { name: "Findings", exact: true })).toContainText("A rollback owner is named.");
+  await expect(card.getByRole("list", { name: "Risks", exact: true })).toContainText("The on-call handoff remains open.");
+  await expect(card.getByRole("list", { name: "Evidence", exact: true })).toContainText("requirements/release.md:12");
+
+  await page.setViewportSize({ width: 390, height: 740 });
+  await expect.poll(() => card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await card.screenshot({ path: testInfo.outputPath("specialist-card-phone.png"), animations: "disabled" });
+  redacted = true;
+  const link = new URL(page.url());
+  link.searchParams.set("focusRun", childId);
+  await page.goto(link.toString());
+  await expect(card).toBeFocused();
+  await expect(card.getByRole("button", { name: "Juno", exact: true })).toHaveAttribute("aria-expanded", "true");
+  await expect(card.getByRole("status")).toHaveText("Done");
+  await expect(card.locator(".specialist-card-details").getByText("Specialist details are unavailable")).toBeVisible();
+  await expect(card.getByText("Review the release plan")).toHaveCount(0);
+  await expect(card.getByRole("list", { name: "Evidence", exact: true })).toHaveCount(0);
+});
+
 test("in Accept edits what you ask for goes through, approved by you", async ({ page }) => {
   await signUp(page);
   await addProject(page, "Kumove", "KUM");
