@@ -6922,7 +6922,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "scratch_file" | "scratch_patch" | "document" | "issue" | "plan";
+            kind: "scratch_file" | "scratch_patch" | "document" | "issue" | "graph_link" | "plan";
             /** Path */
             path?: string | null;
             /** Sha256 */

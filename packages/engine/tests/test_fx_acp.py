@@ -134,6 +134,14 @@ for line in sys.stdin:
             cancel_msg = json.loads(sys.stdin.readline())
             assert cancel_msg["method"] == "session/cancel"
             send({{"id": rpc_id, "result": {{"stopReason": "cancelled"}}}})
+        elif prompt_text == "wait-steer":
+            steer_msg = json.loads(sys.stdin.readline())
+            assert steer_msg["method"] == "session/prompt"
+            assert steer_msg["params"]["_meta"]["fx"]["steer"] is True
+            steer_text = steer_msg["params"]["prompt"][0]["text"]
+            send({{"id": steer_msg["id"], "result": {{"stopReason": "end_turn", "_meta": {{"fx": {{"steering": "applied"}}}}}}}})
+            send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": f"Steered: {{steer_text}}"}}}}}}}})
+            send({{"id": rpc_id, "result": {{"stopReason": "end_turn", "usage": {{"inputTokens": 8, "outputTokens": 4}}}}}})
         else:
             send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": f"Answer: {{prompt_text}}"}}}}}}}})
             send({{"id": rpc_id, "result": {{"stopReason": "end_turn"}}}})
@@ -350,5 +358,38 @@ async def test_fx_acp_cancel_and_tool_error_sanitization(tmp_path: Path) -> None
         await rt.cancel()
         out = await asyncio.wait_for(task, timeout=5)
         assert out.turn.stop_reason == "cancelled"
+    finally:
+        await rt.close()
+
+
+async def test_fx_acp_live_steering_mid_turn(tmp_path: Path) -> None:
+    fake_fx = _write_fake_fx(tmp_path)
+    cfg = AgentRuntimeConfig("dotrix", "Help the user.")
+    assert FxAcpRuntime.capabilities.steering is True
+    rt = await FxAcpRuntime.create(
+        cfg,
+        model="gpt-5",
+        base_url="https://api.openai.com/v1",
+        api_key="sk-test",
+        fx_bin=str(fake_fx),
+    )
+    steer_timeouts: list[object] = []
+    orig_request = rt._request
+
+    async def spy_request(method: str, params: dict, *, timeout: float | None = 30.0) -> dict:
+        if method == "session/prompt" and (params.get("_meta") or {}).get("fx", {}).get("steer"):
+            steer_timeouts.append(timeout)
+        return await orig_request(method, params, timeout=timeout)
+
+    rt._request = spy_request  # type: ignore[method-assign]
+    try:
+        task = asyncio.create_task(rt.prompt("wait-steer"))
+        await asyncio.sleep(0.05)
+        steer_res = await rt.steer("Focus on security first")
+        assert steer_res["_meta"]["fx"]["steering"] == "applied"
+        assert steer_timeouts == [None]
+        out = await asyncio.wait_for(task, timeout=5)
+        assert out.turn.text == "Steered: Focus on security first"
+        assert out.turn.usage == {"inputTokens": 8, "outputTokens": 4}
     finally:
         await rt.close()
