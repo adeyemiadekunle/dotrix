@@ -589,8 +589,9 @@ class AgentRunner:
                 await session.commit()
                 executing = True
                 holder = self._hold_lease(run_id, token)
-                if run.chat_runtime is not ChatRuntime.FX:
+                if run.chat_runtime not in (ChatRuntime.FX, ChatRuntime.FX_ACP):
                     raise Conflict("This run used a retired chat runtime; start a new conversation")
+                chat_runtime = run.chat_runtime
                 kind, thread_id = run.kind, run.thread_id
                 workspace_id, project_id, instructed_by = run.workspace_id, run.project_id, run.requested_by_id
                 lead = run.agent  # None: Auto (the Project Manager)
@@ -663,6 +664,42 @@ class AgentRunner:
             speaker = lead or PM_ROLE
             briefing = kind is RunKind.BRIEFING
             recording = await self._record(run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child)
+
+            if chat_runtime is ChatRuntime.FX_ACP:
+                from .acp_host import run_fx_acp_turn
+
+                turn = await run_fx_acp_turn(
+                    self.session_factory,
+                    workspace_id=workspace_id,
+                    run_id=run_id,
+                    token=token,
+                    secrets=self.secrets,
+                    settings=self.settings,
+                    payload=payload,
+                    embedder=self.embedder,
+                    on_event=_fx_event_handler(recording),
+                    tool_activity=recording.tool_state,
+                    approval_mode=approval or ApprovalMode.MANUAL,
+                    e2e_models=bool(getattr(self.settings, "e2e_models", False)),
+                    model_factory=self.model_factory,
+                )
+                if turn.usage:
+                    usage.input_tokens += int(
+                        turn.usage.get("inputTokens") or turn.usage.get("input_tokens") or 0
+                    )
+                    usage.output_tokens += int(
+                        turn.usage.get("outputTokens") or turn.usage.get("output_tokens") or 0
+                    )
+                    usage.cached_input_tokens += int(
+                        turn.usage.get("cachedInputTokens") or turn.usage.get("cached_input_tokens") or 0
+                    )
+                    usage.model_calls += 1
+                await recording.flush()
+                if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
+                    await self._finish(run_id, None, usage, speaker=speaker)
+                    return
+                await self._finish(run_id, turn.text, usage, speaker=speaker)
+                return
             if payload["kind"] == "delegation_ready":
                 await recording.activity(WEIGHING_SPECIALISTS)
             if not briefing and self.web is not None:
@@ -829,7 +866,7 @@ class AgentRunner:
                 await session.commit()
                 executing = True
                 holder = self._hold_lease(run_id, token)
-                if run.chat_runtime is not ChatRuntime.FX:
+                if run.chat_runtime not in (ChatRuntime.FX, ChatRuntime.FX_ACP):
                     raise Conflict("This run used a retired chat runtime; start a new conversation")
                 workspace_id, lead = run.workspace_id, run.agent
 
@@ -908,7 +945,7 @@ class AgentRunner:
             assert run is not None
             if _fenced_off(run):
                 return
-            if run.chat_runtime is ChatRuntime.FX:
+            if run.chat_runtime in (ChatRuntime.FX, ChatRuntime.FX_ACP):
                 from .runtime_sessions import admit_runtime_run
 
                 token = _LEASE.get()
@@ -921,7 +958,17 @@ class AgentRunner:
                 AgentApproval.workspace_id == run.workspace_id, AgentApproval.run_id == run.id,
                 AgentApproval.status == ApprovalStatus.PENDING,
             ).order_by(AgentApproval.position)))
-            pending = [{"tool": a.tool, "agent": a.agent, "args": a.args, "created_at": a.created_at} for a in saved]
+            pending = [
+                {
+                    "id": a.id,
+                    "activity_id": a.activity_id,
+                    "tool": a.tool,
+                    "agent": a.agent,
+                    "args": a.args,
+                    "created_at": a.created_at,
+                }
+                for a in saved
+            ]
             if pending:
                 run.status = RunStatus.AWAITING_APPROVAL
                 action_name = "agent_run.awaiting_approval"
@@ -1019,7 +1066,7 @@ class AgentRunner:
             run = await session.get(AgentRun, run_id, with_for_update=True)
             if run is None or run.status in (RunStatus.COMPLETED, RunStatus.FAILED, RunStatus.BLOCKED, RunStatus.CANCELLED) or _fenced_off(run):
                 return
-            if (run.chat_runtime is ChatRuntime.FX and _LEASE.get() is not None and
+            if (run.chat_runtime in (ChatRuntime.FX, ChatRuntime.FX_ACP) and _LEASE.get() is not None and
                     (run.lease_expires_at is None or run.lease_expires_at <= _now())):
                 return
             if run.parent_run_id and (run.specialist_session_id is not None or run.specialist_history is not None):
@@ -1142,10 +1189,14 @@ async def _notify(session: Any, run: AgentRun, pending: list[dict], speaker: str
     checkpoints = [a for a in pending if a["tool"] == CHECKPOINT_TOOL]
     changes = len(pending) - len(checkpoints)
     if changes:
+        change_items = [a for a in pending if a["tool"] != CHECKPOINT_TOOL]
+        single_id = change_items[0]["id"] if len(change_items) == 1 else None
+        single_activity_id = change_items[0].get("activity_id") if len(change_items) == 1 else None
         await notifier.approvals_waiting(
             project, run.id, title, changes, min(a["created_at"] for a in pending if a["tool"] != CHECKPOINT_TOOL),
             speaker, requester_id=run.requested_by_id,
             managers_only=any(team_admin_approval(a["tool"], a.get("args") or {}) for a in pending),
+            approval_id=single_id, activity_id=single_activity_id,
         )
     if checkpoints and run.requested_by_id is not None:
         notifier.checkpoint(project, run.requested_by_id, run.id, title, min(a["created_at"] for a in checkpoints), speaker)

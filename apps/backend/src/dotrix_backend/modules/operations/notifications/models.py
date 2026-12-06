@@ -46,6 +46,10 @@ class Notification(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     kind: Mapped[NotificationKind] = mapped_column(str_enum(NotificationKind, 16))
     run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"), index=True)
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_approvals.id", ondelete="SET NULL"), index=True
+    )
+    activity_id: Mapped[str | None] = mapped_column(String(128))
     issue_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"), index=True)
     # A coding run waiting for approval (kind `approval`), or decided (`decided`).
     coding_run_id: Mapped[uuid.UUID | None] = mapped_column(

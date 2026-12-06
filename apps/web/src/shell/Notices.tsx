@@ -31,14 +31,17 @@ interface Notice {
   c: string;
   name: string;
   projectId?: string;
+  threadId?: string;
+  approvalId?: string;
+  activityId?: string;
   title: string;
   text: string;
   mood: "needs" | "blocked";
   act?: { label: string; run: () => void };
   /** A real workspace's coding turn waiting for approval: decided here. */
   coding?: { workspaceId: string; projectId: string; runId: string };
-  /** A real workspace's agent run paused on changes: decided here, all of them. */
-  changes?: { workspaceId: string; projectId: string; runId: string };
+  /** A real workspace's agent run paused on changes: decided here. */
+  changes?: { workspaceId: string; projectId: string; runId: string; approvalId?: string };
   /** A real workspace's Kai session waiting on you (its waiting turn is found when you decide). */
   session?: { projectId: string; sessionId: string };
   /** The sample's approve and reject. */
@@ -118,10 +121,16 @@ function notices(liveNotifs: Notif[] | undefined, forBell = false): Notice[] {
         c: a.c,
         name: a.name,
         projectId: n.project,
+        threadId: n.thread,
+        approvalId: n.approvalId,
+        activityId: n.activityId,
         title: n.type === "checkpoint" ? "wants you to steer its plan" : "needs your approval",
         text: n.snippet || n.text,
         mood: "needs",
-        changes: n.type === "approval" && n.run && n.project && live.ws ? { workspaceId: live.ws.id, projectId: n.project, runId: n.run } : undefined,
+        changes:
+          n.type === "approval" && n.run && n.project && live.ws
+            ? { workspaceId: live.ws.id, projectId: n.project, runId: n.run, approvalId: n.approvalId }
+            : undefined,
         open: () => go("inbox", {}, { search: `n=${n.id}` }),
       });
     }
@@ -171,7 +180,7 @@ function notices(liveNotifs: Notif[] | undefined, forBell = false): Notice[] {
 function approvalNotices(items: Notif[] | undefined): Notice[] {
   const seen = new Set<string>();
   return notices(items, true).filter((notice) => {
-    const key = notice.coding?.runId ?? notice.changes?.runId ?? notice.key;
+    const key = notice.approvalId ?? notice.activityId ?? notice.coding?.runId ?? notice.changes?.runId ?? notice.key;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -242,14 +251,19 @@ export function ApprovalBell() {
 
 /** Floating approval overlay; kept mounted so desktop notification deduplication survives navigation. */
 export function Notices({ suppressed = false }: { suppressed?: boolean }) {
-  const { route, params } = useRoute();
+  const { route, params, search } = useRoute();
   const ref = useRef<HTMLDivElement>(null);
   const liveNotifs = useLiveNotifications(live.ws?.id, isLive());
   const { items: projects } = useProjects();
+  const activeProject =
+    route === "project" && (!params.tab || params.tab === "conversation") ? projects.find((p) => p.key === params.id || p.id === params.id) : undefined;
+  const activeThread = search.get("thread");
+  const visibleInline = (n: Notice) =>
+    Boolean(activeProject && n.changes?.projectId === activeProject.id && activeThread !== "new" && (!activeThread || n.threadId === activeThread));
   const all = notices(liveNotifs);
   useSystemNotices(all, !isLive() || liveNotifs !== undefined);
-  const pending = approvalNotices(liveNotifs).filter((n) => !S.ui.noticesShut.includes(n.key));
-  // The Agents panel is already showing the same decisions. Don't layer an overlay on top of it.
+  const pending = approvalNotices(liveNotifs).filter((n) => !S.ui.noticesShut.includes(n.key) && !visibleInline(n));
+  // The Agents panel or inline Project Chat dock already shows the same decisions.
   const next = suppressed ? undefined : (pending[0] ?? (route === "home" ? all.find((n) => n.mood === "blocked") : undefined));
   useEffect(() => {
     const root = document.documentElement;
@@ -415,23 +429,27 @@ function CodingNoticeActions({
   );
 }
 
-/** Approve or reject every change an agent's run waits on you for, as Inbox does. */
+/** Approve or reject an agent run's pending change (by canonical approvalId when known), as Inbox does. */
 function ChangeNoticeActions({
   workspaceId,
   projectId,
   runId,
+  approvalId,
   open,
   done,
 }: {
   workspaceId: string;
   projectId: string;
   runId: string;
+  approvalId?: string;
   open?: () => void;
   done: () => void;
 }) {
   const approvals = useWorkspaceApprovals(workspaceId);
-  const pending = (approvals.data ?? []).filter((a) => a.run_id === runId && a.status === "pending");
-  if (pending.length !== 1 || pending[0]?.tool === "checkpoint")
+  const runPending = (approvals.data ?? []).filter((a) => a.run_id === runId && a.status === "pending");
+  const pending = approvalId ? runPending.filter((a) => a.id === approvalId) : runPending;
+  const invalid = !pending.length || (!approvalId && pending.length !== 1) || pending[0]?.tool === "checkpoint";
+  if (invalid)
     return open ? (
       <button className="btn btn-sm btn-secondary" onClick={open}>
         Open
@@ -439,8 +457,8 @@ function ChangeNoticeActions({
     ) : null;
   return (
     <Decide
-      approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true, true) : undefined}
-      reject={() => runChangesDecided(projectId, runId, false, true)}
+      approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true, true, approvalId) : undefined}
+      reject={() => runChangesDecided(projectId, runId, false, true, approvalId)}
       done={done}
     />
   );

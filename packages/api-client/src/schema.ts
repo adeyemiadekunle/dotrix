@@ -2663,10 +2663,10 @@ export interface paths {
         put?: never;
         /**
          * Stop Run
-         * @description Stop a run that's still working (queued or running). Whoever asked can stop it, and so
-         *     can owners and admins. Changes already approved stay; the conversation can continue. A run
-         *     waiting for approval isn't stopped: reject its actions instead. Returns only the run ID
-         *     and status; reading its conversation requires the usual run access.
+         * @description Stop a run that's still working or waiting for approval. Whoever asked can stop it, and so
+         *     can owners and admins. Pending approvals are cancelled and invalidated; changes already approved
+         *     stay, and the conversation can continue. Returns only the run ID and status; reading its
+         *     conversation requires the usual run access.
          */
         post: operations["stop_run"];
         delete?: never;
@@ -2795,6 +2795,66 @@ export interface paths {
          * @description Compact a conversation's history into a fresh continuation thread, optionally switching to a new model.
          */
         post: operations["compact_thread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Scratch Tree
+         * @description List files in the viewer's private repo-less scratch workspace for this thread without allocating one.
+         */
+        get: operations["get_thread_scratch_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Scratch File
+         * @description Read one file from the viewer's private repo-less scratch workspace for this thread.
+         */
+        get: operations["get_thread_scratch_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Scratch Diff
+         * @description Inspect unified diff of the viewer's private repo-less scratch workspace without allocating one.
+         */
+        get: operations["get_thread_scratch_diff"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6623,6 +6683,11 @@ export interface components {
             /** @description Where the tokens went: by agent, by tool, and the files read. Owners and admins only (null otherwise) */
             breakdown?: components["schemas"]["RunBreakdown"] | null;
             /**
+             * Tool Receipts
+             * @description Typed tool execution receipts persisted by the runtime
+             */
+            tool_receipts?: components["schemas"]["ToolReceipt"][];
+            /**
              * Created At
              * Format: date-time
              */
@@ -6789,8 +6854,13 @@ export interface components {
             /** Position */
             position: number;
             /**
+             * Activity Id
+             * @description Canonical timeline activity ID matching this approval decision
+             */
+            activity_id?: string | null;
+            /**
              * Tool
-             * @description e.g. write_file, edit_file
+             * @description e.g. write_file, edit_file, scratch_patch
              */
             tool: string;
             /**
@@ -6842,6 +6912,25 @@ export interface components {
              * @description Optional summary of the repository (file tree, manifests, README) made on the owner's machine. Never the source code itself.
              */
             repo_summary?: string | null;
+        };
+        /**
+         * ArtifactRef
+         * @description Reference to an artifact produced or touched by a tool execution.
+         */
+        ArtifactRef: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "scratch_file" | "scratch_patch" | "document" | "issue" | "plan";
+            /** Path */
+            path?: string | null;
+            /** Sha256 */
+            sha256?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Id */
+            id?: string | null;
         };
         /**
          * AttachmentRead
@@ -7283,7 +7372,7 @@ export interface components {
          * ChatRuntime
          * @enum {string}
          */
-        ChatRuntime: "deepagents" | "fx";
+        ChatRuntime: "deepagents" | "fx" | "fx_acp";
         /** ChatRuntimeOptions */
         ChatRuntimeOptions: {
             /**
@@ -9123,6 +9212,12 @@ export interface components {
              * @default false
              */
             unified_conversation_default: boolean;
+            /**
+             * One Agent Acp
+             * @description Whether new Project Chat sessions opt into the unified fx ACP single-agent flow.
+             * @default false
+             */
+            one_agent_acp: boolean;
         };
         /**
          * FileEntry
@@ -10303,6 +10398,16 @@ export interface components {
             excerpt?: string | null;
             /** Run Id */
             run_id?: string | null;
+            /**
+             * Approval Id
+             * @description Specific pending approval ID when linked to one approval decision
+             */
+            approval_id?: string | null;
+            /**
+             * Activity Id
+             * @description Canonical timeline activity ID matching this approval decision
+             */
+            activity_id?: string | null;
             /**
              * Thread Id
              * @description The conversation the run belongs to
@@ -12259,6 +12364,82 @@ export interface components {
          * @enum {string}
          */
         Scope: "read" | "write";
+        /** ScratchDiffFileRead */
+        ScratchDiffFileRead: {
+            /** Path */
+            path: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "added" | "modified" | "deleted";
+            /**
+             * Additions
+             * @default 0
+             */
+            additions: number;
+            /**
+             * Deletions
+             * @default 0
+             */
+            deletions: number;
+        };
+        /** ScratchDiffRead */
+        ScratchDiffRead: {
+            /** Allocated */
+            allocated: boolean;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Diff
+             * @default
+             */
+            diff: string;
+            /** Files */
+            files?: components["schemas"]["ScratchDiffFileRead"][];
+        };
+        /** ScratchFileRead */
+        ScratchFileRead: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** ScratchTreeEntry */
+        ScratchTreeEntry: {
+            /** Path */
+            path: string;
+            /**
+             * Status
+             * @default added
+             * @enum {string}
+             */
+            status: "added" | "modified" | "deleted";
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
+        };
+        /** ScratchTreeRead */
+        ScratchTreeRead: {
+            /** Allocated */
+            allocated: boolean;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /** Files */
+            files?: components["schemas"]["ScratchTreeEntry"][];
+        };
         /** SearchHit */
         SearchHit: {
             source: components["schemas"]["ChunkSource"];
@@ -12871,6 +13052,39 @@ export interface components {
             /** Actions */
             actions: string[];
         };
+        /**
+         * ToolReceipt
+         * @description Typed, authoritative record of a tool execution (never inferred from model prose).
+         */
+        ToolReceipt: {
+            /** Activity Id */
+            activity_id: string;
+            /** Tool */
+            tool: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "failed" | "rejected" | "awaiting_approval";
+            /** Artifacts */
+            artifacts?: components["schemas"]["ArtifactRef"][];
+            /**
+             * Check Status
+             * @default unrun
+             * @enum {string}
+             */
+            check_status: "unrun" | "passed" | "failed";
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Publication Result
+             * @default unpublished
+             * @enum {string}
+             */
+            publication_result: "unpublished" | "published" | "not_applicable";
+            /** Summary */
+            summary?: string | null;
+        };
         /** ToolUsage */
         ToolUsage: {
             /** Tool */
@@ -13257,8 +13471,13 @@ export interface components {
             /** Position */
             position: number;
             /**
+             * Activity Id
+             * @description Canonical timeline activity ID matching this approval decision
+             */
+            activity_id?: string | null;
+            /**
              * Tool
-             * @description e.g. write_file, edit_file
+             * @description e.g. write_file, edit_file, scratch_patch
              */
             tool: string;
             /**
@@ -22012,6 +22231,188 @@ export interface operations {
             };
             /** @description A dependency (such as file storage) is unavailable or not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_scratch_tree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchTreeRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_scratch_file: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchFileRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_scratch_diff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchDiffRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

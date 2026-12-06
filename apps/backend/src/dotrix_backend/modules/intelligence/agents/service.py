@@ -41,9 +41,10 @@ from dotrix_engine.permissions import ARCH, DOCS, REVIEWER
 from dotrix_engine.pipelines import ARCHITECTURE_DRAFT, ARCHITECTURE_OVERVIEW
 from dotrix_engine.prompts import PM_ROLE
 from dotrix_engine.web.note import note_path, render_note
+from dotrix_execution import ScratchPathError, ScratchWorkspace, validate_scratch_path
 
 from .defaults import default_model
-from .events import events_after, has_kept_trace
+from .events import add_event, events_after, has_kept_trace
 from .llm import ModelNotAvailable
 from .models import (
     ACTIVE_STATUSES,
@@ -54,9 +55,13 @@ from .models import (
     ChatInput,
     ChatRuntime,
     ConversationPlan,
+    RunEventKind,
     RunKind,
     RunStatus,
     WorkMode,
+)
+from .models import (
+    ScratchWorkspace as ScratchWorkspaceRow,
 )
 from .privacy import run_openable_by, runs_visible_to
 from .project_home import primary_thread_id, resumable_chat_for, thread_can_resume
@@ -81,11 +86,17 @@ from .schemas import (
     RunOutputItem,
     RunOutputRead,
     RunStopRead,
+    ScratchDiffFileRead,
+    ScratchDiffRead,
+    ScratchFileRead,
+    ScratchTreeEntry,
+    ScratchTreeRead,
     SourceRead,
     StageUsage,
     ThreadCompactRequest,
     ThreadRead,
     ThreadRename,
+    ToolReceipt,
     ToolUsage,
     TriageRequest,
     WebUsageRead,
@@ -156,6 +167,9 @@ class UnknownAgent(Unprocessable):
 
 class NotAwaitingApproval(Conflict):
     code = "not_awaiting_approval"
+
+
+_ACTIVE_RUNTIMES = (ChatRuntime.FX, ChatRuntime.FX_ACP)
 
 
 def _now() -> datetime:
@@ -258,7 +272,7 @@ class AgentService:
                 raise Unprocessable(
                     "This conversation used the retired DeepAgents runtime; start a new conversation to continue on Kai runtime"
                 )
-            can_switch_model = interactive and runtime is ChatRuntime.FX
+            can_switch_model = interactive and runtime in _ACTIVE_RUNTIMES
             model = (await self._thread_model(
                 project.id, data.thread_id, latest_for=member.user_id if can_switch_model else None,
             )) or project.model
@@ -282,7 +296,8 @@ class AgentService:
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
             if runtime is None:
-                runtime = ChatRuntime.FX
+                one_agent_acp = bool(getattr(getattr(self.runner, "settings", None), "one_agent_acp", False))
+                runtime = ChatRuntime.FX_ACP if (interactive and one_agent_acp) else ChatRuntime.FX
         selected_plan = None
         if data.plan_id is not None and (data.work_mode is not WorkMode.BUILD or data.thread_id is None):
             raise Unprocessable("A selected plan requires Build mode and its existing conversation")
@@ -325,7 +340,8 @@ class AgentService:
             created_at=now,
             updated_at=now,
             # Nova's specialists are child runs under the platform's scheduler (delegation.py), on either runtime.
-            orchestration=interactive,
+            # `fx_acp` runs as a single primary agent without automatic specialist orchestration in Slice 1.
+            orchestration=interactive and runtime is not ChatRuntime.FX_ACP,
             repository_write_paths=repository_write_paths if mode == "docs.repository" else None,
         )
         self.session.add(run)
@@ -439,7 +455,7 @@ class AgentService:
         stmt = (
             select(AgentRun, has_kept_trace())
             .options(selectinload(AgentRun.approvals), selectinload(AgentRun.output_rows),
-                     selectinload(AgentRun.source_rows))
+                     selectinload(AgentRun.source_rows), selectinload(AgentRun.runtime_calls))
             .where(AgentRun.project_id == access.project.id, AgentRun.id == run_id)
             .execution_options(populate_existing=True)
         )
@@ -455,7 +471,7 @@ class AgentService:
         stmt = (
             select(AgentRun, has_kept_trace())
             .options(selectinload(AgentRun.approvals), selectinload(AgentRun.output_rows),
-                     selectinload(AgentRun.source_rows))
+                     selectinload(AgentRun.source_rows), selectinload(AgentRun.runtime_calls))
             .where(AgentRun.project_id == access.project.id, AgentRun.parent_run_id.is_(None), runs_visible_to(access.member))
         )
         if thread_id is not None:
@@ -521,7 +537,7 @@ class AgentService:
                     func.coalesce(func.sum(AgentRun.input_tokens), 0),
                     func.coalesce(func.sum(AgentRun.output_tokens), 0),
                     func.coalesce(func.sum(AgentRun.model_calls), 0),
-                    func.count(AgentRun.id).filter(AgentRun.chat_runtime == ChatRuntime.FX),
+                    func.count(AgentRun.id).filter(AgentRun.chat_runtime.in_(_ACTIVE_RUNTIMES)),
                 ).where(AgentRun.project_id.in_(visible), AgentRun.created_at >= since)
             )
         ).one()
@@ -652,7 +668,7 @@ class AgentService:
         )
         if run is None:
             raise NotFound("Run not found")
-        if run.chat_runtime is not ChatRuntime.FX:
+        if run.chat_runtime not in _ACTIVE_RUNTIMES:
             raise Unprocessable("This run used a retired chat runtime; start a new conversation")
         if run.status is not RunStatus.AWAITING_APPROVAL:
             raise NotAwaitingApproval(f"This run is {run.status}, not waiting for approval")
@@ -754,7 +770,7 @@ class AgentService:
             )
         ):
             raise Conflict("This conversation is read-only. Start a new chat to send a message.")
-        if run.chat_runtime is not ChatRuntime.FX:
+        if run.chat_runtime not in _ACTIVE_RUNTIMES:
             raise NothingToContinue("This run used a retired chat runtime; start a new conversation")
         if run.status is not RunStatus.FAILED or run.error_kind not in ("model_limit", "interrupted"):
             raise NothingToContinue("Only a run that stopped at its model's limit, or was interrupted, can be continued")
@@ -784,8 +800,13 @@ class AgentService:
         )
         if run is None:
             raise NotFound("Run not found")
-        if run.status not in (RunStatus.QUEUED, RunStatus.RUNNING, RunStatus.WAITING_CHILDREN):
-            raise Conflict("Only a run that's still working can be stopped")
+        if run.status not in (
+            RunStatus.QUEUED,
+            RunStatus.RUNNING,
+            RunStatus.WAITING_CHILDREN,
+            RunStatus.AWAITING_APPROVAL,
+        ):
+            raise Conflict("Only a run that's still working or waiting can be stopped")
         if run.requested_by_id != member.user_id and not can(member, Permission.MANAGE_PROJECTS):
             raise Forbidden("Only whoever asked, or an owner or admin, can stop this run")
         for item in await self.session.scalars(select(ChatInput).where(
@@ -812,21 +833,44 @@ class AgentService:
             actor_type=AuthorType.USER,
             actor_user_id=member.user_id,
         )
-        queued = run.status is RunStatus.QUEUED
-        if queued:
-            # Persist cancellation before a dispatcher can recover this queued work.
-            run.status, run.error = RunStatus.FAILED, reason
-            run.updated_at = run.finished_at = _now()
+        now = _now()
+        was_running = run.status is RunStatus.RUNNING
+        run.status, run.error = RunStatus.CANCELLED, reason
+        run.lease_token += 1
+        run.updated_at = run.finished_at = now
+        pending_approvals = list(
+            await self.session.scalars(
+                select(AgentApproval)
+                .where(
+                    AgentApproval.workspace_id == run.workspace_id,
+                    AgentApproval.run_id == run.id,
+                    AgentApproval.status == ApprovalStatus.PENDING,
+                )
+                .with_for_update()
+            )
+        )
+        for approval in pending_approvals:
+            approval.status = ApprovalStatus.REJECTED
+            approval.reason = "Run stopped"
+            approval.decided_by_id = member.user_id
+            approval.decided_at = now
+            if approval.activity_id:
+                await add_event(
+                    self.session,
+                    run,
+                    RunEventKind.ACTIVITY,
+                    {
+                        "activity_id": approval.activity_id,
+                        "tool_call_id": approval.activity_id,
+                        "label": f"{approval.tool} {approval.target or ''}".strip(),
+                        "status": "cancelled",
+                        "approval_id": str(approval.id),
+                    },
+                )
+        await add_event(self.session, run, RunEventKind.STATUS, {"status": "cancelled", "error": reason})
         await self.session.commit()
-        if queued:
-            return RunStopRead(id=run.id, status=run.status)
-        await self.runner.stop(run.id, reason)
-        # If nothing recorded the stop (it hadn't started, or was cut off by a restart), do it.
-        await self.session.refresh(run)
-        if run.status in (RunStatus.QUEUED, RunStatus.RUNNING):
-            run.status, run.error = RunStatus.FAILED, reason
-            run.updated_at = run.finished_at = _now()
-            await self.session.commit()
+        if was_running:
+            await self.runner.stop(run.id, reason)
         return RunStopRead(id=run.id, status=run.status)
 
     async def update_output_item(
@@ -1035,6 +1079,76 @@ class AgentService:
             title=title,
         )
 
+    async def _require_owned_thread(self, access: ProjectAccess, thread_id: uuid.UUID) -> None:
+        owned = await self.session.scalar(
+            select(AgentRun.id)
+            .where(
+                AgentRun.workspace_id == access.project.workspace_id,
+                AgentRun.project_id == access.project.id,
+                AgentRun.thread_id == thread_id,
+                AgentRun.parent_run_id.is_(None),
+                AgentRun.requested_by_id == access.member.user_id,
+            )
+            .limit(1)
+        )
+        if owned is None:
+            raise NotFound("Thread not found in this project")
+
+    async def _load_thread_scratch(
+        self, access: ProjectAccess, thread_id: uuid.UUID
+    ) -> tuple[ScratchWorkspace, int, bool]:
+        await self._require_owned_thread(access, thread_id)
+        row = await self.session.scalar(
+            select(ScratchWorkspaceRow).where(
+                ScratchWorkspaceRow.workspace_id == access.project.workspace_id,
+                ScratchWorkspaceRow.project_id == access.project.id,
+                ScratchWorkspaceRow.thread_id == thread_id,
+                ScratchWorkspaceRow.owner_user_id == access.member.user_id,
+            )
+        )
+        if row is None:
+            return ScratchWorkspace.from_json(None), 0, False
+        return ScratchWorkspace.from_json(row.files_json), row.revision, True
+
+    async def scratch_tree(self, access: ProjectAccess, thread_id: uuid.UUID) -> ScratchTreeRead:
+        ws, revision, allocated = await self._load_thread_scratch(access, thread_id)
+        entries = [
+            ScratchTreeEntry(path=p, status="added", size=ws.read_file(p).size_bytes)
+            for p in ws.list_files()
+        ]
+        return ScratchTreeRead(allocated=allocated, revision=revision, files=entries)
+
+    async def scratch_file(self, access: ProjectAccess, thread_id: uuid.UUID, path: str) -> ScratchFileRead:
+        ws, _revision, allocated = await self._load_thread_scratch(access, thread_id)
+        try:
+            norm = validate_scratch_path(path)
+        except ScratchPathError as exc:
+            raise Unprocessable(str(exc)) from exc
+        if not allocated:
+            raise NotFound("Scratch file not found")
+        try:
+            entry = ws.read_file(norm)
+        except FileNotFoundError as exc:
+            raise NotFound("Scratch file not found") from exc
+        return ScratchFileRead(
+            path=entry.path, content=entry.content, sha256=entry.sha256, size_bytes=entry.size_bytes
+        )
+
+    async def scratch_diff(self, access: ProjectAccess, thread_id: uuid.UUID) -> ScratchDiffRead:
+        ws, revision, allocated = await self._load_thread_scratch(access, thread_id)
+        res = ws.diff()
+        return ScratchDiffRead(
+            allocated=allocated,
+            revision=revision,
+            diff=res.diff,
+            files=[
+                ScratchDiffFileRead(
+                    path=f.path, status=f.status, additions=f.additions, deletions=f.deletions
+                )
+                for f in res.files
+            ],
+        )
+
 
 def compact_thread_summary(
     runs: list[AgentRun], *, instructions: str | None = None, switched_model: str | None = None
@@ -1091,9 +1205,25 @@ def _read(access: ProjectAccess, run: AgentRun) -> AgentRunRead:
     return read_run(access.member, run)
 
 
+def _tool_receipts(run: AgentRun) -> list[ToolReceipt]:
+    if "runtime_calls" in sa_inspect(run).unloaded:
+        return []
+    receipts: list[ToolReceipt] = []
+    for call in run.runtime_calls:
+        if call.receipt:
+            receipts.append(ToolReceipt.model_validate(call.receipt))
+    return receipts
+
+
 def read_run(member: Membership, run: AgentRun) -> AgentRunRead:
     """A run as its viewer may see it: token usage and the model only with usage:view."""
-    read = AgentRunRead.model_validate(run).model_copy(update={"outputs": _outputs(run), "sources": _sources(run)})
+    read = AgentRunRead.model_validate(run).model_copy(
+        update={
+            "outputs": _outputs(run),
+            "sources": _sources(run),
+            "tool_receipts": _tool_receipts(run),
+        }
+    )
     if run.chat_runtime is ChatRuntime.FX:
         reported = set((run.usage or {}).get("fx_usage_fields", []))
         missing = {name: None for name in ("input_tokens", "output_tokens", "cached_input_tokens") if name not in reported}
@@ -1164,7 +1294,7 @@ async def continue_due_runs(session: AsyncSession, runner: AgentRunner) -> int:
     conditions = (
         AgentRun.status == RunStatus.FAILED, AgentRun.error_kind == "model_limit",
         AgentRun.continue_at_reset.is_(True), AgentRun.resumes_at <= _now(),
-        AgentRun.chat_runtime == ChatRuntime.FX,
+        AgentRun.chat_runtime.in_(_ACTIVE_RUNTIMES),
     )
     # Enumerate internal scheduler references, then lock/recheck each workspace's run.
     # Committing one continuation releases locks; a snapshot of locked ORM rows

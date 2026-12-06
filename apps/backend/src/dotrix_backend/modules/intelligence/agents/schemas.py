@@ -107,7 +107,10 @@ class ApprovalRead(BaseModel):
     id: uuid.UUID
     run_id: uuid.UUID
     position: int
-    tool: str = Field(description="e.g. write_file, edit_file")
+    activity_id: str | None = Field(
+        default=None, description="Canonical timeline activity ID matching this approval decision"
+    )
+    tool: str = Field(description="e.g. write_file, edit_file, scratch_patch")
     agent: str | None = Field(default=None, description="The handle of the agent whose change it is")
     action: str | None = Field(
         default=None,
@@ -340,6 +343,62 @@ class TaskLifecycle(BaseModel):
     key: str | None = None
 
 
+class ArtifactRef(BaseModel):
+    """Reference to an artifact produced or touched by a tool execution."""
+
+    kind: Literal["scratch_file", "scratch_patch", "document", "issue", "plan"]
+    path: str | None = None
+    sha256: str | None = None
+    size_bytes: int | None = None
+    id: str | None = None
+
+
+class ToolReceipt(BaseModel):
+    """Typed, authoritative record of a tool execution (never inferred from model prose)."""
+
+    activity_id: str
+    tool: str
+    status: Literal["completed", "failed", "rejected", "awaiting_approval"]
+    artifacts: list[ArtifactRef] = Field(default_factory=list)
+    check_status: Literal["unrun", "passed", "failed"] = "unrun"
+    exit_code: int | None = None
+    publication_result: Literal["unpublished", "published", "not_applicable"] = "unpublished"
+    summary: str | None = None
+
+
+class ScratchTreeEntry(BaseModel):
+    path: str
+    status: Literal["added", "modified", "deleted"] = "added"
+    size: int = 0
+
+
+class ScratchTreeRead(BaseModel):
+    allocated: bool
+    revision: int = 0
+    files: list[ScratchTreeEntry] = Field(default_factory=list)
+
+
+class ScratchFileRead(BaseModel):
+    path: str
+    content: str
+    sha256: str
+    size_bytes: int
+
+
+class ScratchDiffFileRead(BaseModel):
+    path: str
+    status: Literal["added", "modified", "deleted"]
+    additions: int = 0
+    deletions: int = 0
+
+
+class ScratchDiffRead(BaseModel):
+    allocated: bool
+    revision: int = 0
+    diff: str = ""
+    files: list[ScratchDiffFileRead] = Field(default_factory=list)
+
+
 class AgentRunRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -417,6 +476,10 @@ class AgentRunRead(BaseModel):
         default=None,
         description="Where the tokens went: by agent, by tool, and the files read. Owners and admins only "
         "(null otherwise)",
+    )
+    tool_receipts: list[ToolReceipt] = Field(
+        default_factory=list,
+        description="Typed tool execution receipts persisted by the runtime",
     )
     created_at: datetime
     updated_at: datetime

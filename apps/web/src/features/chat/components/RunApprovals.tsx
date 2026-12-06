@@ -17,6 +17,7 @@ import { Diff, PlanSteps } from "../../../shared/conversation";
 const KIND: Record<string, [string, string]> = {
   write_file: ["file-pen", "Edit document"],
   edit_file: ["file-pen", "Edit document"],
+  scratch_patch: ["file-pen", "Edit draft file"],
   create_issue: ["circle-plus", "Create issue"],
   update_issue: ["pencil", "Update issue"],
   comment_issue: ["message-square", "Comment"],
@@ -24,7 +25,7 @@ const KIND: Record<string, [string, string]> = {
 };
 const CHECKPOINT = "checkpoint";
 const kindOf = (tool: string): [string, string] => KIND[tool] ?? ["bot", tool.replaceAll("_", " ")];
-const isFile = (a: Approval) => a.tool === "write_file" || a.tool === "edit_file";
+const isFile = (a: Approval) => a.tool === "write_file" || a.tool === "edit_file" || a.tool === "scratch_patch";
 const titleOf = (a: Approval) => (isFile(a) ? (a.target ?? "").replace(/^\/dotrix\//, "") : String(a.args?.title ?? a.target ?? a.action));
 const shown = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v));
 
@@ -49,7 +50,7 @@ function ChangeCard({ a, choice, onChoose, busy }: { a: Approval; choice?: Choic
   const pending = a.status === "pending";
   const fields = Object.entries(a.args ?? {}).filter(([k, v]) => k !== "content" && v !== null && v !== "" && !(Array.isArray(v) && !v.length));
   return (
-    <div className="change">
+    <div className="change" data-approval-id={a.id} data-activity-id={a.activity_id ?? undefined}>
       <div className="change-h">
         <Ic n={icon} s={14} />
         <span className="muted">{label}</span>
@@ -150,7 +151,7 @@ function Checkpoint({ a, onAnswer, busy }: { a: Approval; onAnswer: (c: Choice) 
   const plan = a.args?.plan;
   const steps = Array.isArray(plan) ? plan.map(shown) : typeof plan === "string" ? plan.split("\n").filter(Boolean) : [];
   return (
-    <div className="change">
+    <div className="change" data-approval-id={a.id} data-activity-id={a.activity_id ?? undefined}>
       <div className="change-h">
         <Ic n="map" s={14} />
         <span className="muted">Plan</span>

@@ -176,7 +176,7 @@ async def finish_steering(session: AsyncSession, run: AgentRun) -> None:
 
 def waits_for_continuation(run: AgentRun) -> bool:
     # Only FX journals are resumable.
-    return (run.chat_runtime is ChatRuntime.FX and run.status is RunStatus.FAILED
+    return (run.chat_runtime in (ChatRuntime.FX, ChatRuntime.FX_ACP) and run.status is RunStatus.FAILED
             and run.error_kind in ("model_limit", "interrupted"))
 
 
@@ -199,7 +199,7 @@ async def deliver_queued(sessions: SessionFactory, runner: AgentRunner, *, works
         query = select(ChatInput.id, ChatInput.workspace_id, ChatInput.project_id).where(
             ChatInput.kind == "queue", ChatInput.status == "pending",
             ~exists(select(AgentRun.id).where(*same_thread, AgentRun.status.in_(ACTIVE_STATUSES))),
-            or_(latest_status != RunStatus.FAILED, latest_runtime != ChatRuntime.FX, latest_error.is_(None),
+            or_(latest_status != RunStatus.FAILED, latest_runtime.not_in((ChatRuntime.FX, ChatRuntime.FX_ACP)), latest_error.is_(None),
                 latest_error.not_in(("model_limit", "interrupted"))))
         if workspace_id is not None:
             query = query.where(ChatInput.workspace_id == workspace_id, ChatInput.thread_id == thread_id)

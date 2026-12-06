@@ -19,6 +19,10 @@ class Features(BaseModel):
         default=False,
         description="Whether newly created projects enable the unified project conversation experience by default.",
     )
+    one_agent_acp: bool = Field(
+        default=False,
+        description="Whether new Project Chat sessions opt into the unified fx ACP single-agent flow.",
+    )
 
 
 @router.get("")
@@ -27,4 +31,5 @@ async def get_features(settings: SettingsDep) -> Features:
     return Features(
         teams=settings.teams_enabled,
         unified_conversation_default=settings.unified_conversation_enabled,
+        one_agent_acp=settings.one_agent_acp,
     )

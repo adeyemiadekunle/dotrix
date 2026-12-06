@@ -92,6 +92,11 @@ class Settings(DatabaseSettings):
     # Pause new Nova-to-Kai handoffs without changing direct coding or admitted runs.
     nova_kai_handoffs_enabled: bool = True
 
+    # Opt-in unified single-agent Project Chat over Kai Runtime `fx acp` + repo-less lazy scratch.
+    one_agent_acp: bool = False
+    one_agent_fx_bin: str = "fx"
+    one_agent_max_subagents: int = Field(default=2, ge=0, le=5)
+
     # Auth. The secret is required and never has a default.
     jwt_secret: SecretStr = Field(min_length=32)
     jwt_issuer: str = "dotrix"

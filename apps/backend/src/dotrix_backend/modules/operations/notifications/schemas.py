@@ -31,6 +31,12 @@ class NotificationRead(BaseModel):
     count: int = Field(description="Changes waiting, or findings to look at; 1 for the others")
     excerpt: str | None = Field(default=None, description="Mentions: the start of what was said")
     run_id: uuid.UUID | None = None
+    approval_id: uuid.UUID | None = Field(
+        default=None, description="Specific pending approval ID when linked to one approval decision"
+    )
+    activity_id: str | None = Field(
+        default=None, description="Canonical timeline activity ID matching this approval decision"
+    )
     thread_id: uuid.UUID | None = Field(default=None, description="The conversation the run belongs to")
     issue_key: str | None = None
     coding_run_id: uuid.UUID | None = Field(default=None, description="A coding run waiting for approval, or decided")
