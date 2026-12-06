@@ -522,10 +522,13 @@ async def _turn(
         from .skill_snapshots import for_role, pin
 
         skill_snapshot = await pin(session, run, secrets)
-        scope = RuntimeRunScope(workspace_id, run.project_id, run_id, run.requested_by_id,
-                                handle, token, session_id, for_role(skill_snapshot, handle),
-                                {name: item.get("resources", {}) for name, item in (run.skill_snapshot or {}).items()
-                                 if name in for_role(skill_snapshot, handle)})
+        role_skills = for_role(skill_snapshot, handle)
+        scope = RuntimeRunScope(
+            workspace_id, run.project_id, run_id, run.requested_by_id, handle, token, session_id,
+            skill_snapshot=role_skills,
+            resource_snapshot={name: item.get("resources", {}) for name, item in (run.skill_snapshot or {}).items()
+                               if name in role_skills},
+        )
         legacy_nova = (
             handle == PM_HANDLE and not child and not briefing
             and run.mode is None and run.automation_id is None and work_mode is not None

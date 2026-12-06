@@ -45,11 +45,11 @@ class RuntimeRunScope:
     agent: str
     lease_token: int
     session_id: str
-    subagent_id: uuid.UUID | None = None
-    skill_snapshot: dict[str, str] | None = field(default=None, compare=False)
-    resource_snapshot: dict | None = field(default=None, compare=False)
+    subagent_id: uuid.UUID | None = field(default=None, kw_only=True)
+    skill_snapshot: dict[str, str] | None = field(default=None, compare=False, kw_only=True)
+    resource_snapshot: dict | None = field(default=None, compare=False, kw_only=True)
     # The version each document's last read saw, shared by this run's read and change tools.
-    read_versions: dict[str, int] = field(default_factory=dict, compare=False, repr=False)
+    read_versions: dict[str, int] = field(default_factory=dict, compare=False, repr=False, kw_only=True)
 
 
 async def _authorize_read(
