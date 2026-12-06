@@ -170,6 +170,13 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
   expect(childAnchor).toMatch(/^chat-run-/);
   const approval = page.locator(".change", { hasText: "docs/approval-parity.md" });
   await expect(approval.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  const overlay = page.getByRole("region", { name: "Waiting for you" });
+  await expect(overlay).toHaveCSS("position", "fixed");
+  await expect(async () => {
+    const alert = await overlay.boundingBox();
+    const composer = await message.boundingBox();
+    expect(alert && composer && alert.y + alert.height < composer.y).toBe(true);
+  }).toPass();
 
   const bell = page.locator(".topbar").getByRole("button", { name: "Notifications", exact: true });
   const popover = page.getByRole("dialog", { name: "Notifications", exact: true });

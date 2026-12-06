@@ -242,7 +242,7 @@ export function ApprovalBell() {
 
 /** Floating approval overlay; kept mounted so desktop notification deduplication survives navigation. */
 export function Notices({ suppressed = false }: { suppressed?: boolean }) {
-  const { route } = useRoute();
+  const { route, params } = useRoute();
   const ref = useRef<HTMLDivElement>(null);
   const liveNotifs = useLiveNotifications(live.ws?.id, isLive());
   const { items: projects } = useProjects();
@@ -267,6 +267,38 @@ export function Notices({ suppressed = false }: { suppressed?: boolean }) {
       root.style.removeProperty("--notices-h");
     };
   }, [next?.key]);
+  // The Composer grows with multiline drafts. Leave room for its controls, not just its initial height.
+  const noticeKey = next?.key;
+  useEffect(() => {
+    if (!noticeKey) return;
+    const overlay = ref.current;
+    const main = document.getElementById("main-content");
+    if (!overlay || !main) return;
+    let composer: Element | null = null;
+    const set = () => {
+      const rect = composer?.getBoundingClientRect();
+      const clearance = rect && rect.height > 0 ? Math.max(0, window.innerHeight - rect.top + 8) : 0;
+      overlay.style.setProperty("--approval-composer-clearance", `${clearance}px`);
+    };
+    const size = new ResizeObserver(set);
+    const find = () => {
+      if (composer?.isConnected) return;
+      size.disconnect();
+      composer = main.querySelector(".project-code-composer, .compact-composer, .cmp-box");
+      if (composer) size.observe(composer);
+      set();
+    };
+    const mount = new MutationObserver(find);
+    mount.observe(main, { childList: true, subtree: true });
+    window.addEventListener("resize", set);
+    find();
+    return () => {
+      size.disconnect();
+      mount.disconnect();
+      window.removeEventListener("resize", set);
+      overlay.style.removeProperty("--approval-composer-clearance");
+    };
+  }, [noticeKey, route, params.id, params.tab]);
   const list = next ? [next] : [];
   if (!list.length) return null;
   const shut = (key: string) => {

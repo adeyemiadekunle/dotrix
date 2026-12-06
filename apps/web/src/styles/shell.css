@@ -505,7 +505,7 @@
 .notices {
   position: fixed;
   right: 20px;
-  bottom: calc(var(--launcher-b) + var(--launcher-h, 0px));
+  bottom: max(calc(var(--launcher-b) + var(--launcher-h, 0px)), var(--approval-composer-clearance, 0px));
   z-index: 99;
   display: flex;
   flex-direction: column;
