@@ -40,8 +40,16 @@ async def test_admin_legacy_drain_inventory_tracks_undrained_and_drained_states(
             return self._val
 
     class _FakeSession:
-        def __init__(self, *, drained: bool) -> None:
+        def __init__(
+            self,
+            *,
+            drained: bool,
+            active_non_chat: int | None = None,
+            automation_rows: list[tuple[str | None, int]] | None = None,
+        ) -> None:
             self.drained = drained
+            self.active_non_chat = active_non_chat
+            self.automation_rows = automation_rows
 
         async def execute(self, stmt: object) -> _Result:
             sql = str(stmt)
@@ -57,14 +65,20 @@ async def test_admin_legacy_drain_inventory_tracks_undrained_and_drained_states(
                     if self.drained
                     else [(ChatRuntime.FX_ACP, 7), (ChatRuntime.FX, 5), (ChatRuntime.DEEPAGENTS, 1)]
                 )
-            if "FROM agent_runs" in sql:
+            if "FROM agent_runs" in sql and "agent_runs.kind !=" in sql:
+                if self.active_non_chat is not None:
+                    return _Result(val=self.active_non_chat)
+                return _Result(val=0 if self.drained else 1)
+            if "FROM agent_runs" in sql and "parent_run_id IS NOT NULL" in sql:
                 return _Result(val=0 if self.drained else 2)
             if "FROM acp_subagents" in sql:
                 if "IN" in sql:
                     return _Result(val=2)
                 return _Result(val=1)
             if "FROM automations" in sql:
-                return _Result(rows=[] if self.drained else [("research", 2), ("reviewer", 1)])
+                if self.automation_rows is not None:
+                    return _Result(rows=self.automation_rows)
+                return _Result(rows=[] if self.drained else [("research", 2), ("reviewer", 1), (None, 1)])
             if "FROM agent_definitions" in sql:
                 return _Result(val=4)
             if "FROM agent_preferences" in sql:
@@ -79,18 +93,37 @@ async def test_admin_legacy_drain_inventory_tracks_undrained_and_drained_states(
     assert inv_busy.effective_one_agent_max_subagents == 5
     assert inv_busy.active_chat_runs_by_runtime == {"fx_acp": 2, "fx": 1, "deepagents": 0}
     assert inv_busy.recent_chat_runs_by_runtime == {"fx_acp": 7, "fx": 5, "deepagents": 1}
+    assert inv_busy.active_legacy_non_chat_runs == 1
     assert inv_busy.active_specialist_runs == 2
     assert inv_busy.active_acp_subagents == 2
     assert inv_busy.queued_acp_subagents == 1
     assert inv_busy.active_automations_on_retired_roles == {"research": 2, "reviewer": 1}
+    assert inv_busy.active_legacy_automations == 4
     assert inv_busy.custom_agent_definitions == 4
     assert inv_busy.retired_role_preferences == 6
     assert inv_busy.ready_to_retire_legacy_chat is False
 
+    # Active legacy briefings alone block retirement readiness even when chat/specialist/automation counts are zero.
+    inv_briefing = await PlatformObserve(
+        _FakeSession(drained=True, active_non_chat=1, automation_rows=[]), settings
+    ).legacy_drain(days=7)  # type: ignore[arg-type]
+    assert inv_briefing.active_legacy_non_chat_runs == 1
+    assert inv_briefing.ready_to_retire_legacy_chat is False
+
+    # Enabled Auto (agent=None) automations also depend on embedded FX and block retirement readiness.
+    inv_auto = await PlatformObserve(
+        _FakeSession(drained=True, active_non_chat=0, automation_rows=[(None, 1)]), settings
+    ).legacy_drain(days=7)  # type: ignore[arg-type]
+    assert inv_auto.active_automations_on_retired_roles == {}
+    assert inv_auto.active_legacy_automations == 1
+    assert inv_auto.ready_to_retire_legacy_chat is False
+
     inv_ready = await PlatformObserve(_FakeSession(drained=True), settings).legacy_drain(days=7)  # type: ignore[arg-type]
     assert inv_ready.active_chat_runs_by_runtime == {"fx_acp": 3, "fx": 0, "deepagents": 0}
+    assert inv_ready.active_legacy_non_chat_runs == 0
     assert inv_ready.active_specialist_runs == 0
     assert inv_ready.active_automations_on_retired_roles == {}
+    assert inv_ready.active_legacy_automations == 0
     assert inv_ready.ready_to_retire_legacy_chat is True
 
 

@@ -10097,6 +10097,8 @@ export interface components {
             recent_chat_runs_by_runtime: {
                 [key: string]: number;
             };
+            /** Active Legacy Non Chat Runs */
+            active_legacy_non_chat_runs: number;
             /** Active Specialist Runs */
             active_specialist_runs: number;
             /** Active Acp Subagents */
@@ -10107,6 +10109,8 @@ export interface components {
             active_automations_on_retired_roles: {
                 [key: string]: number;
             };
+            /** Active Legacy Automations */
+            active_legacy_automations: number;
             /** Custom Agent Definitions */
             custom_agent_definitions: number;
             /** Retired Role Preferences */

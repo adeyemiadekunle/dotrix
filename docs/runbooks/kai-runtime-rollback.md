@@ -20,9 +20,10 @@ Don't use `DOTRIX_UNIFIED_CONVERSATION_DEFAULT` as a backend pause; it sets defa
 
 - Query `GET /v1/admin/observe/legacy-drain` in the admin console to inspect platform-wide aggregate counts (no user messages or briefs):
   - `active_chat_runs_by_runtime` (`fx_acp`, `fx`, `deepagents`) and `recent_chat_runs_by_runtime`
+  - `active_legacy_non_chat_runs` (active non-chat runs such as daily briefings on `fx`/`deepagents`)
   - `active_specialist_runs`, `active_acp_subagents`, and `queued_acp_subagents`
-  - `active_automations_on_retired_roles`, `custom_agent_definitions`, and `retired_role_preferences`
-  - `ready_to_retire_legacy_chat`: `true` once zero active `fx`/`deepagents` chat runs, zero active specialist runs, and zero enabled retired-role automations remain.
+  - `active_automations_on_retired_roles`, `active_legacy_automations` (all enabled automations, including `Auto`/`project-manager`, until automation execution moves off embedded `fx`), `custom_agent_definitions`, and `retired_role_preferences`
+  - `ready_to_retire_legacy_chat`: `true` once zero active `fx`/`deepagents` chat runs, zero active legacy non-chat runs, zero active specialist runs, and zero enabled legacy automations remain.
 
 ## Drain safely
 

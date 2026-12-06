@@ -39340,6 +39340,10 @@
             "type": "object",
             "title": "Recent Chat Runs By Runtime"
           },
+          "active_legacy_non_chat_runs": {
+            "type": "integer",
+            "title": "Active Legacy Non Chat Runs"
+          },
           "active_specialist_runs": {
             "type": "integer",
             "title": "Active Specialist Runs"
@@ -39358,6 +39362,10 @@
             },
             "type": "object",
             "title": "Active Automations On Retired Roles"
+          },
+          "active_legacy_automations": {
+            "type": "integer",
+            "title": "Active Legacy Automations"
           },
           "custom_agent_definitions": {
             "type": "integer",
@@ -39379,10 +39387,12 @@
           "effective_one_agent_max_subagents",
           "active_chat_runs_by_runtime",
           "recent_chat_runs_by_runtime",
+          "active_legacy_non_chat_runs",
           "active_specialist_runs",
           "active_acp_subagents",
           "queued_acp_subagents",
           "active_automations_on_retired_roles",
+          "active_legacy_automations",
           "custom_agent_definitions",
           "retired_role_preferences",
           "ready_to_retire_legacy_chat"

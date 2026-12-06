@@ -799,6 +799,15 @@ class PlatformObserve:
         active_rt = _runtime_counts(active_rt_rows)
         recent_rt = _runtime_counts(recent_rt_rows)
 
+        active_legacy_non_chat_runs = int(
+            await self._scalar(
+                select(func.count(AgentRun.id)).where(
+                    AgentRun.kind != RunKind.CHAT,
+                    AgentRun.status.in_(ACTIVE_STATUSES),
+                    AgentRun.chat_runtime.in_((ChatRuntime.FX, ChatRuntime.DEEPAGENTS)),
+                )
+            )
+        )
         active_specialist_runs = int(
             await self._scalar(
                 select(func.count(AgentRun.id)).where(
@@ -818,11 +827,16 @@ class PlatformObserve:
         auto_rows = (
             await self.session.execute(
                 select(Automation.agent, func.count(Automation.id))
-                .where(Automation.enabled.is_(True), Automation.agent.in_(RETIRED_ROLE_HANDLES))
+                .where(Automation.enabled.is_(True))
                 .group_by(Automation.agent)
             )
         ).all()
-        active_automations = {str(handle): int(n or 0) for handle, n in auto_rows if handle}
+        active_automations = {
+            str(handle): int(n or 0)
+            for handle, n in auto_rows
+            if handle and str(handle) in RETIRED_ROLE_HANDLES
+        }
+        active_legacy_automations = sum(int(n or 0) for _handle, n in auto_rows)
         custom_agent_definitions = int(
             await self._scalar(
                 select(func.count(AgentDefinition.id)).where(
@@ -839,8 +853,9 @@ class PlatformObserve:
         ready = (
             active_rt[ChatRuntime.FX.value] == 0
             and active_rt[ChatRuntime.DEEPAGENTS.value] == 0
+            and active_legacy_non_chat_runs == 0
             and active_specialist_runs == 0
-            and sum(active_automations.values()) == 0
+            and active_legacy_automations == 0
         )
         return LegacyDrainInventory(
             one_agent_acp_enabled=self.settings.one_agent_acp_enabled,
@@ -848,10 +863,12 @@ class PlatformObserve:
             effective_one_agent_max_subagents=self.settings.effective_one_agent_max_subagents,
             active_chat_runs_by_runtime=active_rt,
             recent_chat_runs_by_runtime=recent_rt,
+            active_legacy_non_chat_runs=active_legacy_non_chat_runs,
             active_specialist_runs=active_specialist_runs,
             active_acp_subagents=active_acp_subagents,
             queued_acp_subagents=queued_acp_subagents,
             active_automations_on_retired_roles=active_automations,
+            active_legacy_automations=active_legacy_automations,
             custom_agent_definitions=custom_agent_definitions,
             retired_role_preferences=retired_role_preferences,
             ready_to_retire_legacy_chat=ready,

@@ -388,10 +388,12 @@ class LegacyDrainInventory(BaseModel):
     effective_one_agent_max_subagents: int
     active_chat_runs_by_runtime: dict[str, int]
     recent_chat_runs_by_runtime: dict[str, int]
+    active_legacy_non_chat_runs: int
     active_specialist_runs: int
     active_acp_subagents: int
     queued_acp_subagents: int
     active_automations_on_retired_roles: dict[str, int]
+    active_legacy_automations: int
     custom_agent_definitions: int
     retired_role_preferences: int
     ready_to_retire_legacy_chat: bool
