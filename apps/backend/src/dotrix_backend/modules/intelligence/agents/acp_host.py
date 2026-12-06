@@ -49,7 +49,13 @@ from dotrix_execution import (
 )
 from dotrix_execution.providers.base import CodingSandbox
 
-from ..swarm import SwarmRuntimeCoordinator, SwarmSession, extract_swarm_goal, is_swarm_trigger
+from ..swarm import (
+    SwarmMember,
+    SwarmRuntimeCoordinator,
+    SwarmSession,
+    extract_swarm_goal,
+    is_swarm_trigger,
+)
 from .acp_subagents import (
     AcpSubagentCoordinator,
     SubagentRefused,
@@ -2031,6 +2037,19 @@ async def run_fx_acp_turn(
     swarm_coordinator: SwarmRuntimeCoordinator | None = None
     swarm_snapshot = ""
     if is_swarm_turn:
+        def build_swarm_worker_reads(member: SwarmMember) -> tuple[RuntimeTool, ...]:
+            worker_scope = replace(read_scope, session_id=f"swarm-{member.id}")
+            return tuple(
+                scoped_project_tools(
+                    sessions,
+                    scope=worker_scope,
+                    spec=spec,
+                    embedder=embedder,
+                    code_tools=code_tools,
+                    web_tools=web_tools,
+                )
+            )
+
         swarm_coordinator = SwarmRuntimeCoordinator(
             sessions,
             secrets=secrets,
@@ -2050,6 +2069,7 @@ async def run_fx_acp_turn(
             usage=usage,
             cancel_event=cancel_event,
             run_worker_fn=swarm_worker_runner,
+            worker_tools_factory=build_swarm_worker_reads,
         )
         await swarm_coordinator.ensure_session(swarm_goal)
         swarm_snapshot = await swarm_coordinator.snapshot_text()
@@ -2254,5 +2274,7 @@ async def run_fx_acp_turn(
                 await active_coordinator.cancel_all(reason="Stopped by user")
         elif swarm_coordinator is not None:
             await swarm_coordinator.set_coordinator_idle()
+        if swarm_coordinator is not None:
+            swarm_coordinator.unregister()
         cancel_event.set()
         await runtime.close()

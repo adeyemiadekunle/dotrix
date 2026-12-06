@@ -54,7 +54,7 @@ from dotrix_backend.modules.workspace.workspaces.models import (
 )
 from dotrix_engine.builtins import builtin
 from dotrix_engine.contracts import PM_HANDLE
-from dotrix_engine.runtimes import RuntimeTool, TurnResult
+from dotrix_engine.runtimes import RuntimeTool, RuntimeToolError, TurnResult
 
 
 def _settings(*, swarm_enabled: bool = True, max_wakeups: int = 30, fx_bin: str = "fx") -> Settings:
@@ -433,9 +433,25 @@ for line in sys.stdin:
     monkeypatch.setattr(acp_host, "project_rules", AsyncMock(return_value={"base": "", PM_HANDLE: ""}))
     monkeypatch.setattr(acp_host, "build_context_pack", AsyncMock(return_value="Project context"))
     monkeypatch.setattr(acp_host, "_connection", lambda *_a, **_kw: SimpleNamespace(model="gpt-5", base_url="https://api.openai.com/v1", api_key="sk-test"))
-    monkeypatch.setattr(acp_host, "scoped_project_tools", lambda *_a, **_kw: [])
+    seen_scopes: list[str] = []
 
-    async def fake_worker(_m: SwarmMember, _tools: tuple[RuntimeTool, ...], _p: str, _b: bytes | None):
+    def fake_scoped_project_tools(_sessions: Any, *, scope: Any, **_kw: Any) -> list[RuntimeTool]:
+        seen_scopes.append(scope.session_id)
+        return [
+            RuntimeTool(
+                name="project_search",
+                description="read",
+                input_schema={},
+                execute=AsyncMock(return_value=scope.session_id),
+                writes=False,
+            )
+        ]
+
+    monkeypatch.setattr(acp_host, "scoped_project_tools", fake_scoped_project_tools)
+
+    async def fake_worker(m: SwarmMember, tools: tuple[RuntimeTool, ...], _p: str, _b: bytes | None):
+        read_tool = next(t for t in tools if t.name == "project_search")
+        assert await read_tool.execute({}) == f"swarm-{m.id}"  # type: ignore[misc]
         return TurnResult(text="@coordinator parser fix complete", stop_reason="end_turn")
 
     res = await acp_host.run_fx_acp_turn(
@@ -444,6 +460,9 @@ for line in sys.stdin:
         swarm_worker_runner=fake_worker,
     )
     assert res.text == "Swarm complete"
+    assert f"acp-{run_id}" in seen_scopes
+    parser_row = next(m for m in state["members"].values() if m.name == "parser")
+    assert f"swarm-{parser_row.id}" in seen_scopes
 
     # SwarmService ownership & controls: other user gets None/404; owner sees completed swarm & can stop/kill.
     other_user = uuid.uuid4()
@@ -468,3 +487,91 @@ for line in sys.stdin:
     access = ProjectAccess(project=state["project"], member=state["member"])
     with pytest.raises(Unprocessable, match="Swarm mode is not enabled"):
         await svc_agents.create_run(access, RunCreate(message="/swarm split work"))
+
+
+async def test_swarm_worker_tools_repo_exec_and_live_stop_kill_cancellation(monkeypatch: pytest.MonkeyPatch) -> None:
+    ws_id, proj_id, thread_id, user_id, run_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    state, sessions = _build_swarm_harness(ws_id=ws_id, proj_id=proj_id, thread_id=thread_id, user_id=user_id, run_id=run_id)
+    secrets = Secrets(Fernet.generate_key().decode())
+    settings = _settings(swarm_enabled=True)
+
+    cancel_cmds_runtime = AsyncMock(return_value=1)
+    cancel_cmds_service = AsyncMock(return_value=1)
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.cancel_run_workspace_commands", cancel_cmds_runtime)
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.service.cancel_run_workspace_commands", cancel_cmds_service)
+
+    repo_exec_mock = AsyncMock(return_value="passed")
+    repo_patch_mock = AsyncMock(return_value="patched")
+    repo_tools = (
+        RuntimeTool(name="repo_patch", description="patch", input_schema={}, execute=repo_patch_mock, writes=True),
+        RuntimeTool(name="repo_exec", description="exec", input_schema={}, execute=repo_exec_mock, writes=True),
+        RuntimeTool(name="repo_diff", description="diff", input_schema={}, execute=AsyncMock(return_value="diff"), writes=False),
+    )
+
+    captured_tools: dict[str, dict[str, RuntimeTool]] = {}
+    worker_started: dict[str, asyncio.Event] = {
+        "api": asyncio.Event(),
+        "ui": asyncio.Event(),
+    }
+
+    async def blocking_worker(member: SwarmMember, tools: tuple[RuntimeTool, ...], _p: str, _b: bytes | None):
+        by_name = {t.name: t for t in tools}
+        captured_tools[member.name] = by_name
+        if member.name == "api":
+            # Command execution (writes=True) must NOT require a target path, while repo_patch enforces owned_paths.
+            assert await by_name["repo_exec"].execute({"command": "pytest"}) == "passed"  # type: ignore[misc]
+            with pytest.raises(RuntimeToolError, match="outside admitted write_paths"):
+                await by_name["repo_patch"].execute({"path": "apps/web/foo.ts"})  # type: ignore[misc]
+            assert await by_name["repo_patch"].execute({"path": "apps/api/routes.py"}) == "patched"  # type: ignore[misc]
+        worker_started[member.name].set()
+        await asyncio.sleep(5)
+        return TurnResult(text="never reached", stop_reason="end_turn")
+
+    coord = SwarmRuntimeCoordinator(
+        sessions,
+        secrets=secrets,
+        settings=settings,
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        owner_user_id=user_id,
+        run_id=run_id,
+        token=1,
+        selected_model="openai:gpt-5",
+        connection=SimpleNamespace(model="gpt-5", base_url="https://api.openai.com/v1", api_key="sk"),
+        repo_tools=repo_tools,
+        run_worker_fn=blocking_worker,
+    )
+    await coord.ensure_session("Parallel test")
+    try:
+        ctools = {t.name: t for t in coord.coordinator_tools()}
+        await ctools["swarm_add"].execute({"name": "api", "role_kind": "author", "brief": "API", "owned_paths": ["apps/api"]})  # type: ignore[misc]
+        await ctools["swarm_add"].execute({"name": "ui", "role_kind": "author", "brief": "UI", "owned_paths": ["apps/web"]})  # type: ignore[misc]
+        await asyncio.wait_for(asyncio.gather(worker_started["api"].wait(), worker_started["ui"].wait()), timeout=2)
+
+        # Killing @api cancels its live task and blocks subsequent tool calls from its held handles.
+        async with sessions() as s:
+            svc = SwarmService(s)  # type: ignore[arg-type]
+            killed = await svc.kill_member(ws_id, proj_id, thread_id, user_id, "api")
+            assert killed.state == "killed"
+
+        with pytest.raises(RuntimeToolError, match="no longer active"):
+            await captured_tools["api"]["board_post"].execute({"body": "late post"})  # type: ignore[misc]
+
+        # Stopping the active swarm cancels workspace commands + remaining live worker @ui and refuses tool calls.
+        async with sessions() as s:
+            svc = SwarmService(s)  # type: ignore[arg-type]
+            stopped = await svc.stop_thread_swarm(ws_id, proj_id, thread_id, user_id)
+            assert stopped.status == "stopped"
+
+        assert cancel_cmds_service.await_count >= 1
+        with pytest.raises(RuntimeToolError, match="no longer active"):
+            await captured_tools["ui"]["repo_exec"].execute({"command": "npm test"})  # type: ignore[misc]
+        await coord.await_workers()
+    finally:
+        await coord.cancel_all(reason="cleanup")
+        coord.unregister()

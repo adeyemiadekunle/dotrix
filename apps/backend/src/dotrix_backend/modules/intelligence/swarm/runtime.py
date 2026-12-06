@@ -29,7 +29,14 @@ from dotrix_backend.modules.intelligence.agents.usage import TokenBudgetExceeded
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
-from dotrix_engine.runtimes import AgentRuntimeConfig, FxAcpRuntime, RuntimeTool, TurnResult
+from dotrix_engine.runtimes import (
+    AgentRuntimeConfig,
+    FxAcpRuntime,
+    RuntimeTool,
+    RuntimeToolContext,
+    RuntimeToolError,
+    TurnResult,
+)
 
 from .board import (
     MAX_SWARM_MEMBERS,
@@ -65,6 +72,23 @@ class SwarmRefused(RuntimeError):
     """Raised when Dotrix admission refuses a Swarm operation (name, overlap, cap, role, or stopped)."""
 
 
+_ACTIVE_SWARMS: dict[uuid.UUID, SwarmRuntimeCoordinator] = {}
+
+
+async def cancel_active_swarm(swarm_id: uuid.UUID, *, reason: str = "Stopped by user") -> None:
+    """Stop any in-process coordinator/workers for an active Swarm session."""
+    coord = _ACTIVE_SWARMS.get(swarm_id)
+    if coord is not None:
+        await coord.cancel_all(reason=reason)
+
+
+async def kill_active_member(swarm_id: uuid.UUID, name: str) -> None:
+    """Terminate an in-process running worker task/runtime for a killed Swarm member."""
+    coord = _ACTIVE_SWARMS.get(swarm_id)
+    if coord is not None:
+        await coord.cancel_member(name)
+
+
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -97,6 +121,7 @@ class SwarmRuntimeCoordinator:
             Awaitable[TurnResult | tuple[TurnResult, bytes | None]],
         ]
         | None = None,
+        worker_tools_factory: Callable[[SwarmMember], tuple[RuntimeTool, ...]] | None = None,
     ) -> None:
         self.sessions = sessions
         self.secrets = secrets
@@ -116,6 +141,7 @@ class SwarmRuntimeCoordinator:
         self.usage = usage
         self.cancel_event = cancel_event or asyncio.Event()
         self.run_worker_fn = run_worker_fn
+        self.worker_tools_factory = worker_tools_factory
 
         self.swarm_id: uuid.UUID | None = None
         self.max_active_workers = int(getattr(settings, "swarm_max_active_workers", 5) or 5)
@@ -123,9 +149,15 @@ class SwarmRuntimeCoordinator:
         self._semaphore = asyncio.Semaphore(max(1, min(5, self.max_active_workers)))
         self._member_locks: dict[str, asyncio.Lock] = {}
         self._active_runtimes: dict[str, FxAcpRuntime] = {}
+        self._member_tasks: dict[str, set[asyncio.Task[Any]]] = {}
         self._wake_tasks: set[asyncio.Task[Any]] = set()
         self._board_event = asyncio.Event()
         self._stopped = False
+
+    def unregister(self) -> None:
+        """Remove this coordinator from the live registry once its run ends."""
+        if self.swarm_id is not None and _ACTIVE_SWARMS.get(self.swarm_id) is self:
+            _ACTIVE_SWARMS.pop(self.swarm_id, None)
 
     def _member_lock(self, name: str) -> asyncio.Lock:
         lock = self._member_locks.get(name)
@@ -187,6 +219,7 @@ class SwarmRuntimeCoordinator:
                 self.swarm_id = existing.id
                 self.max_active_workers = existing.max_active_workers
                 self.max_wakeups = existing.max_wakeups
+                _ACTIVE_SWARMS[existing.id] = self
                 return existing
 
             clean_goal = (goal or "Coordinate task").strip() or "Coordinate task"
@@ -240,6 +273,7 @@ class SwarmRuntimeCoordinator:
             session.add(intro)
             await session.commit()
             self.swarm_id = swarm.id
+            _ACTIVE_SWARMS[swarm.id] = self
             return swarm
 
     async def set_coordinator_idle(self) -> None:
@@ -320,7 +354,79 @@ class SwarmRuntimeCoordinator:
             return
         task = asyncio.create_task(self._wake_member(member_name))
         self._wake_tasks.add(task)
-        task.add_done_callback(self._wake_tasks.discard)
+        member_set = self._member_tasks.setdefault(member_name, set())
+        member_set.add(task)
+
+        def _cleanup(done_task: asyncio.Task[Any]) -> None:
+            self._wake_tasks.discard(done_task)
+            bucket = self._member_tasks.get(member_name)
+            if bucket is not None:
+                bucket.discard(done_task)
+                if not bucket:
+                    self._member_tasks.pop(member_name, None)
+
+        task.add_done_callback(_cleanup)
+
+    async def cancel_member(self, member_name: str) -> None:
+        """Stop an active worker runtime and cancel its in-flight wakeup tasks."""
+        clean = member_name.strip().lstrip("@").lower()
+        rt = self._active_runtimes.pop(clean, None)
+        if rt is not None:
+            with contextlib.suppress(Exception):
+                await rt.cancel()
+                await rt.close()
+        tasks = [t for t in self._member_tasks.get(clean, ()) if not t.done()]
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    def _guard_worker_tool(self, tool: RuntimeTool, member_name: str) -> RuntimeTool:
+        """Ensure a tool call refuses immediately if the Swarm was stopped or this worker was killed/stopped."""
+        orig_exec = tool.execute
+        orig_scoped = tool.execute_scoped
+
+        async def _ensure_active() -> None:
+            if self._stopped or self.cancel_event.is_set():
+                raise RuntimeToolError(f"Swarm worker @{member_name} is no longer active")
+            if self.swarm_id is None:
+                return
+            async with self.sessions() as session:
+                swarm_row = await session.get(SwarmSession, self.swarm_id)
+                member_row = await session.scalar(
+                    select(SwarmMember).where(
+                        SwarmMember.swarm_id == self.swarm_id,
+                        SwarmMember.name == member_name,
+                    )
+                )
+                if (
+                    swarm_row is None
+                    or swarm_row.status != "active"
+                    or member_row is None
+                    or member_row.state != "working"
+                ):
+                    raise RuntimeToolError(f"Swarm worker @{member_name} is no longer active")
+
+        async def guarded_exec(arguments: dict[str, Any]) -> Any:
+            await _ensure_active()
+            assert orig_exec is not None
+            return await orig_exec(arguments)
+
+        async def guarded_scoped(arguments: dict[str, Any], ctx: RuntimeToolContext) -> Any:
+            await _ensure_active()
+            assert orig_scoped is not None
+            return await orig_scoped(arguments, ctx)
+
+        return RuntimeTool(
+            name=tool.name,
+            description=tool.description,
+            input_schema=tool.input_schema,
+            execute=guarded_exec if orig_exec is not None else None,
+            execute_scoped=guarded_scoped if orig_scoped is not None else None,
+            writes=tool.writes,
+            idempotent=tool.idempotent,
+            hands_off=tool.hands_off,
+        )
 
     def _build_worker_tools(
         self,
@@ -329,8 +435,15 @@ class SwarmRuntimeCoordinator:
         posted_flag: dict[str, bool],
     ) -> tuple[RuntimeTool, ...]:
         tools: list[RuntimeTool] = []
-        for t in self.read_tools:
-            if t.name not in tools:
+        base_reads = (
+            tuple(self.worker_tools_factory(member))
+            if self.worker_tools_factory is not None
+            else self.read_tools
+        )
+        seen_names: set[str] = set()
+        for t in base_reads:
+            if t.name not in _SWARM_RESERVED_TOOLS and t.name not in seen_names:
+                seen_names.add(t.name)
                 tools.append(t)
 
         if member.role_kind == "verifier":
@@ -339,12 +452,12 @@ class SwarmRuntimeCoordinator:
                 if t.name in _VERIFIER_TOOLS and t.name not in _AUTHOR_ONLY_TOOLS:
                     tools.append(t)
         else:
-            # Author gets disjoint write_paths scoped onto mutating tools + diff/exec reads.
+            # Author gets disjoint write_paths scoped onto file-mutating tools; repo_exec stays unwrapped.
             allowed_paths = set(member.owned_paths) if member.owned_paths else None
             for t in (*self.repo_tools, *self.scratch_tools):
                 if t.name == "repo_review":
                     continue
-                if t.writes:
+                if t.writes and t.name in _AUTHOR_ONLY_TOOLS:
                     tools.append(_scope_write_tool(t, allowed_paths))
                 else:
                     tools.append(t)
@@ -404,7 +517,7 @@ class SwarmRuntimeCoordinator:
                 ),
             ]
         )
-        return tuple(tools)
+        return tuple(self._guard_worker_tool(t, member.name) for t in tools)
 
     async def _default_run_worker(
         self,
@@ -581,12 +694,13 @@ class SwarmRuntimeCoordinator:
                     self.usage.model_calls += 1
 
                 async with self.sessions() as session:
+                    swarm_row = await session.get(SwarmSession, self.swarm_id)
                     row = await session.scalar(
                         select(SwarmMember)
                         .where(SwarmMember.swarm_id == self.swarm_id, SwarmMember.name == member_name)
                         .with_for_update()
                     )
-                    if row is not None and row.state != "killed":
+                    if row is not None and row.state not in ("killed", "stopped"):
                         now = _now()
                         if updated_bundle is not None:
                             row.encrypted_session = self._encode_bundle(updated_bundle)
@@ -594,7 +708,16 @@ class SwarmRuntimeCoordinator:
                         row.last_error = None
                         row.last_active_at = now
                         row.updated_at = now
-                        row.state = "stopped" if (self._stopped or self.cancel_event.is_set()) else "waiting"
+                        row.state = (
+                            "stopped"
+                            if (
+                                self._stopped
+                                or self.cancel_event.is_set()
+                                or swarm_row is None
+                                or swarm_row.status != "active"
+                            )
+                            else "waiting"
+                        )
                         await session.commit()
 
                 if not posted_flag["done"] and (turn.text or "").strip() and not (self._stopped or self.cancel_event.is_set()):
@@ -629,7 +752,7 @@ class SwarmRuntimeCoordinator:
                 .where(SwarmMember.swarm_id == self.swarm_id, SwarmMember.name == member_name)
                 .with_for_update()
             )
-            if row is not None and row.state != "killed":
+            if row is not None and row.state not in ("killed", "stopped"):
                 now = _now()
                 row.state = state
                 if error is not None:
@@ -908,6 +1031,7 @@ class SwarmRuntimeCoordinator:
                 member.state = "killed"
                 member.updated_at = _now()
                 await session.commit()
+            await self.cancel_member(target)
             with contextlib.suppress(SwarmRefused):
                 await self._post_message_and_wake(
                     sender="coordinator",

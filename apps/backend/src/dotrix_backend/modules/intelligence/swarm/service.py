@@ -8,9 +8,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, NotFound
+from dotrix_backend.modules.intelligence.agents.repo_executor import cancel_run_workspace_commands
 
 from .board import detect_stall
 from .models import SwarmMember, SwarmMessage, SwarmSession
+from .runtime import cancel_active_swarm, kill_active_member
 from .schemas import SwarmMemberRead, SwarmMessageRead, SwarmStateRead
 
 
@@ -167,8 +169,11 @@ class SwarmService:
                     member.state = "stopped"
                     member.updated_at = now
             await self._append_status(swarm, "Swarm stopped by user.")
+            if swarm.coordinator_run_id is not None:
+                await cancel_run_workspace_commands(self.session, workspace_id, swarm.coordinator_run_id)
             await self.session.commit()
             await self.session.refresh(swarm)
+        await cancel_active_swarm(swarm.id, reason="Stopped by user")
         return await self._build_state(swarm)
 
     async def kill_member(
@@ -199,4 +204,5 @@ class SwarmService:
             await self._append_status(swarm, f"@{member.name} was killed by user.")
             await self.session.commit()
             await self.session.refresh(member)
+        await kill_active_member(swarm.id, member.name)
         return _member_read(member)
