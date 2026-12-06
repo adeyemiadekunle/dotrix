@@ -15,7 +15,6 @@ from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
 from .deps import ProjectManager, ProjectViewer
-from .memory import MemoryUpdate, ProjectMemory, ProjectMemoryRead
 from .readiness import ProjectReadiness, project_readiness
 from .repo_urls import normalize_repo_url
 from .schemas import ProjectCreate, ProjectMemberRead, ProjectMove, ProjectRead, ProjectUpdate
@@ -34,24 +33,6 @@ Viewer = Annotated[Membership, Depends(require_permission(Permission.VIEW))]
 Storage = Annotated[BlobStorage | None, Depends(optional_storage)]
 logger = logging.getLogger(__name__)
 Creator = Annotated[Membership, Depends(require_permission(Permission.MANAGE_PROJECTS))]
-
-
-@router.get("/{project_id}/memory")
-async def get_project_memory(
-    access: ProjectViewer, user: CurrentUser, session: SessionDep, response: Response,
-) -> ProjectMemoryRead:
-    """Read your private note and the repository facts for this project."""
-    response.headers["Cache-Control"] = "private, no-store"
-    memory = ProjectMemory(session, access.project)
-    return ProjectMemoryRead(note=await memory.note(user.id), repository_fact=await memory.repository_fact())
-
-
-@router.put("/{project_id}/memory", status_code=status.HTTP_204_NO_CONTENT)
-async def save_project_memory(
-    data: MemoryUpdate, access: ProjectViewer, user: CurrentUser, session: SessionDep,
-) -> None:
-    """Replace your private project note. An empty note forgets it."""
-    await ProjectMemory(session, access.project).save(user.id, data.note)
 
 
 @router.get("/{project_id}/readiness")

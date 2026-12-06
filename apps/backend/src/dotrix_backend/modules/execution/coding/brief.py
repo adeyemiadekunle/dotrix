@@ -18,11 +18,14 @@ from dotrix_backend.modules.intelligence.agent_definitions.repository import (
 )
 from dotrix_backend.modules.intelligence.rules.service import WorkspaceSkills
 from dotrix_backend.modules.knowledge.graph.service import GraphService
+from dotrix_backend.modules.knowledge.repo_knowledge.package_managers import (
+    repository_fact,
+    repository_hint,
+)
 from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
 from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 from dotrix_backend.modules.knowledge.service import KnowledgeService
 from dotrix_backend.modules.planning.issues.schemas import IssueRead
-from dotrix_backend.modules.workspace.projects.memory import ProjectMemory, repository_hint
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.builtins import role_instructions
 from dotrix_engine.coding_helpers import HELPERS_RULE
@@ -105,7 +108,7 @@ async def build_brief(
             clipped = content if len(content) <= DOCUMENT_CHARS else content[:DOCUMENT_CHARS] + "\n…(cut)"
             parts.append(fence(path, clipped.strip()))
     topic = f"{issue.title}\n{issue.description}" if issue else note or ""
-    if fact := await ProjectMemory(session, project).repository_fact():
+    if fact := await repository_fact(session, project):
         parts += ["", "## Repository evidence", repository_hint(fact)]
     wiki = await RepoKnowledgeService(session, None).relevant(project, topic)
     if wiki:
