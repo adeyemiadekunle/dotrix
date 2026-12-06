@@ -137,58 +137,71 @@ const TASK_STATUS: Record<SpecialistTask["status"], [string, TraceStatus | undef
   cancelled: ["Stopped", "pending"],
 };
 
-/** Subagent: one specialist's task. The line names the agent and what it's doing; open, its brief, then what it
- *  found: the summary, findings, risks and the evidence it cited. `children` (an approval) goes last. */
+/** A specialist’s status and brief, with details from the conversation’s authorized task response. */
 function Subagent({ task, children }: { task: SpecialistTask; children?: ReactNode }) {
   const [said, status] = TASK_STATUS[task.status] ?? [task.status.replaceAll("_", " "), undefined];
   const agent = useAgents().items.find((a) => a.handle === task.agent);
   const name = agent?.name ?? agentName(task.agent ?? "auto");
   const result = task.task_result;
+  const brief = task.message.trim();
   const waiting = task.status === "awaiting_approval";
   return (
     <>
-      <TraceCollapsible id={`chat-run-${task.id}`} tabIndex={-1} className="thread-run-anchor" data-specialist-task defaultOpen={waiting}>
-        <TraceCollapsibleTrigger>
-          <TraceLine status={status}>
-            <TraceIcon>{status === "running" ? <Spinner /> : <Face c={agent?.c ?? "#57544E"} size={16} mood="idle" />}</TraceIcon>
-            <TraceTitle>
-              {status === "running" ? `${name} is working` : name}
-              {agent?.role ? <span className="agent-trace-role"> · {agent.role}</span> : null}
-            </TraceTitle>
-            {status === "running" ? null : <TraceDescription>{said}</TraceDescription>}
-          </TraceLine>
+      <TraceCollapsible id={`chat-run-${task.id}`} tabIndex={-1} className="thread-run-anchor specialist-card" data-specialist-task defaultOpen={waiting}>
+        <TraceCollapsibleTrigger className="specialist-card-trigger">
+          <Face c={agent?.c ?? "#57544E"} size={20} mood={status === "running" ? "working" : "idle"} />
+          <span className="specialist-card-main">
+            <span className="specialist-card-name">{name}</span>
+            {brief && <span className="specialist-card-brief">{brief}</span>}
+          </span>
+          <span className="specialist-card-status" data-status={task.status} role="status">
+            {status === "running" && <Spinner />}
+            {said}
+          </span>
         </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="agent-trace-sub">
-          {task.task_key ? <span className="badge mono">{task.task_key}</span> : null}
-          {task.message ? <p className="agent-trace-brief">{task.message}</p> : null}
-          {result?.summary ? <p className="agent-trace-result">{result.summary}</p> : task.error ? <p className="agent-trace-error">{task.error}</p> : null}
-          {result?.findings?.length || result?.risks?.length ? (
-            <Trace aria-label="Findings">
-              {result.findings?.map((f, i) => (
-                <TraceLine key={`f${i}`}>
-                  <TraceIcon>
-                    <Ic n="magnifying-glass" />
-                  </TraceIcon>
-                  <TraceTitle className="agent-trace-wrap">{f}</TraceTitle>
-                </TraceLine>
-              ))}
-              {result.risks?.map((r, i) => (
-                <TraceLine key={`r${i}`}>
-                  <TraceIcon>
-                    <Ic n="warning-circle" />
-                  </TraceIcon>
-                  <TraceTitle className="agent-trace-wrap">{r}</TraceTitle>
-                </TraceLine>
-              ))}
-            </Trace>
+        <TraceCollapsibleContent className="specialist-card-details">
+          {brief && (
+            <div>
+              <div className="specialist-card-label">Task</div>
+              <p className="agent-trace-brief">{brief}</p>
+            </div>
+          )}
+          {(result?.summary || task.error) && (
+            <div>
+              <div className="specialist-card-label">{result?.summary ? "Result" : "Error"}</div>
+              {result?.summary ? <p className="agent-trace-result">{result.summary}</p> : <p className="agent-trace-error">{task.error}</p>}
+            </div>
+          )}
+          {result?.findings?.length ? (
+            <div>
+              <div className="specialist-card-label">Findings</div>
+              <ul className="specialist-card-list" aria-label="Findings">
+                {result.findings.map((finding, i) => (
+                  <li key={i}>{finding}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {result?.risks?.length ? (
+            <div>
+              <div className="specialist-card-label">Risks</div>
+              <ul className="specialist-card-list" aria-label="Risks">
+                {result.risks.map((risk, i) => (
+                  <li key={i}>{risk}</li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           {result?.evidence?.length ? (
-            <div className="agent-trace-sources" aria-label="Evidence">
-              {result.evidence.map((ref, i) => (
-                <span key={i} className="agent-trace-source mono" title={ref}>
-                  {ref}
-                </span>
-              ))}
+            <div>
+              <div className="specialist-card-label">Evidence</div>
+              <ul className="agent-trace-sources" aria-label="Evidence">
+                {result.evidence.map((ref, i) => (
+                  <li key={i} className="agent-trace-source mono" title={ref}>
+                    {ref}
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
         </TraceCollapsibleContent>
