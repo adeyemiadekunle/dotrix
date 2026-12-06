@@ -499,6 +499,11 @@ class FxRuntime:
                 for session_id in list(self._active):
                     await asyncio.wait_for(self._request({"op": "cancel", "sessionId": session_id}), timeout=5)
                 await asyncio.wait_for(self._request({"op": "close"}), timeout=5)
+        except RuntimeError:
+            # The host can reject shutdown after a meter refusal cancels the turn.
+            # The turn already surfaces the original policy error to the caller.
+            if self._meter_error is None:
+                raise
         finally:
             if self.process.stdin:
                 self.process.stdin.close()
