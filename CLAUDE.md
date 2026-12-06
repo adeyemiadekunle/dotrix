@@ -54,7 +54,7 @@ Remaining work before any cross-platform/full-support claim is in the [Roadmap](
 
 Project Overview → Workspace Memory lets a person save, edit, or forget a private preference for that project. New interactive Project Chat turns retrieve only the requester's own project note as preference data, not policy; background and delegated runs do not retrieve it. Forget removes the stored note for future turns, not historical chat or already-pinned run context. It does not rewrite agent instructions or learn from raw logs.
 
-Build and Review context and Code briefs can use package-manager evidence from the connected repository's indexed root lockfile. Ambiguous lockfiles, an outdated checkout after a known push, or a suspended installation suppress the hint. This only describes repository evidence: the coding agent still checks its current branch and scripts. No model or shell call is made to collect or recall memory.
+One-agent ACP chat, Build/Review context, and Code briefs can use package-manager evidence from the connected repository's indexed root lockfile. Ambiguous lockfiles, an outdated checkout after a known push, or a suspended installation suppress the hint. This only describes repository evidence: the coding agent still checks its current branch and scripts. No model or shell call is made to collect or recall memory.
 
 ## Accepted product direction (2026-11-02)
 

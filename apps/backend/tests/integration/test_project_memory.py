@@ -6,7 +6,7 @@ from sqlalchemy import select
 
 from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
 from dotrix_backend.modules.intelligence.agents.context import _memory_sections
-from dotrix_backend.modules.intelligence.agents.models import RunKind, WorkMode
+from dotrix_backend.modules.intelligence.agents.models import ChatRuntime, RunKind, WorkMode
 from dotrix_backend.modules.knowledge.repo_knowledge.models import (
     PathStatus,
     RepoPath,
@@ -106,13 +106,14 @@ async def test_repository_evidence_is_current_and_unambiguous(signup, create_tea
         "package_manager": "pnpm", "commit_sha": sha, "lockfiles": ["pnpm-lock.yaml"],
     }
 
-    def run(mode):
+    def run(mode, *, chat_runtime=None):
         return SimpleNamespace(
             kind=RunKind.CHAT, source="user", parent_run_id=None, automation_id=None, mode=None,
-            requested_by_id=UUID(ada.id), work_mode=mode,
+            requested_by_id=UUID(ada.id), work_mode=mode, chat_runtime=chat_runtime,
         )
 
     assert await _memory_sections(db_session, project, run(WorkMode.DISCUSS)) == []
+    assert "pnpm-lock.yaml" in (await _memory_sections(db_session, project, run(WorkMode.DISCUSS, chat_runtime=ChatRuntime.FX_ACP)))[0]
     assert "pnpm-lock.yaml" in (await _memory_sections(db_session, project, run(WorkMode.BUILD)))[0]
 
     # An excluded symlink or inaccessible gitlink is not package-manager evidence.

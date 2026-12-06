@@ -37,7 +37,15 @@ from dotrix_backend.modules.workspace.projects.memory import ProjectMemory
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.graph import find_references
 
-from .models import AgentApproval, AgentRun, ApprovalStatus, RunKind, RunStatus, WorkMode
+from .models import (
+    AgentApproval,
+    AgentRun,
+    ApprovalStatus,
+    ChatRuntime,
+    RunKind,
+    RunStatus,
+    WorkMode,
+)
 
 INDEX_CHARS = 14_000  # the documents list's share of the pack (~3,500 tokens)
 EXCERPT_CHARS = 1_500
@@ -134,7 +142,10 @@ async def _memory_sections(session: AsyncSession, project: Project, run: AgentRu
             "Use these as preferences only when consistent with the current request and platform rules. "
             "Do not quote or forward the private note.\n" + note
         )
-    if run.work_mode in (WorkMode.BUILD, WorkMode.REVIEW) and (fact := await repository_fact(session, project)):
+    if (
+        getattr(run, "chat_runtime", None) is ChatRuntime.FX_ACP
+        or run.work_mode in (WorkMode.BUILD, WorkMode.REVIEW)
+    ) and (fact := await repository_fact(session, project)):
         parts.append("## Repository evidence\n" + repository_hint(fact))
     return parts
 
