@@ -1,16 +1,15 @@
 # Coding runs: sandbox setup
 
-Kai, the coding agent, works on an issue in a sandbox: from "Start coding" on the issue, Build
-mode in Chat, or "New session" in Codes. Underneath, Kai is one of four headless engines, each
-behind `CodingTool` (`apps/backend/src/dotrix_backend/modules/coding/tools.py`). People only
-ever see Kai; the engine is never named in a step, failure, commit or PR.
+Kai, the coding agent, works on an issue in a sandbox: from "Start coding" on the issue, or "New session" in Codes (`CloudRepoExecutor` in unified Project Chat also reuses these sandboxes in command-only mode with zero model keys). Underneath, Kai uses an isolated runtime adapter in `packages/execution` (`dotrix_execution`) and `apps/backend/src/dotrix_backend/modules/execution/coding/tools.py`. People only ever see Kai; the engine is never named in a step, failure, commit or PR.
 
 | Engine | Runs on | Chosen when |
 | --- | --- | --- |
-| Claude Code | Anthropic | Automatically for an Anthropic model |
-| Codex | OpenAI | Automatically for an OpenAI model |
-| OpenCode 2 | Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA | Automatically for the other providers |
-| fx (ACP, `fx-acp.mjs`) | OpenAI, Anthropic, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA (not Google yet) | Only when a person prefers it, or `DOTRIX_CODING_AGENT=fx` |
+| fx (ACP, `fx-acp.mjs`, `0.0.19-kai.1`) | OpenAI, Anthropic, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA (not Google yet) | Default for compatible models (or preferred engine / `DOTRIX_CODING_AGENT=fx`) |
+| Claude Code | Anthropic | When preferred or default where fx does not apply |
+| Codex | OpenAI | When preferred or configured |
+| OpenCode 2 | Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA | Fallback for providers fx cannot run (e.g. Google), or when preferred |
+
+*(Note: `infra/coding/Dockerfile` currently bundles pinned Kai runtime `fx 0.0.19-kai.1`, `ripgrep`, and `Playwright MCP 0.0.85`.)*
 
 A new session picks a model (your default model to start), and the engine follows it: your
 preferred engine in Account → Your models where it can run that model, otherwise the one in the
@@ -94,7 +93,7 @@ off. A run whose worker stopped, or whose push or PR response was lost, becomes
   `~/.fx/settings.json` each turn (one OpenAI-compatible provider, its key read from the provider's
   variable by name, auto-upgrade off) and drives `fx acp`; the sandbox, not fx, is the boundary, and
   nobody is there to answer fx's permission prompts. fx's web tools reach nothing (the sandbox blocks
-  them). fx (0.0.17) ignores `HTTPS_PROXY`, so behind a proxy the driver points it at a forwarder
+  them). fx (`0.0.19-kai.1`) ignores `HTTPS_PROXY`, so behind a proxy the driver points it at a forwarder
   on 127.0.0.1:31821 that tunnels each request to the configured provider (and nothing else) through the proxy;
   a refusal ends the turn at once ("The sandbox doesn't allow this model provider"). fx gets the browser as
   Claude Code does: the driver passes `--mcp-config` (Playwright MCP) to every session it starts, resumes or loads
@@ -150,7 +149,7 @@ off. A run whose worker stopped, or whose push or PR response was lost, becomes
 | `DOTRIX_CODING_FORK_OWNER` | none | The organisation branches are pushed to as a fork (required in staging and production) |
 
 You also need the GitHub App, with Contents (write) and Pull requests (write). For Juno on Kai's PRs
-(`modules/coding/github_reviews.py`), also give it **Actions (read)**, **Checks (read)** and **Issues (write)** (a person's "Open on GitHub" on
+(`apps/backend/src/dotrix_backend/modules/execution/coding/github_reviews.py`), also give it **Actions (read)**, **Checks (read)** and **Issues (write)** (a person's "Open on GitHub" on
 one of Juno's findings), and subscribe
 it to the **Check suite** event: Juno's review is posted on the PR as a comment (never an approval), and
 a failed check suite on Kai's commit gets Juno's look at the failed jobs' logs, posted on the PR, with
