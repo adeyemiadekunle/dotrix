@@ -225,7 +225,7 @@ test("mobile notification bell reviews and resolves the exact live coding approv
 
   await page.goto("/w/bell-workspace/projects");
   const overlay = page.getByRole("region", { name: "Waiting for you" });
-  await expect(overlay).toHaveCSS("position", "fixed");
+  await expect(overlay).toHaveCSS("position", "absolute");
   await expect(overlay).toContainText("Prepare the private draft");
   await overlay.getByRole("button", { name: /Close the notice/ }).click();
   await expect(overlay).toHaveCount(0);

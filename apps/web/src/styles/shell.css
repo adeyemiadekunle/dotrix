@@ -501,7 +501,10 @@
   }
 }
 
-/* Corner notices (shell/Notices.tsx), above the agents launcher; toasts move above them. */
+/* On wide screens the notice floats above the agents launcher and composer. */
+.notice-slot {
+  display: contents;
+}
 .notices {
   position: fixed;
   right: 20px;
@@ -551,10 +554,23 @@
   }
 }
 @media (max-width: 640px) {
+  /* Reserve the overlay's measured height above the page so it cannot cover the heading. */
+  .notice-slot {
+    display: block;
+    position: relative;
+    flex: none;
+    block-size: calc(var(--notices-h, 0px) + 8px);
+  }
   .notices {
+    position: absolute;
+    top: 8px;
+    bottom: auto;
     left: 12px;
     right: 12px;
     width: auto;
+  }
+  #toasts {
+    bottom: calc(var(--launcher-b) + var(--launcher-h, 0px));
   }
   .notices .notice {
     flex-wrap: wrap;

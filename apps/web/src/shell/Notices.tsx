@@ -1,7 +1,7 @@
 // Corner notices (after Orbit's): only what needs a person, with the action in the notice. An
 // agent's changes waiting for approval, a plan to steer, a coding turn waiting to start or with
 // checked changes to push. On every workspace page, show one approval at a time above the
-// launcher or composer. Home also shows blocked work when nothing needs approval. Dismissal
+// desktop launcher or composer, or above page content on phones. Home also shows blocked work when nothing needs approval. Dismissal
 // hides the notice, not the decision in the notification bell or Inbox. Desktop system
 // notifications use the same actions.
 import { useEffect, useRef, useState } from "react";
@@ -306,40 +306,44 @@ export function Notices({ suppressed = false }: { suppressed?: boolean }) {
     render();
   };
   return (
-    <div className="notices" ref={ref} role="region" aria-label="Waiting for you" aria-live="polite">
-      {list.map((n) => (
-        <div key={n.key} className={`notice ${n.mood}`}>
-          <Face c={n.c} size={28} mood={n.mood} />
-          <button className="notice-t" onClick={n.open}>
-            <span>
-              <b>{n.name}</b> {n.title}
-            </span>
-            <span className="notice-x">{[projects.find((p) => p.id === n.projectId || p.key === n.projectId)?.name, n.text].filter(Boolean).join(" · ")}</span>
-          </button>
-          {n.coding ? (
-            <CodingNoticeActions {...n.coding} open={n.open} done={() => shut(n.key)} />
-          ) : n.changes ? (
-            <ChangeNoticeActions {...n.changes} open={n.open} done={() => shut(n.key)} />
-          ) : n.session || n.decide ? (
-            <Decide
-              approve={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, true) : (n.decide!.approve(), true))}
-              reject={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, false) : (n.decide!.reject(), true))}
-              done={() => shut(n.key)}
-            />
-          ) : n.act ? (
-            <button className="btn btn-sm btn-primary" onClick={n.act.run}>
-              {n.act.label}
+    <div className="notice-slot">
+      <div className="notices" ref={ref} role="region" aria-label="Waiting for you" aria-live="polite">
+        {list.map((n) => (
+          <div key={n.key} className={`notice ${n.mood}`}>
+            <Face c={n.c} size={28} mood={n.mood} />
+            <button className="notice-t" onClick={n.open}>
+              <span>
+                <b>{n.name}</b> {n.title}
+              </span>
+              <span className="notice-x">
+                {[projects.find((p) => p.id === n.projectId || p.key === n.projectId)?.name, n.text].filter(Boolean).join(" · ")}
+              </span>
             </button>
-          ) : (
-            <button className="btn btn-sm btn-secondary" onClick={n.open}>
-              Open
+            {n.coding ? (
+              <CodingNoticeActions {...n.coding} open={n.open} done={() => shut(n.key)} />
+            ) : n.changes ? (
+              <ChangeNoticeActions {...n.changes} open={n.open} done={() => shut(n.key)} />
+            ) : n.session || n.decide ? (
+              <Decide
+                approve={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, true) : (n.decide!.approve(), true))}
+                reject={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, false) : (n.decide!.reject(), true))}
+                done={() => shut(n.key)}
+              />
+            ) : n.act ? (
+              <button className="btn btn-sm btn-primary" onClick={n.act.run}>
+                {n.act.label}
+              </button>
+            ) : (
+              <button className="btn btn-sm btn-secondary" onClick={n.open}>
+                Open
+              </button>
+            )}
+            <button className="ibtn ibtn-xs" onClick={() => shut(n.key)} aria-label={`Close the notice from ${n.name}`}>
+              <Ic n="x" s={13} />
             </button>
-          )}
-          <button className="ibtn ibtn-xs" onClick={() => shut(n.key)} aria-label={`Close the notice from ${n.name}`}>
-            <Ic n="x" s={13} />
-          </button>
-        </div>
-      ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

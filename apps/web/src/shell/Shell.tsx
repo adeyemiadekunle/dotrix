@@ -170,6 +170,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             </div>
           )}
+          <Notices suppressed={agentsShown()} />
           <div className="content" id="main-content" tabIndex={-1}>
             {children}
           </div>
@@ -183,7 +184,6 @@ export function Shell({ children }: { children: ReactNode }) {
         {!inSessionArea() && !phone && <AgentsLauncher />}
         <BottomNav openNavigation={openNavigation} />
       </div>
-      <Notices suppressed={agentsShown()} />
       <PopLayer />
       <Toasts />
     </>
