@@ -44,6 +44,7 @@ from .agent_client import (
 )
 from .board import CODING_AGENTS, PlatformBoard
 from .codes import CODING_STATUS, codes_app
+from .config_cmd import config_app
 from .platform import (
     CLIENT_NAME,
     KeychainUnavailable,
@@ -85,6 +86,7 @@ architecture_app = typer.Typer(help="Project setup: the architecture overview (o
 app.add_typer(architecture_app, name="architecture")
 app.add_typer(codes_app, name="codes")
 app.add_typer(skills_app, name="skills")
+app.add_typer(config_app, name="config")
 worktree_app = typer.Typer(help="Snapshot, clean up, and restore managed local Code worktrees.")
 app.add_typer(worktree_app, name="worktree")
 

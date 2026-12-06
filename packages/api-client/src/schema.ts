@@ -2475,6 +2475,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chat Defaults
+         * @description Effective defaults for a new Nova chat without an explicit model; no model calls or writes.
+         */
+        get: operations["get_chat_defaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runtime-options": {
         parameters: {
             query?: never;
@@ -7150,6 +7170,20 @@ export interface components {
              */
             file: string;
         };
+        /** ChatDefaultsRead */
+        ChatDefaultsRead: {
+            model: components["schemas"]["ModelDefault"];
+            /** Model Listed Available */
+            model_listed_available: boolean;
+            /** Project Model */
+            project_model: string;
+            /** Specialist Model */
+            specialist_model: string | null;
+            /** Automatic Model Routing */
+            automatic_model_routing: boolean;
+            approval_default: components["schemas"]["ApprovalMode"];
+            approval_workspace_cap: components["schemas"]["ApprovalMode"];
+        };
         /** ChatInputCreate */
         ChatInputCreate: {
             /**
@@ -10022,6 +10056,16 @@ export interface components {
             models: string[];
             /** Can Store Keys */
             can_store_keys: boolean;
+        };
+        /** ModelDefault */
+        ModelDefault: {
+            /** Value */
+            value: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "project" | "personal_default" | "personal_agent_preference";
         };
         /** ModelEffortRead */
         ModelEffortRead: {
@@ -20873,6 +20917,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatSuggestions"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_chat_defaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDefaultsRead"];
                 };
             };
             /** @description Missing, invalid, or expired credentials */

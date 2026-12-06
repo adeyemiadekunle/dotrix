@@ -230,3 +230,40 @@ async def test_effort_levels_come_from_the_provider_for_your_key(world, db_clien
     row = await db_session.scalar(select(UserModelKey).where(UserModelKey.user_id == ada.id))
     await db_session.refresh(row)
     assert row.efforts is None and row.efforts_checked_at is None
+
+
+async def test_chat_defaults_are_personal_read_only_and_match_admission(world, db_client, signup, agent_script):
+    app, ada, cat, ws, base = await world()
+    path = f"{base}/agent/chat-defaults"
+    outsider = await signup(email="config-outsider@example.com")
+    assert (await db_client.get(path, headers=outsider.headers)).status_code == 404
+
+    project = (await db_client.get(base, headers=ada.headers)).json()
+    before = await db_client.get(path, headers=ada.headers)
+    assert before.status_code == 200, before.text
+    assert before.headers["Cache-Control"] == "private, no-store"
+    assert before.json()["model"] == {"value": project["model"], "source": "project"}
+    assert before.json()["model_listed_available"] is False
+
+    app.state.settings = app.state.settings.model_copy(update={"models": ["openai:gpt-test", "openai:gpt-alternate"]})
+    assert (await db_client.put("/v1/me/model-keys/openai", json={"api_key": KEY}, headers=ada.headers)).status_code == 200
+    assert (await db_client.put(
+        "/v1/me/models", json={"default_model": "openai:gpt-test"}, headers=ada.headers,
+    )).status_code == 200
+    personal = await db_client.get(path, headers=ada.headers)
+    assert personal.json()["model"] == {"value": "openai:gpt-test", "source": "personal_default"}
+    assert personal.json()["model_listed_available"] is True and KEY not in personal.text
+    assert (await db_client.get(path, headers=cat.headers)).json()["model"]["source"] == "project"
+    preference = await db_client.put(
+        f"{ws}/my-agents/project-manager", json={"model": "openai:gpt-alternate"}, headers=ada.headers,
+    )
+    assert preference.status_code == 200, preference.text
+    preferred = await db_client.get(path, headers=ada.headers)
+    assert preferred.json()["model"] == {"value": "openai:gpt-alternate", "source": "personal_agent_preference"}
+    assert (await db_client.get(f"{base}/agent/runs", headers=ada.headers)).json() == []
+    assert not agent_script.models_used
+
+    agent_script.say("Ready.")
+    admitted = await db_client.post(f"{base}/agent/runs", json={"message": "Hello"}, headers=ada.headers)
+    assert admitted.status_code == 202, admitted.text
+    assert admitted.json()["model"] == preferred.json()["model"]["value"]
