@@ -101,12 +101,13 @@ test("tokens under Sessions: the CLI's sign-in is listed, a new one is shown onc
   await expect(page.locator(".srow", { hasText: "dotrix CLI on laptop" })).toBeVisible();
 
   await page.getByRole("button", { name: "New token" }).click();
-  await page.getByRole("dialog").locator("input").fill("CI");
+  const tokenName = "Browser settings test token";
+  await page.getByRole("dialog").locator("input").fill(tokenName);
   await page.getByRole("dialog").locator("input").press("Enter");
   await expect(page.getByText("copy it now, it isn't shown again")).toBeVisible();
   await expect(page.locator("code", { hasText: /^dtx_/ })).toBeVisible();
 
-  await page.locator(".srow", { hasText: "CI" }).getByRole("button", { name: "Revoke" }).click();
+  await page.locator(".srow", { hasText: tokenName }).getByRole("button", { name: "Revoke" }).click();
   await page.locator(".srow", { hasText: "dotrix CLI on laptop" }).getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText("No tokens.")).toBeVisible();
 });
