@@ -372,18 +372,6 @@
 :root:has(.agents-launcher.inline) {
   --launcher-h: 0px;
 }
-.workspace-shell .notices:not(.in-panel) {
-  position: static;
-  width: auto;
-  flex-shrink: 0;
-  margin: 12px var(--gutter) 0;
-  z-index: auto;
-}
-.workspace-shell .notices:not(.in-panel) .notice {
-  box-shadow: none;
-  border: 1px solid var(--border);
-}
-
 .workspace-switcher {
   justify-content: flex-start;
   min-width: 0;

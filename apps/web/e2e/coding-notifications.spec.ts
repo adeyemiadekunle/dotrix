@@ -223,7 +223,12 @@ test("mobile notification bell reviews and resolves the exact live coding approv
     await route.fulfill({ json: data });
   });
 
-  await page.goto("/w/bell-workspace");
+  await page.goto("/w/bell-workspace/projects");
+  const overlay = page.getByRole("region", { name: "Waiting for you" });
+  await expect(overlay).toHaveCSS("position", "fixed");
+  await expect(overlay).toContainText("Prepare the private draft");
+  await overlay.getByRole("button", { name: /Close the notice/ }).click();
+  await expect(overlay).toHaveCount(0);
   const bell = page.getByRole("button", { name: "Notifications", exact: true });
   const popover = page.getByRole("dialog", { name: "Notifications", exact: true });
   await bell.focus();
@@ -238,7 +243,7 @@ test("mobile notification bell reviews and resolves the exact live coding approv
   await bell.click();
   await popover.getByRole("button", { name: "Review", exact: true }).click();
   await expect(page).toHaveURL(/\/inbox\?n=pending-notice$/);
-  await page.goto("/w/bell-workspace"); // On phones the Inbox detail is a full-screen sheet.
+  await page.goto("/w/bell-workspace/projects"); // The Inbox detail is a full-screen sheet on phones.
   await bell.click();
   await popover.getByRole("button", { name: "Approve", exact: true }).click();
   await expect(popover).toContainText("Nothing needs your approval.");

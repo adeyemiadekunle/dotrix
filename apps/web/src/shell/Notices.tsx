@@ -1,12 +1,9 @@
 // Corner notices (after Orbit's): only what needs a person, with the action in the notice. An
 // agent's changes waiting for approval, a plan to steer, a coding turn waiting to start or with
-// checked changes to push, or one that couldn't finish. On Home only (elsewhere they'd cover the
-// page), and only while the agents panel is closed (it lists the same things); the newest two,
-// bottom right; closing one keeps it closed for this session. An approval is decided in the notice
-// itself (Approve or Reject: every change the run waits on, or Kai's turn), the same decision the
-// Inbox makes; Continue goes on after a model's limit. A plan to steer opens it (it needs a choice).
-// In the desktop app each new one is also a system notification, on any page: a click brings the
-// app forward to it, and on macOS its buttons make the same decision without opening the app.
+// checked changes to push. On every workspace page, show one approval at a time above the
+// launcher or composer. Home also shows blocked work when nothing needs approval. Dismissal
+// hides the notice, not the decision in the notification bell or Inbox. Desktop system
+// notifications use the same actions.
 import { useEffect, useRef, useState } from "react";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
@@ -171,18 +168,22 @@ function notices(liveNotifs: Notif[] | undefined, forBell = false): Notice[] {
   return out.filter((n) => forBell || !S.ui.noticesShut.includes(n.key)).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
 }
 
-/** Global entry point for pending decisions. Inbox is still the complete notification history. */
-export function ApprovalBell() {
-  const [open, setOpen] = useState(false);
-  const { items, loading } = useNotifs();
-  const { items: projects } = useProjects();
+function approvalNotices(items: Notif[] | undefined): Notice[] {
   const seen = new Set<string>();
-  const pending = notices(items, true).filter((notice) => {
+  return notices(items, true).filter((notice) => {
     const key = notice.coding?.runId ?? notice.changes?.runId ?? notice.key;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
+}
+
+/** Global entry point for pending decisions. Inbox is still the complete notification history. */
+export function ApprovalBell() {
+  const [open, setOpen] = useState(false);
+  const { items, loading } = useNotifs();
+  const { items: projects } = useProjects();
+  const pending = approvalNotices(items);
   const unread = items.some((notice) => !notice.read);
   const navigate = (action: () => void) => {
     setOpen(false);
@@ -239,39 +240,41 @@ export function ApprovalBell() {
   );
 }
 
-/** Floating bottom right; `inPanel` stacks them at the foot of the agents panel instead. */
-export function Notices({ inPanel = false }: { inPanel?: boolean }) {
+/** Floating approval overlay; kept mounted so desktop notification deduplication survives navigation. */
+export function Notices({ suppressed = false }: { suppressed?: boolean }) {
   const { route } = useRoute();
   const ref = useRef<HTMLDivElement>(null);
   const liveNotifs = useLiveNotifications(live.ws?.id, isLive());
+  const { items: projects } = useProjects();
   const all = notices(liveNotifs);
   useSystemNotices(all, !isLive() || liveNotifs !== undefined);
-  // Show the highest-priority notice at a time on Home (dismissing reveals the next) so corner cards don't bury Upcoming deadlines.
-  const list = route === "home" ? all.slice(0, 1) : [];
-  // Toasts sit above floating notices (both live bottom right).
+  const pending = approvalNotices(liveNotifs).filter((n) => !S.ui.noticesShut.includes(n.key));
+  // The Agents panel is already showing the same decisions. Don't layer an overlay on top of it.
+  const next = suppressed ? undefined : (pending[0] ?? (route === "home" ? all.find((n) => n.mood === "blocked") : undefined));
   useEffect(() => {
-    if (inPanel) {
-      document.documentElement.style.setProperty("--notices-h", "0px");
-      return;
-    }
+    const root = document.documentElement;
     const el = ref.current;
     const set = () => {
       const h = el?.offsetHeight ?? 0;
-      document.documentElement.style.setProperty("--notices-h", `${h ? h + 8 : 0}px`);
+      root.style.setProperty("--notices-h", `${h ? h + 8 : 0}px`);
     };
     set();
     if (!el) return;
     const ro = new ResizeObserver(set);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [list.length, inPanel, route]);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--notices-h");
+    };
+  }, [next?.key]);
+  const list = next ? [next] : [];
   if (!list.length) return null;
   const shut = (key: string) => {
     S.ui.noticesShut = [...S.ui.noticesShut, key];
     render();
   };
   return (
-    <div className={`notices ${inPanel ? "in-panel" : ""}`} ref={ref} role="region" aria-label="Waiting for you">
+    <div className="notices" ref={ref} role="region" aria-label="Waiting for you" aria-live="polite">
       {list.map((n) => (
         <div key={n.key} className={`notice ${n.mood}`}>
           <Face c={n.c} size={28} mood={n.mood} />
@@ -279,7 +282,7 @@ export function Notices({ inPanel = false }: { inPanel?: boolean }) {
             <span>
               <b>{n.name}</b> {n.title}
             </span>
-            <span className="notice-x">{n.text}</span>
+            <span className="notice-x">{[projects.find((p) => p.id === n.projectId || p.key === n.projectId)?.name, n.text].filter(Boolean).join(" · ")}</span>
           </button>
           {n.coding ? (
             <CodingNoticeActions {...n.coding} open={n.open} done={() => shut(n.key)} />

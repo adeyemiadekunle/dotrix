@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { createTask, signUp } from "./helpers";
 
-// What waits on you is decided where it's shown: a corner notice on Home and the agents panel
+// What waits on you is decided where it's shown: a workspace corner notice and the agents panel
 // approve or reject in place, the same decision the Inbox makes (here against stubbed coding turns).
 
 async function project(page: Page, key: string) {
@@ -40,7 +40,7 @@ const turn = (id: string, projectId: string, key: string, status: string) => ({
   created_at: new Date().toISOString(),
 });
 
-test("a corner notice approves Kai's checked changes in place", async ({ page }) => {
+test("a corner notice approves Kai's checked changes outside Home", async ({ page }) => {
   await signUp(page);
   const key = "NOTE";
   const p = await project(page, key);
@@ -76,12 +76,15 @@ test("a corner notice approves Kai's checked changes in place", async ({ page })
   const decided = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(`/coding/runs/${runId}/decision`));
   await page.route(`**/coding/runs/${runId}/decision`, (route) => route.fulfill({ json: { ...run, status: "queued" } }));
 
-  await page.goto(`/w/${p.slug}`);
+  await page.goto(`/w/${p.slug}/projects`);
   const notice = page.getByRole("region", { name: "Waiting for you" });
+  await expect(notice).toHaveCSS("position", "fixed");
   await expect(notice).toContainText("needs your approval");
-  await notice.getByRole("button", { name: "Approve" }).click();
+  await notice.getByRole("button", { name: "Accept and push", exact: true }).click();
   expect((await decided).postDataJSON()).toEqual({ decision: "approve", reason: null });
   await expect(page.getByText(`Pushing Kai's changes on ${key}-1`)).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/w/${p.slug}/projects$`));
 });
 
 test("the agents panel rejects a Kai session waiting to start, without opening it", async ({ page }) => {

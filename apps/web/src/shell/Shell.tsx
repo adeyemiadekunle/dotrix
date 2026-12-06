@@ -151,7 +151,6 @@ export function Shell({ children }: { children: ReactNode }) {
         <main className="main" id="main">
           <Topbar openNavigation={openNavigation} inlineAgents={phone && !inSessionArea()} />
           <UpdateBar />
-          {!agentsShown() && <Notices />}
           {isOffline && (
             <div className="offline-bar" role="alert">
               <Ic n="wifi-off" s={15} />
@@ -184,6 +183,7 @@ export function Shell({ children }: { children: ReactNode }) {
         {!inSessionArea() && !phone && <AgentsLauncher />}
         <BottomNav openNavigation={openNavigation} />
       </div>
+      <Notices suppressed={agentsShown()} />
       <PopLayer />
       <Toasts />
     </>
