@@ -378,3 +378,20 @@ class AdminAlertRead(BaseModel):
 class AdminAlerts(BaseModel):
     open: list[AdminAlertRead]
     resolved: list[AdminAlertRead] = Field(description="Cleared in the last 24 hours, newest first")
+
+
+class LegacyDrainInventory(BaseModel):
+    """Aggregate rollout & legacy-drain readiness counts across the platform (no user content)."""
+
+    one_agent_acp_enabled: bool
+    one_agent_subagents_enabled: bool
+    effective_one_agent_max_subagents: int
+    active_chat_runs_by_runtime: dict[str, int]
+    recent_chat_runs_by_runtime: dict[str, int]
+    active_specialist_runs: int
+    active_acp_subagents: int
+    queued_acp_subagents: int
+    active_automations_on_retired_roles: dict[str, int]
+    custom_agent_definitions: int
+    retired_role_preferences: int
+    ready_to_retire_legacy_chat: bool

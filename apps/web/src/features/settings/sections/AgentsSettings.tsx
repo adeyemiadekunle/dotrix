@@ -737,11 +737,13 @@ function MyAgentRow({
   a,
   pref,
   models,
+  readOnly = false,
   onSave,
 }: {
   a: { handle: string; name: string; desc: string };
   pref?: { instructions: string; model?: string | null };
   models: string[];
+  readOnly?: boolean;
   onSave: (instructions: string, model: string | null) => Promise<unknown>;
 }) {
   const [text, setText] = useState(pref?.instructions ?? "");
@@ -755,6 +757,11 @@ function MyAgentRow({
         <span className="faint mono" style={{ fontSize: 12, fontWeight: 400 }}>
           @{a.handle}
         </span>
+        {readOnly && (
+          <span className="pill" style={{ marginLeft: 8, fontSize: 11 }}>
+            Read-only
+          </span>
+        )}
       </h2>
       <p className="muted" style={{ fontSize: 13 }}>
         {a.desc}
@@ -767,6 +774,7 @@ function MyAgentRow({
         value={text}
         onChange={(e) => setText(e.target.value)}
         aria-label={`How you like ${a.name} to work`}
+        disabled={readOnly}
       />
       <div className="row" style={{ gap: 8, marginTop: 8 }}>
         {a.handle === "coding-agent" ? (
@@ -779,6 +787,7 @@ function MyAgentRow({
             value={model}
             onValueChange={setModel}
             aria-label={`${a.name}'s model for you`}
+            disabled={readOnly}
             options={[{ value: "", label: "As the workspace set it" }, ...models.map((m) => ({ value: m, label: m.split(":")[1] ?? m }))]}
           />
         )}
@@ -786,19 +795,22 @@ function MyAgentRow({
           {text.length}/2000
         </span>
         <span className="sp" />
-        <ActionButton
-          className="btn btn-primary btn-sm"
-          disabled={!changed || busy}
-          onClick={() => (setBusy(true), void onSave(text, model || null).finally(() => setBusy(false)))}
-        >
-          Save
-        </ActionButton>
+        {!readOnly && (
+          <ActionButton
+            className="btn btn-primary btn-sm"
+            disabled={!changed || busy}
+            onClick={() => (setBusy(true), void onSave(text, model || null).finally(() => setBusy(false)))}
+          >
+            Save
+          </ActionButton>
+        )}
       </div>
     </div>
   );
 }
 
 export function MyAgents() {
+  const oneAgent = useOneAgentAcp();
   const agents = [...useAgents().items, { handle: "coding-agent", name: "Kai", desc: "Implements your instructed coding work." }];
   const prefs = useApi(isLive() ? myAgents : async () => [] as { handle: string; instructions: string; model?: string | null }[]);
   const ms = useApi(isLive() ? models : async () => DEMO_MODELS.map((m) => ({ id: m })));
@@ -812,6 +824,7 @@ export function MyAgents() {
           a={a}
           pref={prefs.data!.find((p) => p.handle === apiHandle(a.handle))}
           models={ms.data!.map((m) => m.id)}
+          readOnly={oneAgent && RETIRED_ROLE_HANDLES.has(apiHandle(a.handle))}
           onSave={(text, model) =>
             isLive()
               ? myAgentSaved(a.handle, text, model)

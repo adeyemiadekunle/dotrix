@@ -24,6 +24,7 @@ from dotrix_backend.modules.operations.admin.schemas import (
     DayStats,
     FailureReport,
     GrowthSnapshot,
+    LegacyDrainInventory,
     ModelUsage,
     PlatformCounts,
     PlatformHealth,
@@ -396,6 +397,12 @@ async def observe_coding(admin: AdminDep, platform: Platform, days: Days = 7) ->
 async def observe_models(admin: AdminDep, platform: Platform, days: Days = 7) -> list[ModelUsage]:
     """Each model's use in the window, chat and coding together: runs, failures, limit stops, tokens and estimated cost."""
     return await platform.models(days)
+
+
+@router.get("/observe/legacy-drain", responses=errors(422))
+async def observe_legacy_drain(admin: AdminDep, platform: Platform, days: Days = 7) -> LegacyDrainInventory:
+    """Aggregate rollout and legacy-drain inventory across chat runtimes, specialist runs, ACP subagents, and retired roles."""
+    return await platform.legacy_drain(days)
 
 
 @router.get("/observe/workspaces", responses=errors(422))

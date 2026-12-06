@@ -26,7 +26,10 @@ vi.mock("../../../core/features", () => ({
 
 vi.mock("../../../data/lists", () => ({
   useAgents: () => ({
-    items: [{ handle: "research", name: "Vega", role: "Research", c: "#57544E", builtIn: true }],
+    items: [
+      { handle: "project-manager", name: "Nova", desc: "Coordinates project work.", role: "Project Manager", c: "#57544E", builtIn: true },
+      { handle: "research", name: "Vega", desc: "Researches topics.", role: "Research", c: "#57544E", builtIn: true },
+    ],
   }),
   useAutomations: () => ({ items: [] }),
 }));
@@ -34,6 +37,7 @@ vi.mock("../../../data/lists", () => ({
 vi.mock("../../../data/account", () => {
   const catalogFn = vi.fn();
   const modelsFn = vi.fn();
+  const myAgentsFn = vi.fn();
   return {
     agentCatalog: catalogFn,
     agentDetail: vi.fn(),
@@ -52,7 +56,7 @@ vi.mock("../../../data/account", () => {
     }),
     models: modelsFn,
     myAgentSaved: vi.fn(),
-    myAgents: vi.fn(),
+    myAgents: myAgentsFn,
     myCodeMode: vi.fn(),
     myCodeModeSaved: vi.fn(),
     myDefaultModelSaved: vi.fn(),
@@ -78,6 +82,9 @@ vi.mock("../../../data/account", () => {
       if (fn === modelsFn) {
         return { data: [{ id: "openai:gpt-5.5", name: "GPT-5.5" }], error: null, reload: vi.fn() };
       }
+      if (fn === myAgentsFn) {
+        return { data: [], error: null, reload: vi.fn() };
+      }
       return { data: mockAgent, error: null, reload: vi.fn() };
     },
   };
@@ -92,7 +99,7 @@ vi.mock("../../../data/live", () => ({
   reloadAgents: vi.fn(),
 }));
 
-import { LiveAgent } from "./AgentsSettings";
+import { LiveAgent, MyAgents } from "./AgentsSettings";
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -136,5 +143,34 @@ describe("AgentsSettings retired role read-only behavior", () => {
     expect(container.textContent).not.toContain("Read-only");
     expect(Array.from(container.querySelectorAll("button")).map((b) => b.textContent?.trim())).toContain("Save");
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Token budget per run"]')?.disabled).toBe(false);
+  });
+
+  it("renders retired role preferences read-only in MyAgents while keeping project-manager editable", () => {
+    state.oneAgentAcp = true;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    act(() => {
+      root!.render(<MyAgents />);
+    });
+
+    const novaBox = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="How you like Nova to work"]');
+    const vegaBox = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="How you like Vega to work"]');
+    const kaiBox = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="How you like Kai to work"]');
+    expect(novaBox?.disabled).toBe(false);
+    expect(vegaBox?.disabled).toBe(true);
+    expect(kaiBox?.disabled).toBe(true);
+    expect(container.textContent).toContain("Read-only");
+    expect(Array.from(container.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Save")).toHaveLength(1);
+
+    state.oneAgentAcp = false;
+    act(() => {
+      root!.render(<MyAgents />);
+    });
+
+    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="How you like Vega to work"]')?.disabled).toBe(false);
+    expect(container.textContent).not.toContain("Read-only");
+    expect(Array.from(container.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Save")).toHaveLength(3);
   });
 });

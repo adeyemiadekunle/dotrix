@@ -13,14 +13,14 @@ from collections import defaultdict
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 
-from sqlalchemy import Date, case, cast, func, literal_column, select, text, true
+from sqlalchemy import Date, case, cast, func, literal_column, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.jobs import QUEUE_NAME
 from dotrix_backend.core.model_prices import cost_of
 from dotrix_backend.core.operations import Operations
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.automation.automations.models import AutomationEventRow
+from dotrix_backend.modules.automation.automations.models import Automation, AutomationEventRow
 from dotrix_backend.modules.execution.coding.models import ACTIVE as CODING_ACTIVE
 from dotrix_backend.modules.execution.coding.models import (
     CodingLocation,
@@ -33,7 +33,19 @@ from dotrix_backend.modules.execution.coding.models import (
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.governance.audit.models import AuditEvent
 from dotrix_backend.modules.identity.auth.models import User
-from dotrix_backend.modules.intelligence.agents.models import ACTIVE_STATUSES, AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.agent_definitions.models import (
+    AgentDefinition,
+    AgentPreference,
+)
+from dotrix_backend.modules.intelligence.agent_definitions.router import RETIRED_ROLE_HANDLES
+from dotrix_backend.modules.intelligence.agents.models import (
+    ACTIVE_STATUSES,
+    AcpSubagent,
+    AgentRun,
+    ChatRuntime,
+    RunKind,
+    RunStatus,
+)
 from dotrix_backend.modules.knowledge.documents.models import Document
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.operations.admin.schemas import (
@@ -43,6 +55,7 @@ from dotrix_backend.modules.operations.admin.schemas import (
     DependencyCheck,
     FailureGroup,
     FailureReport,
+    LegacyDrainInventory,
     ModelUsage,
     PlatformAuditEvent,
     PlatformCounts,
@@ -751,6 +764,98 @@ class PlatformObserve:
             select(func.count(AuditEvent.id)).outerjoin(Workspace, Workspace.id == AuditEvent.workspace_id).where(*where)
         )
         return AuditPage(items=items, total=int(total))
+
+    async def legacy_drain(self, days: int = 7) -> LegacyDrainInventory:
+        """Aggregate rollout & legacy-drain readiness counts across the deployment (never user content)."""
+        since = datetime.now(UTC) - timedelta(days=days)
+
+        def _runtime_counts(rows: Any) -> dict[str, int]:
+            counts = {
+                ChatRuntime.FX_ACP.value: 0,
+                ChatRuntime.FX.value: 0,
+                ChatRuntime.DEEPAGENTS.value: 0,
+            }
+            for rt, n in rows:
+                key = rt.value if hasattr(rt, "value") else str(rt or "")
+                if key:
+                    counts[key] = counts.get(key, 0) + int(n or 0)
+            return counts
+
+        active_rt_rows = (
+            await self.session.execute(
+                select(AgentRun.chat_runtime, func.count(AgentRun.id))
+                .where(AgentRun.kind == RunKind.CHAT, AgentRun.status.in_(ACTIVE_STATUSES))
+                .group_by(AgentRun.chat_runtime)
+            )
+        ).all()
+        recent_rt_rows = (
+            await self.session.execute(
+                select(AgentRun.chat_runtime, func.count(AgentRun.id))
+                .where(AgentRun.kind == RunKind.CHAT, AgentRun.created_at >= since)
+                .group_by(AgentRun.chat_runtime)
+            )
+        ).all()
+
+        active_rt = _runtime_counts(active_rt_rows)
+        recent_rt = _runtime_counts(recent_rt_rows)
+
+        active_specialist_runs = int(
+            await self._scalar(
+                select(func.count(AgentRun.id)).where(
+                    AgentRun.status.in_(ACTIVE_STATUSES),
+                    or_(AgentRun.parent_run_id.is_not(None), AgentRun.agent.in_(RETIRED_ROLE_HANDLES)),
+                )
+            )
+        )
+        active_acp_subagents = int(
+            await self._scalar(
+                select(func.count(AcpSubagent.id)).where(AcpSubagent.status.in_(("running", "awaiting_approval")))
+            )
+        )
+        queued_acp_subagents = int(
+            await self._scalar(select(func.count(AcpSubagent.id)).where(AcpSubagent.status == "queued"))
+        )
+        auto_rows = (
+            await self.session.execute(
+                select(Automation.agent, func.count(Automation.id))
+                .where(Automation.enabled.is_(True), Automation.agent.in_(RETIRED_ROLE_HANDLES))
+                .group_by(Automation.agent)
+            )
+        ).all()
+        active_automations = {str(handle): int(n or 0) for handle, n in auto_rows if handle}
+        custom_agent_definitions = int(
+            await self._scalar(
+                select(func.count(AgentDefinition.id)).where(
+                    AgentDefinition.archived_at.is_(None),
+                    or_(AgentDefinition.base.is_(None), AgentDefinition.handle.in_(RETIRED_ROLE_HANDLES)),
+                )
+            )
+        )
+        retired_role_preferences = int(
+            await self._scalar(
+                select(func.count(AgentPreference.id)).where(AgentPreference.handle.in_(RETIRED_ROLE_HANDLES))
+            )
+        )
+        ready = (
+            active_rt[ChatRuntime.FX.value] == 0
+            and active_rt[ChatRuntime.DEEPAGENTS.value] == 0
+            and active_specialist_runs == 0
+            and sum(active_automations.values()) == 0
+        )
+        return LegacyDrainInventory(
+            one_agent_acp_enabled=self.settings.one_agent_acp_enabled,
+            one_agent_subagents_enabled=self.settings.one_agent_subagents_enabled,
+            effective_one_agent_max_subagents=self.settings.effective_one_agent_max_subagents,
+            active_chat_runs_by_runtime=active_rt,
+            recent_chat_runs_by_runtime=recent_rt,
+            active_specialist_runs=active_specialist_runs,
+            active_acp_subagents=active_acp_subagents,
+            queued_acp_subagents=queued_acp_subagents,
+            active_automations_on_retired_roles=active_automations,
+            custom_agent_definitions=custom_agent_definitions,
+            retired_role_preferences=retired_role_preferences,
+            ready_to_retire_legacy_chat=ready,
+        )
 
 
 class AdminRunService(ObserveService):
