@@ -103,10 +103,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   // Right-side <aside> inspector (Changes, Files, Terminal, Review, Browser) shared with Code.
   const hasDesktopBrowser = Boolean(desktopBrowser());
   const panesCatalog = useMemo(
-    () =>
-      oneAgent
-        ? CODING_VIEWS.filter((view) => view.id === "changes" || view.id === "files")
-        : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser),
+    () => (oneAgent ? CODING_VIEWS.filter((view) => view.id !== "browser") : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser)),
     [hasDesktopBrowser, oneAgent],
   );
   const urlCodingId = search.get("coding");
@@ -387,7 +384,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               approval={approval}
               setApproval={setApproval}
               environmentPicker={
-                !oneAgent && scope && codingLocation ? (
+                scope && codingLocation ? (
                   <ChatEnvironmentPicker
                     scope={scope}
                     value={codingLocation}
@@ -428,7 +425,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         singleProjectThread
         oneAgent={oneAgent}
         focusRunId={search.get("focusRun") ?? undefined}
-        canPickEnvironment={canPickEnvironment && !oneAgent}
+        canPickEnvironment={canPickEnvironment}
         onRepositoryLink={onRepositoryLink}
         initialDraft={search.get("q") ?? undefined}
         initialMode={search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : undefined}

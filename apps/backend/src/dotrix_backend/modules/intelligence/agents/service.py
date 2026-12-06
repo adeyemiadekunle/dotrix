@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import subprocess
+import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import func, select
 from sqlalchemy import inspect as sa_inspect
@@ -41,7 +45,13 @@ from dotrix_engine.permissions import ARCH, DOCS, REVIEWER
 from dotrix_engine.pipelines import ARCHITECTURE_DRAFT, ARCHITECTURE_OVERVIEW
 from dotrix_engine.prompts import PM_ROLE
 from dotrix_engine.web.note import note_path, render_note
-from dotrix_execution import ScratchPathError, ScratchWorkspace, validate_scratch_path
+from dotrix_execution import (
+    RepoPathError,
+    ScratchPathError,
+    ScratchWorkspace,
+    validate_repo_path,
+    validate_scratch_path,
+)
 
 from .defaults import default_model
 from .events import add_event, events_after, has_kept_trace
@@ -58,6 +68,7 @@ from .models import (
     RunEventKind,
     RunKind,
     RunStatus,
+    ThreadRepoWorkspace,
     WorkMode,
 )
 from .models import (
@@ -65,6 +76,7 @@ from .models import (
 )
 from .privacy import run_openable_by, runs_visible_to
 from .project_home import primary_thread_id, resumable_chat_for, thread_can_resume
+from .repo_executor import cancel_run_workspace_commands
 from .runner import BRIEFING_PROMPT, AgentRunner
 from .runner import CHECKPOINT_TOOL as CHECKPOINT
 from .schemas import (
@@ -94,8 +106,13 @@ from .schemas import (
     SourceRead,
     StageUsage,
     ThreadCompactRequest,
+    ThreadPrivateReviewRead,
     ThreadRead,
     ThreadRename,
+    ThreadReviewCheckRead,
+    ThreadReviewFindingRead,
+    ThreadTerminalEntryRead,
+    ThreadWorkspaceRead,
     ToolReceipt,
     ToolUsage,
     TriageRequest,
@@ -841,6 +858,7 @@ class AgentService:
         run.status, run.error = RunStatus.CANCELLED, reason
         run.lease_token += 1
         run.updated_at = run.finished_at = now
+        await cancel_run_workspace_commands(self.session, run.workspace_id, run.id)
         pending_approvals = list(
             await self.session.scalars(
                 select(AgentApproval)
@@ -1152,6 +1170,207 @@ class AgentService:
             ],
         )
 
+    async def thread_workspace(self, access: ProjectAccess, thread_id: uuid.UUID) -> ThreadWorkspaceRead:
+        """Private read-only inspection of the thread's repo or scratch workspace without allocating one."""
+        await self._require_owned_thread(access, thread_id)
+        repo_ws = await self.session.scalar(
+            select(ThreadRepoWorkspace).where(
+                ThreadRepoWorkspace.workspace_id == access.project.workspace_id,
+                ThreadRepoWorkspace.project_id == access.project.id,
+                ThreadRepoWorkspace.thread_id == thread_id,
+                ThreadRepoWorkspace.owner_user_id == access.member.user_id,
+            )
+        )
+        if repo_ws is not None:
+            review: ThreadPrivateReviewRead | None = None
+            if isinstance(repo_ws.review_json, dict):
+                raw_rev = repo_ws.review_json
+                review = ThreadPrivateReviewRead(
+                    summary=str(raw_rev.get("summary") or ""),
+                    verdict=raw_rev.get("verdict") or "incomplete",
+                    independent=False,
+                    reviewer_note=str(
+                        raw_rev.get("reviewer_note") or "Private assistant self-review (not an independent review)"
+                    ),
+                    findings=[
+                        ThreadReviewFindingRead.model_validate(item)
+                        for item in (raw_rev.get("findings") or [])
+                        if isinstance(item, dict)
+                    ],
+                    checks=[
+                        ThreadReviewCheckRead.model_validate(item)
+                        for item in (raw_rev.get("checks") or [])
+                        if isinstance(item, dict)
+                    ],
+                    updated_at=raw_rev.get("updated_at"),
+                )
+            return ThreadWorkspaceRead(
+                allocated=True,
+                kind="repo",
+                location="local" if repo_ws.location == "local" else "cloud",
+                runner_name=repo_ws.runner_name,
+                repo_full_name=repo_ws.repo_full_name,
+                base_branch=repo_ws.base_branch,
+                base_sha=repo_ws.base_sha,
+                revision=repo_ws.revision,
+                diff=repo_ws.diff_text or "",
+                files=[
+                    ScratchDiffFileRead.model_validate(item)
+                    for item in (repo_ws.files_json or [])
+                    if isinstance(item, dict)
+                ],
+                tree=[
+                    ScratchTreeEntry.model_validate(item)
+                    for item in (repo_ws.tree_json or [])
+                    if isinstance(item, dict)
+                ],
+                terminal=[
+                    ThreadTerminalEntryRead.model_validate(item)
+                    for item in (repo_ws.terminal_json or [])
+                    if isinstance(item, dict)
+                ],
+                review=review,
+            )
+
+        scratch, revision, allocated = await self._load_thread_scratch(access, thread_id)
+        if allocated:
+            diff_res = scratch.diff()
+            tree_entries = [
+                ScratchTreeEntry(path=p, status="added", size=scratch.read_file(p).size_bytes)
+                for p in scratch.list_files()
+            ]
+            return ThreadWorkspaceRead(
+                allocated=True,
+                kind="scratch",
+                revision=revision,
+                diff=diff_res.diff,
+                files=[
+                    ScratchDiffFileRead(
+                        path=f.path, status=f.status, additions=f.additions, deletions=f.deletions
+                    )
+                    for f in diff_res.files
+                ],
+                tree=tree_entries,
+            )
+        return ThreadWorkspaceRead(allocated=False, kind="none")
+
+    async def thread_workspace_file(
+        self, access: ProjectAccess, thread_id: uuid.UUID, path: str
+    ) -> ScratchFileRead:
+        """Read one file from the thread's repo or scratch workspace privately without allocating."""
+        await self._require_owned_thread(access, thread_id)
+        repo_ws = await self.session.scalar(
+            select(ThreadRepoWorkspace).where(
+                ThreadRepoWorkspace.workspace_id == access.project.workspace_id,
+                ThreadRepoWorkspace.project_id == access.project.id,
+                ThreadRepoWorkspace.thread_id == thread_id,
+                ThreadRepoWorkspace.owner_user_id == access.member.user_id,
+            )
+        )
+        if repo_ws is None:
+            return await self.scratch_file(access, thread_id, path)
+
+        try:
+            norm = validate_repo_path(path)
+        except RepoPathError as exc:
+            raise Unprocessable(str(exc)) from exc
+
+        content = _read_repo_file_view(
+            diff_text=repo_ws.diff_text or "",
+            path=norm,
+            checkout_root=(
+                self.runner.checkouts.path(access.project.workspace_id, access.project.id)
+                if self.runner.checkouts is not None
+                else None
+            ),
+        )
+        if content is None:
+            raise NotFound("Workspace file not found")
+        raw = content.encode("utf-8")
+        return ScratchFileRead(
+            path=norm,
+            content=content,
+            sha256=hashlib.sha256(raw).hexdigest(),
+            size_bytes=len(raw),
+        )
+
+
+def _extract_diff_section(diff_text: str, path: str) -> str | None:
+    marker = f"diff --git a/{path} b/{path}"
+    lines = diff_text.splitlines(keepends=True)
+    capturing = False
+    buf: list[str] = []
+    for line in lines:
+        if line.startswith("diff --git "):
+            if capturing:
+                break
+            if line.rstrip("\r\n") == marker:
+                capturing = True
+                buf.append(line)
+        elif capturing:
+            buf.append(line)
+    return "".join(buf) if buf else None
+
+
+def _reconstruct_added_from_diff(section: str) -> str:
+    out: list[str] = []
+    in_hunk = False
+    for line in section.splitlines(keepends=True):
+        if line.startswith("@@ "):
+            in_hunk = True
+            continue
+        if not in_hunk:
+            continue
+        if line.startswith("+"):
+            out.append(line[1:])
+        elif line.startswith(" "):
+            out.append(line[1:])
+    return "".join(out)
+
+
+def _read_repo_file_view(*, diff_text: str, path: str, checkout_root: Path | None) -> str | None:
+    section = _extract_diff_section(diff_text, path)
+    if section is not None:
+        if "\ndeleted file mode " in section:
+            return None
+        if "\nnew file mode " in section:
+            return _reconstruct_added_from_diff(section)
+
+    base_bytes: bytes | None = None
+    if checkout_root is not None and checkout_root.is_dir():
+        root_resolved = checkout_root.resolve()
+        candidate = checkout_root / path
+        probe = candidate
+        while True:
+            if probe.is_symlink() and not probe.resolve().is_relative_to(root_resolved):
+                return None
+            if probe == checkout_root or probe.parent == probe:
+                break
+            probe = probe.parent
+        resolved = candidate.resolve(strict=False)
+        if resolved.is_relative_to(root_resolved) and candidate.is_file():
+            base_bytes = candidate.read_bytes()
+
+    if section is None:
+        return base_bytes.decode("utf-8", errors="replace") if base_bytes is not None else None
+    if base_bytes is None:
+        return None
+    with tempfile.TemporaryDirectory(prefix="dotrix-ws-view-") as tmp:
+        tmp_root = Path(tmp)
+        target = tmp_root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(base_bytes)
+        applied = subprocess.run(
+            ["git", "-c", "core.hooksPath=/dev/null", "apply", "--whitespace=nowarn", "-"],
+            input=section.encode("utf-8"),
+            cwd=tmp_root,
+            capture_output=True,
+            check=False,
+        )
+        if applied.returncode == 0 and target.is_file():
+            return target.read_text(encoding="utf-8", errors="replace")
+    return base_bytes.decode("utf-8", errors="replace")
+
 
 def compact_thread_summary(
     runs: list[AgentRun], *, instructions: str | None = None, switched_model: str | None = None
@@ -1235,6 +1454,10 @@ def read_run(member: Membership, run: AgentRun) -> AgentRunRead:
                     and {"input_tokens", "output_tokens"} <= reported)
         read = read.model_copy(update={**missing, "model_calls": run.model_calls if meter is not None else None,
                                        "usage_complete": complete})
+    elif run.chat_runtime is ChatRuntime.FX_ACP:
+        reported = set((run.usage or {}).get("fx_usage_fields", []))
+        complete = {"input_tokens", "output_tokens"} <= reported and (run.model_calls or 0) > 0
+        read = read.model_copy(update={"usage_complete": complete})
     if not can(member, Permission.VIEW_USAGE):
         return read.model_copy(
             update={

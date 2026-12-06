@@ -452,7 +452,7 @@ class DockerCloudSandbox:
             "labels": {"dotrix-run": str(run_id)},
             # Entries in the network policy's format (network.py): a non-default port goes as `host:port`, which
             # hasn't been checked against Docker's real API (a form it doesn't take allows nothing more).
-            "networkPolicies": [{"mode": "denyAll", "allowNetworks": [tool.api_host, *[h for h in allow if h != tool.api_host]]}],
+            "networkPolicies": [{"mode": "denyAll", "allowNetworks": [h for h in (tool.api_host, *[h for h in allow if h != tool.api_host]) if h]}],
             "startupExecution": {"rawImage": {"start": {"argv": ["sleep", "infinity"]}}},
             "features": features,
         }
@@ -521,8 +521,8 @@ class DockerCloudSandbox:
         allow = list(allow)
         if secrets and not self.inject:
             raise SandboxError("Host secrets need Docker's secret injection (DOTRIX_DOCKER_CLOUD_KEY_INJECTION)")
-        stored = await self._secret(run_id, tool, model_key) if self.inject else None
-        if stored is None and [h for h in allow if h != tool.api_host]:
+        stored = await self._secret(run_id, tool, model_key) if (self.inject and model_key and tool.api_host) else None
+        if model_key and stored is None and [h for h in allow if h != tool.api_host]:
             # Another reachable host would be somewhere the key could be sent: never with the key inside.
             raise SandboxError("The model key couldn't be kept out of the sandbox, so it can't reach the extra "
                                "hosts in the project's network policy; remove them, or try again")

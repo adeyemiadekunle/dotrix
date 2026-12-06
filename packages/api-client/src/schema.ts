@@ -2861,6 +2861,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Workspace
+         * @description Inspect the viewer's private repo or scratch workspace (diff, files, terminal, self-review) without allocating.
+         */
+        get: operations["get_thread_workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Workspace File
+         * @description Read one file from the viewer's private repo or scratch workspace without allocating.
+         */
+        get: operations["get_thread_workspace_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/approvals": {
         parameters: {
             query?: never;
@@ -5393,6 +5433,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Workspace Command
+         * @description Claim the oldest queued repository workspace command for this registered runner.
+         */
+        post: operations["claim_workspace_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heartbeat Workspace Command
+         * @description Renew a running repository command lease and signal cancellation if stopped.
+         */
+        post: operations["heartbeat_workspace_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Workspace Command Result
+         * @description Report completion, failure, or cancellation of a held repository workspace command.
+         */
+        post: operations["report_workspace_command_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/coding/network": {
         parameters: {
             query?: never;
@@ -6922,7 +7022,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "scratch_file" | "scratch_patch" | "document" | "issue" | "graph_link" | "plan";
+            kind: "scratch_file" | "scratch_patch" | "repo_file" | "command_output" | "document" | "issue" | "graph_link" | "plan";
             /** Path */
             path?: string | null;
             /** Sha256 */
@@ -13006,6 +13106,33 @@ export interface components {
              */
             instructions?: string | null;
         };
+        /** ThreadPrivateReviewRead */
+        ThreadPrivateReviewRead: {
+            /** Summary */
+            summary: string;
+            /**
+             * Verdict
+             * @default incomplete
+             * @enum {string}
+             */
+            verdict: "ready" | "needs_changes" | "incomplete";
+            /**
+             * Independent
+             * @default false
+             */
+            independent: boolean;
+            /**
+             * Reviewer Note
+             * @default Private assistant self-review (not an independent review)
+             */
+            reviewer_note: string;
+            /** Findings */
+            findings?: components["schemas"]["ThreadReviewFindingRead"][];
+            /** Checks */
+            checks?: components["schemas"]["ThreadReviewCheckRead"][];
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** ThreadRead */
         ThreadRead: {
             /**
@@ -13020,6 +13147,119 @@ export interface components {
         ThreadRename: {
             /** Title */
             title: string;
+        };
+        /** ThreadReviewCheckRead */
+        ThreadReviewCheckRead: {
+            /** Command */
+            command: string;
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Status
+             * @default unrun
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "unrun";
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /** ThreadReviewFindingRead */
+        ThreadReviewFindingRead: {
+            /**
+             * Severity
+             * @default medium
+             * @enum {string}
+             */
+            severity: "high" | "medium" | "low";
+            /** File */
+            file?: string | null;
+            /** Line */
+            line?: number | null;
+            /** Title */
+            title: string;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+        };
+        /** ThreadTerminalEntryRead */
+        ThreadTerminalEntryRead: {
+            /** Command Id */
+            command_id: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Command */
+            command: string;
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Stdout
+             * @default
+             */
+            stdout: string;
+            /**
+             * Stderr
+             * @default
+             */
+            stderr: string;
+            /**
+             * Timed Out
+             * @default false
+             */
+            timed_out: boolean;
+            /**
+             * Cancelled
+             * @default false
+             */
+            cancelled: boolean;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+        };
+        /** ThreadWorkspaceRead */
+        ThreadWorkspaceRead: {
+            /** Allocated */
+            allocated: boolean;
+            /**
+             * Kind
+             * @default none
+             * @enum {string}
+             */
+            kind: "none" | "scratch" | "repo";
+            /** Location */
+            location?: ("cloud" | "local") | null;
+            /** Runner Name */
+            runner_name?: string | null;
+            /** Repo Full Name */
+            repo_full_name?: string | null;
+            /** Base Branch */
+            base_branch?: string | null;
+            /** Base Sha */
+            base_sha?: string | null;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Diff
+             * @default
+             */
+            diff: string;
+            /** Files */
+            files?: components["schemas"]["ScratchDiffFileRead"][];
+            /** Tree */
+            tree?: components["schemas"]["ScratchTreeEntry"][];
+            /** Terminal */
+            terminal?: components["schemas"]["ThreadTerminalEntryRead"][];
+            review?: components["schemas"]["ThreadPrivateReviewRead"] | null;
         };
         /** TokenPair */
         TokenPair: {
@@ -13535,6 +13775,88 @@ export interface components {
              * @description Who instructed the run
              */
             requested_by_id: string | null;
+        };
+        /**
+         * WorkspaceCommandClaim
+         * @description One bounded workspace command leased by a `dotrix runner`.
+         */
+        WorkspaceCommandClaim: {
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Thread Workspace Id
+             * Format: uuid
+             */
+            thread_workspace_id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Lease Token */
+            lease_token: number;
+            /** Lease Seconds */
+            lease_seconds: number;
+            /** Repo Full Name */
+            repo_full_name: string;
+            /** Base Branch */
+            base_branch: string;
+            /** Base Sha */
+            base_sha?: string | null;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "list" | "read" | "patch" | "diff" | "exec";
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        /** WorkspaceCommandClaimed */
+        WorkspaceCommandClaimed: {
+            command?: components["schemas"]["WorkspaceCommandClaim"] | null;
+        };
+        /** WorkspaceCommandHeartbeat */
+        WorkspaceCommandHeartbeat: {
+            /** Lease Token */
+            lease_token: number;
+            /** Base Sha */
+            base_sha?: string | null;
+        };
+        /** WorkspaceCommandHeartbeatRead */
+        WorkspaceCommandHeartbeatRead: {
+            /**
+             * Stop
+             * @default false
+             */
+            stop: boolean;
+        };
+        /** WorkspaceCommandResult */
+        WorkspaceCommandResult: {
+            /** Lease Token */
+            lease_token: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "completed" | "failed" | "cancelled";
+            /** Base Sha */
+            base_sha?: string | null;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: string | null;
         };
         /** WorkspaceConversation */
         WorkspaceConversation: {
@@ -22422,6 +22744,128 @@ export interface operations {
             };
         };
     };
+    get_thread_workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadWorkspaceRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_workspace_file: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchFileRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_pending_approvals: {
         parameters: {
             query?: never;
@@ -30967,6 +31411,209 @@ export interface operations {
                 };
             };
             /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    claim_workspace_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCommandClaimed"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    heartbeat_workspace_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                command_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCommandHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCommandHeartbeatRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    report_workspace_command_result: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                command_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCommandResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;

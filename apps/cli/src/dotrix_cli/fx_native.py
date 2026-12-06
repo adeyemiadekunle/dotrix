@@ -759,3 +759,83 @@ async def launch(profile: Path, binary: str, root: Path, browser: dict | None, *
     finally:
         if research is not None:
             await research.aclose()
+
+
+def build_command_sandbox_argv(root: Path, command: str, temp_dir: Path) -> list[str]:
+    """Return an OS-sandboxed command argv for one bounded ACP repo command (no unconfined fallback)."""
+    resolved_root = root.resolve()
+    resolved_temp = temp_dir.resolve()
+    if sys.platform == "linux":
+        bwrap = _linux_bwrap()
+        if bwrap is None:
+            raise RuntimeError("Sandboxed local command execution requires Linux Bubblewrap (`bwrap`)")
+        certs = [arg for name in CERT_DIRS if Path(name).exists() for arg in ("--ro-bind", name, name)]
+        return [
+            bwrap,
+            *filesystem_args(),
+            *certs,
+            "--bind",
+            str(resolved_root),
+            str(resolved_root),
+            "--bind",
+            str(resolved_temp),
+            str(resolved_temp),
+            "--remount-ro",
+            "/",
+            "--chdir",
+            str(resolved_root),
+            "--",
+            "/bin/sh",
+            "-c",
+            command,
+        ]
+    if sys.platform == "darwin":
+        if not _macos_available():
+            raise RuntimeError("Sandboxed local command execution requires macOS Seatbelt (`sandbox-exec`)")
+        home_dir = Path.home().resolve()
+        system_read_roots = [
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/Library",
+            "/System",
+            "/private/var/db",
+            "/private/etc",
+            "/etc",
+            "/private/preboot",
+            "/dev",
+            "/opt/homebrew",
+            "/usr/local",
+        ]
+        extra_read_roots = list(
+            dict.fromkeys(
+                [
+                    str(Path(sys.base_prefix).resolve()),
+                    str(Path(sys.prefix).resolve()),
+                    str(Path(sys.executable).resolve().parent),
+                ]
+            )
+        )
+        lines = [
+            "(version 1)",
+            "(deny default)",
+            "(allow process-exec process-fork signal sysctl-read mach-lookup)",
+            "(allow file-read-metadata file-map-executable)",
+            '(allow file-read* (literal "/"))',
+        ]
+        for entry in system_read_roots:
+            lines.append(f"(allow file-read* (subpath {_sbpl_quote(entry)}))")
+        lines.append(f"(deny file-read* (subpath {_sbpl_quote(home_dir)}))")
+        for entry in extra_read_roots:
+            lines.append(f"(allow file-read* (subpath {_sbpl_quote(entry)}))")
+        parent_git = _parent_git_dir(resolved_root)
+        if parent_git is not None:
+            lines.append(f"(deny file-read* (subpath {_sbpl_quote(parent_git)}))")
+        for rw in (resolved_root, resolved_temp):
+            q = _sbpl_quote(rw)
+            lines.append(f"(allow file-read* (subpath {q}))")
+            lines.append(f"(allow file-write* (subpath {q}))")
+        lines.append('(allow file-write* (literal "/dev/null") (literal "/dev/tty") (literal "/dev/dtracehelper"))')
+        profile = "\n".join(lines) + "\n"
+        return ["/usr/bin/sandbox-exec", "-p", profile, "/bin/sh", "-c", command]
+    raise RuntimeError("Sandboxed local command execution is unavailable on this host (no unconfined fallback)")

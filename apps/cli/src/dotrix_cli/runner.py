@@ -32,6 +32,12 @@ from urllib.parse import urlsplit
 
 from dotrix_engine.coding_helpers import AT_ONCE as HELPERS_AT_ONCE
 from dotrix_engine.coding_helpers import helper_share
+from dotrix_engine.repo_workspace import (
+    RepoWorkspaceCommand,
+    RepoWorkspaceResult,
+    execute_repo_command_in_dir,
+    run_bounded_command,
+)
 
 from . import network_allow
 from .platform import PlatformError
@@ -470,10 +476,12 @@ class LocalRunner:
     isolation: str = "auto"  # "auto" or "none" (fx runs in its native OS sandbox)
     # How many turns `serve` codes at once: each session has its own worktree, so they never share files.
     parallel: int = 1
+    command_exec_runner: Any = None
     _turns: set[asyncio.Task] = field(default_factory=set, init=False, repr=False)
     # Each session's latest turn: its next waits for it, cleanup included (its worktree's marker goes last).
     _by_session: dict[str, asyncio.Task] = field(default_factory=dict, init=False, repr=False)
     _coding_in: set[Path] = field(default_factory=set, init=False, repr=False)  # the turns' worktrees, never cleaned
+    _acp_locks: dict[str, asyncio.Lock] = field(default_factory=dict, init=False, repr=False)
     # The checkout's own git work (fetching, adding and removing worktrees) is one at a time: they share its refs.
     _repo_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
     # Helpers the turns in progress may have working at once, together (`coding_helpers.RUNNER_AT_ONCE`): every
@@ -528,12 +536,31 @@ class LocalRunner:
         claimed = await self.api.post(f"{self.base}/{self.runner_id}/claim?managed_worktrees=true")
         return claimed.get("run") or None
 
+    async def claim_command(self) -> dict[str, Any] | None:
+        """Claim the next queued ACP repository workspace command for this runner, or None."""
+        if self.runner_id is None:
+            await self.register()
+        claimed = await self.api.post(f"{self.base}/{self.runner_id}/commands/claim")
+        return claimed.get("command") or None
+
     async def once(self) -> bool:
         """Claim one turn and code it; False when none waits."""
         run = await self.claim()
-        if run is None:
+        if run is not None:
+            await self.code(run)
+            return True
+        cmd = await self.claim_command()
+        if cmd is not None:
+            await self.work_command(cmd)
+            return True
+        return False
+
+    async def once_command(self) -> bool:
+        """Claim one queued ACP repository workspace command and execute it; False when none waits."""
+        cmd = await self.claim_command()
+        if cmd is None:
             return False
-        await self.code(run)
+        await self.work_command(cmd)
         return True
 
     async def _code_after(self, before: asyncio.Task | None, run: dict[str, Any]) -> None:
@@ -682,7 +709,173 @@ class LocalRunner:
                     self._by_session[session] = task
                 task.add_done_callback(self._ended)
                 continue  # another may be waiting
+            try:
+                cmd = await self.claim_command()
+            except LeaseLost:
+                continue
+            if cmd is not None:
+                ws_key = f"acp:{cmd.get('thread_workspace_id') or cmd['command_id']}"
+                before = self._by_session.get(ws_key)
+                task = asyncio.create_task(self._command_after(before, cmd))
+                self._turns.add(task)
+                self._by_session[ws_key] = task
+                task.add_done_callback(self._ended)
+                continue
             await self._wait(stop, poll_seconds, for_turn=False)
+
+    async def _command_after(self, before: asyncio.Task | None, cmd: dict[str, Any]) -> None:
+        if before is not None and not before.done():
+            await asyncio.wait({before})
+        await self.work_command(cmd)
+
+    async def _command_worktree(self, cmd: dict[str, Any]) -> tuple[Path, str]:
+        tree = self.worktrees / ".acp" / str(cmd["project_id"]) / str(cmd["thread_workspace_id"])
+        tree.parent.mkdir(parents=True, exist_ok=True)
+        async with self._repo_lock:
+            if not tree.exists():
+                base_branch = str(cmd.get("base_branch") or "main")
+                target_sha = str(cmd.get("base_sha") or "").strip()
+                if not target_sha:
+                    try:
+                        await git(self.repo, "fetch", "-q", "--no-tags", self.remote, f"refs/heads/{base_branch}")
+                        target_sha = (await git(self.repo, "rev-parse", "FETCH_HEAD")).strip()
+                    except RuntimeError as exc:
+                        raise RuntimeError(f"Could not fetch {self.remote}/{base_branch}: {exc}") from exc
+                await git(self.repo, "-c", f"core.hooksPath={os.devnull}", "worktree", "add", "-q", "--detach", str(tree), target_sha)
+            else:
+                await require_worktree_owner(self.repo, tree)
+            head_sha = (await git(tree, "rev-parse", "HEAD")).strip()
+        return tree, head_sha
+
+    async def _sandboxed_exec_runner(
+        self,
+        argv: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+        timeout: float,
+        cancel: asyncio.Event | None = None,
+    ):
+        from .fx_native import build_command_sandbox_argv
+
+        command_str = argv[-1]
+        with tempfile.TemporaryDirectory(prefix="dotrix-local-cmd-") as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            sb_argv = build_command_sandbox_argv(cwd, command_str, tmp_path)
+            sb_env = {**env, "HOME": tmp_dir, "TMPDIR": tmp_dir}
+            return await run_bounded_command(
+                sb_argv,
+                cwd=cwd,
+                env=sb_env,
+                timeout=timeout,
+                cancel=cancel,
+            )
+
+    async def work_command(self, cmd: dict[str, Any]) -> None:
+        """Execute one leased ACP workspace command in an isolated `.acp` worktree (no second LLM)."""
+        cmd_id = str(cmd["command_id"])
+        token = int(cmd["lease_token"])
+        path = f"{self.base}/{self.runner_id}/commands/{cmd_id}"
+
+        async def post_result(outcome: str, *, base_sha: str | None = None, result: RepoWorkspaceResult | None = None, error: str | None = None) -> None:
+            try:
+                await self.api.post(
+                    f"{path}/result",
+                    {
+                        "lease_token": token,
+                        "outcome": outcome,
+                        "base_sha": base_sha,
+                        "result": result.to_dict() if result is not None else None,
+                        "error": error[:2000] if error else None,
+                    },
+                )
+            except Exception as exc:
+                if _lost(exc):
+                    raise LeaseLost() from exc
+                raise
+
+        if cmd["project_id"] != self.project_id:
+            await post_result("failed", error="Claimed by a runner for another project's checkout")
+            return
+
+        ws_lock = self._acp_locks.setdefault(str(cmd["thread_workspace_id"]), asyncio.Lock())
+        async with ws_lock:
+            try:
+                tree, head_sha = await self._command_worktree(cmd)
+            except RuntimeError as exc:
+                await post_result("failed", error=str(exc))
+                return
+
+            self._coding_in.add(tree)
+            cancel = asyncio.Event()
+            beat_every = self.beat_seconds if self.beat_seconds is not None else max(2.0, float(cmd.get("lease_seconds", 90)) / 3)
+            exec_done = asyncio.Event()
+
+            async def heartbeat_loop() -> None:
+                while not exec_done.is_set() and not cancel.is_set():
+                    try:
+                        await asyncio.wait_for(exec_done.wait(), timeout=beat_every)
+                        return
+                    except TimeoutError:
+                        pass
+                    try:
+                        answer = await self.api.post(
+                            f"{path}/heartbeat",
+                            {"lease_token": token, "base_sha": head_sha},
+                        )
+                        if answer.get("stop"):
+                            cancel.set()
+                            return
+                    except Exception as exc:
+                        if _lost(exc):
+                            cancel.set()
+                            return
+
+            hb_task = asyncio.create_task(heartbeat_loop())
+            try:
+                payload = dict(cmd.get("payload") or {})
+                timeout_seconds = int(payload.get("timeout_seconds") or 120)
+                workspace_cmd = RepoWorkspaceCommand(
+                    command_id=cmd_id,
+                    op=cmd["op"],
+                    payload=payload,
+                )
+                exec_hook = self.command_exec_runner or self._sandboxed_exec_runner
+                res = await execute_repo_command_in_dir(
+                    tree,
+                    workspace_cmd,
+                    timeout_seconds=timeout_seconds,
+                    cancel=cancel,
+                    exec_runner=exec_hook,
+                )
+                if res.ok and cmd["op"] in ("patch", "exec"):
+                    listed = await execute_repo_command_in_dir(
+                        tree,
+                        RepoWorkspaceCommand(command_id=f"{cmd_id}:list", op="list", payload={}),
+                    )
+                    if listed.ok:
+                        res = RepoWorkspaceResult(
+                            ok=res.ok,
+                            exit_code=res.exit_code,
+                            stdout=res.stdout,
+                            stderr=res.stderr,
+                            diff=res.diff,
+                            files=res.files,
+                            data={**res.data, "tree": listed.data.get("files", [])},
+                            timed_out=res.timed_out,
+                            cancelled=res.cancelled,
+                            error=res.error,
+                        )
+                outcome = "cancelled" if res.cancelled else ("completed" if res.ok or cmd["op"] == "exec" else "failed")
+                await post_result(outcome, base_sha=head_sha, result=res, error=res.error)
+            except (asyncio.CancelledError, KeyboardInterrupt):
+                cancel.set()
+                raise
+            finally:
+                exec_done.set()
+                hb_task.cancel()
+                await asyncio.gather(hb_task, return_exceptions=True)
+                self._coding_in.discard(tree)
 
     async def work(self, run: dict[str, Any], turn: _Turn | None = None) -> None:
         turn = turn if turn is not None else _Turn()

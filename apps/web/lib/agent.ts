@@ -19,6 +19,7 @@ export type ArtifactRef = Schemas["ArtifactRef"];
 export type ScratchTree = Schemas["ScratchTreeRead"];
 export type ScratchFile = Schemas["ScratchFileRead"];
 export type ScratchDiff = Schemas["ScratchDiffRead"];
+export type ThreadWorkspace = Schemas["ThreadWorkspaceRead"];
 
 export type AgentId = NonNullable<Schemas["RunCreate"]["agent"]>;
 export type WorkMode = NonNullable<Schemas["RunCreate"]["work_mode"]>;
@@ -114,6 +115,8 @@ const agentKeys = {
   recent: (s: Scope) => ["agent", s.projectId, "recent"] as const,
   scratchProject: (s: Scope) => ["scratch", s.workspaceId, s.projectId] as const,
   scratch: (s: Scope, threadId: string) => ["scratch", s.workspaceId, s.projectId, threadId] as const,
+  workspaceProject: (s: Scope) => ["workspace", s.workspaceId, s.projectId] as const,
+  workspace: (s: Scope, threadId: string) => ["workspace", s.workspaceId, s.projectId, threadId] as const,
   workspaceApprovals: (workspaceId: string) => ["approvals", workspaceId] as const,
 };
 
@@ -197,6 +200,7 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
       if (!scope) return;
       await queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
       await queryClient.invalidateQueries({ queryKey: agentKeys.scratchProject(scope) });
+      await queryClient.invalidateQueries({ queryKey: agentKeys.workspaceProject(scope) });
       await queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
@@ -481,5 +485,33 @@ export function useScratchDiff(scope: Scope | undefined, threadId: string | null
         }),
       ),
     enabled: Boolean(scope && threadId) && enabled,
+  });
+}
+
+/** Private repo or scratch workspace snapshot for a project thread (diff, files, terminal, self-review). */
+export function useThreadWorkspace(scope: Scope | undefined, threadId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId ? agentKeys.workspace(scope, threadId) : ["workspace", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+  });
+}
+
+/** Read one file from the private repo or scratch workspace of a project thread. */
+export function useThreadWorkspaceFile(scope: Scope | undefined, threadId: string | null, filePath: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId && filePath ? [...agentKeys.workspace(scope, threadId), "file", filePath] : ["workspace", "file", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace/file", {
+          params: { path: { ...path(scope!), thread_id: threadId! }, query: { path: filePath! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId && filePath) && enabled,
   });
 }

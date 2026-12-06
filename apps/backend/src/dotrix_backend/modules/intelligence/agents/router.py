@@ -50,6 +50,7 @@ from .schemas import (
     ThreadCompactRequest,
     ThreadRead,
     ThreadRename,
+    ThreadWorkspaceRead,
     TriageRequest,
     WorkspaceAgentUsage,
     WorkspaceApprovalRead,
@@ -298,6 +299,28 @@ async def get_thread_scratch_diff(
     """Inspect unified diff of the viewer's private repo-less scratch workspace without allocating one."""
     response.headers["Cache-Control"] = "private, no-store"
     return await agents.scratch_diff(access, thread_id)
+
+
+@router.get("/threads/{thread_id}/workspace", responses=errors(404))
+async def get_thread_workspace(
+    thread_id: uuid.UUID, access: Chatter, agents: Agents, response: Response
+) -> ThreadWorkspaceRead:
+    """Inspect the viewer's private repo or scratch workspace (diff, files, terminal, self-review) without allocating."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await agents.thread_workspace(access, thread_id)
+
+
+@router.get("/threads/{thread_id}/workspace/file", responses=errors(404, 422))
+async def get_thread_workspace_file(
+    thread_id: uuid.UUID,
+    access: Chatter,
+    agents: Agents,
+    response: Response,
+    path: str = Query(min_length=1, max_length=240),
+) -> ScratchFileRead:
+    """Read one file from the viewer's private repo or scratch workspace without allocating."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await agents.thread_workspace_file(access, thread_id, path)
 
 
 @router.get("/approvals")
