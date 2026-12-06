@@ -1084,7 +1084,7 @@ export function ConversationView({
                   approval={projectId ? approval : undefined}
                   setApproval={projectId ? setApproval : undefined}
                   environmentPicker={
-                    !oneAgentMode && scope && codingLocation ? (
+                    scope && codingLocation ? (
                       <ChatEnvironmentPicker
                         scope={scope}
                         value={codingLocation}

@@ -59,6 +59,10 @@ from .schemas import (
     SandboxNetworkUpdate,
     SharedCodingOutcomeRead,
     StandaloneCodingCreate,
+    WorkspaceCommandClaimed,
+    WorkspaceCommandHeartbeat,
+    WorkspaceCommandHeartbeatRead,
+    WorkspaceCommandResult,
 )
 from .secrets import (
     CodingSecretRead,
@@ -457,6 +461,45 @@ async def report_coding_result(
     Changes are checked (no `.dotrix/`, no CI configuration); in Manual they wait for a person to
     accept them, otherwise they're pushed by the platform. 409 `lease_lost` when no longer held."""
     await runners.result(member, runner_id, coding_run_id, data)
+
+
+@workspace_router.post("/runners/{runner_id}/commands/claim", responses=errors(403, 404))
+async def claim_workspace_command(
+    runner_id: uuid.UUID, member: Instructor, runners: Runners,
+) -> WorkspaceCommandClaimed:
+    """Claim the oldest queued repository workspace command for this registered runner."""
+    return await runners.claim_command(member, runner_id)
+
+
+@workspace_router.post(
+    "/runners/{runner_id}/commands/{command_id}/heartbeat",
+    responses=errors(403, 404, 409),
+)
+async def heartbeat_workspace_command(
+    runner_id: uuid.UUID,
+    command_id: uuid.UUID,
+    data: WorkspaceCommandHeartbeat,
+    member: Instructor,
+    runners: Runners,
+) -> WorkspaceCommandHeartbeatRead:
+    """Renew a running repository command lease and signal cancellation if stopped."""
+    return await runners.command_heartbeat(member, runner_id, command_id, data)
+
+
+@workspace_router.post(
+    "/runners/{runner_id}/commands/{command_id}/result",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses=errors(403, 404, 409),
+)
+async def report_workspace_command_result(
+    runner_id: uuid.UUID,
+    command_id: uuid.UUID,
+    data: WorkspaceCommandResult,
+    member: Instructor,
+    runners: Runners,
+) -> None:
+    """Report completion, failure, or cancellation of a held repository workspace command."""
+    await runners.command_result(member, runner_id, command_id, data)
 
 
 # -- Network policy: the hosts Kai's sandboxes may reach besides the model API (network.py) --
