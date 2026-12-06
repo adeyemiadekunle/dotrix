@@ -62,8 +62,16 @@ class RunRecorder:
 
     def __init__(self, session_factory: SessionFactory, workspace_id: uuid.UUID, run_id: uuid.UUID, attempt: int) -> None:
         self.session_factory, self.workspace_id, self.run_id, self.attempt = session_factory, workspace_id, run_id, attempt
+        self._write_lock = asyncio.Lock()
 
     async def write(self, kind: RunEventKind, data: dict[str, Any], *, tool: bool = False) -> int | None:
+        # One turn can report several parallel reads at once. Allocate their sequence
+        # numbers and commit one at a time so they don't exhaust the conflict retries.
+        # This orders recording, not the read operations themselves.
+        async with self._write_lock:
+            return await self._write(kind, data, tool=tool)
+
+    async def _write(self, kind: RunEventKind, data: dict[str, Any], *, tool: bool = False) -> int | None:
         for _ in range(3):  # a concurrent writer (a fenced-off attempt) may take the same seq
             try:
                 async with self.session_factory() as session:
@@ -82,6 +90,7 @@ class RunRecorder:
             except Exception:
                 logger.warning("agent run %s: couldn't record a %s event", self.run_id, kind, exc_info=True)
                 return None
+        logger.warning("agent run %s: couldn't allocate a sequence for a %s event", self.run_id, kind)
         return None
 
     async def prune(self) -> None:
