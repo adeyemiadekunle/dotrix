@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Changed
+- Give Project Chat a compact composer, a dedicated area for pending decisions and queued prompts, and a transcript that follows only while you are at the latest message.
 - Give project Chat the Code transcript layout and a per-turn FX model picker. Old project conversation links now open at the canonical Chat URL.
 - Make one Nova conversation the home for each project viewer. Move new work out of standalone Chat and Code and keep older links readable.
 - Added an operator switch to pause new Nova-to-Kai handoffs without disabling direct Code or existing runs.

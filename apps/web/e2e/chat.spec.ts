@@ -116,7 +116,9 @@ test("the agents answer, and a change waits for approval before it happens", asy
   await page.getByLabel("Message", { exact: true }).fill("Create issue: Add dark mode");
   await page.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.getByText("1 change waits for your approval")).toBeVisible();
-  const change = page.locator(".change", { hasText: "Create issue" });
+  const dock = page.getByRole("region", { name: "Pending decisions" });
+  const change = dock.locator(".change", { hasText: "Create issue" });
+  await expect(box).toBeInViewport();
   await expect(change.getByText("Waiting for your decision")).toBeVisible();
   const projectChat = page.url();
   await page.goto(`/w/${slugOf(page)}`);
@@ -348,7 +350,7 @@ test("active project chat can queue, cancel, and steer without losing a failed d
     await box.press("Enter");
     await expect(box).toHaveText("");
     await expect(delivery).toHaveCount(0);
-    await expect(page.getByText("Compare the alternatives afterward")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Queued and steering" }).getByText("Compare the alternatives afterward")).toBeVisible();
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByText("Compare the alternatives afterward")).toBeHidden();
     await box.fill("Only consider self-hosted options");

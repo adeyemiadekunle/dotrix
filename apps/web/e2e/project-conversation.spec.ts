@@ -139,6 +139,70 @@ test("Project Chat stays in one place, with private history you can resume", asy
   expect(compact.status()).toBe(409);
 });
 
+test("the compact composer grows with a draft and fits a phone and the work panel", async ({ page }, testInfo) => {
+  const { workspace, key } = await signUpWithProject(page, "Composer project", "COM");
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  const form = page.locator(".project-code-composer");
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  const options = page.getByRole("button", { name: "Chat options", exact: true });
+  const send = form.getByRole("button", { name: "Send", exact: true });
+  await expect(message).toBeVisible();
+  const idle = (await form.boundingBox())!;
+  const editor = (await message.boundingBox())!;
+  const plus = (await options.boundingBox())!;
+  expect(editor.x).toBeGreaterThan(plus.x + plus.width);
+  expect(Math.abs(editor.y + editor.height / 2 - plus.y - plus.height / 2)).toBeLessThan(6);
+  await options.click();
+  await expect(page.getByRole("button", { name: "Plan", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await message.fill("Compare both options.\nInclude the release impact.\nList what remains open.");
+  await expect.poll(async () => (await form.boundingBox())!.height).toBeGreaterThan(idle.height + 35);
+  await expect(send).toBeEnabled();
+  await message.fill("");
+  await expect.poll(async () => (await form.boundingBox())!.height).toBe(idle.height);
+  await page.screenshot({ path: testInfo.outputPath("composer-desktop.png"), animations: "disabled" });
+
+  await page.setViewportSize({ width: 390, height: 740 });
+  await expect(message).toBeInViewport();
+  await expect(options).toBeInViewport();
+  await expect(send).toBeInViewport();
+  await expect.poll(() => form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await message.fill("Read the launch notes first.\nThen summarize the tradeoffs.");
+  await expect(send).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath("composer-phone.png"), animations: "disabled" });
+
+  await page.setViewportSize({ width: 1179, height: 812 });
+  await page.getByRole("button", { name: "Show work panel" }).click();
+  await expect(page.getByRole("complementary", { name: "Session panes" })).toBeVisible();
+  await expect(message).toBeInViewport();
+  await expect(send).toBeInViewport();
+  await expect.poll(() => form.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({ path: testInfo.outputPath("composer-work-panel.png"), animations: "disabled" });
+});
+
+test("new replies preserve history reading until you jump to latest", async ({ page }) => {
+  const { workspace, key } = await signUpWithProject(page, "Long conversation", "LNG");
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  const message = page.getByRole("textbox", { name: "Message", exact: true });
+  await message.fill(Array.from({ length: 24 }, (_, index) => `Note ${index + 1}.`).join("\n\n"));
+  await message.press("Enter");
+  const reply = page.locator('[data-sender="assistant"]');
+  await expect(reply.getByText("Note 24.", { exact: true })).toBeInViewport();
+  const viewport = page.locator('.project-code-chat [data-slot="chat-scroller"] > div').first();
+  await viewport.evaluate((el) => el.scrollTo({ top: 0 }));
+  const jump = page.getByRole("button", { name: "Jump to latest", exact: true });
+  await expect(jump).toBeVisible();
+
+  await message.fill("Summarize the launch.");
+  await message.press("Enter");
+  const latest = reply.getByText("Test model reply: Summarize the launch.", { exact: true });
+  await expect(latest).toBeAttached();
+  await expect(latest).not.toBeInViewport();
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect(latest).toBeInViewport();
+});
+
 test("concurrent first messages share one project home", async ({ page }) => {
   const { workspace, project } = await signUpWithProject(page, "Concurrent project", "CON");
   const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
