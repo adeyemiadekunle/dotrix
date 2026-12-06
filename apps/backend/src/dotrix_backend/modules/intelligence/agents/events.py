@@ -69,7 +69,9 @@ class RunRecorder:
                 async with self.session_factory() as session:
                     query = select(AgentRun).where(
                         AgentRun.workspace_id == self.workspace_id, AgentRun.id == self.run_id)
-                    run = await session.scalar(query.with_for_update() if tool else query)
+                    # Fence tool writes against lease updates without conflicting with the
+                    # foreign-key key-share locks taken by concurrent event inserts.
+                    run = await session.scalar(query.with_for_update(key_share=True) if tool else query)
                     if run is None or (tool and run.lease_token != self.attempt):
                         return None
                     seq = await add_event(session, run, kind, data, attempt=self.attempt)

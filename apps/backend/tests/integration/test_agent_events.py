@@ -7,7 +7,7 @@ from contextlib import aclosing
 from datetime import UTC, datetime
 
 from httpx import AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from dotrix_backend.modules.intelligence.agents.events import (
     RecordingStream,
@@ -132,6 +132,26 @@ async def test_tool_events_follow_live_and_replay_after_losing_the_stream(
         kind, payload = await anext(follower)
         assert kind == "tool" and json.loads(payload) == completed
     assert (await db_client.get(f"{base}/agent/runs/{run_id}/events?trace_only=true", headers=bob.headers)).status_code == 404
+
+
+async def test_tool_event_can_be_recorded_while_another_event_holds_the_run_key(
+    db_client: AsyncClient, signup, create_team, add_member, agent_script,
+) -> None:
+    ada, _, team, base = await _project(db_client, signup, create_team, add_member)
+    agent_script.say("Hello.")
+    run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={"message": "Hi"})).json()
+    run_id = uuid.UUID(run["id"])
+    factory = _factory(db_client)
+    async with factory() as other:
+        # The same parent-row lock PostgreSQL takes to check an event's run foreign key.
+        query = select(AgentRun).where(AgentRun.id == run_id).with_for_update(read=True, key_share=True)
+        bound = (await other.execute(query)).scalar_one()
+        recorder = RunRecorder(factory, uuid.UUID(team["id"]), run_id, bound.lease_token)
+        seq = await asyncio.wait_for(recorder.write(
+            RunEventKind.ACTIVITY, {"tool_call_id": "read-call", "label": "Read project document", "status": "completed"},
+            tool=True,
+        ), timeout=3)
+        assert seq is not None
 
 
 async def test_nova_s_thinking_is_kept_apart_from_its_reply(
