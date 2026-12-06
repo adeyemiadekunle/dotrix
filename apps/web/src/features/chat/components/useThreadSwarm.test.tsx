@@ -37,7 +37,13 @@ it.each([null, { status: "completed" }])("discovers a queued swarm when its firs
   }));
 
   try {
-    await act(async () => root.render(<QueryClientProvider client={client}><SwarmStatus /></QueryClientProvider>));
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <SwarmStatus />
+        </QueryClientProvider>,
+      ),
+    );
     await act(async () => vi.advanceTimersByTimeAsync(10));
     expect(container.textContent).toBe(initialSwarm?.status ?? "none");
 
