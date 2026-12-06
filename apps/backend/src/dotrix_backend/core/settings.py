@@ -100,6 +100,13 @@ class Settings(DatabaseSettings):
     one_agent_fx_bin: str = "fx"
     one_agent_max_subagents: int = Field(default=5, ge=0, le=5)
 
+    # Multi-worker `/swarm` coordination on top of unified `fx acp` Project Chat.
+    swarm_enabled: bool | None = Field(
+        default=None, validation_alias=AliasChoices("DOTRIX_SWARM_ENABLED", "swarm_enabled")
+    )
+    swarm_max_active_workers: int = Field(default=5, ge=1, le=5)
+    swarm_max_wakeups: int = Field(default=30, ge=1, le=200)
+
     # Auth. The secret is required and never has a default.
     jwt_secret: SecretStr = Field(min_length=32)
     jwt_issuer: str = "dotrix"
@@ -401,6 +408,12 @@ class Settings(DatabaseSettings):
         if not self.one_agent_acp_enabled or not self.one_agent_subagents_enabled:
             return 0
         return max(0, min(5, int(self.one_agent_max_subagents)))
+
+    @property
+    def swarm_available(self) -> bool:
+        if not self.one_agent_acp_enabled:
+            return False
+        return self.env != "test" if self.swarm_enabled is None else self.swarm_enabled
 
     @property
     def workspace_storage_limit_mb(self) -> int:

@@ -52,6 +52,7 @@ BACKEND_SUBMODULE_DOMAINS: dict[str, str] = {
     "issues": "planning",
     "activity": "planning",
     "agents": "intelligence",
+    "swarm": "intelligence",
     "agent_definitions": "intelligence",
     "rules": "intelligence",
     "research": "intelligence",

@@ -17,6 +17,7 @@ from dotrix_backend.modules.intelligence.agents import models as _agents  # noqa
 from dotrix_backend.modules.intelligence.model_keys import models as _model_keys  # noqa: F401
 from dotrix_backend.modules.intelligence.research import models as _research  # noqa: F401
 from dotrix_backend.modules.intelligence.rules import models as _rules  # noqa: F401
+from dotrix_backend.modules.intelligence.swarm import models as _swarm  # noqa: F401
 from dotrix_backend.modules.knowledge import models as _knowledge  # noqa: F401
 from dotrix_backend.modules.knowledge.documents import models as _documents  # noqa: F401
 from dotrix_backend.modules.knowledge.graph import models as _graph  # noqa: F401

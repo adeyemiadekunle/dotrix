@@ -37,6 +37,7 @@ from dotrix_backend.modules.intelligence.agents.team_api import router as agent_
 from dotrix_backend.modules.intelligence.model_keys.router import me_router as my_models
 from dotrix_backend.modules.intelligence.model_keys.router import router as model_keys
 from dotrix_backend.modules.intelligence.rules.router import router as rules
+from dotrix_backend.modules.intelligence.swarm.router import router as swarm
 from dotrix_backend.modules.knowledge.documents.router import router as documents
 from dotrix_backend.modules.knowledge.graph.router import router as graph
 from dotrix_backend.modules.knowledge.repo_knowledge.router import router as repository_knowledge
@@ -76,6 +77,7 @@ for module_router in (
     my_agents,
     agents,
     conversations,
+    swarm,
     models,
     workspace_approvals,
     workspace_threads,

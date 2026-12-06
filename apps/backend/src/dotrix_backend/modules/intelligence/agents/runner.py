@@ -695,7 +695,10 @@ class AgentRunner:
                         if turn_coord_slot["coord"] is not None:
                             await turn_coord_slot["coord"].cancel_all(reason=reason)
 
-                if self.settings is not None and _effective_max_subagents(self.settings) > 0:
+                if self.settings is not None and (
+                    _effective_max_subagents(self.settings) > 0
+                    or bool(getattr(self.settings, "swarm_available", False))
+                ):
                     self._acp_coordinators[run_id] = _RunnerCoordinatorProxy()
                 try:
                     turn = await run_fx_acp_turn(

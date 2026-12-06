@@ -249,6 +249,13 @@ class AgentService:
         project, member = access.project, access.member
         interactive = mode is None and automation_id is None and kind is RunKind.CHAT
         one_agent_acp = _one_agent_acp_enabled(getattr(self.runner, "settings", None))
+        if interactive:
+            from ..swarm.board import is_swarm_trigger
+
+            if is_swarm_trigger(data.message) and not bool(
+                getattr(getattr(self.runner, "settings", None), "swarm_available", False)
+            ):
+                raise Unprocessable("Swarm mode is not enabled on this server.")
         requested_agent = data.agent
         if interactive and one_agent_acp and requested_agent not in ("auto", PM_ROLE):
             raise Unprocessable("Standalone specialist selection is retired in unified chat; ask the assistant directly.")
