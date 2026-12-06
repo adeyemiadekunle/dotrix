@@ -1,13 +1,12 @@
 // Corner notices (after Orbit's): only what needs a person, with the action in the notice. An
 // agent's changes waiting for approval, a plan to steer, a coding turn waiting to start or with
-// checked changes to push, or one that couldn't finish. On Home only (elsewhere they'd cover the
-// page), and only while the agents panel is closed (it lists the same things); the newest two,
-// bottom right; closing one keeps it closed for this session. An approval is decided in the notice
-// itself (Approve or Reject: every change the run waits on, or Kai's turn), the same decision the
-// Inbox makes; Continue goes on after a model's limit. A plan to steer opens it (it needs a choice).
-// In the desktop app each new one is also a system notification, on any page: a click brings the
-// app forward to it, and on macOS its buttons make the same decision without opening the app.
+// checked changes to push. On every workspace page, show one approval at a time above the
+// desktop launcher or composer, or above page content on phones. Home also shows blocked work when nothing needs approval. Dismissal
+// hides the notice, not the decision in the notification bell or Inbox. Desktop system
+// notifications use the same actions.
 import { useEffect, useRef, useState } from "react";
+import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 
 import { canApplyAgentApproval } from "../core/can";
 import { continueLimited, decideChange, decideCoding } from "../core/agents";
@@ -18,6 +17,7 @@ import { waitingChanges } from "../core/presence";
 import { CODING_AGENT, CODING_TOOLS } from "../core/team";
 import { D, S, demoRuntime, render, task } from "../data/store";
 import { codingRunDecided, codingSessionDecided, isLive, live, runChangesDecided } from "../data/live";
+import { useNotifs, useProjects } from "../data/lists";
 import type { Notif } from "../data/types";
 import { Face } from "../ui/face";
 import { toast } from "../ui/toast";
@@ -30,6 +30,7 @@ interface Notice {
   at: number;
   c: string;
   name: string;
+  projectId?: string;
   title: string;
   text: string;
   mood: "needs" | "blocked";
@@ -45,7 +46,7 @@ interface Notice {
   open: () => void;
 }
 
-function notices(liveNotifs: Notif[] | undefined): Notice[] {
+function notices(liveNotifs: Notif[] | undefined, forBell = false): Notice[] {
   const out: Notice[] = [];
   // One notice per reply: a single change can be approved here, several open the conversation.
   const byMsg = new Map<string, ReturnType<typeof waitingChanges>>();
@@ -63,6 +64,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
       at: w.msg.at,
       c: a.c,
       name: a.name,
+      projectId: w.th.project ?? undefined,
       title: steer ? "wants you to steer its plan" : "needs your approval",
       text: ws.length > 1 ? `${ws.length} changes · ${ws.map((x) => x.ch.title).join(", ")}` : w.ch.title,
       mood: "needs",
@@ -72,7 +74,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
   }
   // A real workspace's approvals arrive as notifications.
   for (const n of liveNotifs ?? D().notifs) {
-    if (n.read) continue;
+    if (n.read || (forBell && n.type !== "approval" && n.type !== "checkpoint")) continue;
     if (n.type === "approval" && n.codingRun && n.project && live.ws) {
       const runId = n.codingRun;
       out.push({
@@ -80,6 +82,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
         at: n.at,
         c: CODING_AGENT.c,
         name: CODING_AGENT.name,
+        projectId: n.project,
         title: "needs your approval",
         text: n.snippet || n.text,
         mood: "needs",
@@ -114,6 +117,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
         at: n.at,
         c: a.c,
         name: a.name,
+        projectId: n.project,
         title: n.type === "checkpoint" ? "wants you to steer its plan" : "needs your approval",
         text: n.snippet || n.text,
         mood: "needs",
@@ -128,7 +132,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
     const tool = CODING_TOOLS.find((t) => t.id === `agent:${cs.tool}`);
     const key = task(cs.task)?.key ?? "";
     const waits = cs.status === "awaiting_approval" || (isLive() && cs.status === "changes_ready");
-    if (!tool || (!waits && cs.status !== "failed")) continue;
+    if (!tool || (!waits && cs.status !== "failed") || (forBell && (isLive() || !waits))) continue;
     if (waits && isLive() && notified.has(`${cs.project}:${cs.task}`)) continue;
     const open = () => (isLive() ? go("codes", {}, { search: `session=${cs.id}` }) : demoRuntime()?.openRequest({ task: cs.task }));
     out.push(
@@ -148,6 +152,7 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
             at: cs.at,
             c: tool.c,
             name: tool.name,
+            projectId: cs.project,
             title: cs.status === "changes_ready" ? "has changes to push" : "wants to start coding",
             text: `${key} ${task(cs.task)?.title ?? ""}`,
             mood: "needs",
@@ -160,81 +165,203 @@ function notices(liveNotifs: Notif[] | undefined): Notice[] {
   }
   // Decisions first (an agent waits on them), then what's blocked (a limit, a failed turn); newest first in each.
   const rank = (n: Notice) => (n.mood === "needs" ? 0 : 1);
-  return out.filter((n) => !S.ui.noticesShut.includes(n.key)).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
+  return out.filter((n) => forBell || !S.ui.noticesShut.includes(n.key)).sort((a, b) => rank(a) - rank(b) || b.at - a.at);
 }
 
-/** Floating bottom right; `inPanel` stacks them at the foot of the agents panel instead. */
-export function Notices({ inPanel = false }: { inPanel?: boolean }) {
-  const { route } = useRoute();
+function approvalNotices(items: Notif[] | undefined): Notice[] {
+  const seen = new Set<string>();
+  return notices(items, true).filter((notice) => {
+    const key = notice.coding?.runId ?? notice.changes?.runId ?? notice.key;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Global entry point for pending decisions. Inbox is still the complete notification history. */
+export function ApprovalBell() {
+  const [open, setOpen] = useState(false);
+  const { items, loading } = useNotifs();
+  const { items: projects } = useProjects();
+  const pending = approvalNotices(items);
+  const unread = items.some((notice) => !notice.read);
+  const navigate = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={<ActionButton className="ibtn approval-bell" aria-label="Notifications" />} data-tip="Notifications">
+        <Ic n="bell" s={16} />
+        {(pending.length > 0 || unread) && <span className="approval-bell-dot" aria-hidden="true" />}
+      </PopoverTrigger>
+      <PopoverPopup aria-label="Notifications" align="end" sideOffset={8} collisionPadding={8} className="approval-bell-popup">
+        <header className="approval-bell-head">
+          <h2>Needs you{pending.length > 0 ? ` (${pending.length})` : ""}</h2>
+          <button className="btn btn-sm btn-ghost" onClick={() => navigate(() => go("inbox"))}>
+            Open Inbox
+          </button>
+        </header>
+        {loading ? (
+          <p role="status">Loading approvals…</p>
+        ) : pending.length === 0 ? (
+          <p role="status">Nothing needs your approval.</p>
+        ) : (
+          <ul className="approval-bell-list">
+            {pending.map((n) => {
+              const project = projects.find((p) => p.id === n.projectId || p.key === n.projectId);
+              const review = () => navigate(n.open);
+              return (
+                <li key={n.key} className="approval-bell-item">
+                  {project && <span className="muted">{project.name}</span>}
+                  <strong>{n.text}</strong>
+                  <span className="muted">
+                    {n.name} {n.title}
+                  </span>
+                  <div className="approval-bell-actions">
+                    <button className="btn btn-sm btn-secondary" onClick={review}>
+                      Review
+                    </button>
+                    {n.coding ? (
+                      <CodingNoticeActions {...n.coding} done={() => undefined} />
+                    ) : n.changes ? (
+                      <ChangeNoticeActions {...n.changes} done={() => undefined} />
+                    ) : n.decide ? (
+                      <Decide approve={async () => (n.decide!.approve(), true)} reject={async () => (n.decide!.reject(), true)} done={() => render()} />
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </PopoverPopup>
+    </Popover>
+  );
+}
+
+/** Floating approval overlay; kept mounted so desktop notification deduplication survives navigation. */
+export function Notices({ suppressed = false }: { suppressed?: boolean }) {
+  const { route, params } = useRoute();
   const ref = useRef<HTMLDivElement>(null);
   const liveNotifs = useLiveNotifications(live.ws?.id, isLive());
+  const { items: projects } = useProjects();
   const all = notices(liveNotifs);
   useSystemNotices(all, !isLive() || liveNotifs !== undefined);
-  // Show the highest-priority notice at a time on Home (dismissing reveals the next) so corner cards don't bury Upcoming deadlines.
-  const list = route === "home" ? all.slice(0, 1) : [];
-  // Toasts sit above floating notices (both live bottom right).
+  const pending = approvalNotices(liveNotifs).filter((n) => !S.ui.noticesShut.includes(n.key));
+  // The Agents panel is already showing the same decisions. Don't layer an overlay on top of it.
+  const next = suppressed ? undefined : (pending[0] ?? (route === "home" ? all.find((n) => n.mood === "blocked") : undefined));
   useEffect(() => {
-    if (inPanel) {
-      document.documentElement.style.setProperty("--notices-h", "0px");
-      return;
-    }
+    const root = document.documentElement;
     const el = ref.current;
     const set = () => {
       const h = el?.offsetHeight ?? 0;
-      document.documentElement.style.setProperty("--notices-h", `${h ? h + 8 : 0}px`);
+      root.style.setProperty("--notices-h", `${h ? h + 8 : 0}px`);
     };
     set();
     if (!el) return;
     const ro = new ResizeObserver(set);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [list.length, inPanel, route]);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--notices-h");
+    };
+  }, [next?.key]);
+  // The Composer grows with multiline drafts. Leave room for its controls, not just its initial height.
+  const noticeKey = next?.key;
+  useEffect(() => {
+    if (!noticeKey) return;
+    const overlay = ref.current;
+    const main = document.getElementById("main-content");
+    if (!overlay || !main) return;
+    let composer: Element | null = null;
+    const set = () => {
+      const rect = composer?.getBoundingClientRect();
+      const clearance = rect && rect.height > 0 ? Math.max(0, window.innerHeight - rect.top + 8) : 0;
+      overlay.style.setProperty("--approval-composer-clearance", `${clearance}px`);
+    };
+    const size = new ResizeObserver(set);
+    const find = () => {
+      if (composer?.isConnected) return;
+      size.disconnect();
+      composer = main.querySelector(".project-code-composer, .compact-composer, .cmp-box");
+      if (composer) size.observe(composer);
+      set();
+    };
+    const mount = new MutationObserver(find);
+    mount.observe(main, { childList: true, subtree: true });
+    window.addEventListener("resize", set);
+    find();
+    return () => {
+      size.disconnect();
+      mount.disconnect();
+      window.removeEventListener("resize", set);
+      overlay.style.removeProperty("--approval-composer-clearance");
+    };
+  }, [noticeKey, route, params.id, params.tab]);
+  const list = next ? [next] : [];
   if (!list.length) return null;
   const shut = (key: string) => {
     S.ui.noticesShut = [...S.ui.noticesShut, key];
     render();
   };
   return (
-    <div className={`notices ${inPanel ? "in-panel" : ""}`} ref={ref} role="region" aria-label="Waiting for you">
-      {list.map((n) => (
-        <div key={n.key} className={`notice ${n.mood}`}>
-          <Face c={n.c} size={28} mood={n.mood} />
-          <button className="notice-t" onClick={n.open}>
-            <span>
-              <b>{n.name}</b> {n.title}
-            </span>
-            <span className="notice-x">{n.text}</span>
-          </button>
-          {n.coding ? (
-            <CodingNoticeActions {...n.coding} open={n.open} done={() => shut(n.key)} />
-          ) : n.changes ? (
-            <ChangeNoticeActions {...n.changes} open={n.open} done={() => shut(n.key)} />
-          ) : n.session || n.decide ? (
-            <Decide
-              approve={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, true) : (n.decide!.approve(), true))}
-              reject={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, false) : (n.decide!.reject(), true))}
-              done={() => shut(n.key)}
-            />
-          ) : n.act ? (
-            <button className="btn btn-sm btn-primary" onClick={n.act.run}>
-              {n.act.label}
+    <div className="notice-slot">
+      <div className="notices" ref={ref} role="region" aria-label="Waiting for you" aria-live="polite">
+        {list.map((n) => (
+          <div key={n.key} className={`notice ${n.mood}`}>
+            <Face c={n.c} size={28} mood={n.mood} />
+            <button className="notice-t" onClick={n.open}>
+              <span>
+                <b>{n.name}</b> {n.title}
+              </span>
+              <span className="notice-x">
+                {[projects.find((p) => p.id === n.projectId || p.key === n.projectId)?.name, n.text].filter(Boolean).join(" · ")}
+              </span>
             </button>
-          ) : (
-            <button className="btn btn-sm btn-secondary" onClick={n.open}>
-              Open
+            {n.coding ? (
+              <CodingNoticeActions {...n.coding} open={n.open} done={() => shut(n.key)} />
+            ) : n.changes ? (
+              <ChangeNoticeActions {...n.changes} open={n.open} done={() => shut(n.key)} />
+            ) : n.session || n.decide ? (
+              <Decide
+                approve={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, true) : (n.decide!.approve(), true))}
+                reject={async () => (n.session ? await codingSessionDecided(n.session.projectId, n.session.sessionId, false) : (n.decide!.reject(), true))}
+                done={() => shut(n.key)}
+              />
+            ) : n.act ? (
+              <button className="btn btn-sm btn-primary" onClick={n.act.run}>
+                {n.act.label}
+              </button>
+            ) : (
+              <button className="btn btn-sm btn-secondary" onClick={n.open}>
+                Open
+              </button>
+            )}
+            <button className="ibtn ibtn-xs" onClick={() => shut(n.key)} aria-label={`Close the notice from ${n.name}`}>
+              <Ic n="x" s={13} />
             </button>
-          )}
-          <button className="ibtn ibtn-xs" onClick={() => shut(n.key)} aria-label={`Close the notice from ${n.name}`}>
-            <Ic n="x" s={13} />
-          </button>
-        </div>
-      ))}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 /** Reject and Approve buttons for a decision that resolves when it has gone through (or been refused). */
-function Decide({ approve, reject, done }: { approve?: () => Promise<boolean>; reject: () => Promise<boolean>; done: () => void }) {
+function Decide({
+  approve,
+  reject,
+  done,
+  approveLabel = "Approve",
+  rejectLabel = "Reject",
+}: {
+  approve?: () => Promise<boolean>;
+  reject: () => Promise<boolean>;
+  done: () => void;
+  approveLabel?: string;
+  rejectLabel?: string;
+}) {
   const [busy, setBusy] = useState(false);
   const run = (f: () => Promise<boolean>) => {
     setBusy(true);
@@ -245,11 +372,11 @@ function Decide({ approve, reject, done }: { approve?: () => Promise<boolean>; r
   return (
     <>
       <button className="btn btn-sm btn-secondary" disabled={busy} onClick={() => run(reject)}>
-        Reject
+        {rejectLabel}
       </button>
       {approve && (
         <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => run(approve)}>
-          Approve
+          {approveLabel}
         </button>
       )}
     </>
@@ -267,17 +394,25 @@ function CodingNoticeActions({
   workspaceId: string;
   projectId: string;
   runId: string;
-  open: () => void;
+  open?: () => void;
   done: () => void;
 }) {
   const r = useCodingRun({ workspaceId, projectId }, runId).data;
   if (!r || !(r.status === "awaiting_approval" || r.status === "changes_ready") || !r.can_decide)
-    return (
+    return open ? (
       <button className="btn btn-sm btn-secondary" onClick={open}>
         Open
       </button>
-    );
-  return <Decide approve={() => codingRunDecided(projectId, runId, true)} reject={() => codingRunDecided(projectId, runId, false)} done={done} />;
+    ) : null;
+  return (
+    <Decide
+      approve={() => codingRunDecided(projectId, runId, true)}
+      reject={() => codingRunDecided(projectId, runId, false)}
+      approveLabel={r.status === "changes_ready" ? "Accept and push" : "Approve"}
+      rejectLabel={r.status === "changes_ready" ? "Discard" : "Reject"}
+      done={done}
+    />
+  );
 }
 
 /** Approve or reject every change an agent's run waits on you for, as Inbox does. */
@@ -291,17 +426,17 @@ function ChangeNoticeActions({
   workspaceId: string;
   projectId: string;
   runId: string;
-  open: () => void;
+  open?: () => void;
   done: () => void;
 }) {
   const approvals = useWorkspaceApprovals(workspaceId);
   const pending = (approvals.data ?? []).filter((a) => a.run_id === runId && a.status === "pending");
   if (pending.length !== 1 || pending[0]?.tool === "checkpoint")
-    return (
+    return open ? (
       <button className="btn btn-sm btn-secondary" onClick={open}>
         Open
       </button>
-    );
+    ) : null;
   return (
     <Decide
       approve={pending.every(canApplyAgentApproval) ? () => runChangesDecided(projectId, runId, true, true) : undefined}

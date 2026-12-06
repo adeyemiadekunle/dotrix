@@ -28,9 +28,16 @@ test("mobile Home keeps decisions and notices visible, and keyboard navigation w
   const notice = page.getByRole("region", { name: "Waiting for you" });
   const decision = page.getByRole("heading", { name: "Waiting for a decision" });
   const stats = page.getByRole("button", { name: /Active projects/ });
-  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS("position", "absolute");
+  await expect(heading).toBeVisible();
   await expect(decision).toBeVisible();
-  expect((await notice.boundingBox())!.y + (await notice.boundingBox())!.height).toBeLessThanOrEqual((await heading.boundingBox())!.y);
+  const bottomNav = page.getByRole("navigation", { name: "Primary", exact: true });
+  const overlay = (await notice.boundingBox())!;
+  const nav = (await bottomNav.boundingBox())!;
+  expect(overlay.y + overlay.height).toBeLessThanOrEqual((await heading.boundingBox())!.y);
+  expect(overlay.y + overlay.height).toBeLessThanOrEqual(nav.y);
+  expect(overlay.x).toBeGreaterThanOrEqual(0);
+  expect(overlay.x + overlay.width).toBeLessThanOrEqual(390);
   expect((await decision.boundingBox())!.y).toBeLessThan((await stats.boundingBox())!.y);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeHidden();
   const opener = page.getByRole("button", { name: "Open navigation" });

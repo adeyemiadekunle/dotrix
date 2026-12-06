@@ -170,8 +170,21 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
   expect(childAnchor).toMatch(/^chat-run-/);
   const approval = page.locator(".change", { hasText: "docs/approval-parity.md" });
   await expect(approval.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  const overlay = page.getByRole("region", { name: "Waiting for you" });
+  await expect(overlay).toHaveCSS("position", "fixed");
+  await expect(async () => {
+    const alert = await overlay.boundingBox();
+    const composer = await message.boundingBox();
+    expect(alert && composer && alert.y + alert.height < composer.y).toBe(true);
+  }).toPass();
 
-  await page.locator(".topbar").getByRole("button", { name: "Inbox", exact: true }).click();
+  const bell = page.locator(".topbar").getByRole("button", { name: "Notifications", exact: true });
+  const popover = page.getByRole("dialog", { name: "Notifications", exact: true });
+  await bell.click();
+  await expect(popover).toContainText("Approval parity");
+  await expect(popover).toContainText("Write the approval parity fixture");
+  await expect(popover.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+  await popover.getByRole("button", { name: "Open Inbox", exact: true }).click();
   const needs = page.getByRole("tab", { name: "Needs you 1" });
   await needs.click();
   const row = page.locator("#inbox-list").getByRole("button", { name: /Echo needs your approval/ });
@@ -185,7 +198,9 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
   await approval.getByRole("button", { name: "Approve", exact: true }).click();
   expect((await decided).ok()).toBe(true);
   await expect(specialist).toContainText("Done");
-  await page.locator(".topbar").getByRole("button", { name: "Inbox", exact: true }).click();
+  await bell.click();
+  await expect(popover.getByText("Nothing needs your approval.")).toBeVisible();
+  await popover.getByRole("button", { name: "Open Inbox", exact: true }).click();
   await page.getByRole("tab", { name: "Needs you", exact: true }).click();
   await expect(page.locator("#inbox-list").getByRole("button", { name: /Echo needs your approval|Echo approval resolved/ })).toHaveCount(0);
   await page.getByRole("tab", { name: "All", exact: true }).click();
