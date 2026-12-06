@@ -5,9 +5,8 @@ if set, otherwise DOTRIX_DATABASE_URL (from .env) with the database name
 swapped to `dotrix_test`. Each run creates its own database named after that one
 (`dotrix_test_<random>`) and drops it at the end, so runs in different checkouts (or
 side by side in one) never drop each other's database mid-test. The schema is migrated
-once per session with Alembic, and each test runs inside a transaction that is rolled
-back, so tests never see each other's data. Service code may call commit(): the
-session joins the outer transaction via savepoints.
+once per session with Alembic and cloned into a fresh database per test. Clones
+isolate tests while still letting the app, runner, and test use independent sessions.
 """
 from __future__ import annotations
 
@@ -15,7 +14,6 @@ import asyncio
 import os
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
-from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -25,24 +23,25 @@ from alembic import command
 from alembic.config import Config
 from arq import create_pool
 from arq.connections import RedisSettings
+from cryptography.fernet import Fernet
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
+from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.email import OutboxEmailSender, get_email_sender
 from dotrix_backend.core.jobs import InlineJobs, JobContext
 from dotrix_backend.core.settings import Settings, get_database_settings
 from dotrix_backend.core.storage import MemoryBlobStorage, get_storage, optional_storage
-from dotrix_backend.db.session import get_session
+from dotrix_backend.db.session import create_sessionmaker
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
 from dotrix_backend.modules.identity.auth.schemas import TermsVersion
-from dotrix_backend.modules.intelligence.agents.llm import ModelChoice, ModelUnavailable
+from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
 from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
 from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
-from dotrix_engine.testing import ScriptedChatModel
+from dotrix_engine.testing import ScriptedModel, ScriptedServer
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 # For tests that never open a connection; no credentials.
@@ -87,25 +86,26 @@ def migrated_database() -> Iterator[str]:
         asyncio.run(_admin(url, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
 async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
-    engine = create_async_engine(migrated_database)
-    yield engine
-    await engine.dispose()
+    """Clone the migrated template per test; FX uses separate concurrent DB sessions."""
+    template = make_url(migrated_database)
+    name = f"dotrix_case_{uuid.uuid4().hex}"
+    url = template.set(database=name).render_as_string(hide_password=False)
+    await _admin(url, f'CREATE DATABASE "{name}" TEMPLATE "{template.database}"')
+    # A test accidentally holding an open transaction must fail rather than hang CI.
+    engine = create_async_engine(url, connect_args={"server_settings": {"lock_timeout": "10s"}})
+    try:
+        yield engine
+    finally:
+        await engine.dispose()
+        await _admin(url, f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 @pytest.fixture
 async def db_session(engine: AsyncEngine) -> AsyncIterator[AsyncSession]:
-    async with engine.connect() as conn:
-        outer = await conn.begin()
-        session = AsyncSession(
-            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
-        )
-        try:
-            yield session
-        finally:
-            await session.close()
-            await outer.rollback()
+    async with create_sessionmaker(engine)() as session:
+        yield session
 
 
 def make_settings(database_url: str = UNUSED_DATABASE_URL, **overrides: Any) -> Settings:
@@ -168,31 +168,50 @@ class AgentScript:
     """What the agents' model will say in this test: `agent_script.say("hi", tool_call(...))`."""
 
     def __init__(self) -> None:
-        self.model: ScriptedChatModel | None = None
-        self.specialist: ScriptedChatModel | None = None
+        self.servers: tuple[ScriptedServer, ...] = ()
+        self.model: ScriptedModel | None = None
+        self.specialist: ScriptedModel | None = None
         self.models_used: list[str | None] = []  # the model each run (or check) asked for
         self.keys_used: list[dict | None] = []  # the workspace keys each was given
 
-    def say(self, *replies: object) -> ScriptedChatModel:
-        self.model = ScriptedChatModel.of(*replies)  # type: ignore[arg-type]
+    def say(self, *replies: object) -> ScriptedModel:
+        self.model = ScriptedModel.of(*replies)  # type: ignore[arg-type]
         return self.model
 
-    def specialists_say(self, *replies: object) -> ScriptedChatModel:
+    def specialists_say(self, *replies: object) -> ScriptedModel:
         """A separate (cheaper) model for the specialists and summaries."""
-        self.specialist = ScriptedChatModel.of(*replies)  # type: ignore[arg-type]
+        self.specialist = ScriptedModel.of(*replies)  # type: ignore[arg-type]
         return self.specialist
 
-    def factory(self, project: object, model: str | None = None, keys: dict | None = None) -> ModelChoice:
+    def factory(self, project: object, model: str | None = None, keys: dict | None = None,
+                *, agent: str = "pm", child: bool = False):
+        from dotrix_backend.modules.intelligence.agents.fx_pilot import _Connection
+
         self.models_used.append(model)
         self.keys_used.append(keys)
         if self.model is None:
             raise ModelUnavailable("No API key for the test model")
-        return ModelChoice(model=self.model, web_search=None, specialist_model=self.specialist)
+        if not self.servers:
+            usage = {"input_tokens": 1, "output_tokens": 1}
+            self.servers = (
+                ScriptedServer(lambda _: self.model, default_usage=usage),
+                ScriptedServer(lambda _: self.specialist or self.model, default_usage=usage),
+            )
+        server = self.servers[int(child)]
+        return _Connection((model or "test:scripted").partition(":")[2], server.url, "fake-test-key")
+
+    def close(self) -> None:
+        for server in self.servers:
+            server.close()
 
 
 @pytest.fixture
-def agent_script() -> AgentScript:
-    return AgentScript()
+def agent_script() -> Iterator[AgentScript]:
+    script = AgentScript()
+    try:
+        yield script
+    finally:
+        script.close()
 
 
 @pytest.fixture
@@ -203,38 +222,24 @@ def checkouts(tmp_path: Path) -> CodeCheckouts:
 
 @pytest.fixture
 async def db_client(
-    migrated_database: str,
-    db_session: AsyncSession,
+    engine: AsyncEngine,
     outbox: OutboxEmailSender,
     storage: MemoryBlobStorage,
     agent_script: AgentScript,
     checkouts: CodeCheckouts,
 ) -> AsyncIterator[AsyncClient]:
-    """HTTP client whose requests share the test's rolled-back session."""
-    app = create_app(make_settings(migrated_database))
-    app.dependency_overrides[get_session] = lambda: db_session
+    """HTTP client and FX runner use independent sessions in the same isolated test database."""
+    app = create_app(make_settings(engine.url.render_as_string(hide_password=False),
+                                   encryption_key=Fernet.generate_key().decode()))
+    app.state.sessionmaker = sessions = create_sessionmaker(engine)
     app.dependency_overrides[get_email_sender] = lambda: outbox
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
 
-    @asynccontextmanager
-    async def shared_session() -> AsyncIterator[AsyncSession]:
-        # Like production, each unit of agent work gets its own session (so a failed tool
-        # call rolls back only its own work), but on the test's connection, inside the
-        # test's rolled-back transaction.
-        session = AsyncSession(
-            bind=db_session.bind, join_transaction_mode="create_savepoint", expire_on_commit=False
-        )
-        try:
-            yield session
-        finally:
-            await session.close()
-
     # Inline: jobs and runs finish (or pause) before the request that started them returns.
     app.state.checkouts = checkouts
     app.state.runner = runner = AgentRunner(
-        session_factory=shared_session,
-        checkpointer=InMemorySaver(),
+        session_factory=sessions,
         model_factory=agent_script.factory,
         inline=True,
         checkouts=checkouts,
@@ -242,11 +247,20 @@ async def db_client(
         settings=app.state.settings,
     )
     app.state.jobs = InlineJobs(
-        JobContext(shared_session, app.state.settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS
+        JobContext(sessions, app.state.settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS
     )
     runner.jobs = app.state.jobs
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-        yield c
+        try:
+            yield c
+        finally:
+            await app.state.runner.shutdown()
+
+
+@pytest.fixture
+def admin_without_two_factor(db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    """These admin tests exercise the unencrypted setup; dedicated MFA tests use app encryption."""
+    monkeypatch.setattr(db_client._transport.app.state, "secrets", Secrets(None))
 
 
 class SignedUp:

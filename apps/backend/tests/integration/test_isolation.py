@@ -187,7 +187,8 @@ def build_world(db_client: AsyncClient, signup, create_team, add_member, agent_s
             created_at=datetime.now(UTC), last_seen_at=datetime.now(UTC),
         )
         db_session.add(runner)
-        await db_session.flush()
+        # The API uses separate sessions and may lock the project referenced by these rows.
+        await db_session.commit()
         params["coding_run_id"] = params["session_id"] = str(coding_run.id)
         params["runner_id"] = str(runner.id)
         return World(

@@ -7,12 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from langchain_core.messages import AIMessage
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import delete, select, update
 from uuid_utils.compat import uuid7
 
-from apps.backend.tests.integration.test_runtime_tools import model_server
 from dotrix_backend.core.email import get_email_sender
 from dotrix_backend.core.errors import Conflict, Forbidden
 from dotrix_backend.core.jobs import InlineJobs, JobContext
@@ -20,10 +17,8 @@ from dotrix_backend.core.security import create_access_token
 from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
-from dotrix_backend.modules.intelligence.agents import fx_pilot
 from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
 from dotrix_backend.modules.intelligence.agents.models import (
-    AgentApproval,
     AgentRun,
     AgentSpecialistSession,
     RunKind,
@@ -38,12 +33,11 @@ from dotrix_backend.modules.intelligence.agents.specialist_sessions import (
 from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
 from dotrix_backend.modules.workspace.projects.models import (
     Project,
-    ProjectAccessLevel,
     ProjectSource,
 )
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
 from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_engine.testing import tool_call
 
 pytest_plugins = ["apps.backend.tests.integration.test_runtime_tools"]
 
@@ -463,8 +457,7 @@ async def test_dependency_handoff_withholds_results_under_changed_permissions(no
     async def dispatch(_run_id, _payload):
         pass
 
-    runner = AgentRunner(session_factory=sessions, secrets=secrets, checkpointer=InMemorySaver(),
-                         model_factory=agent_script.factory, inline=True,
+    runner = AgentRunner(session_factory=sessions, secrets=secrets, model_factory=agent_script.factory, inline=True,
                          settings=SimpleNamespace(specialist_continuity=True, agent_lease_seconds=300))
     monkeypatch.setattr(runner, "_dispatch", dispatch)
     scheduler = DelegationService(runner)
@@ -547,7 +540,7 @@ async def test_a_permission_change_during_work_excludes_the_result_from_later_hi
 ):
     root, sessions, secrets = nova_pilot_world
     settings = SimpleNamespace(specialist_continuity=True)
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+    runner = AgentRunner(session_factory=sessions, model_factory=agent_script.factory,
                          inline=True, secrets=secrets, settings=settings)
 
     async def dispatch(_run_id, _payload):
@@ -567,7 +560,7 @@ async def test_a_permission_change_during_work_excludes_the_result_from_later_hi
         await session.commit()
     lease = _LEASE.set(1)
     try:
-        await runner._finish(child.id, {"messages": [AIMessage(content="Finished")]}, TokenUsage(), speaker="research",
+        await runner._finish(child.id, "Finished", TokenUsage(), speaker="research",
                              specialist_result=SpecialistResult(summary="Sensitive finding").model_dump(mode="json"))
     finally:
         _LEASE.reset(lease)
@@ -592,152 +585,10 @@ async def test_a_permission_change_during_work_excludes_the_result_from_later_hi
         assert follow_up.status is RunStatus.QUEUED and follow_up.specialist_history["ids"] == []
 
 
-@pytest.mark.parametrize("continuation", ["continue", "resume", "recovered_start", "approval"])
-@pytest.mark.parametrize("change", ["none", "role", "specialist", "access", "project_access", "early_error"])
-async def test_checkpoint_continuation_revalidates_specialist_history(
-    nova_pilot_world, agent_script, monkeypatch, continuation, change,
-):
-    """A checkpoint must not expose old history under a different permission policy."""
-    from dotrix_backend.modules.intelligence.agent_definitions.repository import (
-        AgentDefinitionRepository,
-    )
-    from dotrix_backend.modules.intelligence.agents import runner as runner_module
-
-    class LimitedModel(ScriptedChatModel):
-        def _generate(self, messages, *args, **kwargs):
-            if not self.received:
-                return super()._generate(messages, *args, **kwargs)
-            self.received.append(list(messages))
-            raise RuntimeError("429 rate limit: try again in 30 seconds")
-
-    root, sessions, secrets = nova_pilot_world
-    if change == "project_access":
-        async with sessions() as session:
-            await session.execute(update(Membership).where(Membership.workspace_id == root.workspace_id,
-                Membership.user_id == root.requested_by_id).values(role=Role.MEMBER))
-            await session.commit()
-    settings = SimpleNamespace(specialist_continuity=True, agent_lease_seconds=300)
-    runner = AgentRunner(session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
-                         inline=True, secrets=secrets, settings=settings)
-
-    async def dispatch(_run_id, _payload):
-        pass
-
-    monkeypatch.setattr(runner, "_dispatch", dispatch)
-    scheduler = DelegationService(runner)
-    await scheduler.submit(root.workspace_id, root.id, 1, "first", _batch("Earlier investigation"))
-    await scheduler.wait(root.workspace_id, root.id, 1, {"interrupt": "first"})
-    now = datetime.now(UTC)
-    async with sessions() as session:
-        prior = await session.scalar(select(AgentRun).where(AgentRun.parent_run_id == root.id))
-        prior.status, prior.finished_at = RunStatus.COMPLETED, now
-        prior.task_result = SpecialistResult(summary="Private prior finding").model_dump(mode="json")
-        prior.reply = "Earlier work finished."
-        later = AgentRun(id=uuid7(), workspace_id=root.workspace_id, project_id=root.project_id,
-                         thread_id=root.thread_id, requested_by_id=root.requested_by_id, kind=RunKind.CHAT,
-                         status=RunStatus.RUNNING, message="Follow up", work_mode=WorkMode.DISCUSS,
-                         orchestration=True, lease_token=1, lease_expires_at=now + timedelta(minutes=5),
-                         created_at=now, updated_at=now)
-        session.add(later)
-        await session.commit()
-    await scheduler.submit(root.workspace_id, later.id, 1, "second", _batch("Check earlier work"))
-    await scheduler.wait(root.workspace_id, later.id, 1, {"interrupt": "second"})
-    async with sessions() as session:
-        child = await session.scalar(select(AgentRun).where(AgentRun.parent_run_id == later.id))
-        assert child.specialist_history["ids"] == [str(prior.id)]
-        child_id, message = child.id, child.message
-    limited = LimitedModel.of(tool_call("submit_specialist_result", summary="Private prior finding"))
-    if continuation == "approval":
-        # Current read-only specialists disable pipeline checkpoints; preserve the pipeline
-        # here to exercise a real previously paused checkpoint if that configuration changes.
-        read_only = runner_module.read_only
-        monkeypatch.setattr(runner_module, "read_only", lambda spec: read_only(spec).model_copy(update={"pipeline": spec.pipeline}))
-        initial = agent_script.say(tool_call("submit_specialist_result", summary="Private prior finding"),
-                                   tool_call("checkpoint", summary="A research plan", plan=["Check sources"]))
-    else:
-        initial = agent_script.model = limited
-    await runner.execute(child_id, {"kind": "start", "message": message})
-    async with sessions() as session:
-        child = await session.get(AgentRun, child_id)
-        if continuation == "approval":
-            assert child.status is RunStatus.AWAITING_APPROVAL, child.error
-            approval = await session.scalar(select(AgentApproval).where(AgentApproval.run_id == child_id))
-            assert approval and approval.tool == "checkpoint" and child.task_result["summary"] == "Private prior finding"
-            interrupt_id = approval.interrupt_id
-        else:
-            assert child.status is RunStatus.FAILED and child.error_kind == "model_limit", child.error
-            assert child.task_result["summary"] == "Private prior finding"  # an ordinary limit retains it
-        assert any("Private prior finding" in str(msg.content) for msg in initial.received[0])
-        child.status, child.error, child.error_kind = RunStatus.QUEUED, None, None
-        if change in ("role", "access", "early_error"):
-            await session.execute(update(Membership).where(Membership.workspace_id == root.workspace_id,
-                Membership.user_id == root.requested_by_id).values(role=Role.GUEST if change == "access" else Role.MEMBER))
-        if change == "project_access":
-            await session.execute(update(Project).where(Project.id == root.project_id).values(access=ProjectAccessLevel.RESTRICTED))
-        await session.commit()
-    if change == "specialist":
-        resolve = AgentDefinitionRepository.resolve
-
-        async def changed_permissions(self, *args, **kwargs):
-            definitions = await resolve(self, *args, **kwargs)
-            return [replace(item, spec=item.spec.model_copy(update={"tools": []})) if item.spec.handle == "research" else item
-                    for item in definitions]
-
-        monkeypatch.setattr(AgentDefinitionRepository, "resolve", changed_permissions)
-    model = agent_script.say(tool_call("submit_specialist_result", summary="Checked"), "Done.")
-    if change == "early_error":
-        from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
-
-        def unavailable(*_args, **_kwargs):
-            raise ModelUnavailable("The specialist's provider key is unavailable")
-
-        monkeypatch.setattr(runner, "model_factory", unavailable)
-    if continuation == "approval":
-        payload = {"kind": "resume", "interrupt_ids": [interrupt_id], "decisions": [["approve", None]]}
-    elif continuation == "resume":
-        payload = {"kind": "resume", "interrupt_ids": [], "decisions": [], "recovered": True}
-    elif continuation == "recovered_start":
-        payload = {"kind": "start", "message": message, "recovered": True}
-    else:
-        payload = {"kind": "continue", "message": message}
-    await runner.execute(child_id, payload)
-    async with sessions() as session:
-        child = await session.get(AgentRun, child_id)
-        if change == "none":
-            assert child.status is RunStatus.COMPLETED, child.error
-            assert model.received
-            history = [str(msg.content) for msg in model.received[0] if getattr(msg, "type", None) == "human"]
-            assert sum(text.count("Private prior finding") for text in history) == 1
-        else:
-            assert child.status is RunStatus.FAILED
-            expected = ("no longer sees" if change in ("access", "project_access") else
-                        "provider key is unavailable" if change == "early_error" else "permissions changed")
-            assert expected in child.error
-            assert child.task_result is None
-            assert not model.received
-            if change not in ("access", "project_access"):
-                parent = await session.get(AgentRun, later.id)
-                assert parent.status is RunStatus.QUEUED
-                parent.status, parent.lease_token = RunStatus.RUNNING, 1
-                await session.commit()
-    if change not in ("none", "access", "project_access"):
-        returned = await scheduler.submit(root.workspace_id, later.id, 1, "second", _batch("Check earlier work"))
-        assert returned[0]["status"] == "failed" and returned[0]["result"] is None
-    if change == "none" and continuation == "recovered_start":
-        calls = len(model.received)
-        async with sessions() as session:
-            child = await session.get(AgentRun, child_id)
-            child.status, child.reply = RunStatus.RUNNING, None  # outcome lost after graph completion
-            await session.commit()
-        await runner.execute(child_id, payload)
-        async with sessions() as session:
-            child = await session.get(AgentRun, child_id)
-            assert child.status is RunStatus.COMPLETED and child.reply == "Done."
-        assert len(model.received) == calls  # neither the model nor the history was sent again
 
 
 async def test_fx_nova_reuses_a_specialists_completed_work_in_the_same_conversation(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,
+    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts,
 ):
     from dotrix_engine.runtimes.fx import _HOST
 
@@ -757,12 +608,20 @@ async def test_fx_nova_reuses_a_specialists_completed_work_in_the_same_conversat
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+        session_factory=sessions, model_factory=agent_script.factory,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
     runner.jobs = app.state.jobs
-    model = agent_script.say(
+    def brief(text: str) -> dict:
+        return {"tasks": [{"key": "research", "agent": "research", "brief": text,
+                           "expected_result": "Recommendation"}]}
+
+    agent_script.say(
+        tool_call("delegate_tasks", **brief("Investigate the data store")), "First recommendation received.",
+        tool_call("delegate_tasks", **brief("Check the earlier recommendation")), "Second recommendation received.",
+    )
+    model = agent_script.specialists_say(
         tool_call("submit_specialist_result", summary="Earlier architecture finding: use PostgreSQL"), "First work complete.",
         tool_call("submit_specialist_result", summary="The earlier finding still applies"), "Second work complete.",
     )
@@ -770,23 +629,19 @@ async def test_fx_nova_reuses_a_specialists_completed_work_in_the_same_conversat
                                 issuer=settings.jwt_issuer, ttl=timedelta(minutes=10))
     headers = {"Authorization": f"Bearer {token}"}
     base = f"/v1/workspaces/{existing.workspace_id}/projects/{existing.project_id}/agent"
-    args = {"tasks": [{"key": "research", "agent": "research", "brief": "Investigate the data store",
-                       "expected_result": "Recommendation"}]}
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        with model_server(tool_name="delegate_tasks", tool_args=args) as url:
-            monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
-            first = await client.post(f"{base}/runs", headers=headers, json={
-                "message": "Investigate the data store", "chat_runtime": "fx", "work_mode": "discuss",
-            })
-            assert first.status_code == 202 and first.json()["status"] == "completed", first.text
-            args["tasks"][0]["brief"] = "Check the earlier recommendation"
-            second = await client.post(f"{base}/runs", headers=headers, json={
-                "message": "Check that recommendation", "thread_id": first.json()["thread_id"],
-                "chat_runtime": "fx", "work_mode": "discuss",
-            })
-            assert second.status_code == 202 and second.json()["status"] == "completed", second.text
+        first = await client.post(f"{base}/runs", headers=headers, json={
+            "message": "Investigate the data store", "chat_runtime": "fx", "work_mode": "discuss",
+        })
+        assert first.status_code == 202 and first.json()["status"] == "completed", first.text
+        second = await client.post(f"{base}/runs", headers=headers, json={
+            "message": "Check that recommendation", "thread_id": first.json()["thread_id"],
+            "chat_runtime": "fx", "work_mode": "discuss",
+        })
+        assert second.status_code == 202 and second.json()["status"] == "completed", second.text
         first_children = (await client.get(f"{base}/runs/{first.json()['id']}/tasks", headers=headers)).json()
         second_children = (await client.get(f"{base}/runs/{second.json()['id']}/tasks", headers=headers)).json()
+        assert len(first_children) == len(second_children) == 1, (first.text, second.text)
         async with sessions() as session:
             child1 = await session.get(AgentRun, uuid.UUID(first_children[0]["id"]))
             child2 = await session.get(AgentRun, uuid.UUID(second_children[0]["id"]))
@@ -796,46 +651,3 @@ async def test_fx_nova_reuses_a_specialists_completed_work_in_the_same_conversat
         follow_up = next(messages for messages in model.received if "Check the earlier recommendation" in str(messages[-1].content))
         assert "Earlier architecture finding: use PostgreSQL" in str(follow_up[-1].content)
         assert "openai:cheap-model" in agent_script.models_used
-
-
-async def test_deepagents_nova_also_reuses_the_specialists_completed_work(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts,
-):
-    existing, sessions, secrets = nova_pilot_world
-    settings = db_client._transport.app.state.settings.model_copy(update={
-        "specialist_continuity": True,
-    })
-    app = create_app(settings)
-    app.state.sessionmaker, app.state.secrets, app.state.checkouts = sessions, secrets, checkouts
-    app.dependency_overrides[get_email_sender] = lambda: outbox
-    app.dependency_overrides[get_storage] = lambda: storage
-    app.dependency_overrides[optional_storage] = lambda: storage
-    app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
-        inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
-    )
-    app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
-    runner.jobs = app.state.jobs
-    model = agent_script.say(
-        tool_call("delegate_tasks", tasks=_batch("Investigate architecture", "architecture").model_dump()["tasks"]),
-        tool_call("submit_specialist_result", summary="Prior architecture finding: isolate the gateway"),
-        "First review complete.", "Here is the first answer.",
-        tool_call("delegate_tasks", tasks=_batch("Revisit the earlier decision", "architecture").model_dump()["tasks"]),
-        tool_call("submit_specialist_result", summary="That earlier choice remains sound"),
-        "Second review complete.", "Here is the follow-up answer.",
-    )
-    token = create_access_token(existing.requested_by_id, secret=settings.jwt_secret.get_secret_value(),
-                                issuer=settings.jwt_issuer, ttl=timedelta(minutes=10))
-    headers = {"Authorization": f"Bearer {token}"}
-    base = f"/v1/workspaces/{existing.workspace_id}/projects/{existing.project_id}/agent"
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        first = await client.post(f"{base}/runs", headers=headers, json={
-            "message": "Investigate architecture", "work_mode": "discuss",
-        })
-        assert first.status_code == 202 and first.json()["status"] == "completed", first.text
-        second = await client.post(f"{base}/runs", headers=headers, json={
-            "message": "Revisit the architecture", "thread_id": first.json()["thread_id"], "work_mode": "discuss",
-        })
-        assert second.status_code == 202 and second.json()["status"] == "completed", second.text
-    follow_up = next(messages for messages in model.received if "Revisit the earlier decision" in str(messages[-1].content))
-    assert "Prior architecture finding: isolate the gateway" in str(follow_up[-1].content)

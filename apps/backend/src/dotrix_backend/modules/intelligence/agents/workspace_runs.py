@@ -12,7 +12,6 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
-from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import func, select
@@ -40,7 +39,7 @@ from dotrix_engine.contracts import AgentSpec
 
 from .board_tools import BoardContext, build_board_tools
 from .events import events_after
-from .llm import ModelNotAvailable, is_platform_model_factory
+from .llm import ModelNotAvailable
 from .models import ACTIVE_STATUSES, AgentRun, ChatRuntime, RunKind, RunStatus
 from .schemas import (
     AgentRunRead,
@@ -253,7 +252,6 @@ class WorkspaceRunService:
     async def create(
         self, member: Membership, data: WorkspaceRunCreate, *, default_model: str, available: list[str]
     ) -> AgentRunRead:
-        scripted = not is_platform_model_factory(self.runner)
         e2e_models = bool(getattr(getattr(self.runner, "settings", None), "e2e_models", False))
         if data.thread_id is not None:
             first = await self._first(member, data.thread_id)
@@ -268,7 +266,7 @@ class WorkspaceRunService:
                 raise ScopeLocked("A conversation keeps the model it started with; start a new one for another")
             project_ids, model, thread_id = list(first.project_ids or []), first.conversation_model, data.thread_id
             runtime = first.chat_runtime
-            if not scripted and runtime is ChatRuntime.DEEPAGENTS:
+            if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable(
                     "This conversation used the retired DeepAgents runtime; start a new conversation to continue on Kai runtime"
                 )
@@ -277,15 +275,12 @@ class WorkspaceRunService:
             model = data.model or default_model
             if model != default_model and model not in available:
                 raise ModelNotAvailable(f"{model} can't run here; choose one of: {', '.join(available) or 'none'}")
-            keys = (await run_keys(self.session, self.runner.secrets, member.workspace_id, member.user_id)).keys
+        runtime = ChatRuntime.FX
+        if getattr(self.runner, "model_factory", None) is None:
             from .fx_pilot import validate_fx_pilot_model
 
-            if not scripted:
-                runtime = ChatRuntime.FX
-                validate_fx_pilot_model(model, keys, e2e_models=e2e_models)
-            else:
-                runtime = ChatRuntime.DEEPAGENTS
-                self.runner.model_factory(SimpleNamespace(model=model, specialist_model=None), model, keys=keys)
+            keys = (await run_keys(self.session, self.runner.secrets, member.workspace_id, member.user_id)).keys
+            validate_fx_pilot_model(model, keys, e2e_models=e2e_models)
         projects = await self._visible(member, project_ids)
         if data.agent != "auto":
             handles = {a.spec.handle for a in await AgentDefinitionRepository(self.session).resolve(member.workspace_id)}

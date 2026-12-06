@@ -1,7 +1,6 @@
 """Organisations' own model provider keys: stored encrypted, used for their runs, and a provider
 refusing for its limits shown on the key (Settings → Models)."""
 import uuid
-from typing import Any
 
 import pytest
 from cryptography.fernet import Fernet
@@ -19,7 +18,7 @@ from dotrix_backend.modules.intelligence.agents.llm import (
 from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey, WorkspaceModelKey
 from dotrix_backend.modules.intelligence.model_keys.service import run_keys
 from dotrix_backend.modules.workspace.workspaces.models import Role, Workspace
-from dotrix_engine.testing import ScriptedChatModel
+from dotrix_engine.testing import ScriptedModel
 
 KEY = "sk-ant-test-" + "x" * 30 + "WXYZ"
 
@@ -45,17 +44,19 @@ class RateLimitError(Exception):
     status_code = 429
 
 
-class RateLimited(ScriptedChatModel):
-    def _generate(self, *args: Any, **kwargs: Any) -> Any:
-        raise RateLimitError("Error code: 429 - rate_limit_error: Number of request tokens has exceeded your per-minute rate limit")
+class RateLimited(ScriptedModel):
+    def reply_for(self, request):
+        from dotrix_engine.testing import ScriptedReply
+
+        return ScriptedReply(status_code=429, error_body={"error": {"message": "Number of request tokens has exceeded your per-minute rate limit", "type": "rate_limit_error"}})
+
 
 
 @pytest.fixture
 def world(db_client: AsyncClient, create_team, signup, add_member):
     async def _make(secure: bool = True):
         app = db_client._transport.app  # type: ignore[attr-defined]
-        if secure:
-            app.state.secrets = app.state.runner.secrets = Secrets(Fernet.generate_key().decode())
+        app.state.secrets = app.state.runner.secrets = Secrets(Fernet.generate_key().decode() if secure else None)
         ada = await signup()
         cat = await signup(email="cat@example.com", name="Cat")
         team = await create_team(ada.headers)
@@ -145,7 +146,7 @@ async def test_provider_limits_are_recorded_only_on_the_requesters_key(world, db
         await db_client.put("/v1/me/model-keys/anthropic", json={"api_key": KEY}, headers=person.headers)
     agent_script.model = RateLimited.of("never")
     failed = (await db_client.post(f"{base}/agent/runs", json={"message": "hi"}, headers=ada.headers)).json()
-    assert failed["status"] == "failed" and "per-minute rate limit" in failed["error"]
+    assert failed["status"] == "failed" and failed["error_kind"] == "model_limit"
     async def key(person):
         return next(k for k in (await db_client.get("/v1/me/models", headers=person.headers)).json()["keys"] if k["provider"] == "anthropic")
     assert (await key(ada))["limit_reached_at"] and (await key(cat))["limit_reached_at"] is None

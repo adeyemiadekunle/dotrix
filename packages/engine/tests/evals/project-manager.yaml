@@ -7,7 +7,7 @@
   script:
     - text: On track.
   expect:
-    tools_include: [list_issues, get_issue, create_issue, update_issue, comment_issue, task, search_knowledge]
+    tools_include: [list_issues, get_issue, create_issue, update_issue, comment_issue, delegate_tasks, search_knowledge]
     prompt_contains: ["project manager, for Kunemi", "## Delegating"]
     reply: On track.
 

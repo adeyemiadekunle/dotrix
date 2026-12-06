@@ -1517,7 +1517,7 @@ async def test_build_asks_kai_from_the_conversation_and_review_reads_the_evidenc
     await db_client.post(f"{base}/agent/runs", headers=ada.headers,
                          json={"message": "And now?", "work_mode": "review", "thread_id": thread})
     evidence = [m.content for m in model.received[1] if m.type == "tool"][-1]
-    assert '"turn": 2' in evidence and "awaiting_approval" in evidence
+    assert any(r["turn"] == 2 and r["status"] == "awaiting_approval" for r in json.loads(evidence)["runs"])
 
     # The session belongs to its conversation (shown there, inline), for whoever's conversation it is.
     [mine] = [s for s in (await db_client.get(f"{ws}/coding/sessions", headers=ada.headers)).json()
@@ -2362,8 +2362,7 @@ async def first_pr_coding(db_client, github, nova_pilot_world, outbox, storage, 
                 Membership.workspace_id == existing.workspace_id, Membership.user_id == colleague))
             await session.delete(member)
             await session.commit()
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts,
-                       model_factory=agent_script.factory) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         client = fx.client
         app = client._transport.app
         app.dependency_overrides.update(old_app.dependency_overrides)
@@ -2393,17 +2392,16 @@ async def first_pr_coding(db_client, github, nova_pilot_world, outbox, storage, 
 
 
 @pytest.mark.parametrize("account", ["personal", "organisation"])
-@pytest.mark.parametrize("runtime", ["fx"])
 async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation(
     db_client: AsyncClient, db_session, first_pr_coding, github, agent_script,
-    tmp_path: Path, monkeypatch, account, runtime,
+    tmp_path: Path, monkeypatch, account,
 ) -> None:
     from apps.backend.tests.integration.test_fx_changes import _has_fx, scripted_model
     from dotrix_backend.modules.intelligence.agents import fx_pilot
     from dotrix_backend.modules.intelligence.agents.coding_outcomes import sync_coding_outcomes
     from dotrix_backend.modules.intelligence.agents.models import AgentRun, AgentRuntimeBinding
 
-    if runtime == "fx" and not _has_fx():
+    if not _has_fx():
         pytest.skip("Install the fx host to check the fx first-PR journey")
     db_client, coding = first_pr_coding
     ada, cat, ws, _, _, sandbox = coding
@@ -2456,12 +2454,10 @@ async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation
                  "acceptance_criteria": ["greeting() returns Hello"], "tasks": [{"title": "Return a greeting"}]}
 
     async def ask(tool, args, mode, message, thread=None):
-        if runtime == "deepagents":
-            agent_script.say(tool_call(tool, **args), "Saved; waits for your next instruction.")
         with scripted_model(tool, args) as endpoint:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "anthropic", endpoint)
             response = await db_client.post(f"{base}/agent/runs", headers=ada.headers,
-                json={"message": message, "work_mode": mode, "chat_runtime": runtime, "thread_id": thread})
+                json={"message": message, "work_mode": mode, "chat_runtime": "fx", "thread_id": thread})
         assert response.status_code == 202 and response.json()["status"] == "completed", response.text
         return response.json()
 
@@ -2488,9 +2484,15 @@ async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation
     first = await db_client.post(f"{base}/coding/runs/{run['id']}/decision", headers=ada.headers, json={"decision": "approve"})
     assert first.status_code == 200, first.text
     waiting = (await db_client.get(f"{base}/coding/runs/{run['id']}", headers=ada.headers)).json()
-    assert waiting["status"] == "changes_ready" and github.pulls == []
+    assert waiting["status"] == "changes_ready" and github.pulls == [], waiting
     assert any("unittest discover" in event["text"] for event in waiting["events"] if event["kind"] == "tool")
     assert any("Ran 1 test" in event["text"] and "OK" in event["text"] for event in waiting["events"] if event["kind"] == "output")
+    def connect(project, model, *, keys, agent, child):
+        if child:
+            return agent_script.factory(project, model, keys=keys, agent=agent, child=child)
+        return fx_pilot._connection(model, keys)
+
+    monkeypatch.setattr(app.state.runner, "model_factory", connect)
     outcome_requests = []
     with scripted_model("coding_evidence", {}, requests=outcome_requests) as endpoint:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "anthropic", endpoint)
@@ -2504,14 +2506,13 @@ async def test_new_repository_reaches_a_reviewed_pr_in_its_original_conversation
     outcomes = list(await db_session.scalars(select(AgentRun).where(AgentRun.project_id == uuid.UUID(project["id"]),
                                                                    AgentRun.source == "coding_outcome")))
     assert len(outcomes) == 1 and outcomes[0].thread_id == uuid.UUID(thread)
-    assert outcomes[0].status.value == "completed" and outcomes[0].chat_runtime.value == runtime, outcomes[0].error
-    if runtime == "fx":
-        binding = await db_session.scalar(select(AgentRuntimeBinding).where(AgentRuntimeBinding.run_id == outcomes[0].id))
-        assert binding and binding.runtime == "fx"
-        offered = {tool["function"]["name"] for request in outcome_requests for tool in request.get("tools", [])}
-        assert "coding_evidence" in offered
-        assert not offered & {"delegate_tasks", "write_file", "edit_file", "create_issue", "update_issue", "start_coding"}
-        assert "check execution is unverified" in json.dumps(outcome_requests)
+    assert outcomes[0].status.value == "completed" and outcomes[0].chat_runtime.value == "fx", outcomes[0].error
+    binding = await db_session.scalar(select(AgentRuntimeBinding).where(AgentRuntimeBinding.run_id == outcomes[0].id))
+    assert binding and binding.runtime == "fx"
+    offered = {tool["function"]["name"] for request in outcome_requests for tool in request.get("tools", [])}
+    assert "coding_evidence" in offered
+    assert not offered & {"delegate_tasks", "write_file", "edit_file", "create_issue", "update_issue", "start_coding"}
+    assert "check execution is unverified" in json.dumps(outcome_requests)
     review = await db_session.get(AgentRun, uuid.UUID(done["review_run_id"]))
     assert review and review.agent == "reviewer" and review.status.value == "completed"
     assert review.parent_run_id == outcomes[0].id and review.thread_id != outcomes[0].thread_id

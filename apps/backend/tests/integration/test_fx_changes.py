@@ -9,13 +9,12 @@ import shutil
 import threading
 import uuid
 from contextlib import asynccontextmanager, contextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 
 from apps.backend.tests.integration.test_runtime_tools import (
@@ -27,6 +26,7 @@ from dotrix_backend.core.security import create_access_token
 from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
+from dotrix_backend.modules.execution.service import expire_agent_leases
 from dotrix_backend.modules.governance.audit.models import AuditEvent
 from dotrix_backend.modules.intelligence.agents import fx_pilot
 from dotrix_backend.modules.intelligence.agents.fx_tools import (
@@ -35,7 +35,6 @@ from dotrix_backend.modules.intelligence.agents.fx_tools import (
     call_key,
     fx_change_tools,
 )
-from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
 from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
@@ -68,7 +67,7 @@ pytestmark = pytest.mark.skipif(not _has_fx(), reason="Install the optional fx h
 
 @contextmanager
 def scripted_model(tool: str | None, args: dict, *, requests: list | None = None, hold: threading.Event | None = None,
-                   reached: threading.Event | None = None):
+                   reached: threading.Event | None = None, usage: dict | None = None):
     """Answers directly or calls one tool and echoes its result. `hold` blocks the answer (the
     request after the tool result) until set, with `reached` set when it arrives."""
     class Handler(BaseHTTPRequestHandler):
@@ -95,6 +94,7 @@ def scripted_model(tool: str | None, args: dict, *, requests: list | None = None
             base = {"id": "test", "object": "chat.completion.chunk", "created": 1, "model": request["model"]}
             chunks = [{**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
                       {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}]
+            chunks[-1]["usage"] = usage if usage is not None else {"prompt_tokens": 1, "completion_tokens": 1}
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -124,8 +124,7 @@ async def fx_chat(world, db_client, outbox, storage, checkouts, *, model_factory
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(),
-        model_factory=model_factory if model_factory is not None else settings_model_factory(settings),
+        session_factory=sessions, model_factory=model_factory,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
@@ -227,8 +226,9 @@ async def test_fx_plan_mode_saves_the_conversations_plan(
         assert [p.title for p in saved] == ["Ship"]
 
 
+@pytest.mark.parametrize("recovery", ["sweep", "queue-retry", "continue"])
 async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_project_twice(
-    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts, recovery,  # noqa: F811
 ):
     """The worker dies while a change it made is unrecorded: the recovered attempt is told so, never redoes it."""
     existing, sessions, _ = nova_pilot_world
@@ -261,7 +261,8 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
 
         monkeypatch.setattr(fx.runner, "start", start)
         requests = []
-        with scripted_model("write_file", PLAN, requests=requests) as url:
+        with scripted_model("write_file", PLAN, requests=requests,
+                            usage={"prompt_tokens": 180, "completion_tokens": 20}) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             monkeypatch.setattr(KnowledgeService, "write", write_then_die)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
@@ -280,30 +281,51 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
 
             monkeypatch.setattr(FxRuntime, "create", remember)
             attempt = asyncio.create_task(fx.runner.execute(run_id, payload))
-            await asyncio.wait_for(written.wait(), 30)
-            from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
+            try:
+                await asyncio.wait_for(written.wait(), 30)
+                from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
 
-            async with sessions() as session:
-                binding = await session.scalar(select(AgentRuntimeBinding).where(
-                    AgentRuntimeBinding.workspace_id == existing.workspace_id, AgentRuntimeBinding.run_id == run_id,
-                ))
-                snapshot = json.loads(nova_pilot_world[2].decrypt(binding.encrypted_context))
-                assert "Lyra → product" in snapshot["specialist_directory"]
-            hosts[0].process.kill()  # the worker dies: no cancellation reaches libfx's journal
-            attempt.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await attempt
+                async with sessions() as session:
+                    binding = await session.scalar(select(AgentRuntimeBinding).where(
+                        AgentRuntimeBinding.workspace_id == existing.workspace_id, AgentRuntimeBinding.run_id == run_id,
+                    ))
+                    snapshot = json.loads(nova_pilot_world[2].decrypt(binding.encrypted_context))
+                    assert "Lyra → product" in snapshot["specialist_directory"]
+                # Killing the native host models the process ending, unlike a synthetic exception
+                # raised in a background tool callback; its unanswered tool call stays journaled.
+                hosts[0].process.kill()
+            finally:
+                attempt.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(attempt, 10)
             monkeypatch.setattr(KnowledgeService, "write", original)
             async with sessions() as session:
                 cut = await session.get(AgentRun, run_id)
                 assert cut.status is RunStatus.RUNNING
-                # What the dispatch sweep does with a lapsed lease (expire_agent_leases): queue a recovered attempt.
-                cut.status, cut.lease_expires_at = RunStatus.QUEUED, None
+                assert (cut.input_tokens, cut.output_tokens, cut.model_calls) == (180, 20, 1)
+                cut.lease_expires_at = datetime.now(UTC) - timedelta(seconds=5)
+                if recovery == "sweep":
+                    # What a lapsed lease sweep does for a run with a dispatch: queue a recovery.
+                    cut.status, cut.lease_expires_at = RunStatus.QUEUED, None
                 await session.commit()
-            await asyncio.wait_for(fx.runner.execute(run_id, {**payload, "recovered": True, "attempt": 2}), 60)
+            if recovery == "continue":
+                await expire_agent_leases(sessions, queue_name="q")
+                stopped = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
+                assert stopped["error_kind"] == "interrupted"
+                fx.runner.inline = True
+                resumed = await asyncio.wait_for(
+                    fx.client.post(f"{fx.base}/runs/{run_id}/continue", headers=fx.headers, json={}), 60
+                )
+                assert resumed.status_code == 200, resumed.text
+            elif recovery == "queue-retry":
+                await asyncio.wait_for(fx.runner.execute(run_id, payload, retry_operation=True), 60)
+            else:
+                await asyncio.wait_for(fx.runner.execute(run_id, {**payload, "recovered": True, "attempt": 2}), 60)
         done = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
         assert done["status"] == "completed", done
         assert "Cut off" in done["reply"]
+        assert (done["input_tokens"], done["output_tokens"], done["model_calls"]) == (360, 40, 2)
+        assert done["usage_complete"] is True
         file = await _file(sessions, existing.project_id)
         assert file.content == PLAN["content"] and file.version == 1  # written once
         async with sessions() as session:
@@ -348,6 +370,37 @@ async def test_a_change_is_claimed_once_and_its_saved_result_replayed(nova_pilot
     async with sessions() as session:
         pending = list(await session.scalars(select(AgentApproval).where(AgentApproval.run_id == run.id)))
     assert [(a.tool, a.interrupt_id) for a in pending] == [("write_file", approval_key(call_key("exec-3", "write_file", PLAN)))]
+
+
+@pytest.mark.parametrize("mode", ["auto", "standing"])
+async def test_setup_document_requires_approval_despite_unattended_rule(nova_pilot_world, mode):  # noqa: F811
+    run, sessions, secrets = nova_pilot_world
+    scope = RuntimeRunScope(run.workspace_id, run.project_id, run.id, run.requested_by_id, "architecture", 1, "fx-s")
+    arch = builtin("architecture").allowing(frozenset({"knowledge.write"}))
+    policy = AgentPolicy([arch])
+    unattended = Unattended(
+        policy, {"architecture": run.requested_by_id} if mode == "standing" else {}, {}, 1,
+        accepted={"architecture": frozenset({"knowledge.write"})} if mode == "auto" else {},
+        instructor_id=run.requested_by_id, mode=mode if mode == "auto" else None,
+    )
+
+    async def nothing():
+        return None
+
+    tools = fx_change_tools(
+        sessions, secrets, scope=scope, spec=arch, policy=policy, unattended=unattended, work_mode=None,
+        mode_context=None, authorize=nothing, required_approved_document="architecture/overview.md",
+    )
+    assert {tool.name for tool in tools} == {"write_file", "edit_file"}
+    write = next(tool for tool in tools if tool.name == "write_file")
+    args = {"file_path": "/dotrix/architecture/overview.md", "content": "# Draft needs approval"}
+    assert isinstance(await write.execute_scoped(args, RuntimeToolContext("fx-s", "exec-1")), RuntimeHandoff)
+    assert unattended.made == 0
+    async with sessions() as session:
+        pending = list(await session.scalars(select(AgentApproval).where(AgentApproval.run_id == run.id)))
+    assert [(a.tool, a.interrupt_id) for a in pending] == [
+        ("write_file", approval_key(call_key("exec-1", "write_file", args))),
+    ]
 
 
 @pytest.mark.skipif(not os.environ.get("DOTRIX_LIVE_ANTHROPIC_API_KEY"),
@@ -399,17 +452,15 @@ async def test_fx_runs_with_a_token_budget_and_stops_at_its_next_step_once_used(
         saved = await fx.client.put(nova, json={"agent": {**fields, "budget_tokens": 10_000}}, headers=fx.headers)
         assert saved.status_code == 200, saved.text
         requests = []
-        with scripted_model("write_file", PLAN, requests=requests) as url:
+        with scripted_model("write_file", PLAN, requests=requests,
+                            usage={"prompt_tokens": 9_000, "completion_tokens": 2_000}) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
                 "message": "Write the plan document", "chat_runtime": "fx", "work_mode": "build",
             })
             assert asked.status_code == 202 and asked.json()["status"] == "awaiting_approval", asked.text
             run = asked.json()
-            async with sessions() as session:  # what the first step used, as a provider might report it
-                await session.execute(update(AgentRun).where(AgentRun.id == uuid.UUID(run["id"])).values(
-                    input_tokens=9_000, output_tokens=2_000))
-                await session.commit()
+            assert (run["input_tokens"], run["output_tokens"], run["model_calls"]) == (9_000, 2_000, 1)
             asked_model = len(requests)
             decided = await fx.client.post(f"{fx.base}/runs/{run['id']}/decisions", headers=fx.headers, json={
                 "decisions": [{"approval_id": run["approvals"][0]["id"], "decision": "approve"}],
@@ -617,10 +668,10 @@ async def test_explicit_deepagents_chat_runtime_is_rejected_for_new_interactive_
     """Explicit `chat_runtime='deepagents'` is rejected for new interactive project conversations while
     auto-routed supported personal-key runs start and continue on `fx`."""
     from apps.backend.tests.integration.test_runtime_tools import model_server
-    from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
+
 
     async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
-        monkeypatch.setattr(fx.runner, "model_factory", settings_model_factory(fx.runner.settings))
+        monkeypatch.setattr(fx.runner, "model_factory", None)
         with model_server() as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             started = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={

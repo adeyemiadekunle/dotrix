@@ -164,7 +164,7 @@ class AgentRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     conversation_model: Mapped[str | None] = mapped_column(String(100))
     # Fixed at conversation creation; recovered runs never switch runtime.
     chat_runtime: Mapped[ChatRuntime] = mapped_column(
-        str_enum(ChatRuntime, 16), default=ChatRuntime.DEEPAGENTS, server_default="deepagents"
+        str_enum(ChatRuntime, 16), default=ChatRuntime.FX, server_default="deepagents"
     )
     # The project's model when the run last worked, and the tokens it used over all its steps
     # (start, then resuming after approvals), the title included.

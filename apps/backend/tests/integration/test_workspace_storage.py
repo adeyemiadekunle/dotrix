@@ -214,6 +214,7 @@ async def test_another_workspaces_uploads_do_not_count(db_client: AsyncClient, w
     assert (await db_client.get(f"/v1/workspaces/{team['id']}/storage", headers=bob.headers)).status_code == 404
 
 
+@pytest.mark.usefixtures("admin_without_two_factor")
 async def test_the_admin_sets_a_limit_and_it_is_audited(db_client: AsyncClient, world, limit, signup) -> None:
     limit(1)
     ada, team, base = await world()

@@ -14,13 +14,100 @@ let engine;
 let activeTurn;
 let handedOff;
 let engineSession;
-let restoredAnswers = new Map();
+const journalTurns = new Map();
+const restoredAnswers = new Map();
+let emptyTurns = new Set();
+let observedTurnId;
+let modelPurpose;
+let replyOnly = false;
+let replyOnlySent = false;
 let restoredJournal = false;
+let currentModel;
+let pendingModel;
+let modelCommit = Promise.resolve();
+let meterFailed = false;
+let providerLimit;
+let replyOnlyTerminal;
+
+// The SDK's hook observes completed usage, but does not await the callback.
+// Gate the next fetch, host tool, and turn result on the durable write.
+async function flushMeter() {
+  await modelCommit;
+  if (meterFailed) throw new Error("Model usage gate refused this turn");
+}
+
+function stopMeteredTurn() {
+  meterFailed = true;
+  activeTurn?.cancel();
+}
+
+function observeModel(event) {
+  if (event.type === "turn.start" && typeof event.turnId === "string") {
+    observedTurnId = event.turnId;
+    replyOnly ||= observedTurnId.endsWith(".empty-reply");
+    return;
+  }
+  if (event.type !== "model.start" && event.type !== "model.end") return;
+  const model = `${event.executionId}:${event.data.modelCallId}`;
+  if (event.type === "model.start") {
+    currentModel = model;
+    modelPurpose = event.data.purpose;
+    return;
+  }
+  if (currentModel === model) currentModel = undefined;
+  if (pendingModel?.model !== model) return;
+  const { callId } = pendingModel;
+  pendingModel = undefined;
+  // This SDK emits an operational "Done." after a terminal response with no
+  // provider text. Only suppress a positively identified synthetic reply.
+  let replyObservation;
+  if (modelPurpose === "agent" && event.data.finishReason === "stop" && !event.contentTruncated && typeof event.turnId === "string") {
+    const empty = event.data.output === null;
+    if (empty) emptyTurns.add(event.turnId);
+    else emptyTurns.delete(event.turnId);
+    replyObservation = { turn: event.turnId, empty };
+  }
+  modelCommit = callStorage("model_end", { callId, usage: event.data.usage ?? null, replyObservation }).catch(stopMeteredTurn);
+}
+
+async function meteredFetch(input, init) {
+  const method = String(init?.method ?? input?.method ?? "GET").toUpperCase();
+  if (method !== "POST") return fetch(input, init);
+  await flushMeter();
+  const callId = crypto.randomUUID();
+  const model = currentModel;
+  try {
+    if (!model) throw new Error("Missing model request identity");
+    if (replyOnly && replyOnlySent) throw new Error("A text-only retry gets one model request.");
+    if (replyOnly) replyOnlySent = true;
+    // Reserve under the current run lease before the outbound request.
+    await callStorage("model_begin", { callId });
+  } catch (error) {
+    stopMeteredTurn();
+    throw error;
+  }
+  pendingModel = { callId, model };
+  const response = await fetch(input, init);
+  if (response.status === 429 && pendingModel?.callId === callId) {
+    // The provider rejected this request before inference. Settle it before the SDK can retry.
+    pendingModel = undefined;
+    modelCommit = callStorage("model_end", { callId, usage: { inputTokens: 0, outputTokens: 0 } }).catch(stopMeteredTurn);
+    await flushMeter();
+    const retryAfter = response.headers.get("retry-after");
+    const delay = retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter) ? `. Try again in ${retryAfter}s` : "";
+    providerLimit = `The provider returned HTTP 429 (rate limit)${delay}`;
+    // Leave the turn resumable for Dotrix’s Continue action, as with approval handoffs.
+    activeTurn?.cancel({ reason: "handoff" });
+  }
+  return response;
+}
 // Host tools that may end the turn to finish outside this process (delegation, approvals).
 let handoffTools = new Set(["delegate_tasks"]);
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
 async function callHost(name, args, context) {
+  if (replyOnly) throw new Error("Only a text reply is allowed on this turn.");
+  await flushMeter();
   const id = String(++toolSequence);
   const reply = await new Promise((resolve, reject) => {
     pendingTools.set(id, { resolve, reject });
@@ -51,36 +138,44 @@ const decode = (data) => new Uint8Array(Buffer.from(data, "base64"));
 // omits output for an already completed turn. Its v1 journal is the only durable
 // source of that output.
 // Keep this compatibility reader isolated and fail closed on a new format.
-function committedAnswers(records) {
-  const turns = new Map();
-  const answers = new Map();
+function displayAnswer(text, turnId) {
+  return emptyTurns.has(turnId) && text.endsWith("Done.") ? text.slice(0, -"Done.".length).trimEnd() : text;
+}
+
+function rememberAnswers(records) {
   for (const record of records) {
     const stored = JSON.parse(Buffer.from(record.data, "base64").toString("utf8"));
     if (stored?.format !== "libfx-journal-v1" || !Array.isArray(stored.events)) throw new Error("Unsupported fx journal");
     for (const event of stored.events) {
-      if (event?.type === "turn_progress" && typeof event.turnId === "string") turns.set(event.turn, event.turnId);
-      if (event?.type === "turn_committed" && turns.has(event.turn)) {
+      if (event?.type === "turn_progress" && typeof event.turnId === "string") journalTurns.set(event.turn, event.turnId);
+      if (event?.type === "turn_committed" && journalTurns.has(event.turn)) {
         if (event.data?.kind !== "assistant") continue;
         if (typeof event.data?.assistant !== "string") throw new Error("Unsupported fx turn result");
-        answers.set(turns.get(event.turn), event.data.assistant);
+        const turnId = journalTurns.get(event.turn);
+        restoredAnswers.set(turnId, displayAnswer(event.data.assistant, turnId));
       }
     }
   }
-  return answers;
 }
 
 const persistence = {
   async load() {
     const result = await callStorage("load");
     restoredJournal = result.records.length > 0 || result.checkpoint != null;
-    restoredAnswers = committedAnswers(result.records);
+    emptyTurns = new Set(result.emptyTurns ?? []);
+    replyOnlyTerminal = result.replyOnlyTerminal;
+    rememberAnswers(result.records);
     return {
       ...(result.checkpoint ? { checkpoint: { through: result.checkpoint.through, data: decode(result.checkpoint.data) } } : {}),
       journal: result.records.map((record) => ({ cursor: record.cursor, data: decode(record.data) })),
     };
   },
   async append({ expected, idempotencyKey, data, barrier }) {
-    return callStorage("append", { expected, idempotencyKey, data: encode(data), barrier });
+    await flushMeter();
+    const record = { data: encode(data) };
+    const saved = await callStorage("append", { expected, idempotencyKey, ...record, barrier });
+    rememberAnswers([record]);
+    return saved;
   },
   async saveCheckpoint({ through, data }) {
     await callStorage("checkpoint", { through, data: encode(data) });
@@ -147,6 +242,10 @@ async function handle(command) {
       };
       if (command.apiKey) options.credentials = async () => ({ apiKey: command.apiKey });
     } else if (command.apiKey) options.apiKey = command.apiKey;
+    if (command.metered) {
+      options.hooks = { captureContent: true, onEvent: observeModel };
+      options.fetch = meteredFetch;
+    }
     if (command.persistence || command.ephemeralEngine) {
       engineSession = command.sessionId;
       delete options.name;
@@ -171,6 +270,25 @@ async function handle(command) {
     if (engine) {
       if (command.sessionId !== engineSession || activeTurn) throw new Error("Invalid engine session");
       handedOff = undefined;
+      observedTurnId = command.messageId;
+      replyOnly = command.replyOnly === true;
+      replyOnlySent = false;
+      // This SDK looks up only the most recent completed turn on resume.
+      // Prefer a fully committed text-only retry to resending its original.
+      if (
+        typeof command.messageId === "string" &&
+        (replyOnlyTerminal === command.messageId || replyOnlyTerminal === `${command.messageId}.empty-reply`) &&
+        restoredAnswers.has(replyOnlyTerminal)
+      ) {
+        return withCorrelation({
+          text: restoredAnswers.get(replyOnlyTerminal),
+          tools: [],
+          stopReason: "end_turn",
+          usage: null,
+          repeated: true,
+          messageId: replyOnlyTerminal,
+        });
+      }
       const onAmbiguous = (call) => ((command.rerunTools ?? []).includes(call.name) ? "rerun" : undefined);
       const prompt = () => engine.prompt(command.message, { turnId: command.messageId ?? undefined, correlationId, onAmbiguous });
       // Resume the turn a dead process left open; with no open turn (it ended, or was handed off),
@@ -192,6 +310,7 @@ async function handle(command) {
         try {
           for await (const event of activeTurn) {
             if (event.type === "text_delta") {
+              if (event.delta === "Done." && emptyTurns.has(observedTurnId)) continue;
               text += event.delta;
               send({ kind: "event", id: command.id, event: withCorrelation({ type: "text_delta", text: event.delta }, event.correlationId) });
             } else if (event.type === "reasoning_delta") {
@@ -205,13 +324,19 @@ async function handle(command) {
           if (!handedOff) throw error;
         }
         const outcome = await settled;
+        await flushMeter();
+        if (providerLimit) throw new Error(providerLimit);
         if (outcome.error && !handedOff) throw outcome.error;
         const result = outcome.value;
         let repeated = false;
-        if (!handedOff && result.stopReason === "end_turn" && !text) {
-          if (!restoredAnswers.has(command.messageId)) throw new Error("No recoverable completed output");
-          text = restoredAnswers.get(command.messageId);
-          repeated = true;
+        if (!handedOff && result.stopReason === "end_turn") {
+          if (emptyTurns.has(observedTurnId)) {
+            text = text.trimEnd() || restoredAnswers.get(observedTurnId) || "";
+          } else if (!text) {
+            if (!restoredAnswers.has(observedTurnId)) throw new Error("No recoverable completed output");
+            text = restoredAnswers.get(observedTurnId);
+            repeated = true;
+          }
         }
         return withCorrelation(
           {
@@ -308,6 +433,10 @@ input.on("line", (line) => {
   }
   Promise.resolve(handle(command)).then(
     (result) => send({ kind: "reply", id: command.id, result }),
-    () => send({ kind: "reply", id: command.id, error: "libfx operation failed" }),
+    () => {
+      const error = providerLimit ?? "libfx operation failed";
+      providerLimit = undefined;
+      send({ kind: "reply", id: command.id, error });
+    },
   );
 });

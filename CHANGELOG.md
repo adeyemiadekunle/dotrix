@@ -13,6 +13,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Give project Chat the Code transcript layout and a per-turn FX model picker. Old project conversation links now open at the canonical Chat URL.
 - Make one Nova conversation the home for each project viewer. Move new work out of standalone Chat and Code and keep older links readable.
 - Added an operator switch to pause new Nova-to-Kai handoffs without disabling direct Code or existing runs.
+- Removed the retired DeepAgents/LangGraph executor, LangChain tool adapters, and their Python dependencies. Historical conversations remain readable; Nova runs on FX.
 - Routed older queued conversation and coding jobs through the durable run coordinator before execution. New worker jobs carry a dispatch reference.
 - Moved AgentScript and selected engine scenarios to the Kai runtime (`fx`), removed the legacy AgentScript adapter and the unused LangGraph SQLite checkpoint dependency, and added an opt-in Gemini streaming and tool-call smoke test.
 - Cut over production chat, specialist, briefing, automation, workspace conversation, and Playwright E2E (`e2e:rules` via local OpenAI-compatible SSE server) execution exclusively onto Kai runtime (`fx`), added Google Gemini (`google_genai` OpenAI-compatible endpoint, live Gemini check separate) to `fx_pilot._FX_ENDPOINTS` plus mocked SSE/tool tests, replaced LangChain embeddings in `modules/knowledge/search/embeddings.py` with direct `httpx` clients (`OpenAIHttpEmbedder` and `GeminiHttpEmbedder`), retired historical `deepagents` thread continuation (`422` asking to start a new conversation while preserving read-only history), and removed the legacy standalone `--local` / `jobs_worker.py` CLI DeepAgents paths (Retirement PR B3a).
@@ -26,6 +27,11 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ### Fixed
 - Recover interrupted private coding drafts without GitHub and report completed drafts back to their originating Nova conversation.
+- FX keeps approval notices actionable and hands provider rate limits back to Dotrix so a person can continue the run after the limit clears.
+- Preserve actual Nova replies when the provider returns no final text. Report usage by agent and tool without counting replayed tool calls twice.
+- Nova and specialists start with a 250,000-token budget per run. Change it or clear it for no limit in Settings → Agents. Existing overrides are preserved.
+- Enforce Nova and specialist token budgets before each FX model request. Keep reported usage across approval, delegation and worker recovery, and stop budgeted runs when earlier usage is unconfirmed.
+- Keep Nova's FX specialist mentions in the model request without altering the saved chat message.
 - Nova prefers an available local runner, requires approval before delegated cloud work starts, and serializes Kai handoffs with cancellation using the Nova turn's lease.
 - Release idle `coding_sessions`' sandboxes (`state="idle"`, clearing `sandbox_handle` and `sandbox_slept_at` while keeping the session open for follow-ups) when GitHub `pull_request` webhooks record `merged` or `closed`, and guard `issue_events` insertion for standalone repo-first PRs without an `issue_id` in `modules/integrations/connectors/webhook.py`.
 - Dev release: called build jobs get `contents: write`, and `.github/workflows/desktop.yml` builds again for production `release.yml` calls (`inputs.release_tag != ''`), fixing the `Dev release` startup failure.

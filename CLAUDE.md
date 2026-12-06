@@ -272,7 +272,7 @@ apps/backend/
 │   ├── jobs.py                  background jobs by name (send_email, send_password_reset, index_knowledge, run_automations, email_notifications, ...); where they run: core/jobs.py
 │   └── worker.py                arq worker (`pnpm dev:worker`): agent runs and jobs when DOTRIX_JOBS=worker
 └── tests/
-    ├── conftest.py              app + DB fixtures (transaction rollback per test), signup/create_team/add_member helpers
+    ├── conftest.py              app + DB fixtures (a migrated database clone per test), signup/create_team/add_member helpers
     ├── unit/                    pure logic: errors, permissions, security, OpenAPI docs rules, repo URLs, model choice
     └── integration/             HTTP -> DB through httpx, one file per module
 ```
@@ -283,7 +283,7 @@ apps/backend/
 - **Schemas:** Pydantic v2 schemas are separate from ORM models. Keep `XCreate`, `XUpdate` and `XRead` separate, and never return ORM objects directly.
 - **Database:** SQLAlchemy 2.0 async with asyncpg. Every schema change is an Alembic migration; register new models in `db/models.py` and CI's `alembic check` fails if a migration is missing.
 - **Transactions:** sessions never auto-commit. Services call `await session.commit()` once per unit of work.
-- **Tests:** integration tests need Postgres (`pnpm db:up`). They run in a rolled-back transaction per test, against a database of their own (`dotrix_test_<random>`, dropped at the end), so test runs in different checkouts can run at the same time.
+- **Tests:** integration tests need Postgres (`pnpm db:up`). The suite migrates its own template database and clones it for each test. API, worker, and test sessions are independent: commit direct setup before calling the API. The databases are dropped afterwards, so parallel runs in different checkouts stay isolated.
 - **Tenancy:** every workspace-owned table has `workspace_id`, and repositories require it as an argument.
 - **IDs:** UUIDv7 primary keys. Human keys like `KUN-42` are separate columns, unique per project.
 - **Permissions:** declared on the route with `require_permission(Permission.X)` (`modules/workspaces/permissions.py` holds the PRD matrix). Never check roles inline. Non-members get 404, not 403, so IDs can't be probed.

@@ -1,22 +1,12 @@
 """Run the API: `python -m dotrix_backend.serve [--reload] [--port 8000]` (`pnpm dev:backend`).
 
-Same as `uvicorn --factory dotrix_backend.main:create_app`, except that on Windows it
-uses a selector event loop: psycopg (the Postgres checkpointer that makes agent runs
-resumable) can't run on Windows' default Proactor loop. uvicorn's --loop flag only
-takes its built-in names, so the loop factory is passed programmatically.
 """
 from __future__ import annotations
 
 import argparse
-import asyncio
-import sys
 from pathlib import Path
 
 import uvicorn
-
-
-def selector_loop() -> asyncio.AbstractEventLoop:
-    return asyncio.SelectorEventLoop()
 
 
 def source_dirs() -> list[str]:
@@ -41,7 +31,6 @@ def main() -> None:
         port=args.port,
         reload=args.reload,
         reload_dirs=source_dirs() if args.reload else None,
-        loop="dotrix_backend.serve:selector_loop" if sys.platform == "win32" else "auto",
     )
 
 

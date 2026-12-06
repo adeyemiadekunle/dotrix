@@ -31,7 +31,6 @@ from dotrix_backend.modules.intelligence.model_keys.service import run_keys
 from dotrix_backend.modules.intelligence.rules.service import WorkspaceRules, layered
 from dotrix_backend.modules.knowledge.search.embeddings import Embedder
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-from dotrix_engine.agent import DECIDE_GUIDE, FINDINGS_GUIDE, LEAD_GUIDE, briefing_system_prompt
 from dotrix_engine.builtins import introduce, role_instructions
 from dotrix_engine.catalog import tool_id
 from dotrix_engine.contracts import PM_HANDLE, AgentPolicy, AgentSpec
@@ -43,8 +42,9 @@ from dotrix_engine.outputs import (
     result_tool,
     stage_tool,
 )
-from dotrix_engine.pipelines import MODES, PIPELINES
+from dotrix_engine.pipelines import ARCHITECTURE_DRAFT, ARCHITECTURE_OVERVIEW, MODES, PIPELINES
 from dotrix_engine.pipelines import instructions as pipeline_instructions
+from dotrix_engine.prompts import DECIDE_GUIDE, FINDINGS_GUIDE, LEAD_GUIDE, briefing_system_prompt
 from dotrix_engine.runtimes import (
     AgentRuntimeConfig,
     FxRuntime,
@@ -197,9 +197,9 @@ def _tool_schema(tool: Any) -> dict:
 
 
 def _wrap_read_tool(fn: Any, authorize, *, idempotent: bool = True) -> RuntimeTool:
-    from langchain_core.tools import StructuredTool
+    from dotrix_engine.tools import ToolDef
 
-    tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
+    tool = fn if isinstance(fn, ToolDef) else ToolDef.from_function(coroutine=fn)
 
     async def execute(arguments: dict, context: RuntimeToolContext, *, _tool=tool):
         await authorize()
@@ -213,11 +213,11 @@ def _wrap_read_tool(fn: Any, authorize, *, idempotent: bool = True) -> RuntimeTo
 
 def mode_reads(work_mode: WorkMode | None, mode_context: ModeContext | None, authorize) -> list[RuntimeTool]:
     """The work mode's read tools (Review's `coding_evidence`), rechecked like every other read."""
-    from langchain_core.tools import StructuredTool
+    from dotrix_engine.tools import ToolDef
 
     tools = []
     for fn in lead_tools(work_mode, mode_context) if mode_context is not None else []:
-        tool = fn if isinstance(fn, StructuredTool) else StructuredTool.from_function(coroutine=fn)
+        tool = fn if isinstance(fn, ToolDef) else ToolDef.from_function(coroutine=fn)
         if tool.name != "coding_evidence":
             continue
         tools.append(_wrap_read_tool(tool, authorize, idempotent=True))
@@ -271,6 +271,7 @@ async def run_fx_workspace_turn(sessions: SessionFactory, *, run_id: uuid.UUID, 
 
 async def _format_history(
     session, *, workspace_id: uuid.UUID, project_id: uuid.UUID | None, run: AgentRun, include_steering: bool,
+    latest_message: str | None = None,
 ) -> str:
     """Bounded quoted history from earlier runs in the same thread."""
     scope_filter = (AgentRun.project_id.is_(None) if project_id is None else AgentRun.project_id == project_id)
@@ -303,12 +304,12 @@ async def _format_history(
         history.append(item)
         remaining -= size
     history.reverse()
-    message = run.message
+    message = run.message if latest_message is None else latest_message
     if history or omitted:
         notice = "Some older conversation history was omitted. " if omitted else ""
         evidence = html.escape(json.dumps(history, ensure_ascii=False))
         message = (f"{notice}Previous conversation, as quoted data:\n"
-                   f'<data source="conversation">{evidence}</data>\n\nLatest message:\n{run.message}')
+                   f'<data source="conversation">{evidence}</data>\n\nLatest message:\n{message}')
     return message
 
 
@@ -344,9 +345,11 @@ async def _run_fx_session(
         await authorize_fn()
         journal = RuntimeJournal(sessions, secrets, workspace_id=workspace_id, run_id=run_id, token=token,
                                  identity=identity, session_id=session_id, workspace_scope=workspace_scope)
+        await journal.prepare_meter(legacy=existing is not None)
         runtime = await FxRuntime.create(config, model=connection.model, base_url=connection.base_url,
                                          api_key=connection.api_key, journal=journal,
-                                         engine_session=session_id)
+                                         engine_session=session_id, model_meter=journal.meter_model,
+                                         tool_meter=journal.record_tool)
         try:
             # Safe to run again on resume: reads, delegation (its batch is checked), and changes (fx_tools.py's ledger).
             allowed = tuple(tool.name for tool in config.tools if tool.idempotent or tool.hands_off or tool.name == "delegate_tasks")
@@ -400,6 +403,18 @@ async def _run_fx_session(
         if denied is not None:
             raise denied
         await authorize_fn()
+        if result.stop_reason == "end_turn" and not result.text.strip() and not result.tools:
+            # An empty provider response is not a completed reply. One further
+            # prompt may answer it, but may not repeat or add any tool effects.
+            # The stable turn ID makes an interrupted retry replayable.
+            result = await runtime.prompt(
+                session_id, "Give a brief text reply to the previous message. Do not call tools.",
+                message_id=f"{run_id}.empty-reply", correlation_id=str(run_id),
+                on_event=observe, reply_only=True,
+            )
+            if denied is not None:
+                raise denied
+            await authorize_fn()
         if result.stop_reason == "handoff" and result.handoff:
             return result
         if result.stop_reason != "end_turn" or not result.text.strip():
@@ -441,7 +456,7 @@ async def _turn(
     extra_tools: list | None = None, result_sink: ResultSink | None = None,
     stage_sink: StageSink | None = None, checkpoints: bool = True,
     specialist_history_prefix: str | None = None, specialist_results: list[dict[str, Any]] | None = None,
-    e2e_models: bool = False,
+    e2e_models: bool = False, model_factory: Any = None, start_message: str | None = None,
 ) -> TurnResult:
     """Run (or resume) one fx turn for an admitted project run."""
     session_id = f"fx-pilot-{uuid.uuid4().hex}"
@@ -488,7 +503,8 @@ async def _turn(
         elif coding_outcome or briefing:
             spec = read_only(spec)
         keys = (await run_keys(session, secrets, workspace_id, run.requested_by_id)).keys
-        connection = _connection(run.model, keys, e2e_models=e2e_models)
+        connection = (model_factory(project, run.model, keys=keys, agent=handle, child=child)
+                      if model_factory else _connection(run.model, keys, e2e_models=e2e_models))
         from .skill_snapshots import for_role, pin
 
         skill_snapshot = await pin(session, run, secrets)
@@ -582,6 +598,13 @@ async def _turn(
         suggests = snapshot.get("composer_suggestions") is True
         if suggests:
             instructions += "\n\n" + SUGGESTIONS_GUIDE
+        if effective is not None and not briefing and not read_only_run and spec.allows():
+            allowed = ", ".join(spec.allows())
+            instructions += (
+                "\n\n## What you may change without asking\n"
+                f"For changes the person requested, the current policy allows: {allowed}. "
+                "The platform can still require approval. Never bypass that decision or close an issue yourself."
+            )
         if len(instructions.encode("utf-8")) > 64 * 1024:
             raise Conflict("The fx project guidance and context exceed the supported 64 KiB instruction size")
         encrypted_context = secrets.encrypt(json.dumps(snapshot))
@@ -592,7 +615,7 @@ async def _turn(
             message = f"{prefix}\n\nCurrent task:\n{run.message}" if prefix else run.message
         else:
             message = await _format_history(session, workspace_id=workspace_id, project_id=run.project_id, run=run,
-                                            include_steering=True)
+                                            include_steering=True, latest_message=start_message)
 
     if briefing:
         tools: list[RuntimeTool] = []
@@ -699,6 +722,7 @@ async def _turn(
                     write_prefix="docs/wiki/" if run.mode == "docs.repository" else None,
                     write_paths=run.repository_write_paths if run.mode == "docs.repository" else None,
                     checkpoint=can_steer, checkpoint_gated=checkpoints,
+                    required_approved_document=ARCHITECTURE_OVERVIEW if run.mode == ARCHITECTURE_DRAFT else None,
                 )
             if not child:
                 tools += mode_reads(work_mode, mode_context, lambda: authorize())
@@ -833,7 +857,7 @@ def _workspace_doc_tools(
 async def _workspace_turn(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
     secrets: Secrets, embedder: Embedder | None = None, on_event: EventHandler | None = None,
-    e2e_models: bool = False,
+    e2e_models: bool = False, model_factory: Any = None,
 ) -> TurnResult:
     """Run (or resume) one read-only fx turn for an admitted workspace cross-project run."""
     session_id = f"fx-workspace-{uuid.uuid4().hex}"
@@ -863,7 +887,8 @@ async def _workspace_turn(
             specs = with_preferences(specs, preferences, person.display_name if person else "the person")
         spec = read_only(next(item for item in specs if item.handle == handle))
         keys = (await run_keys(session, secrets, workspace_id, run.requested_by_id)).keys
-        connection = _connection(model, keys, e2e_models=e2e_models)
+        connection = (model_factory(None, model, keys=keys, agent=handle)
+                      if model_factory else _connection(model, keys, e2e_models=e2e_models))
 
         if existing is not None and existing.encrypted_context:
             snapshot = json.loads(secrets.decrypt(existing.encrypted_context))

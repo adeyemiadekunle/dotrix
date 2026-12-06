@@ -38,7 +38,7 @@ async def test_discuss_never_engages_kai(db_client: AsyncClient, signup, create_
 
 async def test_without_a_mode_the_team_works_as_before(db_client: AsyncClient, signup, create_team, agent_script) -> None:
     ada, base = await _project(db_client, signup, create_team)
-    model = agent_script.say(tool_call("write_file", file_path="/dotrix/notes/x.md", content="# X"), "Updated.")
+    model = agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="# X"), "Updated.")
     run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={"message": "Write it down"})).json()
     assert run["status"] == "awaiting_approval" and run["work_mode"] == "discuss"
     offered = set(model.tools_received[0])

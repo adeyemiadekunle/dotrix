@@ -14,6 +14,9 @@ from dotrix_backend.modules.operations.admin.accounts import (
 PASSWORD = "a long enough secret"
 
 
+pytestmark = pytest.mark.usefixtures("admin_without_two_factor")
+
+
 @pytest.fixture(autouse=True)
 def admin_header(db_client: AsyncClient) -> None:
     db_client.headers["X-Requested-With"] = "dotrix-admin"
@@ -25,6 +28,7 @@ async def _login(client: AsyncClient, email: str, password: str):
 
 async def test_created_admin_signs_in(db_client: AsyncClient, db_session: AsyncSession) -> None:
     await create_admin(db_session, email="Ops@Example.com", name="Ops", password=PASSWORD)
+    await db_session.commit()
     res = await _login(db_client, "ops@example.com", PASSWORD)
     assert res.status_code == 204
     assert res.cookies.get("dtx_admin_access") and res.cookies.get("dtx_admin_refresh")
@@ -46,9 +50,11 @@ async def test_duplicate_email_and_short_password_are_refused(db_session: AsyncS
 
 async def test_reset_changes_the_password_and_signs_out_sessions(db_client: AsyncClient, db_session: AsyncSession) -> None:
     await create_admin(db_session, email="one@example.com", name="One", password=PASSWORD)
+    await db_session.commit()
     assert (await _login(db_client, "one@example.com", PASSWORD)).status_code == 204
     assert (await db_client.get("/v1/admin/me")).status_code == 200
     await reset_admin_password(db_session, email="one@example.com", password="a brand new secret")
+    await db_session.commit()
     assert (await db_client.get("/v1/admin/me")).status_code == 401
     db_client.cookies.clear()
     assert (await _login(db_client, "one@example.com", PASSWORD)).status_code == 401

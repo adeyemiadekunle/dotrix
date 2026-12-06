@@ -15,7 +15,6 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 from uuid_utils.compat import uuid7
 
@@ -30,7 +29,6 @@ from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
 from dotrix_backend.modules.intelligence.agents import fx_pilot
-from dotrix_backend.modules.intelligence.agents.llm import settings_model_factory
 from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
@@ -76,7 +74,8 @@ def chat_server(respond):
                 delta, finish = {"role": "assistant", "content": text}, "stop"
             base = {"id": "test", "object": "chat.completion.chunk", "created": 1, "model": request["model"]}
             chunks = [{**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
-                      {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}]
+                      {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
+                       "usage": {"prompt_tokens": 1, "completion_tokens": 1}}]
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -107,7 +106,7 @@ async def fx(nova_pilot_world, db_client, outbox, storage, checkouts):  # noqa: 
     app.dependency_overrides[optional_storage] = lambda: storage
 
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=settings_model_factory(settings),
+        session_factory=sessions,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
@@ -557,7 +556,11 @@ async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_re
             run_id=ws_run.id, token=1, secrets=fx.secrets,
         ))
         try:
-            assert await asyncio.wait_for(asyncio.to_thread(started.wait), 15)
+            # Cancelling to_thread alone does not release the waiting executor thread.
+            if not await asyncio.to_thread(started.wait, 15):
+                if task.done():
+                    await task  # preserve the runtime's original startup error
+                pytest.fail("The FX model request did not start")
             async with fx.sessions() as session:
                 await session.execute(
                     update(Membership)

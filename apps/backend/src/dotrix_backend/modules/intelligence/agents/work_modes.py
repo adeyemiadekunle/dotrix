@@ -5,7 +5,7 @@ its approval, as in every conversation (each change to documents or the board wa
 or an owner's standing rule). What the platform enforces by mode is execution intent: only Build
 engages Kai (`start_coding`, and assigning an issue to Kai through the board tools), so asking
 how something would be done never starts coding. Plan saves versions of the conversation's plan
-(`save_plan`); Build and Review can read current coding runs (`coding_evidence`). These tools are
+(`save_plan`); Build, Review and Discuss can read current coding runs (`coding_evidence`). These tools are
 the leading agent's alone. No mode (the CLI, older clients): as before, every tool.
 """
 from __future__ import annotations
@@ -18,7 +18,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Annotated, Any
 
-from langchain_core.tools import InjectedToolCallId, StructuredTool, tool
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +35,7 @@ from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalM
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.planning import ExecutionSpec
+from dotrix_engine.tools import InjectedToolCallId, ToolDef, tool
 
 from .models import AgentRun, ConversationPlan, RunStatus, WorkMode
 
@@ -94,7 +94,7 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
     from dotrix_backend.modules.execution.coding.admission import handoff_paused
 
     if mode is WorkMode.PLAN:
-        return [StructuredTool.from_function(
+        return [ToolDef.from_function(
             coroutine=lambda **kw: _save_plan(ctx, SavePlan(**kw)), name="save_plan", args_schema=SavePlan,
             description="Save the plan as the conversation's next version (the person builds from it).",
         )]
@@ -102,7 +102,7 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
         """Get current status, including pending approval, of your coding runs in this conversation."""
         return await _coding_evidence(ctx)
 
-    evidence_tool = [StructuredTool.from_function(coroutine=coding_evidence, name="coding_evidence")]
+    evidence_tool = [ToolDef.from_function(coroutine=coding_evidence, name="coding_evidence")]
     if mode is WorkMode.BUILD and ctx.settings is not None and not handoff_paused(ctx.settings):
         from .spawn import SpawnCoding
         from .spawn import spawn_coding as run_spawn_coding
@@ -135,7 +135,7 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             return await run_spawn_coding(ctx, ask, call_id=tool_call_id)
 
         return [
-            StructuredTool.from_function(
+            ToolDef.from_function(
                 coroutine=lambda **kw: _start_coding(ctx, StartCoding(**kw)), name="start_coding", args_schema=StartCoding,
                 description="Ask Kai, the coding agent, to code an issue: a coding run that waits for a person's approval, "
                             "or starts locally at once in Auto. Cloud always waits for approval.",

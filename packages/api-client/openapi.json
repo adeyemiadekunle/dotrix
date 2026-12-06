@@ -42513,7 +42513,7 @@
                 "type": "null"
               }
             ],
-            "description": "For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. A conversation keeps its runtime; omit on follow-up."
+            "description": "New project conversations use `fx`. Historical `deepagents` conversations are read-only. A conversation keeps its runtime; omit on follow-up."
           },
           "work_mode": {
             "anyOf": [

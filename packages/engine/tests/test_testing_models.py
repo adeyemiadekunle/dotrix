@@ -1,38 +1,78 @@
-"""The rule-based model that end-to-end tests run the agents on."""
-from langchain_core.messages import HumanMessage, ToolMessage
+"""Tests for OpenAI-compatible SSE scripted model helpers in dotrix_engine.testing."""
+import asyncio
+import json
 
-from dotrix_engine.testing import RuleBasedChatModel
+import httpx
 
-
-def test_rules() -> None:
-    model = RuleBasedChatModel()
-    echo = model.invoke([HumanMessage("What's open?")])
-    assert echo.content == "Test model reply: What's open?"
-    create = model.invoke([HumanMessage("Create issue: Add dark mode")])
-    assert create.tool_calls[0]["name"] == "create_issue"
-    assert create.tool_calls[0]["args"] == {"type": "task", "title": "Add dark mode", "priority": "medium"}
-    done = model.invoke([HumanMessage("Create issue: x"), ToolMessage("Created KUN-9", tool_call_id="c")])
-    assert done.content.startswith("Done.")
-    plan = model.invoke([HumanMessage("Plan: Spec it; Assess impact")])
-    assert plan.tool_calls[0]["name"] == "checkpoint"
-    assert plan.tool_calls[0]["args"]["plan"] == ["Spec it", "Assess impact"]
+from dotrix_engine.testing import ScriptedModel, ScriptedServer, assistant_message, tool_call
 
 
-def test_the_rule_based_model_researches() -> None:
-    from langchain_core.messages import HumanMessage, ToolMessage
+def test_scripted_server_streams_text_thinking_tool_calls_and_usage() -> None:
+    model = ScriptedModel.of(
+        tool_call("read_file", call_id="c1", file_path="/dotrix/project.md"),
+        assistant_message(
+            [{"type": "thinking", "thinking": "Check done."}, {"type": "text", "text": "Hello world"}],
+            usage_metadata={"input_tokens": 12, "output_tokens": 4, "input_token_details": {"cache_read": 3}},
+        ),
+    )
+    server = ScriptedServer(lambda _req: model)
+    try:
+        r1 = httpx.post(
+            f"{server.url}/chat/completions",
+            json={
+                "model": "gpt-5-mini",
+                "tools": [{"type": "function", "function": {"name": "read_file"}}],
+                "messages": [{"role": "system", "content": "You are Nova."}, {"role": "user", "content": "hi"}],
+            },
+        )
+        assert r1.status_code == 200 and '"name": "read_file"' in r1.text
+        r2 = httpx.post(
+            f"{server.url}/chat/completions",
+            json={
+                "model": "gpt-5-mini",
+                "tools": [{"type": "function", "function": {"name": "read_file"}}],
+                "messages": [
+                    {"role": "system", "content": "You are Nova."},
+                    {"role": "user", "content": "hi"},
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": json.dumps({"file_path": "/dotrix/project.md"})}}],
+                    },
+                    {"role": "tool", "tool_call_id": "c1", "content": "ok"},
+                ],
+            },
+        )
+        assert r2.status_code == 200
+        assert '"reasoning_content": "Check done."' in r2.text
+        assert '"cached_tokens": 3' in r2.text
+    finally:
+        server.close()
 
-    from dotrix_engine.testing import RuleBasedChatModel
+    assert len(model.received) == 2
+    assert model.tools_received == [["read_file"], ["read_file"]]
+    assert model.received[0][0].type == "system" and model.received[0][0].content == "You are Nova."
+    assert model.received[1][-1].type == "tool" and model.received[1][-1].name == "read_file"
 
-    model = RuleBasedChatModel()
-    search = model.invoke([HumanMessage("research: uk vat rate")])
-    assert search.tool_calls[0]["name"] == "web_search"
-    results = "[S1] VAT | gov.uk | primary\nhttps://www.gov.uk/vat\n<web_content source=\"S1\">\n20%\n</web_content>"
-    fetch = model.invoke([ToolMessage(results, tool_call_id="1", name="web_search")])
-    assert fetch.tool_calls[0]["args"] == {"url": "https://www.gov.uk/vat"}
-    page = '[S1] VAT | gov.uk\n<web_content source="S1">\n# VAT\n\nThe standard rate of VAT is 20% today. More.\n</web_content>'
-    report = model.invoke([ToolMessage(page, tool_call_id="2", name="fetch_page")])
-    items = report.tool_calls[0]["args"]["items"]
-    assert report.tool_calls[0]["name"] == "submit_result" and len(items) == 2
-    assert items[0]["quotes"][0] == {"source": "S1", "text": "# VAT\n\nThe standard rate of VAT is 20% today."}
-    done = model.invoke([ToolMessage("Recorded", tool_call_id="3", name="submit_result")])
-    assert done.content.startswith("Research done")
+
+def test_scripted_server_supports_asyncio_gates() -> None:
+    async def run() -> None:
+        started, gate = asyncio.Event(), asyncio.Event()
+        reply = assistant_message("Word one two three.")
+        reply.started, reply.gate = started, gate
+        model = ScriptedModel.of(reply)
+        server = ScriptedServer(lambda _req: model)
+        try:
+            async with httpx.AsyncClient() as client:
+                req = asyncio.create_task(
+                    client.post(f"{server.url}/chat/completions", json={"model": "gpt-5-mini", "messages": [{"role": "user", "content": "hi"}]})
+                )
+                await asyncio.wait_for(started.wait(), 5)
+                assert not req.done()
+                gate.set()
+                resp = await asyncio.wait_for(req, 5)
+                assert resp.status_code == 200 and "Word" in resp.text and "three." in resp.text
+        finally:
+            server.close()
+
+    asyncio.run(run())

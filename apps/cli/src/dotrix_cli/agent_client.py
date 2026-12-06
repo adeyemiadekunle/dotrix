@@ -85,7 +85,7 @@ class PlatformAgent:
         """Send a message: `agent` picks who answers (auto or a specialist); `work_mode` is Discuss,
         Plan, Build or Review (the conversation's last when left out); `approval_mode` asks for
         Manual, Accept edits or Auto (the platform gives the lowest of that, the workspace's cap
-        and yours). `model` and `runtime` (DeepAgents or fx) are only for a new conversation: an
+        and yours). `model` and `runtime` (FX only) are only for a new conversation: an
         existing one keeps what it started with. `plan_id` (with Build) names the exact saved plan
         version to build; without it the platform pins the latest."""
         body: dict[str, Any] = {"message": message}
