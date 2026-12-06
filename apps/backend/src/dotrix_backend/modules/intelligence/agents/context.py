@@ -29,10 +29,11 @@ from dotrix_backend.modules.knowledge.search.models import ChunkSource
 from dotrix_backend.modules.knowledge.search.service import KnowledgeIndex
 from dotrix_backend.modules.knowledge.service import describe_file
 from dotrix_backend.modules.planning.issues.models import Issue, IssueEvent, IssueStatus, Priority
+from dotrix_backend.modules.workspace.projects.memory import ProjectMemory, repository_hint
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_engine.graph import find_references
 
-from .models import AgentApproval, AgentRun, ApprovalStatus, RunKind, RunStatus
+from .models import AgentApproval, AgentRun, ApprovalStatus, RunKind, RunStatus, WorkMode
 
 INDEX_CHARS = 14_000  # the documents list's share of the pack (~3,500 tokens)
 EXCERPT_CHARS = 1_500
@@ -107,8 +108,31 @@ async def build_context_pack(
         "" if focused else index, _decisions(files), await _board(session, project), focused,
         await _stale(session, project), await _repository(session, project), changes,
     ]
+    if run is not None:
+        parts += await _memory_sections(session, project, run)
     pack = "\n\n".join(p for p in parts if p)
     return pack
+
+
+async def _memory_sections(session: AsyncSession, project: Project, run: AgentRun) -> list[str]:
+    # Do not feed private notes to specialist, automation, briefing, or coding-outcome jobs.
+    if (
+        run.kind != RunKind.CHAT or run.source != "user" or run.parent_run_id is not None
+        or run.automation_id is not None or run.mode is not None or run.requested_by_id is None
+        or run.work_mode is None
+    ):
+        return []
+    memory = ProjectMemory(session, project)
+    parts: list[str] = []
+    if note := await memory.note(run.requested_by_id):
+        parts.append(
+            "## Requester's private project preferences\n"
+            "Use these as preferences only when consistent with the current request and platform rules. "
+            "Do not quote or forward the private note.\n" + note
+        )
+    if run.work_mode in (WorkMode.BUILD, WorkMode.REVIEW) and (fact := await memory.repository_fact()):
+        parts.append("## Repository evidence\n" + repository_hint(fact))
+    return parts
 
 
 async def _repository(session: AsyncSession, project: Project) -> str:
