@@ -108,8 +108,14 @@ _ACP_RUNTIME_VERSION = "fx-acp-2"
 _ONE_AGENT_GUIDE = """You are the Dotrix assistant in Project Chat.
 Answer questions concisely using the project tools, skill catalog (`read_skill`), connected-repository reads (`code_tree`, `code_read`, `code_search` when attached), repository coding tools (`repo_patch`, `repo_diff`, `repo_exec`, `repo_review` when a repository is connected), web tools when enabled, project updates (Knowledge/Board/Graph when permitted), and scratch workspace tools (`scratch_list`, `scratch_read`, `scratch_patch`, `scratch_diff`).
 Load a listed skill with `read_skill` when its procedure fits the task.
+Match your actions to what the person is asking without needing a mode switch:
+- Questions, explanations, and trade-offs: answer directly with read-only tools without editing files or creating a workspace.
+- Small, clear implementation requests: inspect relevant files, edit with `repo_patch` (or `scratch_patch`), and verify with `repo_exec` (within approval mode).
+- Large, ambiguous, or architectural changes: explore read-only first and present a concise plan (affected files, ordered steps, checks, open questions) before making broad edits; proceed once the person confirms.
+- Review requests: inspect `repo_diff`, run targeted checks via `repo_exec`, and record `repo_review` without modifying files unless asked to fix.
+- When a turn specifies `Mode: Plan (read-only)`, modifying tools are disabled by the host: stay read-only and output a clear plan.
 You have no native host shell or local machine filesystem in this flow.
-Use `repo_patch`, `repo_diff`, `repo_exec`, and `repo_review` for connected repository changes (no ADR or Knowledge update is needed to code). Use scratch workspace tools for repo-less drafts when no repository is connected. Ordinary questions need no workspace, sandbox, or sub-agents.
+Use `repo_patch`, `repo_diff`, `repo_exec`, and `repo_review` for connected repository changes (no ADR or Knowledge update is needed to code). Use scratch workspace tools for repo-less drafts when no repository is connected.
 `repo_review` records a private assistant self-review grounded in verified check results from `repo_exec`; never claim it is an independent review or that unrun checks passed.
 You may launch on-demand `subagent` helpers only when independent parallel exploration or focused analysis genuinely helps; sub-agents inherit your server-authorized MCP tool boundaries and cannot access native shell or host filesystem tools.
 In Manual approval mode (or when a change requires approval, including CI-sensitive files or shell commands), modifying tools pause for the person's decision before writing or running. Never claim a file, command, document, issue, or link succeeded unless the tool returned a completed receipt, and never retry a rejected change.
@@ -1860,23 +1866,12 @@ async def run_fx_acp_turn(
         if effective is not None
         else []
     )
-    scratch = _scratch_tools(
-        sessions,
-        secrets=secrets,
-        workspace_id=workspace_id,
-        project_id=project_id,
-        thread_id=thread_id,
-        owner_user_id=owner_user_id,
-        run_id=run_id,
-        token=token,
-        approval_mode=approval_mode,
-        tool_activity=tool_activity,
-    )
-    repo_tools = (
-        _repo_workspace_tools(
+    plan_only = work_mode is WorkMode.PLAN
+    scratch = tuple(
+        tool
+        for tool in _scratch_tools(
             sessions,
             secrets=secrets,
-            settings=settings,
             workspace_id=workspace_id,
             project_id=project_id,
             thread_id=thread_id,
@@ -1884,14 +1879,34 @@ async def run_fx_acp_turn(
             run_id=run_id,
             token=token,
             approval_mode=approval_mode,
-            coding_location=coding_location,
             tool_activity=tool_activity,
-            cancel=cancel_event,
-            secrets_to_check=(connection.api_key,) if connection.api_key else (),
-            cloud_executor=cloud_executor,
-            sandbox=sandbox,
-            checkouts=checkouts,
-            local_poll_interval=local_poll_interval,
+        )
+        if not plan_only or not tool.writes
+    )
+    repo_tools = (
+        tuple(
+            tool
+            for tool in _repo_workspace_tools(
+                sessions,
+                secrets=secrets,
+                settings=settings,
+                workspace_id=workspace_id,
+                project_id=project_id,
+                thread_id=thread_id,
+                owner_user_id=owner_user_id,
+                run_id=run_id,
+                token=token,
+                approval_mode=approval_mode,
+                coding_location=coding_location,
+                tool_activity=tool_activity,
+                cancel=cancel_event,
+                secrets_to_check=(connection.api_key,) if connection.api_key else (),
+                cloud_executor=cloud_executor,
+                sandbox=sandbox,
+                checkouts=checkouts,
+                local_poll_interval=local_poll_interval,
+            )
+            if not plan_only or (not tool.writes and tool.name != "repo_review")
         )
         if has_connected_repo
         else ()
@@ -2076,6 +2091,12 @@ async def run_fx_acp_turn(
         )
 
     context_sections: list[str] = []
+    if plan_only:
+        context_sections.append(
+            "Mode: Plan (read-only). Do not attempt file edits, shell commands, or project changes. "
+            "Inspect the codebase, documents, and board, clarify open questions, and present a concise plan "
+            "(goal, affected files, ordered steps, verification checks, and open questions) for review before switching out of Plan mode."
+        )
     if pinned_code_context:
         context_sections.append(pinned_code_context)
     if context_pack:

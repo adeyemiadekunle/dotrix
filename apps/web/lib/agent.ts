@@ -41,6 +41,12 @@ export const WORK_MODES: [WorkMode, string, string][] = [
   ["review", "Review", "What changed, with its evidence; no coding"],
 ];
 
+/** Modes exposed in one-agent Project Chat (`fx acp`): automatic default plus an optional read-only Plan lock. */
+export const ONE_AGENT_WORK_MODES: [WorkMode, string, string][] = [
+  ["build", "Default", "Answers, builds, and reviews automatically"],
+  ["plan", "Plan", "Read-only planning before any edits"],
+];
+
 /** Each mode's icon, in the composer and its menu. */
 export const MODE_ICONS: Record<WorkMode, string> = { discuss: "message-circle", plan: "list-checks", build: "hammer", review: "eye" };
 

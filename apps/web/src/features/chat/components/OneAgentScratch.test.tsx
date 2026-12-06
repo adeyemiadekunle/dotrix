@@ -135,6 +135,10 @@ vi.mock("@/lib/agent", () => ({
     ["build", "Build", "Build"],
     ["review", "Review", "Review"],
   ],
+  ONE_AGENT_WORK_MODES: [
+    ["build", "Default", "Answers, builds, and reviews automatically"],
+    ["plan", "Plan", "Read-only planning before any edits"],
+  ],
   MODE_ICONS: { discuss: "message-circle", plan: "list-checks", build: "hammer", review: "eye" },
   isActive: () => false,
   modelName: (id: string) => id,
@@ -444,8 +448,10 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     expect(el.textContent).not.toContain("Past conversation · read only");
     expect(el.querySelector("textarea")).not.toBeNull();
 
-    // Clean thread: no role badge, no legacy specialist/plan/coding cards, no inline View changes button.
+    // Clean thread: no role badge, no default work-mode tag, no legacy cards, no inline View changes button.
     expect(el.querySelector(".role")).toBeNull();
+    expect(el.querySelector('[aria-label="Work mode: Build"]')).toBeNull();
+    expect(el.querySelector('[aria-label="Work mode: Discuss"]')).toBeNull();
     expect(el.textContent).not.toContain("Legacy specialist brief");
     expect(el.textContent).not.toContain("Old Plan Card");
     expect(el.textContent).not.toContain("View changes");
@@ -456,6 +462,30 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     expect(trigger).not.toBeNull();
     expect(trigger!.getAttribute("aria-expanded")).toBe("false");
     expect(trigger!.textContent).toContain("1 tool call");
+  });
+
+  it("shows only Default and Plan in oneAgent composer options and toggles the Plan lock badge", () => {
+    const el = mount(<ConversationView id="thread-1" projectId="proj-1" embeddedInProject singleProjectThread oneAgent />);
+
+    const plus = el.querySelector<HTMLButtonElement>('button[aria-label="Chat options"]');
+    expect(plus).not.toBeNull();
+    act(() => plus!.click());
+
+    expect(document.body.textContent).toContain("Default");
+    expect(document.body.textContent).toContain("Plan");
+    expect(document.body.textContent).not.toContain("Discuss");
+    expect(document.body.textContent).not.toContain("Review");
+
+    const planOption = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button.composer-menu-option")).find((btn) =>
+      btn.textContent?.includes("Plan"),
+    );
+    expect(planOption).not.toBeUndefined();
+    act(() => planOption!.click());
+
+    const planBadge = el.querySelector<HTMLButtonElement>('button[aria-label="Work mode: Plan"]');
+    expect(planBadge).not.toBeNull();
+    act(() => planBadge!.click());
+    expect(el.querySelector('button[aria-label="Work mode: Plan"]')).toBeNull();
   });
 
   it("renders on-demand ScratchWorkPanel Changes and Files without Download patch", () => {

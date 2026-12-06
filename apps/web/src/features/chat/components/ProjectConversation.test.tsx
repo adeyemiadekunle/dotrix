@@ -9,10 +9,14 @@ const mockEscalations: Array<{ run_id: string; escalation: string }> = [];
 
 vi.mock("@/lib/agent", () => ({
   WORK_MODES: [
-    { id: "discuss", label: "Discuss" },
-    { id: "plan", label: "Plan" },
-    { id: "build", label: "Build" },
-    { id: "review", label: "Review" },
+    ["discuss", "Discuss", "Advice"],
+    ["plan", "Plan", "Plan"],
+    ["build", "Build", "Build"],
+    ["review", "Review", "Review"],
+  ],
+  ONE_AGENT_WORK_MODES: [
+    ["build", "Default", "Answers, builds, and reviews automatically"],
+    ["plan", "Plan", "Read-only planning before any edits"],
   ],
   modelName: (id: string) => id,
   useModels: () => ({ data: [] }),

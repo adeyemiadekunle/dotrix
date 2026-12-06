@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { repositoryLinkHint } from "../../repositories";
 import {
   APPROVAL_MODES,
+  ONE_AGENT_WORK_MODES,
   WORK_MODES,
   MODE_ICONS,
   isActive,
@@ -144,7 +145,7 @@ function RunMessages({
           m={{ id: run.id, role: "user", by: run.requested_by_id ?? D().me, at: ms(run.created_at), text: run.message || runTitle(run) }}
           projectId={projectId}
           codeLayout={codeLayout}
-          tag={WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
+          tag={oneAgent ? (run.work_mode === "plan" ? "Plan" : undefined) : WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
           receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
             started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
           })}
@@ -469,6 +470,7 @@ export function ConversationComposer({
   onStop,
   stopDisabled = false,
   modeOptions = WORK_MODES,
+  oneAgent = false,
   disabled = false,
   draftOnly = false,
   codeLayout = false,
@@ -496,6 +498,7 @@ export function ConversationComposer({
   onStop?: () => void;
   stopDisabled?: boolean;
   modeOptions?: typeof WORK_MODES;
+  oneAgent?: boolean;
   disabled?: boolean;
   draftOnly?: boolean;
   codeLayout?: boolean;
@@ -665,16 +668,36 @@ export function ConversationComposer({
         footerActions={
           <div className="cmp-footer-left">
             {!codeLayout && options}
-            {mode && (
-              <span
-                className={`cmp-status-badge ${mode === "build" || mode === "plan" ? "accent" : ""}`}
-                aria-label={`Work mode: ${WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}`}
-                data-tip="Work mode"
-              >
-                <Ic n={MODE_ICONS[mode]} s={12} />
-                <span>{WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}</span>
-              </span>
-            )}
+            {mode &&
+              (!oneAgent ? (
+                <span
+                  className={`cmp-status-badge ${mode === "build" || mode === "plan" ? "accent" : ""}`}
+                  aria-label={`Work mode: ${WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}`}
+                  data-tip="Work mode"
+                >
+                  <Ic n={MODE_ICONS[mode]} s={12} />
+                  <span>{WORK_MODES.find(([v]) => v === mode)?.[1] ?? mode}</span>
+                </span>
+              ) : mode === "plan" ? (
+                setMode ? (
+                  <button
+                    type="button"
+                    className="cmp-status-badge accent"
+                    aria-label="Work mode: Plan"
+                    data-tip="Exit Plan mode"
+                    onClick={() => setMode("build")}
+                  >
+                    <Ic n={MODE_ICONS.plan} s={12} />
+                    <span>Plan</span>
+                    <Ic n="x" s={10} />
+                  </button>
+                ) : (
+                  <span className="cmp-status-badge accent" aria-label="Work mode: Plan" data-tip="Work mode">
+                    <Ic n={MODE_ICONS.plan} s={12} />
+                    <span>Plan</span>
+                  </span>
+                )
+              ) : null)}
             {mode &&
               approval &&
               (setApproval && approvals.length > 1 ? (
@@ -836,9 +859,10 @@ export function ConversationView({
   const waitingRuns = dockApprovals ? runs.filter((run) => run.approvals?.some((approval) => approval.status === "pending")) : [];
   const retryInput = useRef<{ signature: string; client_id: string } | null>(null);
   const agent = "auto";
-  // How you're working: what you picked, else how the conversation was going, else Discuss.
+  // How you're working: what you picked, else how the conversation was going, else Default/Discuss.
   const [pickedMode, setMode] = useState<WorkMode | null>(null);
-  const mode = pickedMode ?? initialMode ?? lastUser?.work_mode ?? "discuss";
+  const rawMode = pickedMode ?? initialMode ?? lastUser?.work_mode ?? (oneAgentMode ? "build" : "discuss");
+  const mode: WorkMode = oneAgentMode ? (rawMode === "plan" ? "plan" : "build") : rawMode;
   // How much goes through without waiting: what you picked, else how the conversation was going (if you still may), else the default.
   const [pickedApproval, setApproval] = useState<ApprovalMode | null>(null);
   const lastApproval = lastUser?.approval_mode && approvalModes().includes(lastUser.approval_mode) ? lastUser.approval_mode : null;
@@ -1080,7 +1104,8 @@ export function ConversationView({
                   onRepositoryLink={onRepositoryLink}
                   mode={projectId ? mode : undefined}
                   setMode={projectId ? setMode : undefined}
-                  modeOptions={WORK_MODES}
+                  modeOptions={oneAgentMode ? ONE_AGENT_WORK_MODES : WORK_MODES}
+                  oneAgent={oneAgentMode}
                   approval={projectId ? approval : undefined}
                   setApproval={projectId ? setApproval : undefined}
                   environmentPicker={
