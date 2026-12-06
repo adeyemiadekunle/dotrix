@@ -5,7 +5,8 @@ Target decision for staging baseline `f6b64510`. This replaces the old Nova-to-K
 ## Rollout Status
 
 - **Phase 1 (`kai-runtime` `0.0.19-kai.1`)**: Done (commit `8485a20e` on `feat/kai-runtime-0.0.19-kai.1`). Upgraded Chat (`libfx` host + `LIBFX_ARTIFACTS`) and Code (`infra/coding/Dockerfile`, `fx_bridge.py`, `bundled-tools.json`) pins to `0.0.19-kai.1` with cross-version journal compatibility (`0.0.18-kai.2 -> 0.0.19-kai.1`), `handoff.test.mjs`, and unit/pin tests passing.
-- **Slice 1 (opt-in `fx acp` + repo-less scratch)**: In progress on branch `feat/one-agent-acp-slice-1`. Updated per user feedback: removed patch download (`scratch_export` / `draft.patch`), enabled project skills + bounded on-demand ACP sub-agents (`max_subagents=2`, MCP-only boundary), and clean Antigravity-style chat thread without inline cards (Changes/Files panel stays on demand).
+- **Slice 1 (opt-in `fx acp` + repo-less scratch)**: Open in PR #434 on `feat/one-agent-acp-slice-1` (commit `12c00b75`). Removed patch download (`scratch_export` / `draft.patch`), enabled project skills + bounded on-demand ACP sub-agents (`max_subagents=2`, MCP-only boundary), and clean Antigravity-style chat thread without inline cards (Changes/Files panel stays on demand).
+- **Slice 2 (ACP full tool parity, pinned skills, live steering & budget)**: In progress on `feat/one-agent-acp-slice-2`. Wired connected-repo read tools, opt-in web search/reader, project write tools (`fx_tools.py` with canonical `activity_id` + typed `ToolReceipt`s), pinned skill snapshots, live `_meta.fx.steer` steering, and token budget enforcement on `fx acp`.
 
 ## What users get
 

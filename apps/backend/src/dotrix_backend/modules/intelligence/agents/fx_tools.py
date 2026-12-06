@@ -36,6 +36,7 @@ from dotrix_engine.work_modes import planning_spec
 from .models import AgentApproval, AgentRuntimeCall, ApprovalStatus, WorkMode
 from .runtime_sessions import admit_runtime_run
 from .runtime_tools import RuntimeRunScope
+from .schemas import ArtifactRef, ToolReceipt
 from .storage_backend import SessionFactory, agent_role
 from .unattended import Unattended
 
@@ -209,11 +210,64 @@ def _changes(sessions: SessionFactory, scope: RuntimeRunScope, spec: AgentSpec, 
     return changes
 
 
+def build_change_receipt(activity_id: str, tool: str, args: dict[str, Any], result: Any) -> dict[str, Any]:
+    """Build a typed ToolReceipt for a project-changing tool execution."""
+    failed = isinstance(result, dict) and bool(result.get("error"))
+    status = "failed" if failed else "completed"
+    artifacts: list[ArtifactRef] = []
+    pub_result = "not_applicable"
+    summary: str | None = None
+
+    if failed:
+        summary = str(result.get("error"))[:240]
+    elif tool in _KNOWLEDGE_TOOLS:
+        path = str(args.get("file_path") or "")
+        if path:
+            artifacts = [ArtifactRef(kind="document", path=path)]
+        pub_result = "published"
+        summary = f"Updated {path}" if path else f"Ran {tool}"
+    elif tool in ("create_issue", "update_issue", "comment_issue"):
+        issue_ref: str | None = None
+        if isinstance(result, dict):
+            raw = result.get("key") or result.get("issue_key") or result.get("id")
+            if raw is not None:
+                issue_ref = str(raw)
+        if issue_ref is None:
+            raw_arg = args.get("issue_key") or args.get("key")
+            if raw_arg is not None:
+                issue_ref = str(raw_arg)
+        if issue_ref:
+            artifacts = [ArtifactRef(kind="issue", id=issue_ref)]
+        pub_result = "published"
+        summary = f"{tool.replace('_', ' ')} {issue_ref or ''}".strip()
+    elif tool == "link_items":
+        src = str(args.get("source") or "")
+        dst = str(args.get("target") or "")
+        if src or dst:
+            artifacts = [ArtifactRef(kind="graph_link", id=f"{src}->{dst}")]
+        pub_result = "published"
+        summary = f"Linked {src} -> {dst}".strip()
+    else:
+        summary = f"Completed {tool}"
+
+    return ToolReceipt(
+        activity_id=activity_id,
+        tool=tool,
+        status=status,  # type: ignore[arg-type]
+        artifacts=artifacts,
+        check_status="unrun",
+        exit_code=None,
+        publication_result=pub_result,  # type: ignore[arg-type]
+        summary=summary,
+    ).model_dump(mode="json")
+
+
 def fx_change_tools(
     sessions: SessionFactory, secrets: Secrets, *, scope: RuntimeRunScope, spec: AgentSpec, policy: AgentPolicy,
     unattended: Unattended, work_mode: WorkMode | None, mode_context: Any, authorize: Callable[[], Awaitable[None]],
     write_prefix: str | None = None, write_paths: list[str] | None = None,
     checkpoint: bool = False, checkpoint_gated: bool = True, required_approved_document: str | None = None,
+    tool_activity: Callable[..., Awaitable[None]] | None = None,
 ) -> list[RuntimeTool]:
     """The run's project-changing tools, each going through at most once (see the module docstring).
 
@@ -235,6 +289,7 @@ def fx_change_tools(
                 # Its folder access refuses it whoever approves: say so now, rather than ask a person first.
                 return {"error": f"Permission denied: {spec.name} can't write {args['file_path']}; propose the change instead"}
             key = call_key(context.execution_id, change.name, args)
+            created_approval: AgentApproval | None = None
             async with sessions() as session:
                 await admit_runtime_run(session, scope.workspace_id, scope.run_id, scope.lease_token)
                 call = await session.scalar(select(AgentRuntimeCall).where(
@@ -253,32 +308,38 @@ def fx_change_tools(
                         AgentApproval.interrupt_id == approval_key(key),
                     ))
                     if approval is None:
-                        await _ask(session, scope, key, change.name, args)
+                        created_approval = await _ask(session, scope, key, change.name, args)
                         await session.commit()
-                        return RuntimeHandoff()
-                    if approval.tool != change.name or approval.args != _jsonable(args):
-                        raise Forbidden("This runtime call doesn't match the change that was decided")
-                    if approval.status is ApprovalStatus.PENDING:
-                        return RuntimeHandoff()
-                    if approval.status is ApprovalStatus.REJECTED:
-                        reason = f": {approval.reason}" if approval.reason else ""
-                        if change.name == "checkpoint":
-                            from .service import STOP_MESSAGE
+                    else:
+                        if approval.tool != change.name or approval.args != _jsonable(args):
+                            raise Forbidden("This runtime call doesn't match the change that was decided")
+                        if approval.status is ApprovalStatus.PENDING:
+                            return RuntimeHandoff()
+                        if approval.status is ApprovalStatus.REJECTED:
+                            reason = f": {approval.reason}" if approval.reason else ""
+                            if change.name == "checkpoint":
+                                from .service import STOP_MESSAGE
 
-                            return {"message": STOP_MESSAGE.format(reason=reason)}
-                        return {"error": f"A person rejected this change{reason}. Don't make it; say what you'd do instead."}
-                    if change.name == "checkpoint" and (approval.reason or "").strip():
-                        from .service import STEER_MESSAGE
+                                return {"message": STOP_MESSAGE.format(reason=reason)}
+                            return {"error": f"A person rejected this change{reason}. Don't make it; say what you'd do instead."}
+                        if change.name == "checkpoint" and (approval.reason or "").strip():
+                            from .service import STEER_MESSAGE
 
-                        return {"message": STEER_MESSAGE.format(reason=approval.reason)}
-                    approver, approval_id = approval.decided_by_id, approval.id
-                    if approver is None:
-                        return {"error": "The person who approved this change is gone; ask again"}
-                session.add(AgentRuntimeCall(
-                    workspace_id=scope.workspace_id, run_id=scope.run_id, execution_id=key, tool=change.name,
-                    approval_id=approval_id, started_at=datetime.now(UTC),
-                ))
-                await session.commit()
+                            return {"message": STEER_MESSAGE.format(reason=approval.reason)}
+                        approver, approval_id = approval.decided_by_id, approval.id
+                        if approver is None:
+                            return {"error": "The person who approved this change is gone; ask again"}
+                if created_approval is None:
+                    session.add(AgentRuntimeCall(
+                        workspace_id=scope.workspace_id, run_id=scope.run_id, execution_id=key, tool=change.name,
+                        approval_id=approval_id, started_at=datetime.now(UTC),
+                    ))
+                    await session.commit()
+            if created_approval is not None:
+                if tool_activity is not None:
+                    label = f"{change.name} {created_approval.target or ''}".strip()
+                    await tool_activity(key, label, "awaiting_approval", approval_id=str(created_approval.id))
+                return RuntimeHandoff()
             try:
                 with agent_role(scope.agent):
                     if change.mode_tool is not None:
@@ -289,6 +350,7 @@ def fx_change_tools(
                         result = await change.make(approver)(args)
             except ValidationError as exc:
                 result = {"error": str(exc)}
+            receipt = build_change_receipt(key, change.name, args, result)
             async with sessions() as session:
                 call = await session.scalar(select(AgentRuntimeCall).where(
                     AgentRuntimeCall.workspace_id == scope.workspace_id, AgentRuntimeCall.run_id == scope.run_id,
@@ -296,8 +358,19 @@ def fx_change_tools(
                 ).with_for_update())
                 assert call is not None
                 call.encrypted_result = secrets.encrypt(json.dumps(result, default=str))
+                call.receipt = receipt
                 call.finished_at = datetime.now(UTC)
                 await session.commit()
+            if tool_activity is not None:
+                target_label = str(args.get("file_path") or args.get("title") or args.get("issue_key") or "").strip()
+                label = f"{change.name} {target_label}".strip()
+                await tool_activity(
+                    key,
+                    label,
+                    receipt["status"],
+                    approval_id=str(approval_id) if approval_id else None,
+                    receipt=receipt,
+                )
             return json.loads(json.dumps(result, default=str))
         return execute
 
@@ -309,7 +382,102 @@ def fx_change_tools(
                                    required_approved_document=required_approved_document)]
 
 
-async def _ask(session: Any, scope: RuntimeRunScope, key: str, tool: str, args: dict) -> None:
+async def apply_approved_fx_change(
+    sessions: SessionFactory,
+    secrets: Secrets,
+    *,
+    scope: RuntimeRunScope,
+    spec: AgentSpec,
+    policy: AgentPolicy,
+    unattended: Unattended,
+    work_mode: WorkMode | None,
+    approval: AgentApproval,
+    tool_activity: Callable[..., Awaitable[None]] | None = None,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Apply an approved project-changing tool call once (idempotent across ACP resume/restart)."""
+    activity_id = approval.activity_id or (
+        approval.interrupt_id.removeprefix("fx:") if approval.interrupt_id else str(approval.id)
+    )
+    args = dict(approval.args or {})
+    async with sessions() as session:
+        await admit_runtime_run(session, scope.workspace_id, scope.run_id, scope.lease_token)
+        existing_call = await session.scalar(
+            select(AgentRuntimeCall)
+            .where(
+                AgentRuntimeCall.workspace_id == scope.workspace_id,
+                AgentRuntimeCall.run_id == scope.run_id,
+                AgentRuntimeCall.execution_id == activity_id,
+            )
+            .with_for_update()
+        )
+        if existing_call is not None:
+            if existing_call.finished_at is None:
+                err_receipt = build_change_receipt(activity_id, approval.tool, args, {"error": CUT_OFF})
+                return {"error": CUT_OFF}, err_receipt
+            saved_result = (
+                json.loads(secrets.decrypt(existing_call.encrypted_result))
+                if existing_call.encrypted_result
+                else {}
+            )
+            saved_receipt = existing_call.receipt or build_change_receipt(activity_id, approval.tool, args, saved_result)
+            return saved_result, saved_receipt
+
+        session.add(
+            AgentRuntimeCall(
+                workspace_id=scope.workspace_id,
+                run_id=scope.run_id,
+                execution_id=activity_id,
+                tool=approval.tool,
+                approval_id=approval.id,
+                started_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+
+    changes = _changes(sessions, scope, spec, policy, unattended, work_mode, mode_context=None, checkpoint=False)
+    change = next((item for item in changes if item.name == approval.tool), None)
+    if change is None:
+        result: Any = {"error": f"Tool `{approval.tool}` is unavailable for the current permissions"}
+    elif approval.decided_by_id is None:
+        result = {"error": "The person who approved this change is gone; ask again"}
+    else:
+        try:
+            with agent_role(scope.agent):
+                result = await change.make(approval.decided_by_id)(args)
+        except ValidationError as exc:
+            result = {"error": str(exc)}
+
+    receipt = build_change_receipt(activity_id, approval.tool, args, result)
+    normalized = json.loads(json.dumps(result, default=str))
+    async with sessions() as session:
+        call = await session.scalar(
+            select(AgentRuntimeCall)
+            .where(
+                AgentRuntimeCall.workspace_id == scope.workspace_id,
+                AgentRuntimeCall.run_id == scope.run_id,
+                AgentRuntimeCall.execution_id == activity_id,
+            )
+            .with_for_update()
+        )
+        assert call is not None
+        call.encrypted_result = secrets.encrypt(json.dumps(normalized, default=str))
+        call.receipt = receipt
+        call.finished_at = datetime.now(UTC)
+        await session.commit()
+
+    if tool_activity is not None:
+        label = f"{approval.tool} {approval.target or ''}".strip()
+        await tool_activity(
+            activity_id,
+            label,
+            receipt["status"],
+            approval_id=str(approval.id),
+            receipt=receipt,
+        )
+    return normalized if isinstance(normalized, dict) else {"result": normalized}, receipt
+
+
+async def _ask(session: Any, scope: RuntimeRunScope, key: str, tool: str, args: dict) -> AgentApproval:
     """A pending approval for this call, shown and decided like any other (AgentService.decide)."""
     from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
 
@@ -321,11 +489,24 @@ async def _ask(session: Any, scope: RuntimeRunScope, key: str, tool: str, args: 
     target, diff = _preview({"tool": tool, "args": args}, files)
     position = await session.scalar(select(func.coalesce(func.max(AgentApproval.position) + 1, 0)).where(
         AgentApproval.run_id == scope.run_id))
-    session.add(AgentApproval(
-        workspace_id=scope.workspace_id, run_id=scope.run_id, project_id=scope.project_id, position=position,
-        interrupt_id=approval_key(key), tool=tool, agent=scope.agent, args=_jsonable(args), target=target, diff=diff,
-        status=ApprovalStatus.PENDING, created_at=datetime.now(UTC),
-    ))
+    approval = AgentApproval(
+        id=uuid.uuid4(),
+        workspace_id=scope.workspace_id,
+        run_id=scope.run_id,
+        project_id=scope.project_id,
+        position=position,
+        interrupt_id=approval_key(key),
+        activity_id=key,
+        tool=tool,
+        agent=scope.agent,
+        args=_jsonable(args),
+        target=target,
+        diff=diff,
+        status=ApprovalStatus.PENDING,
+        created_at=datetime.now(UTC),
+    )
+    session.add(approval)
+    return approval
 
 
 def _jsonable(args: dict) -> dict:

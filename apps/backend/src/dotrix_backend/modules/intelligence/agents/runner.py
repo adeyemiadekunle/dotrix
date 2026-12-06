@@ -665,6 +665,12 @@ class AgentRunner:
             briefing = kind is RunKind.BRIEFING
             recording = await self._record(run_id, workspace_id, token, payload, observe_nova=kind is RunKind.CHAT and not child)
 
+            if not briefing and self.web is not None:
+                run_web = await self.web.for_run(self.session_factory, workspace_id=workspace_id,
+                    project_id=project_id, run_id=run_id, prior=prior_web)
+                usage.web = run_web.usage
+            fx_code_tools, fx_code_context = (None, "") if briefing else await self._code(workspace_id, project_id, "")
+
             if chat_runtime is ChatRuntime.FX_ACP:
                 from .acp_host import run_fx_acp_turn
 
@@ -680,6 +686,10 @@ class AgentRunner:
                     on_event=_fx_event_handler(recording),
                     tool_activity=recording.tool_state,
                     approval_mode=approval or ApprovalMode.MANUAL,
+                    code_tools=fx_code_tools,
+                    code_context=fx_code_context,
+                    web_tools=run_web.tools if run_web is not None else None,
+                    effective=(policy.spec(speaker), policy, unattended),
                     e2e_models=bool(getattr(self.settings, "e2e_models", False)),
                     model_factory=self.model_factory,
                 )
@@ -695,6 +705,8 @@ class AgentRunner:
                     )
                     usage.model_calls += 1
                 await recording.flush()
+                if usage.budget is not None and usage.used > usage.budget:
+                    raise TokenBudgetExceeded(usage.used, usage.budget)
                 if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
                     await self._finish(run_id, None, usage, speaker=speaker)
                     return
@@ -702,11 +714,6 @@ class AgentRunner:
                 return
             if payload["kind"] == "delegation_ready":
                 await recording.activity(WEIGHING_SPECIALISTS)
-            if not briefing and self.web is not None:
-                run_web = await self.web.for_run(self.session_factory, workspace_id=workspace_id,
-                    project_id=project_id, run_id=run_id, prior=prior_web)
-                usage.web = run_web.usage
-            fx_code_tools, fx_code_context = (None, "") if briefing else await self._code(workspace_id, project_id, "")
             extra_tools = self._repo_mode_tools(workspace_id, project_id, run_id, fx_code_tools) if mode == REPO_MODE else None
 
             async def save_fx_output(schema: str, items: list[dict[str, Any]]) -> None:
