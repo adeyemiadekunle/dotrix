@@ -39,11 +39,10 @@ test("sample Chat and Codes use the shared lists and message presentation withou
   const chatComposer = page.locator(".compact-composer");
   const message = page.getByRole("textbox", { name: "Message" });
   const composerWidth = (await chatComposer.boundingBox())!.width;
-  const messageWidth = (await message.boundingBox())!.width;
-  expect(messageWidth).toBeGreaterThanOrEqual(composerWidth * 0.8);
   const compact = (await message.boundingBox())!.height;
   await message.fill("Help me plan the release\nInclude migration steps\nVerify rollback plan");
   expect((await message.boundingBox())!.height).toBeGreaterThan(compact);
+  expect((await message.boundingBox())!.width).toBeGreaterThanOrEqual(composerWidth * 0.8);
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Chat options", exact: true })).toBeVisible();
   await expect(page.getByLabel("Work mode: Discuss", { exact: true })).toBeVisible();

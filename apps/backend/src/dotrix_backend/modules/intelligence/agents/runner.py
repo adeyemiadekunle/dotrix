@@ -684,6 +684,7 @@ class AgentRunner:
                 effective=(policy.spec(speaker), policy, unattended),
                 scripts=scripts_enabled and not child and kind is RunKind.CHAT,
                 script_calls=_script_activity(recording),
+                tool_activity=recording.tool_state if kind is RunKind.CHAT and not child and speaker == PM_ROLE else None,
                 mode_context=None if (child or briefing) else ModeContext(
                     self.session_factory, self.settings, workspace_id, project_id, thread_id, run_id, instructed_by,
                     approval=approval, jobs=self.jobs, github=self.github, lease_token=token,

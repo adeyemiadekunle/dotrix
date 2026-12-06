@@ -534,6 +534,7 @@ export function ChatComposer({
   className,
   onSubmit,
   header,
+  leadingAction,
   input,
   footerActions,
   sendActions,
@@ -548,6 +549,7 @@ export function ChatComposer({
   isDisabled?: boolean;
   isStopShown?: boolean;
   header?: ReactNode;
+  leadingAction?: ReactNode;
   input?: ReactNode;
   footerActions?: ReactNode;
   sendActions?: ReactNode;
@@ -563,6 +565,7 @@ export function ChatComposer({
       }}
     >
       {header && <div className="cmp-header">{header}</div>}
+      {leadingAction && <div className="cmp-leading">{leadingAction}</div>}
       <div className="cmp-body">{input}</div>
       <div className="cmp-toolbar">
         <div className="cmp-toolbar-left">{footerActions}</div>

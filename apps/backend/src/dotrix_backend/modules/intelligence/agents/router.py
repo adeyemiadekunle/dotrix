@@ -191,7 +191,8 @@ async def list_run_events(
 async def stream_run(run_id: uuid.UUID, access: Chatter, agents: Agents) -> StreamingResponse:
     """The Project Manager's reply as it's written, as server-sent events: `text` (everything so
     far, first), then `delta` (each new piece), then `end`. `activity` says what the PM is doing
-    meanwhile ("Reading roadmap.md"); each replaces the last. If the run isn't working right
+    meanwhile ("Reading roadmap.md"); each replaces the last. `tool` carries a saved tool
+    status with a call ID and sequence number for reconnects. If the run isn't working right
     now it's just `end`: read the run for its saved reply. `ping` events keep the connection open."""
     guarded = await agents.check_run(access, run_id)
     runner = agents.runner
@@ -212,7 +213,8 @@ async def stream_run(run_id: uuid.UUID, access: Chatter, agents: Agents) -> Stre
             if event == "ping":
                 yield ": ping\n\n"
                 continue
-            yield f"event: {event}\ndata: {json.dumps({'text': data})}\n\n"
+            payload = data if event == "tool" else json.dumps({"text": data})
+            yield f"event: {event}\ndata: {payload}\n\n"
 
     return StreamingResponse(
         events(),

@@ -30,7 +30,8 @@ import {
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { useCrossStream, useCrossThread, useSendCross, useStopCross } from "@/lib/conversations";
 import type { Scope } from "@/lib/issues";
-import { useConversationTasks, useReviewRuns, type SpecialistTask } from "@/lib/team";
+import { mergeToolActivity, type ToolActivity, type ToolActivityStatus } from "@/lib/runStream";
+import { useConversationTasks, useReviewRuns } from "@/lib/team";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
@@ -102,6 +103,7 @@ function RunMessages({
   stream,
   readOnly = false,
   codeLayout = false,
+  dockApprovals = false,
 }: {
   run: Run;
   projectId: string | null;
@@ -109,6 +111,7 @@ function RunMessages({
   stream: RunStreamState | null;
   readOnly?: boolean;
   codeLayout?: boolean;
+  dockApprovals?: boolean;
 }) {
   const cont = useContinueRun(scope);
   const limited = run.error_kind === "model_limit";
@@ -125,6 +128,7 @@ function RunMessages({
     tokens: (run.input_tokens ?? 0) + (run.output_tokens ?? 0) || undefined,
   };
   const shows = !stream || stream.text;
+  const hasApprovals = run.approvals?.some((approval) => !dockApprovals || approval.status !== "pending");
   const broke = failed && !wasStopped(run);
   const publication =
     !readOnly && scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply ? (
@@ -143,7 +147,7 @@ function RunMessages({
           })}
         />
       )}
-      {shows && (reply.text || run.approvals?.length || limited || broke) ? (
+      {shows && (reply.text || hasApprovals || limited || broke) ? (
         <Message
           m={reply}
           codeLayout={codeLayout}
@@ -176,8 +180,8 @@ function RunMessages({
           )}
           {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
           {!codeLayout && publication}
-          {projectId && <RunApprovals run={run} scope={scope} />}
-          {projectId && !stream && run.has_trace && <RunSteps scope={scope} runId={run.id} />}
+          {projectId && <RunApprovals run={run} scope={scope} show={dockApprovals ? "decided" : "all"} />}
+          {!codeLayout && projectId && !stream && run.has_trace && <RunSteps scope={scope} run={run} />}
           {!readOnly && limited && projectId && (
             <LimitNotice
               said={run.error ?? undefined}
@@ -203,11 +207,6 @@ function RunMessages({
   );
 }
 
-/** What the agents did for a reply (kept after the run): a Subagent line each, folded until asked for. */
-function SpecialistTasks({ tasks, scope }: { tasks: SpecialistTask[]; scope: Scope | undefined }) {
-  return <Subagents tasks={tasks} approval={(task) => <TaskApproval scope={scope} id={task.id} />} />;
-}
-
 function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
   const run = useReviewRuns(scope, [id])[0];
   if (!run)
@@ -218,30 +217,92 @@ function TaskApproval({ scope, id }: { scope: Scope | undefined; id: string }) {
     );
   const pending = (run.approvals ?? []).filter((approval) => approval.status === "pending");
   if (!pending.length) return <p className="muted">This approval is no longer pending.</p>;
-  return <RunApprovals run={{ ...run, approvals: pending }} scope={scope} />;
+  return <RunApprovals run={run} scope={scope} show="pending" />;
 }
 
 /** A reply's steps and what its model thought, kept after the run: loaded when first opened. */
-function RunSteps({ scope, runId }: { scope: Scope | undefined; runId: string }) {
+const TOOL_STATUS: Record<ToolActivityStatus, string> = {
+  running: "Running",
+  awaiting_approval: "Waiting for approval",
+  completed: "Completed",
+  rejected: "Rejected",
+  failed: "Failed",
+};
+
+function RunSteps({
+  scope,
+  run,
+  grouped = false,
+  recent = false,
+  stream = null,
+  liveTools = [],
+}: {
+  scope: Scope | undefined;
+  run: Run;
+  grouped?: boolean;
+  recent?: boolean;
+  stream?: RunStreamState | null;
+  liveTools?: ToolActivity[];
+}) {
   const [open, setOpen] = useState(false);
-  const steps = useRunSteps(scope, runId, open);
-  if (steps.data && !steps.data.steps.length && !steps.data.thinking) return null;
+  const steps = useRunSteps(scope, run.id, open || (recent && !stream && run.has_trace));
+  const labels = steps.data?.steps.filter(Boolean) ?? [];
+  const tools = grouped ? mergeToolActivity(steps.data?.tools ?? [], liveTools) : [];
+  const activity = grouped
+    ? labels
+        .reduce<{ label: string; count: number }[]>((groups, label) => {
+          const previous = groups.at(-1);
+          if (previous?.label === label) previous.count++;
+          else groups.push({ label, count: 1 });
+          return groups;
+        }, [])
+        .map(({ label, count }) => (count > 1 ? `${label} · ${count} times` : label))
+    : labels;
+  const showDetails = !stream && run.has_trace && (labels.length || steps.data?.thinking || !steps.data || (!recent && tools.length));
   return (
-    <div className="agent-trace-steps">
-      <ChainOfThought
-        title="Steps"
-        steps={steps.data?.steps ?? []}
-        thinking={steps.data?.thinking || undefined}
-        loading={steps.isLoading}
-        empty={steps.isError ? "Couldn’t load steps" : undefined}
-        onOpenChange={setOpen}
-      />
-      {open && steps.isError && (
-        <ActionButton className="btn btn-xs btn-ghost" onClick={() => void steps.refetch()}>
-          Retry loading steps
-        </ActionButton>
+    <>
+      {tools.length > 0 && (recent || open) && (
+        <Trace className="agent-trace" role="list" aria-label="Tool activity">
+          {tools.map((tool) => {
+            const interrupted = (tool.status === "running" || tool.status === "awaiting_approval") && ["failed", "cancelled", "blocked"].includes(run.status);
+            const status = interrupted ? "Interrupted" : TOOL_STATUS[tool.status];
+            return (
+              <TraceLine
+                key={tool.tool_call_id}
+                data-tool-call-id={tool.tool_call_id}
+                role="listitem"
+                status={!interrupted && tool.status === "running" ? "running" : undefined}
+              >
+                <TraceIcon>
+                  <Ic n={tool.status === "completed" ? "check" : tool.status === "failed" ? "warning-circle" : "list-checks"} />
+                </TraceIcon>
+                <TraceTitle>{tool.label}</TraceTitle>
+                <span className="faint" role="status">
+                  {status}
+                </span>
+              </TraceLine>
+            );
+          })}
+        </Trace>
       )}
-    </div>
+      {!!showDetails && (
+        <div className="agent-trace-steps">
+          <ChainOfThought
+            title={grouped ? "Activity" : "Steps"}
+            steps={activity}
+            thinking={steps.data?.thinking || undefined}
+            loading={steps.isLoading}
+            empty={steps.isError ? "Couldn’t load steps" : !recent && tools.length ? "Tool activity shown above" : undefined}
+            onOpenChange={setOpen}
+          />
+          {open && steps.isError && (
+            <ActionButton className="btn btn-xs btn-ghost" onClick={() => void steps.refetch()}>
+              Retry loading steps
+            </ActionButton>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -416,6 +477,68 @@ export function ConversationComposer({
       setSubmitting(false);
     }
   };
+  const options = (
+    <ComplexSelector
+      label="Chat options"
+      isLabelHidden
+      value=""
+      placement="above"
+      alignment="start"
+      renderTrigger={(triggerProps) => (
+        <DesignButton
+          {...triggerProps}
+          role="button"
+          label="Chat options"
+          className="cmp-plus-btn"
+          variant="ghost"
+          size="sm"
+          isIconOnly
+          icon={<Ic n="plus" s={16} />}
+        />
+      )}
+    >
+      {(_value, _change, close) => (
+        <div className="composer-options-menu">
+          {choices.map((choice, index) => {
+            const selected = choice.id === `mode:${mode}`;
+            const groupChanged = index === 0 || choices[index - 1]?.auxiliaryData.group !== choice.auxiliaryData.group;
+            return (
+              <Fragment key={choice.id}>
+                {groupChanged && index > 0 && <div className="composer-menu-sep" />}
+                {groupChanged && <span className="composer-menu-heading">{choice.auxiliaryData.group}</span>}
+                <DesignButton
+                  label={
+                    <>
+                      <span>{choice.label}</span>
+                      {selected && <Ic n="check" s={14} cls="composer-menu-check" />}
+                    </>
+                  }
+                  variant="ghost"
+                  className="composer-menu-option"
+                  icon={<Ic n={MODE_ICONS[choice.id.slice(5) as WorkMode]} s={15} />}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    choose(choice.id);
+                    close();
+                    ref.current?.focus();
+                  }}
+                />
+              </Fragment>
+            );
+          })}
+          {choices.length === 0 && <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>}
+          {hasAgentChip && a && setAgent && (
+            <>
+              <div className="composer-menu-sep" />
+              <button className="cmp-chip" onClick={() => setAgent("auto")} aria-label={`Remove request to involve ${a.name}`}>
+                Involve {a.name} <Ic n="x" s={10} />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </ComplexSelector>
+  );
   return (
     <div className="dotrix-composer-wrap">
       {!!suggestions?.length && !text.trim() && !submitting && !draftOnly && (
@@ -439,6 +562,7 @@ export function ConversationComposer({
           void send();
         }}
         className={codeLayout ? "project-code-composer" : undefined}
+        leadingAction={codeLayout ? options : undefined}
         value={text}
         isDisabled={disabled || submitting}
         input={
@@ -468,68 +592,7 @@ export function ConversationComposer({
         }
         footerActions={
           <div className="cmp-footer-left">
-            <ComplexSelector
-              label="Chat options"
-              isLabelHidden
-              value=""
-              placement="above"
-              alignment="start"
-              renderTrigger={(triggerProps) => (
-                <DesignButton
-                  {...triggerProps}
-                  role="button"
-                  label="Chat options"
-                  className="cmp-plus-btn"
-                  variant="ghost"
-                  size="sm"
-                  isIconOnly
-                  icon={<Ic n="plus" s={16} />}
-                />
-              )}
-            >
-              {(_value, _change, close) => (
-                <div className="composer-options-menu">
-                  {choices.map((choice, index) => {
-                    const selected = choice.id === `mode:${mode}`;
-                    const groupChanged = index === 0 || choices[index - 1]?.auxiliaryData.group !== choice.auxiliaryData.group;
-                    return (
-                      <Fragment key={choice.id}>
-                        {groupChanged && index > 0 && <div className="composer-menu-sep" />}
-                        {groupChanged && <span className="composer-menu-heading">{choice.auxiliaryData.group}</span>}
-                        <DesignButton
-                          label={
-                            <>
-                              <span>{choice.label}</span>
-                              {selected && <Ic n="check" s={14} cls="composer-menu-check" />}
-                            </>
-                          }
-                          variant="ghost"
-                          className="composer-menu-option"
-                          icon={<Ic n={MODE_ICONS[choice.id.slice(5) as WorkMode]} s={15} />}
-                          aria-pressed={selected}
-                          onClick={() => {
-                            choose(choice.id);
-                            close();
-                            ref.current?.focus();
-                          }}
-                        />
-                      </Fragment>
-                    );
-                  })}
-                  {choices.length === 0 && (
-                    <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>
-                  )}
-                  {hasAgentChip && a && setAgent && (
-                    <>
-                      <div className="composer-menu-sep" />
-                      <button className="cmp-chip" onClick={() => setAgent("auto")} aria-label={`Remove request to involve ${a.name}`}>
-                        Involve {a.name} <Ic n="x" s={10} />
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </ComplexSelector>
+            {!codeLayout && options}
             {mode && (
               <span
                 className={`cmp-status-badge ${mode === "build" || mode === "plan" ? "accent" : ""}`}
@@ -662,8 +725,8 @@ export function ConversationView({
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRunId, focusRunReady]);
-  const pendingSpecialists = delegated
-    .filter((task) => task.status === "awaiting_approval")
+  const waitingSpecialists = delegated.filter((task) => task.status === "awaiting_approval");
+  const pendingSpecialists = waitingSpecialists
     .map((task) => task.id)
     .sort()
     .join(",");
@@ -674,7 +737,8 @@ export function ConversationView({
   }, [pendingSpecialists, queryClient, ws]);
   const working = runs.find((run) => isActive(run) && run.status !== "waiting_dependency");
   const active = Boolean(working);
-  const ownStream = useRunStream(scope, working?.id ?? "", Boolean(projectId) && active);
+  const toolRunId = working?.id ?? last?.id;
+  const ownStream = useRunStream(scope, toolRunId ?? "", Boolean(projectId) && active);
   const crossStream = useCrossStream(ws, working?.id ?? "", !projectId && active);
   const stream = projectId ? ownStream : crossStream;
   const send = useSendMessage(scope);
@@ -689,6 +753,8 @@ export function ConversationView({
   const [inputKind, setInputKind] = useState<"queue" | "steer">("queue");
   const awaitingApproval = runs.some((run) => run.status === "awaiting_approval");
   const inputBusy = Boolean(projectId) && (active || awaitingApproval);
+  const dockApprovals = singleProjectThread && !readOnly;
+  const waitingRuns = dockApprovals ? runs.filter((run) => run.approvals?.some((approval) => approval.status === "pending")) : [];
   const retryInput = useRef<{ signature: string; client_id: string } | null>(null);
   const agent = "auto";
   // How you're working: what you picked, else how the conversation was going, else Discuss.
@@ -768,6 +834,32 @@ export function ConversationView({
   if (query.isLoading) return <Pending text="Loading the conversation…" loading />;
   if (query.isError && !query.data) return <Pending text="The conversation couldn't be loaded." onRetry={() => void query.refetch()} />;
   if (query.isSuccess && runs.length === 0) return <Pending text={MISSING_THREAD} />;
+  const queueEntries = chatInputs
+    .filter(
+      (item) =>
+        item.status === "pending" || item.status === "sending" || item.status === "rejected" || (item.status === "accepted" && item.run_id === working?.id),
+    )
+    .slice(0, 20)
+    .reverse()
+    .map((item) => ({
+      id: item.id,
+      kind: item.kind,
+      message: item.message,
+      status: item.status,
+      error: item.error,
+      said:
+        item.status === "accepted"
+          ? item.kind === "steer"
+            ? "Accepted for the next safe point"
+            : "Queued after this turn"
+          : item.status === "rejected"
+            ? "Not delivered"
+            : item.status === "sending"
+              ? "Sending…"
+              : "Waiting to send",
+      onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
+      cancelling: cancelInput.isPending,
+    }));
   return (
     <div className="conv">
       <div className="conv-main">
@@ -834,37 +926,32 @@ export function ConversationView({
               </p>
             ) : (
               <div className={singleProjectThread ? "chat-input kt-input" : "chat-input"}>
-                <Queue
-                  entries={chatInputs
-                    .filter(
-                      (item) =>
-                        item.status === "pending" ||
-                        item.status === "sending" ||
-                        item.status === "rejected" ||
-                        (item.status === "accepted" && item.run_id === working?.id),
-                    )
-                    .slice(0, 20)
-                    .reverse()
-                    .map((item) => ({
-                      id: item.id,
-                      kind: item.kind,
-                      message: item.message,
-                      status: item.status,
-                      error: item.error,
-                      said:
-                        item.status === "accepted"
-                          ? item.kind === "steer"
-                            ? "Accepted for the next safe point"
-                            : "Queued after this turn"
-                          : item.status === "rejected"
-                            ? "Not delivered"
-                            : item.status === "sending"
-                              ? "Sending…"
-                              : "Waiting to send",
-                      onCancel: item.status === "pending" ? () => cancelInput.mutate(item.id) : undefined,
-                      cancelling: cancelInput.isPending,
-                    }))}
-                />
+                {singleProjectThread ? (
+                  (waitingRuns.length > 0 || waitingSpecialists.length > 0 || queueEntries.length > 0) && (
+                    <div className="project-chat-dock">
+                      {(waitingRuns.length > 0 || waitingSpecialists.length > 0) && (
+                        <section className="project-chat-approvals" aria-label="Pending decisions">
+                          <div className="project-chat-approvals-title">
+                            <Ic n="hand-palm" s={14} />
+                            Pending decisions
+                          </div>
+                          {waitingRuns.map((run) => (
+                            <RunApprovals key={run.id} run={run} scope={scope} show="pending" />
+                          ))}
+                          {waitingSpecialists.map((task) => (
+                            <div key={task.id}>
+                              <div className="project-chat-approval-agent">{agentName(handleOf(task.agent))}</div>
+                              <TaskApproval scope={scope} id={task.id} />
+                            </div>
+                          ))}
+                        </section>
+                      )}
+                      <Queue entries={queueEntries} />
+                    </div>
+                  )
+                ) : (
+                  <Queue entries={queueEntries} />
+                )}
                 <ConversationComposer
                   placeholder={singleProjectThread ? "Ask Nova about this project" : "Ask Nova, or type /compact or @ to pick a mode"}
                   key={initialDraft ?? ""}
@@ -921,13 +1008,13 @@ export function ConversationView({
                   }
                   onStop={active ? halt : undefined}
                   stopDisabled={stop.isPending || stopCross.isPending}
-                  autoFocus={!focusRunId}
+                  autoFocus={!singleProjectThread && !focusRunId}
                 />
               </div>
             )
           }
         >
-          <ChatMessageList followKey={last?.id}>
+          <ChatMessageList followKey={singleProjectThread ? id : last?.id}>
             <div ref={transcript} className={singleProjectThread ? "chat-col kt-col" : "chat-col"}>
               {runs.length === 0 && (own.isLoading || cross.isLoading || send.isPending || sendCross.isPending) && (
                 <div className="row muted" style={{ gap: 8, padding: "12px 0", fontSize: 13 }} role="status" aria-live="polite">
@@ -950,10 +1037,24 @@ export function ConversationView({
                     scope={scope}
                     readOnly={readOnly}
                     codeLayout={singleProjectThread}
-                    stream={r.id === last?.id && active ? stream : null}
+                    stream={r.id === working?.id ? stream : null}
+                    dockApprovals={dockApprovals}
                   />
+                  {singleProjectThread && (r.has_trace || (r.id === toolRunId && stream.tools.length > 0)) && (
+                    <RunSteps
+                      scope={scope}
+                      run={r}
+                      grouped
+                      recent={r.id === toolRunId}
+                      stream={r.id === working?.id ? stream : null}
+                      liveTools={r.id === toolRunId ? stream.tools : undefined}
+                    />
+                  )}
                   {sentRepoHint && r.id === lastUser?.id && <RepoConnectionHint name={sentRepoHint} onOpen={() => onRepositoryLink?.(sentRepoHint)} />}
-                  <SpecialistTasks tasks={delegated.filter((task) => task.parent_run_id === r.id)} scope={scope} />
+                  <Subagents
+                    tasks={delegated.filter((task) => task.parent_run_id === r.id)}
+                    approval={dockApprovals ? undefined : (task) => <TaskApproval scope={scope} id={task.id} />}
+                  />
                   {plans
                     .filter((pl) => pl.run_id === r.id)
                     .map((pl) => (
@@ -975,7 +1076,7 @@ export function ConversationView({
                 </div>
               ))}
               {betweenMessagesAndComposer}
-              {active && !stream.text && (
+              {active && !stream.text && !(dockApprovals && awaitingApproval) && (
                 <ChatMessage
                   side="incoming"
                   bubble={false}
@@ -1072,11 +1173,12 @@ export function DemoConversation({ id, embeddedInProject = false }: { id: string
           </SessionHeader>
         )}
         <ChatLayout
-          className="dotrix-chat-layout"
+          className={embeddedInProject ? "project-code-chat" : undefined}
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
             <div className="chat-input">
               <ConversationComposer
+                codeLayout={embeddedInProject}
                 placeholder="Draft a reply"
                 agent="auto"
                 model={chosenModel}
@@ -1100,7 +1202,7 @@ export function DemoConversation({ id, embeddedInProject = false }: { id: string
                 Sample conversation · <a href="/login">Sign in to work with Nova.</a>
               </p>
               {thread.messages.map((message) => (
-                <Message key={message.id} m={message} projectId={thread.project}>
+                <Message key={message.id} m={message} projectId={thread.project} codeLayout={embeddedInProject}>
                   {message.changes?.map((change) => (
                     <ChangeCard key={change.id} ch={change} />
                   ))}

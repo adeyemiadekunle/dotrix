@@ -390,7 +390,6 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               onSend={startBrief}
               suggestions={suggestionScope ? suggestions.data?.prompts : undefined}
               onRepositoryLink={onRepositoryLink}
-              autoFocus
               draftOnly={!canChat}
               initial={search.get("q") ?? undefined}
             />

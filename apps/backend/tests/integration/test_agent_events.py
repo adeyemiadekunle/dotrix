@@ -1,14 +1,19 @@
 """A run's events, kept: its steps, its reply as written, and each step's outcome, read from where a
 client was (`after`); the stream falls back to them when the live one is gone and the run still works."""
 import asyncio
+import json
 import uuid
 from contextlib import aclosing
 from datetime import UTC, datetime
 
 from httpx import AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 
-from dotrix_backend.modules.intelligence.agents.events import RunRecorder, follow_run
+from dotrix_backend.modules.intelligence.agents.events import (
+    RecordingStream,
+    RunRecorder,
+    follow_run,
+)
 from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunEventKind, RunStatus
 from dotrix_backend.modules.intelligence.agents.streams import RedisRunStreams, RunStreams
 from dotrix_backend.modules.workspace.workspaces.models import Role
@@ -115,6 +120,63 @@ async def test_parallel_activity_writes_keep_every_label(
     assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
 
 
+async def test_tool_events_follow_live_and_replay_after_losing_the_stream(
+    db_client: AsyncClient, signup, create_team, add_member, agent_script,
+) -> None:
+    ada, bob, team, base = await _project(db_client, signup, create_team, add_member)
+    agent_script.say("Hello.")
+    run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={"message": "Hi"})).json()
+    run_id, workspace_id = uuid.UUID(run["id"]), uuid.UUID(team["id"])
+    factory = _factory(db_client)
+    async with factory() as session:
+        await session.execute(update(AgentRun).where(AgentRun.id == run_id).values(status=RunStatus.RUNNING, lease_token=5))
+        await session.commit()
+
+    streams = RunStreams()
+    stream = RecordingStream(await streams.open(run_id), RunRecorder(factory, workspace_id, run_id, 5))
+    stale = RecordingStream(stream.inner, RunRecorder(factory, workspace_id, run_id, 4))
+    await stream.tool_state("stable-call", "Read project document", "running")
+    async with aclosing(follow_run(streams, factory, workspace_id, run_id)) as follower:
+        assert await anext(follower) == ("text", "")
+        kind, payload = await anext(follower)
+        assert kind == "tool"
+        first = json.loads(payload)
+        assert first["tool_call_id"] == "stable-call" and first["status"] == "running"
+        await stale.tool_state("stable-call", "Read project document", "failed")
+        await stream.tool_state("stable-call", "Read project document", "completed")
+        kind, payload = await asyncio.wait_for(anext(follower), 3)
+        assert kind == "tool"
+        completed = json.loads(payload)
+        assert completed == {**first, "status": "completed", "seq": first["seq"] + 1}
+    await streams.close(run_id)
+
+    async with aclosing(follow_run(streams, factory, workspace_id, run_id)) as follower:
+        assert (await anext(follower))[0] == "text"
+        kind, payload = await anext(follower)
+        assert kind == "tool" and json.loads(payload) == completed
+    assert (await db_client.get(f"{base}/agent/runs/{run_id}/events?trace_only=true", headers=bob.headers)).status_code == 404
+
+
+async def test_tool_event_can_be_recorded_while_another_event_holds_the_run_key(
+    db_client: AsyncClient, signup, create_team, add_member, agent_script,
+) -> None:
+    ada, _, team, base = await _project(db_client, signup, create_team, add_member)
+    agent_script.say("Hello.")
+    run = (await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={"message": "Hi"})).json()
+    run_id = uuid.UUID(run["id"])
+    factory = _factory(db_client)
+    async with factory() as other:
+        # The same parent-row lock PostgreSQL takes to check an event's run foreign key.
+        query = select(AgentRun).where(AgentRun.id == run_id).with_for_update(read=True, key_share=True)
+        bound = (await other.execute(query)).scalar_one()
+        recorder = RunRecorder(factory, uuid.UUID(team["id"]), run_id, bound.lease_token)
+        seq = await asyncio.wait_for(recorder.write(
+            RunEventKind.ACTIVITY, {"tool_call_id": "read-call", "label": "Read project document", "status": "completed"},
+            tool=True,
+        ), timeout=3)
+        assert seq is not None
+
+
 async def test_nova_s_thinking_is_kept_apart_from_its_reply(
     db_client: AsyncClient, signup, create_team, add_member, agent_script
 ) -> None:
@@ -159,6 +221,10 @@ async def test_queued_sse_attaches_to_the_worker_stream_when_it_opens(
             # A publisher has not flushed a durable event or completed, but the browser
             # must now receive this individual delta through the Redis live stream.
             assert await asyncio.wait_for(anext(follower), 3) == ("delta", " piece")
+            payload = {"tool_call_id": "stable-call", "label": "Read project document", "status": "running", "seq": 7}
+            await live.tool(json.dumps(payload))
+            kind, data = await asyncio.wait_for(anext(follower), 3)
+            assert kind == "tool" and json.loads(data) == payload
         finally:
             await streams.close(run_id)
         assert await anext(follower) == ("end", "")
