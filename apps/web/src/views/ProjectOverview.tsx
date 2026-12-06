@@ -17,6 +17,7 @@ import type { Activity, Project } from "../data/types";
 import { ActItem, MiniRow } from "../features/tasks";
 import { sortTasks, viewOf } from "../shell/viewEngine";
 import { Av, AvStack, Empty, PStatus, StIcon } from "../ui/helpers";
+import { WorkspaceMemory } from "./WorkspaceMemory";
 import { ProjectReadiness } from "./ProjectReadiness";
 
 function goFilteredList(p: Project, st: string) {
@@ -144,6 +145,7 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
           </section>
         </div>
         <div className="stack">
+          {scope && <WorkspaceMemory workspaceId={scope.workspaceId} projectId={p.id} />}
           <section className="panel">
             <div className="panel-h">
               <h2>Details</h2>
