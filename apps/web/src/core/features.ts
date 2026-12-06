@@ -42,6 +42,12 @@ export function oneAgentAcp(): boolean {
   return queryClient.getQueryData<Features>(featuresQuery.queryKey)?.one_agent_acp ?? false;
 }
 
+/** Whether on-demand bounded ACP subagents are enabled on this server. */
+export function useOneAgentSubagents(): boolean {
+  const enabled = useQuery(featuresQuery).data?.one_agent_subagents ?? false;
+  return isLive() ? enabled : false;
+}
+
 /** A personal workspace is just its owner's: no members, teams, roles, or invites to show. */
 export const personal = () => D().ws.kind === "personal";
 

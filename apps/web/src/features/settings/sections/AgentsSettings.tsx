@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { useBuiltinTeam } from "@/lib/team";
 import { ACTION_OF } from "../../../core/agents";
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { confirmDlg, promptDlg } from "../../../core/more";
 import { go } from "../../../core/nav";
@@ -45,13 +46,16 @@ import { Empty } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { SRow, Tog, css, errText } from "../primitives";
 
-function LiveAgent({ handle }: { handle: string }) {
+const RETIRED_ROLE_HANDLES = new Set(["product", "architecture", "research", "reviewer", "docs", "coding-agent"]);
+
+export function LiveAgent({ handle }: { handle: string }) {
   const { items: agents } = useAgents();
   const a = useApi(() => agentDetail(handle), [handle]);
   const cat = useApi(agentCatalog);
   const ms = useApi(models);
   const [f, setF] = useState<AgentFields | null>(null);
   const [busy, setBusy] = useState(false);
+  const readOnly = useOneAgentAcp() && RETIRED_ROLE_HANDLES.has(handle);
   const owner = live.ws?.role === "owner";
   const back = () => ((S.ui.agentSel = null), render());
   if (a.error) return <div className="alert danger">{a.error}</div>;
@@ -109,6 +113,7 @@ function LiveAgent({ handle }: { handle: string }) {
           <div className="muted">{ag.description}</div>
         </div>
         <span className="badge">Built-in</span>
+        {readOnly && <span className="badge">Read-only</span>}
         {ag.source === "customised" && <span className="badge">Customised</span>}
         {ag.version != null && <span className="badge mono">v{ag.version}</span>}
       </div>
@@ -129,6 +134,7 @@ function LiveAgent({ handle }: { handle: string }) {
           <SelectField
             style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
             value={v.model ?? ""}
+            disabled={readOnly}
             onValueChange={(value) => set({ model: value || null })}
             aria-label="Model"
             options={[
@@ -148,6 +154,7 @@ function LiveAgent({ handle }: { handle: string }) {
               style={{ width: 140 }}
               value={v.budget_tokens ?? ""}
               placeholder="No limit"
+              disabled={readOnly}
               onChange={(e) => {
                 const n = Number.parseInt(e.target.value.replace(/\D/g, ""), 10);
                 set({ budget_tokens: Number.isFinite(n) ? n : null });
@@ -161,7 +168,7 @@ function LiveAgent({ handle }: { handle: string }) {
               .filter((tool) => ag.available_tools.includes(tool.id))
               .map((t) => (
                 <SRow key={t.id} t={t.label} d={t.description}>
-                  <Tog on={v.tools.includes(t.id)} set={() => toggleTool(t.id)} label={t.label} />
+                  <Tog on={v.tools.includes(t.id)} set={() => toggleTool(t.id)} label={t.label} disabled={readOnly} />
                 </SRow>
               ))}
           </div>
@@ -183,6 +190,7 @@ function LiveAgent({ handle }: { handle: string }) {
                     <SelectField
                       style={{ width: "auto", minWidth: 140, maxWidth: "100%" }}
                       value={rule}
+                      disabled={readOnly}
                       onValueChange={(value) => set({ autonomy: { ...v.autonomy, [act]: value as "allow" | "ask" | "block" } })}
                       aria-label={`${t.label} without asking`}
                       options={[
@@ -210,26 +218,29 @@ function LiveAgent({ handle }: { handle: string }) {
           className="textarea"
           rows={10}
           value={v.additional_instructions ?? ""}
+          readOnly={readOnly}
           onChange={(e) => set({ additional_instructions: e.target.value })}
           style={{ marginTop: 10 }}
           aria-label="Additional instructions"
         />
-        <div className="row" style={{ marginTop: 10, gap: 6 }}>
-          <ActionButton className="btn btn-primary" onClick={save} disabled={busy || !f}>
-            Save
-          </ActionButton>
-          {f && (
-            <ActionButton className="btn btn-ghost" onClick={() => setF(null)}>
-              Discard
+        {!readOnly && (
+          <div className="row" style={{ marginTop: 10, gap: 6 }}>
+            <ActionButton className="btn btn-primary" onClick={save} disabled={busy || !f}>
+              Save
             </ActionButton>
-          )}
-          <span className="sp" />
-          {ag.source === "customised" && (
-            <ActionButton className="btn btn-secondary" onClick={reset}>
-              Reset to default
-            </ActionButton>
-          )}
-        </div>
+            {f && (
+              <ActionButton className="btn btn-ghost" onClick={() => setF(null)}>
+                Discard
+              </ActionButton>
+            )}
+            <span className="sp" />
+            {ag.source === "customised" && (
+              <ActionButton className="btn btn-secondary" onClick={reset}>
+                Reset to default
+              </ActionButton>
+            )}
+          </div>
+        )}
       </div>
     </>
   );

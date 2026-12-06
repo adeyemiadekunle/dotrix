@@ -9314,10 +9314,22 @@ export interface components {
             unified_conversation_default: boolean;
             /**
              * One Agent Acp
-             * @description Whether new Project Chat sessions opt into the unified fx ACP single-agent flow.
+             * @description Whether new Project Chat sessions use the unified fx ACP single-agent flow.
              * @default false
              */
             one_agent_acp: boolean;
+            /**
+             * One Agent Subagents
+             * @description Whether on-demand bounded subagents are enabled for unified fx ACP Project Chat.
+             * @default false
+             */
+            one_agent_subagents: boolean;
+            /**
+             * One Agent Max Subagents
+             * @description Maximum concurrent active subagents per primary Project Chat session (0-5).
+             * @default 0
+             */
+            one_agent_max_subagents: number;
         };
         /**
          * FileEntry
@@ -20737,6 +20749,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -21086,6 +21107,15 @@ export interface operations {
             };
             /** @description Not found, or not visible to you */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

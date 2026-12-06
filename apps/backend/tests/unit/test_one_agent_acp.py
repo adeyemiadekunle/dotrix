@@ -82,9 +82,9 @@ def mcp_list_tools():
         return json.loads(resp.read().decode())
 
 assert settings["project_config"] is False
-assert settings["max_subagents"] == 2
+assert settings["max_subagents"] == 0
 assert settings["permission"]["*"] == "deny"
-assert settings["permission"]["subagent"] == "allow"
+assert settings["permission"]["subagent"] == "deny"
 for banned in ("bash", "shell", "edit", "write", "read"):
     assert settings["permission"][banned] == "deny"
 
@@ -564,7 +564,7 @@ async def test_stop_cancels_awaiting_approval_and_rejects_pending_approvals(
     session.add = MagicMock()
     session.get = AsyncMock(return_value=SimpleNamespace(display_name="Ada"))
     session.scalar = AsyncMock(return_value=run)
-    session.scalars = AsyncMock(side_effect=[[], [], [approval]])
+    session.scalars = AsyncMock(side_effect=[[], [], [], [approval]])
 
     events_written: list[tuple[str, dict]] = []
 

@@ -4,11 +4,12 @@ Everyone who sees the workspace (or project) sees its agents; owners and admins 
 """
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, status
 
 from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
+from dotrix_backend.core.errors import Conflict
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.modules.intelligence.agents.llm import available_models
 from dotrix_backend.modules.intelligence.model_keys.deps import Connected
@@ -36,6 +37,18 @@ project_router = APIRouter(
 Viewer = Annotated[Membership, Depends(require_permission(Permission.VIEW))]
 Manager = Annotated[Membership, Depends(require_permission(Permission.MANAGE_WORKSPACE))]
 Handle = Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{1,30}$", description="The agent's handle, e.g. research")]
+RETIRED_ROLE_HANDLES = frozenset({"product", "architecture", "research", "reviewer", "docs", "coding-agent"})
+
+
+def _check_profile_edit_allowed(settings: Any, handle: str) -> None:
+    acp_on = getattr(settings, "one_agent_acp_enabled", None)
+    if acp_on is None:
+        acp_on = bool(getattr(settings, "one_agent_acp", False))
+    if acp_on and handle in RETIRED_ROLE_HANDLES:
+        raise Conflict(
+            "Profile editing for retired specialist roles is paused while unified chat is active; "
+            "existing profiles remain readable."
+        )
 
 
 # -- the workspace's agents ----------------------------------------------------------------
@@ -69,14 +82,16 @@ async def save_agent(
     Owners and admins; only owners let an agent act without asking (`allow`). Each save is a new
     version; send the `version` you edited as `base_version` (409 `agent_changed` otherwise).
     422 `invalid_agent` with the reason when the contract breaks a rule."""
+    _check_profile_edit_allowed(settings, handle)
     return await AgentDefinitionService(session).save(
         member, None, handle, data, available_models=available_models(settings, connected=connected)
     )
 
 
-@router.delete("/{handle}", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403))
-async def delete_agent(handle: Handle, member: Manager, session: SessionDep) -> None:
+@router.delete("/{handle}", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403, 409))
+async def delete_agent(handle: Handle, member: Manager, session: SessionDep, settings: SettingsDep) -> None:
     """Reset a built-in to its default. Its history is kept."""
+    _check_profile_edit_allowed(settings, handle)
     await AgentDefinitionService(session).delete(member, None, handle)
 
 
@@ -92,6 +107,7 @@ async def restore_agent_version(
     connected: Connected,
 ) -> AgentRead:
     """Make an earlier version the current one (saved as a new version)."""
+    _check_profile_edit_allowed(settings, handle)
     return await AgentDefinitionService(session).restore(
         member, None, handle, version, available_models=available_models(settings, connected=connected)
     )
@@ -118,15 +134,19 @@ async def save_project_agent(
     connected: Connected,
 ) -> AgentRead:
     """Override permitted configuration for one built-in agent in this project."""
+    _check_profile_edit_allowed(settings, handle)
     return await AgentDefinitionService(session).save(
         access.member, access.project.id, handle, data,
         available_models=available_models(settings, access.project.model, connected=connected),
     )
 
 
-@project_router.delete("/{handle}", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403))
-async def delete_project_agent(handle: Handle, access: ProjectManager, session: SessionDep) -> None:
+@project_router.delete("/{handle}", status_code=status.HTTP_204_NO_CONTENT, responses=errors(403, 409))
+async def delete_project_agent(
+    handle: Handle, access: ProjectManager, session: SessionDep, settings: SettingsDep
+) -> None:
     """Drop this project's override; the workspace's built-in configuration applies again."""
+    _check_profile_edit_allowed(settings, handle)
     await AgentDefinitionService(session).delete(access.member, access.project.id, handle)
 
 
@@ -144,6 +164,7 @@ async def restore_project_agent_version(
     connected: Connected,
 ) -> AgentRead:
     """Make an earlier version of this project's override the current one."""
+    _check_profile_edit_allowed(settings, handle)
     return await AgentDefinitionService(session).restore(
         access.member, access.project.id, handle, version,
         available_models=available_models(settings, access.project.model, connected=connected),

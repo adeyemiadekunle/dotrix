@@ -92,10 +92,13 @@ class Settings(DatabaseSettings):
     # Pause new Nova-to-Kai handoffs without changing direct coding or admitted runs.
     nova_kai_handoffs_enabled: bool = True
 
-    # Opt-in unified single-agent Project Chat over Kai Runtime `fx acp` + repo-less lazy scratch.
-    one_agent_acp: bool = False
+    # Unified single-agent Project Chat over Kai Runtime `fx acp` + on-demand bounded subagents.
+    one_agent_acp: bool | None = Field(
+        default=None, validation_alias=AliasChoices("DOTRIX_ONE_AGENT_ACP", "one_agent_acp")
+    )
+    one_agent_subagents_enabled: bool = False
     one_agent_fx_bin: str = "fx"
-    one_agent_max_subagents: int = Field(default=2, ge=0, le=5)
+    one_agent_max_subagents: int = Field(default=5, ge=0, le=5)
 
     # Auth. The secret is required and never has a default.
     jwt_secret: SecretStr = Field(min_length=32)
@@ -388,6 +391,16 @@ class Settings(DatabaseSettings):
             if self.unified_conversation_default is None
             else self.unified_conversation_default
         )
+
+    @property
+    def one_agent_acp_enabled(self) -> bool:
+        return self.env != "test" if self.one_agent_acp is None else self.one_agent_acp
+
+    @property
+    def effective_one_agent_max_subagents(self) -> int:
+        if not self.one_agent_acp_enabled or not self.one_agent_subagents_enabled:
+            return 0
+        return max(0, min(5, int(self.one_agent_max_subagents)))
 
     @property
     def workspace_storage_limit_mb(self) -> int:

@@ -53,6 +53,7 @@ from dotrix_execution import (
     validate_scratch_path,
 )
 
+from .acp_subagents import cancel_run_subagents
 from .defaults import default_model
 from .events import add_event, events_after, has_kept_trace
 from .llm import ModelNotAvailable
@@ -215,6 +216,15 @@ def _engine_decision(approval: AgentApproval, decision: Decision) -> tuple[str, 
     return "approve", None
 
 
+def _one_agent_acp_enabled(settings: object | None) -> bool:
+    if settings is None:
+        return False
+    enabled = getattr(settings, "one_agent_acp_enabled", None)
+    if isinstance(enabled, bool):
+        return enabled
+    return bool(getattr(settings, "one_agent_acp", False))
+
+
 class AgentService:
     def __init__(self, session: AsyncSession, runner: AgentRunner) -> None:
         self.session = session
@@ -238,7 +248,10 @@ class AgentService:
         `available` lists the models a conversation may start on (`llm.available_models`)."""
         project, member = access.project, access.member
         interactive = mode is None and automation_id is None and kind is RunKind.CHAT
+        one_agent_acp = _one_agent_acp_enabled(getattr(self.runner, "settings", None))
         requested_agent = data.agent
+        if interactive and one_agent_acp and requested_agent not in ("auto", PM_ROLE):
+            raise Unprocessable("Standalone specialist selection is retired in unified chat; ask the assistant directly.")
         if data.agent not in ("auto", PM_ROLE, "coding-agent"):
             handles = {a.spec.handle for a in await AgentDefinitionRepository(self.session).resolve(
                 project.workspace_id, project.id
@@ -312,7 +325,6 @@ class AgentService:
             runtime = data.chat_runtime
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
-            one_agent_acp = bool(getattr(getattr(self.runner, "settings", None), "one_agent_acp", False))
             acp_enabled = interactive and one_agent_acp
             if runtime is ChatRuntime.FX_ACP and not acp_enabled:
                 raise Unprocessable("One-agent ACP is not available for new conversations here")
@@ -859,6 +871,14 @@ class AgentService:
         run.lease_token += 1
         run.updated_at = run.finished_at = now
         await cancel_run_workspace_commands(self.session, run.workspace_id, run.id)
+        subagent_counts = await cancel_run_subagents(
+            self.session,
+            run.workspace_id,
+            run.id,
+            reason=reason,
+            finalize_awaiting=True,
+            finalize_running=not was_running,
+        )
         pending_approvals = list(
             await self.session.scalars(
                 select(AgentApproval)
@@ -890,7 +910,7 @@ class AgentService:
                 )
         await add_event(self.session, run, RunEventKind.STATUS, {"status": "cancelled", "error": reason})
         await self.session.commit()
-        if was_running:
+        if was_running or subagent_counts["signalled_running"] > 0:
             await self.runner.stop(run.id, reason)
         return RunStopRead(id=run.id, status=run.status)
 
