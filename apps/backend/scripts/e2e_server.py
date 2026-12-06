@@ -49,6 +49,8 @@ def main() -> None:
         **os.environ,
         "DOTRIX_DATABASE_URL": url,
         "DOTRIX_E2E_MODELS": "true",
+        # The browser fixtures script libfx responses and exercise its existing conversations.
+        "DOTRIX_ONE_AGENT_ACP": "false",
         "DOTRIX_DEFAULT_MODEL": "e2e:rules",
         # Switch models in-place without a real provider; keep normal catalog entries for setup tests.
         "DOTRIX_MODELS": json.dumps(["e2e:rules", "e2e:alternate", *Settings.model_fields["models"].default]),
