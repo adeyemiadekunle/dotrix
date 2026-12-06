@@ -33,6 +33,8 @@ class Stream(Protocol):
         """What the PM is doing now ("Reading roadmap.md"); replaces the previous one."""
         ...
 
+    async def tool(self, data: str) -> None: ...
+
     async def think(self, delta: str) -> None:
         """A piece of the PM's thinking before (or between) its replies, as the model reports it."""
         ...
@@ -76,6 +78,11 @@ class RunStream:
         self.current_activity = label
         for queue in self.subscribers:
             queue.put_nowait(("activity", label))
+
+    async def tool(self, data: str) -> None:
+        if not self.closed:
+            for queue in self.subscribers:
+                queue.put_nowait(("tool", data))
 
     def close(self) -> None:
         self.closed = True
@@ -172,6 +179,11 @@ class RedisRunStream:
         await self.observe_event()
 
 
+    async def tool(self, data: str) -> None:
+        await self.redis.publish(self.keys.channel, json.dumps({"tool": data}))
+        await self.observe_event()
+
+
 @dataclass(frozen=True)
 class _Keys:
     text: str
@@ -248,6 +260,9 @@ class RedisRunStreams:
                 event = json.loads(message["data"])
                 if "activity" in event:
                     yield ("activity", event["activity"])
+                    continue
+                if "tool" in event:
+                    yield ("tool", event["tool"])
                     continue
                 if "thinking" in event:
                     yield ("thinking", event["thinking"])

@@ -1325,10 +1325,6 @@
   overflow-wrap: anywhere;
 }
 
-.project-code-composer .cmp-controls-right {
-  gap: 8px;
-}
-
 .project-code-composer .composer-model [role="combobox"] {
   border: 1px solid var(--border);
   border-radius: var(--r-full);
