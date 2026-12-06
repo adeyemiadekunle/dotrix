@@ -113,7 +113,8 @@ class OpenShellSession:
         return result
 
     async def close(self) -> None:
-        steps = [["sandbox", "delete", self.name], ["provider", "delete", self.provider],
+        steps = [["sandbox", "delete", self.name],
+                 *( [["provider", "delete", self.provider]] if self.provider else [] ),
                  *[["provider", "delete", p] for p in self.secret_providers],
                  *[["provider", "profile", "delete", p] for p in self.profiles]]
         for args in steps:
@@ -159,14 +160,18 @@ class OpenShellSandbox:
         secrets: list[HostSecret] | tuple = (),
     ) -> SandboxSession:
         # OpenShell names are at most 19 characters; a UUIDv7's last 16 hex digits are its random part.
-        name = provider = f"pm-{run_id.hex[-16:]}"
+        name = f"pm-{run_id.hex[-16:]}"
+        has_llm_provider = bool(model_key and getattr(tool, "key_env", ""))
+        provider = name if has_llm_provider else ""
         scratch = Path(tempfile.mkdtemp(prefix="dotrix-openshell-"))
         session = OpenShellSession(self, name, provider, scratch)
         try:
-            # The key goes to the CLI by environment (`--credential NAME` reads it), never argv.
-            await self.cli("provider", "create", "--name", provider, "--type", tool.provider_type,
-                           "--credential", tool.key_env, env=self.cli_env(**{tool.key_env: model_key}))
-            attach = ["--provider", provider]
+            attach: list[str] = []
+            if has_llm_provider:
+                # The key goes to the CLI by environment (`--credential NAME` reads it), never argv.
+                await self.cli("provider", "create", "--name", provider, "--type", tool.provider_type,
+                               "--credential", tool.key_env, env=self.cli_env(**{tool.key_env: model_key}))
+                attach = ["--provider", provider]
             for index, secret in enumerate(secrets, 1):
                 attach += ["--provider", await self._secret_provider(session, run_id, index, secret)]
             policy = scratch / "policy.yaml"

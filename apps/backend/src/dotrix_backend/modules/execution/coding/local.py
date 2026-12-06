@@ -58,6 +58,11 @@ from .schemas import (
     RunnerHeartbeatRead,
     RunnerResult,
     RunnerSteer,
+    WorkspaceCommandClaim,
+    WorkspaceCommandClaimed,
+    WorkspaceCommandHeartbeat,
+    WorkspaceCommandHeartbeatRead,
+    WorkspaceCommandResult,
 )
 from .service import CodingService
 
@@ -305,6 +310,116 @@ class LocalRunners:
         if run.runner_id != runner.id or run.lease_token != token or run.status is not CodingRunStatus.RUNNING:
             raise LeaseLost("This runner no longer holds the turn: stop, and leave the worktree as it is")
         return runner, run
+
+    async def _held_command(
+        self, member: Membership, runner_id: uuid.UUID, command_id: uuid.UUID, token: int,
+    ):
+        from dotrix_backend.modules.intelligence.agents.models import WorkspaceCommand
+
+        runner = await self._own(member, runner_id)
+        cmd = await self.session.scalar(
+            select(WorkspaceCommand).where(
+                WorkspaceCommand.workspace_id == member.workspace_id,
+                WorkspaceCommand.id == command_id,
+                WorkspaceCommand.owner_user_id == member.user_id,
+            ).with_for_update()
+        )
+        if cmd is None:
+            raise NotFound("Workspace command not found")
+        if cmd.runner_id != runner.id or cmd.lease_token != token or cmd.status != "running":
+            raise LeaseLost("This runner no longer holds the command lease")
+        return runner, cmd
+
+    async def claim_command(self, member: Membership, runner_id: uuid.UUID) -> WorkspaceCommandClaimed:
+        """Claim the oldest queued ACP repository workspace command assigned to this runner."""
+        from dotrix_backend.modules.intelligence.agents.models import WorkspaceCommand
+
+        runner = await self._own(member, runner_id)
+        now = datetime.now(UTC)
+        runner.last_seen_at = now
+        project_uuids = [uuid.UUID(p) for p in (runner.project_ids or [])] or [uuid.uuid4()]
+        cmd = await self.session.scalar(
+            select(WorkspaceCommand)
+            .where(
+                WorkspaceCommand.workspace_id == member.workspace_id,
+                WorkspaceCommand.owner_user_id == member.user_id,
+                WorkspaceCommand.runner_id == runner.id,
+                WorkspaceCommand.status == "queued",
+                WorkspaceCommand.stop_requested.is_(False),
+                WorkspaceCommand.project_id.in_(project_uuids),
+            )
+            .order_by(WorkspaceCommand.created_at)
+            .limit(1)
+            .with_for_update(skip_locked=True)
+        )
+        if cmd is None:
+            await self.session.commit()
+            return WorkspaceCommandClaimed(command=None)
+        project = await authorized_project(self.session, type("_CmdAuth", (), {
+            "workspace_id": cmd.workspace_id,
+            "project_id": cmd.project_id,
+            "requested_by_id": cmd.owner_user_id,
+            "repo_full_name": cmd.repo_full_name,
+        })())
+        if project is None:
+            cmd.status = "failed"
+            cmd.error = AUTHORITY_LOST
+            cmd.finished_at = now
+            await self.session.commit()
+            return WorkspaceCommandClaimed(command=None)
+
+        cmd.status = "running"
+        cmd.started_at = now
+        cmd.lease_token += 1
+        cmd.lease_expires_at = now + timedelta(seconds=self.settings.coding_lease_seconds)
+        claim = WorkspaceCommandClaim(
+            command_id=cmd.id,
+            project_id=cmd.project_id,
+            thread_workspace_id=cmd.thread_workspace_id,
+            run_id=cmd.run_id,
+            lease_token=cmd.lease_token,
+            lease_seconds=self.settings.coding_lease_seconds,
+            repo_full_name=cmd.repo_full_name,
+            base_branch=cmd.base_branch,
+            base_sha=cmd.base_sha,
+            op=cmd.op,  # type: ignore[arg-type]
+            payload=dict(cmd.payload or {}),
+        )
+        await self.session.commit()
+        return WorkspaceCommandClaimed(command=claim)
+
+    async def command_heartbeat(
+        self, member: Membership, runner_id: uuid.UUID, command_id: uuid.UUID, data: WorkspaceCommandHeartbeat,
+    ) -> WorkspaceCommandHeartbeatRead:
+        runner, cmd = await self._held_command(member, runner_id, command_id, data.lease_token)
+        now = datetime.now(UTC)
+        runner.last_seen_at = now
+        cmd.lease_expires_at = now + timedelta(seconds=self.settings.coding_lease_seconds)
+        if data.base_sha and not cmd.base_sha:
+            cmd.base_sha = data.base_sha
+        stop = bool(cmd.stop_requested or cmd.status == "cancelled")
+        await self.session.commit()
+        return WorkspaceCommandHeartbeatRead(stop=stop)
+
+    async def command_result(
+        self, member: Membership, runner_id: uuid.UUID, command_id: uuid.UUID, data: WorkspaceCommandResult,
+    ) -> None:
+        runner, cmd = await self._held_command(member, runner_id, command_id, data.lease_token)
+        now = datetime.now(UTC)
+        runner.last_seen_at = now
+        cmd.lease_expires_at = None
+        cmd.finished_at = now
+        if data.base_sha and not cmd.base_sha:
+            cmd.base_sha = data.base_sha
+        cmd.result_json = dict(data.result) if data.result is not None else None
+        cmd.error = data.error
+        if cmd.stop_requested or data.outcome == "cancelled":
+            cmd.status = "cancelled"
+        elif data.outcome == "failed":
+            cmd.status = "failed"
+        else:
+            cmd.status = "completed"
+        await self.session.commit()
 
 
 def _read(runner: CodingRunner) -> CodingRunnerRead:
