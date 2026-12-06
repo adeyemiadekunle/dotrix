@@ -7,11 +7,38 @@ import { ensureSession } from "@/lib/api";
 export type StreamConnection = "live" | "reconnecting" | "offline";
 
 /** The reply as it's being written. */
+export type ToolActivityStatus = "running" | "awaiting_approval" | "completed" | "rejected" | "failed";
+
+export interface ToolActivity {
+  tool_call_id: string;
+  label: string;
+  status: ToolActivityStatus;
+  seq: number;
+}
+
+export function readToolActivity(value: unknown): ToolActivity | undefined {
+  if (!value || typeof value !== "object") return;
+  const { tool_call_id, label, status, seq } = value as Partial<ToolActivity>;
+  if (typeof tool_call_id !== "string" || typeof label !== "string" || typeof seq !== "number") return;
+  if (status !== "running" && status !== "awaiting_approval" && status !== "completed" && status !== "rejected" && status !== "failed") return;
+  return { tool_call_id, label, status, seq };
+}
+
+export function mergeToolActivity(...lists: ToolActivity[][]): ToolActivity[] {
+  const rows = new Map<string, ToolActivity>();
+  for (const row of lists.flat()) {
+    const previous = rows.get(row.tool_call_id);
+    if (!previous || row.seq > previous.seq) rows.set(row.tool_call_id, row);
+  }
+  return [...rows.values()];
+}
+
 export interface StreamedReply {
   /** The reply so far. */
   text: string;
   /** What the agent is doing right now ("Reading roadmap.md"), or null. */
   activity: string | null;
+  tools: ToolActivity[];
   /** What it has thought so far, as its model summarises it (empty when it shows none). */
   thinking: string;
   /** Connection status while the stream is active. */
@@ -58,6 +85,7 @@ export const retryDelay = (failures: number) => Math.min(1000 * 2 ** failures, 1
  * new run starts empty and a late event from an old stream changes nothing.
  */
 export function useEventStream({ url, key, active, onEnd }: { url: string | undefined; key: string; active: boolean; onEnd?: () => void }): StreamedReply {
+  const [toolState, setToolState] = useState<{ key: string; rows: ToolActivity[] }>({ key, rows: [] });
   const [state, setState] = useState<Held>({ key, ...EMPTY });
   const [connection, setConnection] = useState<StreamConnection>("live");
   const [attempt, setAttempt] = useState(0);
@@ -104,6 +132,11 @@ export function useEventStream({ url, key, active, onEnd }: { url: string | unde
           setState((s) => reduce(s, key, name, data));
         });
       }
+      stream.addEventListener("tool", (event) => {
+        if (closed) return;
+        const row = readToolActivity(JSON.parse(event.data));
+        if (row) setToolState((previous) => ({ key, rows: mergeToolActivity(previous.key === key ? previous.rows : [], [row]) }));
+      });
       // The stream ends when the run does (or wasn't running): don't let EventSource reconnect,
       // and fetch the finished run right away rather than at the next poll.
       stream.addEventListener("end", () => {
@@ -137,5 +170,11 @@ export function useEventStream({ url, key, active, onEnd }: { url: string | unde
   }, [url, key, active, attempt]);
   // Another run's state is never returned, not even for one render.
   const current = state.key === key ? state : { key, ...EMPTY };
-  return { text: current.text, activity: current.activity, thinking: current.thinking, connection: active ? connection : "live" };
+  return {
+    text: current.text,
+    activity: current.activity,
+    thinking: current.thinking,
+    tools: toolState.key === key ? toolState.rows : [],
+    connection: active ? connection : "live",
+  };
 }

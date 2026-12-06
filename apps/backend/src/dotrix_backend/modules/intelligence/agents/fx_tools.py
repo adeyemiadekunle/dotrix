@@ -17,7 +17,7 @@ import hashlib
 import json
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -50,6 +50,48 @@ def call_key(execution_id: str, tool: str, args: dict) -> str:
     within a turn) with a digest of it, the tool and its arguments."""
     digest = hashlib.sha256(json.dumps([execution_id, tool, args], sort_keys=True, default=str).encode()).hexdigest()
     return f"{execution_id[:64]}:{digest[:24]}"
+
+
+ToolActivity = Callable[[str, str, str], Awaitable[None]]
+TRACKED_TOOLS = {
+    "read_file": "Read project document",
+    "write_file": "Write project document",
+    "edit_file": "Edit project document",
+    "create_issue": "Create issue",
+}
+
+
+def observe_tool(tool: RuntimeTool, emit: ToolActivity) -> RuntimeTool:
+    label = TRACKED_TOOLS.get(tool.name)
+    if label is None:
+        return tool
+
+    async def execute(arguments: dict, context: RuntimeToolContext) -> Any:
+        async def invoke() -> Any:
+            if tool.execute_scoped is not None:
+                return await tool.execute_scoped(arguments, context)
+            assert tool.execute is not None
+            return await tool.execute(arguments)
+
+        if not context.execution_id:
+            return await invoke()
+        # Hash the host's call key again so neither provider IDs nor arguments leave the server.
+        key = hashlib.sha256(call_key(context.execution_id, tool.name, arguments).encode()).hexdigest()
+        await emit(key, label, "running")
+        try:
+            result = await invoke()
+        except Exception:
+            await emit(key, label, "failed")
+            raise
+        status = "completed"
+        if isinstance(result, RuntimeHandoff):
+            status = "awaiting_approval"
+        elif isinstance(result, dict) and (error := result.get("error")):
+            status = "rejected" if str(error).startswith("A person rejected this change") else "failed"
+        await emit(key, label, status)
+        return result
+
+    return replace(tool, execute=None, execute_scoped=execute)
 
 
 def approval_key(key: str) -> str:

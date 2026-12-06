@@ -3,14 +3,17 @@ import { newUser, pickSelect, signUp, verificationToken } from "./helpers";
 
 test("new accounts save a first project, resume setup and connect a personal model without recreating the workspace", async ({ page }) => {
   const person = newUser();
-  await page.route("**/model-access", async (route) => {
-    const response = await route.fetch();
-    const access = await response.json();
-    await route.fulfill({
-      response,
-      json: access.providers?.includes("openai") ? access : { ...access, ready: false, models: [], providers: [] },
-    });
+  // The E2E provider makes a fresh account look model-ready. Stub only that initial state;
+  // the real key save and the subsequent model-access request must still reach the backend.
+  let keySaved = false;
+  page.on("response", (response) => {
+    if (response.url().endsWith("/me/model-keys/openai") && response.request().method() === "PUT" && response.ok()) {
+      keySaved = true;
+    }
   });
+  await page.route("**/model-access", (route) =>
+    keySaved ? route.continue() : route.fulfill({ json: { ready: false, models: [], providers: [], can_store_keys: true } }),
+  );
   await page.route("**/github", (route) => route.fulfill({ json: { configured: false, install_url: null, installations: [] } }));
   await page.goto("/signup");
   await page.getByLabel("Name", { exact: true }).fill(person.name);
@@ -46,12 +49,12 @@ test("new accounts save a first project, resume setup and connect a personal mod
   await expect(page.getByRole("button", { name: "Create project", exact: true })).toBeDisabled();
   await page.getByLabel("Project name", { exact: true }).fill("Customer portal");
   await page.getByLabel("Project key", { exact: true }).fill("PORTAL");
-  await page.route(
-    "**/projects",
-    (route) =>
-      route.request().method() === "POST" ? route.fulfill({ status: 503, json: { detail: "Project storage temporarily unavailable" } }) : route.continue(),
-    { times: 1 },
-  );
+  let failedFirstCreate = false;
+  await page.route("**/projects", (route) => {
+    if (route.request().method() !== "POST" || failedFirstCreate) return route.continue();
+    failedFirstCreate = true;
+    return route.fulfill({ status: 503, json: { detail: "Project storage temporarily unavailable" } });
+  });
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("temporarily unavailable");
   await expect(page.getByRole("heading", { name: "Create your first project" })).toBeVisible();
@@ -74,6 +77,7 @@ test("new accounts save a first project, resume setup and connect a personal mod
   const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
   expect(stored).not.toContain(fakeKey);
   await expect(page.getByRole("heading", { name: "Your project is saved" })).toBeVisible();
+  await page.unroute("**/model-access");
   await page.getByRole("link", { name: "Open project", exact: true }).click();
   await expect(page).toHaveURL(/\/p\/PORTAL\/chat/);
   const counts = await page.evaluate(async () => {
