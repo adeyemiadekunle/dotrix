@@ -2,9 +2,7 @@
 
 One VPS running [Dokploy](https://dokploy.com): the web app, the public site, the admin console,
 the API, the background worker, Postgres (with pgvector), Redis, and RustFS (S3-compatible
-storage). Coding turns run in sandboxes, on Docker Cloud (recommended) or the same machine's
-Docker. Nobody who uses dotrix installs anything; each person connects their own model key in
-Account → Your models.
+storage). Coding turns run remotely in **Docker Cloud** sandboxes (worker-local Docker sandboxes were removed on 2026-11-28). Nobody who uses dotrix installs anything; each person connects their own model key in Account → Your models.
 
 For the separate managed staging deployment, see the [Cloudflare pilot runbook](../../cloudflare/gateway/README.md).
 
@@ -36,7 +34,7 @@ What only you (whoever runs dotrix) can do; the code can't.
       and Issues (write), Actions and Checks (read); the Push, Pull request and Check suite events (GitHub
       sends installation events on its own). Details in [infra/coding/README.md](../../coding/README.md).
 - [ ] Email: a Sendly key and a From address on a verified domain (`DOTRIX_SENDLY_API_KEY`, `DOTRIX_EMAIL_FROM`).
-- [ ] On GitHub, in the repository's settings: protect `stage` and `main` (a pull request and the CI checks,
+- [ ] On GitHub, in the repository's settings: protect `staging` and `main` (a pull request and the CI checks,
       including `release-flow`, before merging), and set Actions → General → Workflow permissions to
       read-only.
 
@@ -109,6 +107,7 @@ fit: about 0.4 GB each for the API and the worker before any run.
    it in. `KAI_PACKAGES_TOKEN` is a GitHub token with `read:packages` for the kunemi-group
    organisation: the backend image's build installs Chat's fx host, the Kai runtime
    (`@kunemi-group/kai`), from GitHub Packages with it, as a build secret kept out of the image. The GitHub App's callback and webhook URLs use your `DOTRIX_APP_URL`.
+   Unified `fx acp` Project Chat is enabled by default outside `env="test"`; set `DOTRIX_ONE_AGENT_ACP=false` to roll back new chat admissions to embedded `libfx`, and control on-demand ACP helpers with `DOTRIX_ONE_AGENT_SUBAGENTS_ENABLED` (default `false`). See [`docs/runbooks/kai-runtime-rollback.md`](../../../docs/runbooks/kai-runtime-rollback.md) and `GET /v1/admin/observe/legacy-drain`.
 3. **Domains:** add the app's domain (`app.dotrix.cc`, the same as `DOTRIX_APP_URL`) to the `web`
    service, the public site's (`dotrix.cc`, and `www.dotrix.cc` if you like) to the `site`
    service, and the admin console's (`admin.dotrix.cc`) to the `admin` service, each on port 80
@@ -298,9 +297,7 @@ setup. If you put a firewall or an egress proxy in front of the VPS, allow HTTPS
 | `api.sendlyai.com` | Email |
 | `your private SearXNG service`, and the pages research reads | Web research (optional) |
 
-If the API and worker reach the internet only through a proxy (`HTTPS_PROXY`, `NO_PROXY`), fx chat follows it as
-DeepAgents does: Dotrix starts fx's chat host with `NODE_USE_ENV_PROXY=1`, since Node's own `fetch` ignores those
-variables otherwise. That needs Node 22.21 or newer in the backend image.
+If the API and worker reach the internet only through a proxy (`HTTPS_PROXY`, `NO_PROXY`), embedded `libfx` Project Chat follows it: Dotrix starts that Node chat host with `NODE_USE_ENV_PROXY=1`, since Node's own `fetch` ignores those variables otherwise (requires Node 22.21 or newer in the backend image). Note that the default one-agent `fx acp` runtime spawns the `fx` binary directly with a restricted environment (`packages/engine/src/dotrix_engine/runtimes/fx_acp.py`) that does not pass `HTTPS_PROXY`, `NO_PROXY`, or `NODE_USE_ENV_PROXY`; operators whose VPS requires an HTTP egress proxy for model providers should set `DOTRIX_ONE_AGENT_ACP=false` to use embedded `libfx` until proxy passthrough is supported for `fx acp`.
 
 Building the coding image (the `coding-image` workflow, not this VPS) needs Docker Hub, `registry.npmjs.org`,
 `npm.pkg.github.com` (Kai's fx command, with `KAI_PACKAGES_TOKEN`), Debian's package mirrors and Playwright's browser download.
