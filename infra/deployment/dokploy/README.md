@@ -297,7 +297,7 @@ setup. If you put a firewall or an egress proxy in front of the VPS, allow HTTPS
 | `api.sendlyai.com` | Email |
 | `your private SearXNG service`, and the pages research reads | Web research (optional) |
 
-If the API and worker reach the internet only through a proxy (`HTTPS_PROXY`, `NO_PROXY`), Project Chat (`fx acp` and legacy `libfx`) follows it: Dotrix starts the Node/fx chat host with `NODE_USE_ENV_PROXY=1`, since Node's own `fetch` ignores those variables otherwise. That needs Node 22.21 or newer in the backend image.
+If the API and worker reach the internet only through a proxy (`HTTPS_PROXY`, `NO_PROXY`), embedded `libfx` Project Chat follows it: Dotrix starts that Node chat host with `NODE_USE_ENV_PROXY=1`, since Node's own `fetch` ignores those variables otherwise (requires Node 22.21 or newer in the backend image). Note that the default one-agent `fx acp` runtime spawns the `fx` binary directly with a restricted environment (`packages/engine/src/dotrix_engine/runtimes/fx_acp.py`) that does not pass `HTTPS_PROXY`, `NO_PROXY`, or `NODE_USE_ENV_PROXY`; operators whose VPS requires an HTTP egress proxy for model providers should set `DOTRIX_ONE_AGENT_ACP=false` to use embedded `libfx` until proxy passthrough is supported for `fx acp`.
 
 Building the coding image (the `coding-image` workflow, not this VPS) needs Docker Hub, `registry.npmjs.org`,
 `npm.pkg.github.com` (Kai's fx command, with `KAI_PACKAGES_TOKEN`), Debian's package mirrors and Playwright's browser download.
