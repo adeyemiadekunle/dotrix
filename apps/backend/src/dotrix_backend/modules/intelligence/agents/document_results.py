@@ -151,9 +151,14 @@ def document_grep(files: dict[str, FileData], pattern: str, path: str | None, gl
         prefix, matches = _root(path), _matcher(glob) if glob else (lambda _: True)
     except ValueError as exc:
         return GrepResult(error=str(exc))
+    exact = prefix.rstrip("/")
+    single_file = bool(path and not path.endswith("/") and exact in files)
     results: list[GrepMatch] = []
     for key, file in files.items():
-        if not key.startswith(prefix) or not matches(key[len(prefix):]):
+        if single_file:
+            if key != exact or not matches(key.rsplit("/", 1)[-1]):
+                continue
+        elif not key.startswith(prefix) or not matches(key[len(prefix):]):
             continue
         for row, line in enumerate(file["content"].splitlines(), 1):
             if pattern in line:

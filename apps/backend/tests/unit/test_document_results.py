@@ -27,3 +27,21 @@ def test_document_edits_refuse_ambiguous_and_empty_matches():
     assert isinstance(perform_string_replacement("hello hello", "hello", "hi", False), str)
     assert isinstance(perform_string_replacement("hello", "", "hi", True), str)
     assert perform_string_replacement("hello hello", "hello", "hi", True) == ("hi hi", 2)
+
+
+
+def test_document_grep_distinguishes_exact_file_and_directory():
+    files = {
+        "/docs/a.md": file("match"),
+        "/docs/a.md/child.md": file("match"),
+        "/docs/other.md": file("match"),
+    }
+    assert document_grep(files, "match", "/docs/a.md", "*.md").matches == [
+        {"path": "/docs/a.md", "line": 1, "text": "match"},
+    ]
+    assert document_grep(files, "match", "docs/./a.md", "*.txt").matches == []
+    assert [m["path"] for m in document_grep(files, "match", "/docs/a.md/", None).matches] == [
+        "/docs/a.md/child.md",
+    ]
+    assert document_grep(files, "match", "/docs/missing.md", None).matches == []
+    assert document_grep(files, "match", "/docs/../a.md", None).error

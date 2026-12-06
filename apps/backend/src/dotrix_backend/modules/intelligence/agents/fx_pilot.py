@@ -447,6 +447,16 @@ def _non_legacy_guide(handle: str, spec: AgentSpec, *, durable: bool, child: boo
     return guide
 
 
+def _unattended_guidance(spec: AgentSpec) -> str:
+    allowed = ", ".join(spec.allows())
+    return (
+        "\n\n## What you may change without asking\n"
+        f"For changes the person requested, the policy at the start of this run allows: {allowed}. "
+        "The platform checks current permissions and can still require approval. "
+        "Never bypass that decision or close an issue yourself."
+    ) if allowed else ""
+
+
 async def _turn(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
     secrets: Secrets, embedder: Embedder | None = None, on_event: EventHandler | None = None,
@@ -598,13 +608,13 @@ async def _turn(
         suggests = snapshot.get("composer_suggestions") is True
         if suggests:
             instructions += "\n\n" + SUGGESTIONS_GUIDE
-        if effective is not None and not briefing and not read_only_run and spec.allows():
-            allowed = ", ".join(spec.allows())
-            instructions += (
-                "\n\n## What you may change without asking\n"
-                f"For changes the person requested, the current policy allows: {allowed}. "
-                "The platform can still require approval. Never bypass that decision or close an issue yourself."
-            )
+        # The prompt is part of the runtime identity. Pin the rendered text once, including
+        # the policy labels, and never add it to a binding created before this snapshot field.
+        if existing is None and effective is not None and not briefing and not read_only_run:
+            guidance = _unattended_guidance(effective[0])
+            if guidance and len((instructions + guidance).encode("utf-8")) <= 64 * 1024:
+                snapshot["unattended_guidance"] = guidance
+        instructions += snapshot.get("unattended_guidance", "")
         if len(instructions.encode("utf-8")) > 64 * 1024:
             raise Conflict("The fx project guidance and context exceed the supported 64 KiB instruction size")
         encrypted_context = secrets.encrypt(json.dumps(snapshot))
