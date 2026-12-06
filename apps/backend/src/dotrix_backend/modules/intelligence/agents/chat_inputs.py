@@ -74,6 +74,8 @@ async def submit(session: AsyncSession, access: ProjectAccess, thread_id: uuid.U
     if data.kind == "steer" or data.coding_location is None:
         # Keep old queue retry identities intact. Steering cannot change a running turn's destination.
         omit.add("coding_location")
+    if data.kind == "steer" or not data.automatic_work_mode:
+        omit.add("automatic_work_mode")
     payload = data.model_dump(mode="json", exclude=omit)
     if existing:
         if (existing.project_id != project.id or existing.thread_id != thread_id or existing.kind != data.kind

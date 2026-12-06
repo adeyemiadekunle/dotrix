@@ -64,6 +64,7 @@ class ModeContext:
     approval: ApprovalMode | None = None  # the parent run's approval mode; cloud delegation has its own approval
     jobs: Any = None  # where a coding run that starts at once goes (None: it waits for an approval)
     github: GitHubApp | None = None
+    allow_session_follow_up: bool = False
     lease_token: int | None = None  # the worker attempt holding the Nova turn
 
 
@@ -104,16 +105,19 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
 
     evidence_tool = [ToolDef.from_function(coroutine=coding_evidence, name="coding_evidence")]
     if mode is WorkMode.BUILD and ctx.settings is not None and not handoff_paused(ctx.settings):
-        from .spawn import SpawnCoding
+        from .spawn import SpawnCoding, SpawnOrContinueCoding
         from .spawn import spawn_coding as run_spawn_coding
 
-        @tool("spawn_coding", args_schema=SpawnCoding)
+        input_schema = SpawnOrContinueCoding if ctx.allow_session_follow_up else SpawnCoding
+
+        @tool("spawn_coding", args_schema=input_schema)
         async def spawn_coding_tool(
             agent: str = "kai",
             objective: str = "",
             issue_key: str | None = None,
             base_branch: str | None = None,
             location: CodingLocation | None = None,
+            session_id: uuid.UUID | None = None,
             context_refs: list[Any] | None = None,
             idempotency_key: str | None = None,
             tool_call_id: Annotated[str | None, InjectedToolCallId] = None,
@@ -123,12 +127,13 @@ def lead_tools(mode: WorkMode | None, ctx: ModeContext) -> list[Any]:
             Prefer this when briefing Kai with validated context references (`issue` or `/dotrix/` `document`)
             or starting repo-first work without pre-creating an issue. Cloud always waits for approval.
             """
-            ask = SpawnCoding(
+            ask = input_schema(
                 agent=agent,  # type: ignore[arg-type]
                 objective=objective,
                 issue_key=issue_key,
                 base_branch=base_branch,
                 location=location,
+                session_id=session_id,
                 context_refs=context_refs or [],
                 idempotency_key=idempotency_key,
             )

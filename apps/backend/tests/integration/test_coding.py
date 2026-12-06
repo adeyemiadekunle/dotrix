@@ -3336,3 +3336,58 @@ async def test_missing_or_unverified_branch_does_not_fall_back_to_private_draft(
     })
     assert asked.status_code == 409, asked.text
     assert sandbox.opened == 0 and not github.pulls
+
+
+async def test_nova_continues_its_standalone_kai_session_once(db_client, coding, agent_script, db_session, claude) -> None:
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+    from dotrix_backend.modules.intelligence.agents.spawn import SpawnOrContinueCoding, spawn_coding
+    from dotrix_backend.modules.intelligence.agents.work_modes import ModeContext
+
+    ada, _, ws, project, _, _ = coding
+    base = f"{ws}/projects/{project['id']}"
+    agent_script.say(tool_call("spawn_coding", objective="Add refund handling"), "Kai is waiting for approval.")
+    opened = await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={
+        "message": "Add refund handling", "work_mode": "build",
+    })
+    assert opened.status_code == 202, opened.text
+    first_chat = opened.json()
+    [first] = (await db_client.get(f"{base}/coding/runs", headers=ada.headers)).json()
+    assert first["status"] == "awaiting_approval", first
+    claude.edits = {"src/refunds.py": "def refund(amount):\n    return amount\n"}
+    agent_script.say("The change matches the brief.")
+    first = await _approve(db_client, base, first, ada.headers)
+    assert first["status"] == "pr_opened", first
+
+    app = db_client._transport.app
+
+    async def nova_turn(thread_id: str | None = None) -> ModeContext:
+        agent_script.say("I can continue that.")
+        response = await db_client.post(f"{base}/agent/runs", headers=ada.headers, json={
+            "message": "Continue the refund work", "work_mode": "build", "thread_id": thread_id,
+        })
+        assert response.status_code == 202, response.text
+        row = await db_session.get(AgentRun, uuid.UUID(response.json()["id"]))
+        row.status = RunStatus.RUNNING
+        row.lease_token = 1
+        row.lease_expires_at = datetime.now(UTC) + timedelta(minutes=1)
+        await db_session.commit()
+        return ModeContext(
+            app.state.jobs.ctx.session_factory, app.state.settings, row.workspace_id, row.project_id,
+            row.thread_id, row.id, row.requested_by_id, github=app.state.runner.github, lease_token=1,
+        )
+
+    instruction = SpawnOrContinueCoding(
+        session_id=first["session_id"], objective="Support partial refunds on the existing branch",
+    )
+    unrelated = await spawn_coding(await nova_turn(), instruction, call_id="unrelated")
+    assert unrelated == {"error": "This Kai session is unavailable in this conversation"}
+    context = await nova_turn(first_chat["thread_id"])
+    admitted = await spawn_coding(context, instruction, call_id="follow-up")
+    assert admitted["session_id"] == first["session_id"] and admitted["status"] == "awaiting_approval", admitted
+    replay = await spawn_coding(context, instruction, call_id="follow-up")
+    assert replay["deduplicated"] and replay["coding_run_id"] == admitted["coding_run_id"]
+
+    turns = (await db_client.get(f"{base}/coding/sessions/{first['session_id']}", headers=ada.headers)).json()
+    assert len(turns) == 2
+    assert turns[-1]["origin_run_id"] == str(context.run_id)
+    assert (turns[-1]["branch"], turns[-1]["model"], turns[-1]["agent"]) == (first["branch"], first["model"], first["agent"])

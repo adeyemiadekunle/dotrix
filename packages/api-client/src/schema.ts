@@ -6574,6 +6574,11 @@ export interface components {
             /** @description How the person was working when they sent it */
             work_mode?: components["schemas"]["WorkMode"] | null;
             /**
+             * Automatic Work Mode
+             * @default false
+             */
+            automatic_work_mode: boolean;
+            /**
              * @description The approval mode in effect when it was sent
              * @default manual
              */
@@ -7200,7 +7205,12 @@ export interface components {
             /** Message */
             message: string;
             /** @default discuss */
-            work_mode: components["schemas"]["WorkMode"];
+            work_mode: components["schemas"]["WorkMode"] | null;
+            /**
+             * Automatic Work Mode
+             * @default false
+             */
+            automatic_work_mode: boolean;
             /** @default manual */
             approval_mode: components["schemas"]["ApprovalMode"];
             /**
@@ -8359,6 +8369,11 @@ export interface components {
              * @description The conversation it was started from (Build mode), when that conversation is yours: its turns show there, inline. Null: a session of its own.
              */
             thread_id?: string | null;
+            /**
+             * Origin Run Id
+             * @description First linked chat turn, only visible to its requester
+             */
+            origin_run_id?: string | null;
             /**
              * @description Where its latest turn codes
              * @default cloud
@@ -11850,6 +11865,12 @@ export interface components {
             chat_runtime?: components["schemas"]["ChatRuntime"] | null;
             /** @description How you're working: `discuss` (advice), `plan` (a versioned plan for the conversation, `.../threads/{id}/plans`), `build` (what you asked for: code goes to Kai), `review` (what changed, with its evidence). Plan permits reads and private plan saves only; only `build` engages Kai. Omit for no mode (as before work modes: no plans or evidence tools) */
             work_mode?: components["schemas"]["WorkMode"] | null;
+            /**
+             * Automatic Work Mode
+             * @description Let Nova resolve the work mode for this turn
+             * @default false
+             */
+            automatic_work_mode: boolean;
             /** @description How much goes through without waiting: `manual` (every change waits for a yes; the default), `accept_edits` (what you ask for goes through, recorded as approved by you, and coding starts at once), `auto` (the same, and checkpoints don't pause). Never above the workspace's cap, and Manual for people who may not approve agent changes */
             approval_mode?: components["schemas"]["ApprovalMode"] | null;
             /**

@@ -52,6 +52,7 @@ class RunCreate(BaseModel):
         "its evidence). Plan permits reads and private plan saves only; only `build` engages Kai. Omit for no mode "
         "(as before work modes: no plans or evidence tools)",
     )
+    automatic_work_mode: bool = Field(default=False, description="Let Nova resolve the work mode for this turn")
     approval_mode: ApprovalMode | None = Field(
         default=None,
         description="How much goes through without waiting: `manual` (every change waits for a yes; the "
@@ -377,6 +378,7 @@ class AgentRunRead(BaseModel):
         "null: its own"
     )
     work_mode: WorkMode | None = Field(default=None, description="How the person was working when they sent it")
+    automatic_work_mode: bool = False
     approval_mode: Annotated[ApprovalMode, BeforeValidator(lambda v: v or "manual")] = Field(
         default=ApprovalMode.MANUAL, description="The approval mode in effect when it was sent",
     )
@@ -516,7 +518,8 @@ class ChatInputCreate(BaseModel):
     client_id: uuid.UUID
     kind: Literal["steer", "queue"]
     message: str = Field(min_length=1, max_length=20_000)
-    work_mode: WorkMode = WorkMode.DISCUSS
+    work_mode: WorkMode | None = WorkMode.DISCUSS
+    automatic_work_mode: bool = False
     approval_mode: ApprovalMode = ApprovalMode.MANUAL
     coding_location: CodingPreference | None = Field(default=None, description="Environment for a queued follow-up, not active steering")
 

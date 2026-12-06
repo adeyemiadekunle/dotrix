@@ -73,7 +73,7 @@ it("renders compact file rows and right-panel inspection triggers when opted in"
   expect(html).toContain("Files");
   expect(html).toContain("Terminal");
   expect(html).toContain("Review");
-  expect(html).not.toContain("View session details");
+  expect(html).toContain("Open in Code");
   expect(html).toContain("is-inspected");
 });
 
@@ -81,7 +81,7 @@ it("keeps approval actions and a details link when there is no inline inspector"
   const html = renderToStaticMarkup(<EmbeddedCodingRunCard cs={sampleSession} />);
 
   expect(html).toContain("Accept and push");
-  expect(html).toContain("View session details");
+  expect(html).toContain("Open in Code");
   expect(html).not.toContain("src/checkout.ts");
   expect(html).not.toContain(">Terminal<");
   expect(html).not.toContain(">Review<");

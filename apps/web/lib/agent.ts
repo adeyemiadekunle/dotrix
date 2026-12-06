@@ -215,6 +215,7 @@ export function useSendMessage(scope: Scope | undefined) {
         model,
         mentions = [],
         workMode = null,
+        automaticWorkMode = false,
         planId = null,
         approvalMode = null,
         codingLocation,
@@ -226,6 +227,7 @@ export function useSendMessage(scope: Scope | undefined) {
         model?: string | null;
         mentions?: string[];
         workMode?: WorkMode | null;
+        automaticWorkMode?: boolean;
         planId?: string | null;
         approvalMode?: ApprovalMode | null;
         codingLocation?: ChatCodingLocation;
@@ -243,6 +245,7 @@ export function useSendMessage(scope: Scope | undefined) {
             model: model ?? null,
             mentions,
             work_mode: workMode,
+            automatic_work_mode: automaticWorkMode,
             plan_id: planId,
             approval_mode: approvalMode,
             coding_location: codingLocation,

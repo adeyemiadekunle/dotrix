@@ -151,6 +151,7 @@ class AgentRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     # How the person was working when they sent it; null: as before work modes (every tool, writes
     # approved one by one), which the CLI and API clients that don't send one still get.
     work_mode: Mapped[WorkMode | None] = mapped_column(str_enum(WorkMode, 16))
+    automatic_work_mode: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # The approval mode in effect when it was sent (workspaces/approval_modes.py: manual,
     # accept_edits, auto); null: Manual. The runner checks it again when it works.
     approval_mode: Mapped[str | None] = mapped_column(String(16))
