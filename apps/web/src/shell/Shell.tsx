@@ -21,7 +21,7 @@ import { Toasts } from "../ui/toast";
 import { AgentsLauncher, AgentsPanel, agentsShown, inSessionArea } from "./AgentsPanel";
 import { desktopApp } from "../core/desktop";
 import { UpdateBar, openWhatsNew, useKaiBrowserNotice, useWhatsNewAfterUpdate } from "./DesktopApp";
-import { Notices } from "./Notices";
+import { ApprovalBell, Notices } from "./Notices";
 
 export const ROUTE_NAMES: Record<string, string> = {
   home: "Home",
@@ -504,7 +504,6 @@ function Crumbs() {
 }
 
 function Topbar({ openNavigation, inlineAgents }: { openNavigation: (e: MouseEvent<HTMLButtonElement>) => void; inlineAgents: boolean }) {
-  const unread = useNotifs().items.some((n) => !n.read);
   return (
     <header className="topbar">
       <button className="ibtn mnav-btn" onClick={openNavigation} aria-label="Open navigation" aria-controls="main-navigation" aria-expanded={S.ui.mnav}>
@@ -518,23 +517,7 @@ function Topbar({ openNavigation, inlineAgents }: { openNavigation: (e: MouseEve
         <span className="kbd">{MOD}K</span>
       </button>
       {inlineAgents && <AgentsLauncher inline />}
-      <button className="ibtn" onClick={() => go("inbox")} data-tip="Inbox" aria-label="Inbox" style={{ position: "relative" }}>
-        <Ic n="bell" s={16} />
-        {unread && (
-          <span
-            style={{
-              position: "absolute",
-              top: 6,
-              right: 7,
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: "var(--acc)",
-              boxShadow: "0 0 0 2px var(--surface)",
-            }}
-          />
-        )}
-      </button>
+      <ApprovalBell />
       <button className="btn btn-secondary btn-sm" onClick={(e) => openPop(e.currentTarget, "create")} aria-haspopup="menu" aria-label="Create new">
         <Ic n="plus" s={14} />
         <span className="hide-m">New</span>
