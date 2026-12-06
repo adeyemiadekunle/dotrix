@@ -888,3 +888,191 @@ async def test_slice3_sandbox_guard_rules_ci_sensitive_secret_leak_and_cancel(
     assert stop_res.status is RunStatus.CANCELLED
     assert cmd.stop_requested is True
     assert RuntimeToolError  # imported cleanly
+
+
+async def test_pr437_regressions_filtered_diff_pinned_base_and_review_revision(tmp_path: Path) -> None:
+    import json
+
+    from dotrix_backend.modules.intelligence.agents.repo_executor import (
+        RepoExecutorError,
+        _record_result_on_row,
+    )
+    from dotrix_engine.repo_workspace import RepoDiffFile, RepoWorkspaceResult
+
+    # 1. Filtered repo_diff(path=...) preserves existing multi-file diff_text/files_json and revision.
+    now = datetime.now(UTC)
+    ws_id = uuid.uuid4()
+    proj_id = uuid.uuid4()
+    thread_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    row = ThreadRepoWorkspace(
+        id=uuid.uuid4(),
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        owner_user_id=user_id,
+        repo_full_name="acme/demo",
+        base_branch="main",
+        base_sha="a" * 40,
+        location="cloud",
+        diff_text="full-multi-file-diff",
+        files_json=[{"path": "a.py", "status": "modified", "additions": 1, "deletions": 0}],
+        tree_json=["a.py", "b.py"],
+        terminal_json=[],
+        revision=2,
+        created_at=now,
+        updated_at=now,
+    )
+    _record_result_on_row(
+        row,
+        op="diff",
+        result=RepoWorkspaceResult(
+            ok=True,
+            diff="only-b-diff",
+            files=(RepoDiffFile(path="b.py", status="modified", additions=1, deletions=0),),
+        ),
+        listed_paths=None,
+        filtered=True,
+    )
+    assert row.diff_text == "full-multi-file-diff"
+    assert row.files_json == [{"path": "a.py", "status": "modified", "additions": 1, "deletions": 0}]
+    assert row.revision == 2
+
+    # Unchanged read-only exec does NOT bump revision, while failing/passing exec stamps current revision.
+    _record_result_on_row(
+        row,
+        op="exec",
+        result=RepoWorkspaceResult(ok=False, exit_code=1, diff="full-multi-file-diff", stderr="boom"),
+        listed_paths=None,
+        command_id="c1",
+        command_text="pytest",
+        started_at=now,
+        finished_at=now,
+    )
+    assert row.revision == 2
+    assert row.terminal_json[-1]["workspace_revision"] == 2
+
+    _record_result_on_row(
+        row,
+        op="exec",
+        result=RepoWorkspaceResult(ok=True, exit_code=0, diff="full-multi-file-diff", stdout="ok"),
+        listed_paths=None,
+        command_id="c2",
+        command_text="pytest",
+        started_at=now,
+        finished_at=now,
+    )
+    assert row.revision == 2
+    assert row.terminal_json[-1]["workspace_revision"] == 2
+
+    # 2. repo_review deduplicates latest result per command at current revision and rejects stale passes after patch.
+    class ReviewSession:
+        async def scalar(self, _stmt):
+            return row
+
+        async def commit(self):
+            return None
+
+    @asynccontextmanager
+    async def review_sessions():
+        yield ReviewSession()
+
+    run_id = uuid.uuid4()
+    tool_ctx = SimpleNamespace(scope=None)
+
+    review_tools = acp_host._repo_workspace_tools(
+        review_sessions,
+        secrets=Secrets(Fernet.generate_key().decode()),
+        settings=Settings(jwt_secret="x" * 32),
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        owner_user_id=user_id,
+        run_id=run_id,
+        token=1,
+        approval_mode=ApprovalMode.AUTO,
+        coding_location="cloud",
+        tool_activity=None,
+        cancel=asyncio.Event(),
+        secrets_to_check=(),
+        cloud_executor=None,
+        sandbox=None,
+        checkouts=None,
+        local_poll_interval=0.05,
+    )
+    review_tool = next(t for t in review_tools if t.name == "repo_review")
+    from unittest.mock import patch
+
+    with patch.object(acp_host, "admit_runtime_run", AsyncMock()):
+        out_ready = json.loads(
+            await review_tool.execute_scoped(
+                {"summary": "All good now", "verdict": "ready", "findings": []},
+                tool_ctx,
+            )
+        )
+        assert out_ready["verdict"] == "ready"
+        assert len(out_ready["checks"]) == 1
+        assert out_ready["checks"][0]["status"] == "passed"
+
+        # New patch advances workspace revision -> prior checks become stale.
+        _record_result_on_row(
+            row,
+            op="patch",
+            result=RepoWorkspaceResult(ok=True, diff="new-patch-diff"),
+            listed_paths=None,
+        )
+        assert row.revision == 3
+        out_stale = json.loads(
+            await review_tool.execute_scoped(
+                {"summary": "After new edit", "verdict": "ready", "findings": []},
+                tool_ctx,
+            )
+        )
+        assert out_stale["verdict"] == "incomplete"
+        assert out_stale["checks"] == []
+
+    # 3. CloudRepoExecutor._open_sanitized_sandbox checks out pinned_base_sha even when checkout moved ahead.
+    checkout, sha1 = _create_repo(tmp_path / "cloud-checkout")
+    sandbox = LocalSandbox()
+    cloud_exec = CloudRepoExecutor(sandbox=sandbox, checkouts=None)
+    box1 = await cloud_exec._open_sanitized_sandbox(
+        run_id=uuid.uuid4(), checkout_path=checkout, saved_diff="", pinned_base_sha=sha1
+    )
+    try:
+        from dotrix_execution import RepoWorkspaceCommand, execute_repo_command_in_sandbox
+
+        p1 = await execute_repo_command_in_sandbox(
+            box1,
+            RepoWorkspaceCommand("p1", "patch", {"path": "src/app.py", "old_text": "'hi'", "new_text": "'pinned'"}),
+        )
+        assert p1.ok is True
+    finally:
+        await box1.close()
+
+    (checkout / "src" / "app.py").write_text("def other():\n    return 999\n", encoding="utf-8")
+    _git(checkout, "add", "src/app.py")
+    _git(checkout, "commit", "-m", "advance")
+    box2 = await cloud_exec._open_sanitized_sandbox(
+        run_id=uuid.uuid4(),
+        checkout_path=checkout,
+        saved_diff=p1.diff,
+        pinned_base_sha=sha1,
+    )
+    try:
+        from dotrix_execution import RepoWorkspaceCommand, execute_repo_command_in_sandbox
+
+        read2 = await execute_repo_command_in_sandbox(
+            box2, RepoWorkspaceCommand("r2", "read", {"path": "src/app.py"})
+        )
+        assert read2.ok is True
+        assert "'pinned'" in read2.data["content"]
+    finally:
+        await box2.close()
+
+    with pytest.raises(RepoExecutorError, match="Pinned base commit"):
+        await cloud_exec._open_sanitized_sandbox(
+            run_id=uuid.uuid4(),
+            checkout_path=checkout,
+            saved_diff="",
+            pinned_base_sha="0" * 40,
+        )

@@ -739,8 +739,8 @@ class LocalRunner:
                     try:
                         await git(self.repo, "fetch", "-q", "--no-tags", self.remote, f"refs/heads/{base_branch}")
                         target_sha = (await git(self.repo, "rev-parse", "FETCH_HEAD")).strip()
-                    except RuntimeError:
-                        target_sha = (await git(self.repo, "rev-parse", "HEAD")).strip()
+                    except RuntimeError as exc:
+                        raise RuntimeError(f"Could not fetch {self.remote}/{base_branch}: {exc}") from exc
                 await git(self.repo, "-c", f"core.hooksPath={os.devnull}", "worktree", "add", "-q", "--detach", str(tree), target_sha)
             else:
                 await require_worktree_owner(self.repo, tree)

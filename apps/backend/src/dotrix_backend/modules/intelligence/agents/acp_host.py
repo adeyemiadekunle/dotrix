@@ -1400,23 +1400,29 @@ def _repo_workspace_tools(
                         "findings": findings,
                     }
                 )
-            verified_checks: list[dict[str, Any]] = []
+            cur_rev = ws_row.revision
+            latest_by_cmd: dict[str, dict[str, Any]] = {}
             for entry in ws_row.terminal_json or []:
                 if not isinstance(entry, dict):
+                    continue
+                entry_rev = entry.get("workspace_revision")
+                if not (entry_rev == cur_rev or (entry_rev is None and cur_rev == 0)):
                     continue
                 passed = (
                     entry.get("exit_code") == 0
                     and not entry.get("timed_out")
                     and not entry.get("cancelled")
                 )
-                verified_checks.append(
-                    {
-                        "command": str(entry.get("command") or ""),
-                        "exit_code": entry.get("exit_code"),
-                        "status": "passed" if passed else "failed",
-                        "finished_at": entry.get("finished_at"),
-                    }
-                )
+                cmd_text = str(entry.get("command") or "")
+                latest_by_cmd.pop(cmd_text, None)
+                latest_by_cmd[cmd_text] = {
+                    "command": cmd_text,
+                    "exit_code": entry.get("exit_code"),
+                    "status": "passed" if passed else "failed",
+                    "finished_at": entry.get("finished_at"),
+                    "workspace_revision": cur_rev,
+                }
+            verified_checks = list(latest_by_cmd.values())
             has_failed_check = any(c["status"] == "failed" for c in verified_checks)
             final_verdict = requested_verdict
             if has_failed_check or any(f["severity"] == "high" for f in findings):

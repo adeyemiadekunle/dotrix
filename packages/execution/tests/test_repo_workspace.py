@@ -203,3 +203,39 @@ async def test_execute_repo_command_in_sandbox_strips_keys_and_reapplies_diff(tm
         assert "'sandbox'" in re_read.data["content"]
     finally:
         await session2.close()
+
+
+async def test_untracked_file_without_trailing_newline_roundtrips_in_dir_and_sandbox(tmp_path: Path) -> None:
+    repo_dir = _init_git_repo(tmp_path / "dir-repo")
+    patched_dir = await execute_repo_command_in_dir(
+        repo_dir,
+        RepoWorkspaceCommand("n1", "patch", {"path": "no_eol.txt", "content": "line1\nline2"}),
+    )
+    assert patched_dir.ok is True
+    assert "\\ No newline at end of file" in patched_dir.diff
+
+    repo_sb = _init_git_repo(tmp_path / "sb-repo")
+    sandbox = LocalSandbox()
+    session1 = await sandbox.open(uuid.uuid4(), repo_sb, CommandOnlyTool(), "")
+    try:
+        patched_sb = await execute_repo_command_in_sandbox(
+            session1,
+            RepoWorkspaceCommand("n2", "patch", {"path": "no_eol.txt", "content": "line1\nline2"}),
+        )
+        assert patched_sb.ok is True
+        assert "\\ No newline at end of file" in patched_sb.diff
+    finally:
+        await session1.close()
+
+    session2 = await sandbox.open(uuid.uuid4(), repo_sb, CommandOnlyTool(), "")
+    try:
+        reapplied = await apply_diff_in_sandbox(session2, patched_sb.diff)
+        assert reapplied.ok is True
+        re_read = await execute_repo_command_in_sandbox(
+            session2,
+            RepoWorkspaceCommand("n3", "read", {"path": "no_eol.txt"}),
+        )
+        assert re_read.ok is True
+        assert re_read.data["content"] == "line1\nline2"
+    finally:
+        await session2.close()

@@ -463,6 +463,8 @@ def _untracked_diff(path: str, content: str) -> tuple[str, RepoDiffFile]:
     body = list(difflib.unified_diff([], lines, fromfile="/dev/null", tofile=f"b/{path}", lineterm=""))
     if not body:
         body = ["--- /dev/null", f"+++ b/{path}"]
+    if content and not content.endswith("\n"):
+        body.append("\\ No newline at end of file")
     additions = sum(1 for line in body[2:] if line.startswith("+") and not line.startswith("+++"))
     return "\n".join([*header, *body]) + "\n", RepoDiffFile(
         path=path, status="added", additions=additions, deletions=0

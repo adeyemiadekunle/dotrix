@@ -314,6 +314,7 @@ def _record_result_on_row(
     finished_at: datetime | None = None,
     sandbox_ref: str | None = None,
     base_sha: str | None = None,
+    filtered: bool = False,
 ) -> None:
     now = finished_at or _now()
     if base_sha and not row.base_sha:
@@ -321,13 +322,18 @@ def _record_result_on_row(
     if sandbox_ref is not None:
         row.sandbox_ref = sandbox_ref
 
+    prev_diff = row.diff_text or ""
     files_dicts = [f.to_dict() for f in result.files]
-    if op in ("patch", "diff", "exec"):
+    if op in ("patch", "exec") or (op == "diff" and not filtered):
         row.diff_text = result.diff
         row.files_json = files_dicts
         row.tree_json = _merge_tree(row.tree_json, listed_paths, files_dicts)
     elif op == "list" and listed_paths is not None:
         row.tree_json = _merge_tree(row.tree_json, listed_paths, row.files_json or [])
+
+    changed = op == "patch" or (op == "exec" and (result.diff or "") != prev_diff)
+    if changed:
+        row.revision += 1
 
     if op == "exec" and command_text is not None:
         entries = list(row.terminal_json or [])
@@ -349,12 +355,11 @@ def _record_result_on_row(
                 "started_at": (started_at or now).isoformat(),
                 "finished_at": now.isoformat(),
                 "duration_ms": duration_ms,
+                "workspace_revision": row.revision,
             }
         )
         row.terminal_json = entries[-MAX_TERMINAL_ENTRIES:]
 
-    if op in ("patch", "exec"):
-        row.revision += 1
     row.updated_at = now
 
 
@@ -403,6 +408,7 @@ class CloudRepoExecutor:
         run_id: uuid.UUID,
         checkout_path: Path,
         saved_diff: str,
+        pinned_base_sha: str | None = None,
     ) -> SandboxSession:
         if self._sandbox is None:
             raise RepoExecutorError("Cloud sandbox provider is not configured")
@@ -410,6 +416,15 @@ class CloudRepoExecutor:
         staged = staged_parent / "repo"
         try:
             await asyncio.to_thread(shutil.copytree, checkout_path, staged, symlinks=True)
+            if pinned_base_sha:
+                cur_head = (await run_git(staged, "rev-parse", "HEAD")).strip()
+                if cur_head != pinned_base_sha:
+                    try:
+                        await run_git(staged, "checkout", "-q", "--detach", pinned_base_sha)
+                    except CheckoutError as exc:
+                        raise RepoExecutorError(
+                            f"Pinned base commit {pinned_base_sha[:12]} is not available in the checkout"
+                        ) from exc
             # Strip remotes/hooks/config so the sandbox never receives GitHub tokens or hooks.
             for rel in ("config", "hooks"):
                 target = staged / ".git" / rel
@@ -466,6 +481,7 @@ class CloudRepoExecutor:
                 ),
             )
             ws_id = ws_row.id
+            pinned_base_sha = ws_row.base_sha
             saved_diff = ws_row.diff_text or ""
             needs_tree = not ws_row.tree_json and command.op != "list"
             await session.commit()
@@ -479,6 +495,7 @@ class CloudRepoExecutor:
                     run_id=run_id,
                     checkout_path=checkout_path,
                     saved_diff=saved_diff,
+                    pinned_base_sha=pinned_base_sha,
                 )
                 sandbox_ref = f"{getattr(self._sandbox, 'kind', 'cloud')}:{ws_id}"
                 self._sessions[ws_id] = (box, sandbox_ref)
@@ -521,6 +538,7 @@ class CloudRepoExecutor:
                 finished_at=_now(),
                 sandbox_ref=sandbox_ref,
                 base_sha=head_sha,
+                filtered=bool(command.payload.get("path")),
             )
             await session.commit()
             await session.refresh(ws_row)
@@ -681,6 +699,7 @@ class LocalRepoExecutor:
                 started_at=started_at,
                 finished_at=_now(),
                 base_sha=reported_sha,
+                filtered=bool(command.payload.get("path")),
             )
             await session.commit()
             await session.refresh(ws_row)

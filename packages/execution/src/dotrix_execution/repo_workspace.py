@@ -93,6 +93,8 @@ def untracked_diff(path, text):
     lines = text.splitlines()
     header = [f'diff --git a/{path} b/{path}', 'new file mode 100644']
     body = list(difflib.unified_diff([], lines, fromfile='/dev/null', tofile=f'b/{path}', lineterm='')) or ['--- /dev/null', f'+++ b/{path}']
+    if text and not text.endswith('\n'):
+        body.append('\\ No newline at end of file')
     adds = sum(1 for ln in body[2:] if ln.startswith('+') and not ln.startswith('+++'))
     return '\n'.join([*header, *body]) + '\n', {'path': path, 'status': 'added', 'additions': adds, 'deletions': 0}
 

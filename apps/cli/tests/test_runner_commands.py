@@ -170,3 +170,53 @@ async def test_local_runner_work_command_isolated_worktree_and_heartbeat_stop(tm
     assert results[1]["body"]["result"]["cancelled"] is True
     assert isinstance(asyncio.get_running_loop(), asyncio.AbstractEventLoop)
     assert LeaseLost  # imported cleanly
+
+
+async def test_local_runner_work_command_fails_closed_when_base_branch_missing(tmp_path: Path) -> None:
+    repo, _sha = _setup_repo(tmp_path)
+    proj_id = str(uuid.uuid4())
+    ws_id = str(uuid.uuid4())
+    tws_id = str(uuid.uuid4())
+    cmd_id = str(uuid.uuid4())
+    results: list[dict[str, Any]] = []
+
+    class FakeApi:
+        async def post(self, path: str, body: Any = None) -> Any:
+            if path.endswith("/commands/claim"):
+                if getattr(self, "_claimed", False):
+                    return {"command": None}
+                self._claimed = True
+                return {
+                    "command": {
+                        "command_id": cmd_id,
+                        "project_id": proj_id,
+                        "thread_workspace_id": tws_id,
+                        "run_id": str(uuid.uuid4()),
+                        "lease_token": 1,
+                        "lease_seconds": 30,
+                        "repo_full_name": "acme/demo",
+                        "base_branch": "nonexistent-branch",
+                        "base_sha": None,
+                        "op": "list",
+                        "payload": {},
+                    }
+                }
+            if path.endswith("/result"):
+                results.append(body)
+                return None
+            raise AssertionError(f"Unexpected path {path}")
+
+    runner = LocalRunner(
+        api=FakeApi(),
+        repo=repo,
+        workspace_id=ws_id,
+        project_id=proj_id,
+        worktrees=tmp_path / "worktrees",
+        beat_seconds=0.5,
+    )
+    runner.runner_id = str(uuid.uuid4())
+    assert await runner.once_command() is True
+    assert len(results) == 1
+    assert results[0]["outcome"] == "failed"
+    assert "Could not fetch origin/nonexistent-branch" in (results[0]["error"] or "")
+    assert not (tmp_path / "worktrees" / ".acp" / proj_id / tws_id).exists()
