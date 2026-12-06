@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Response
 
 from dotrix_backend.api.deps import SessionDep
 from dotrix_backend.core.openapi import errors
+from dotrix_backend.modules.intelligence.agents.privacy import require_owned_thread
 from dotrix_backend.modules.workspace.projects.deps import ProjectAccess, require_project_permission
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
@@ -32,9 +33,10 @@ Swarms = Annotated[SwarmService, Depends(_service)]
 
 @router.get("")
 async def get_thread_swarm(
-    thread_id: uuid.UUID, access: Chatter, service: Swarms, response: Response
+    thread_id: uuid.UUID, access: Chatter, service: Swarms, session: SessionDep, response: Response
 ) -> SwarmStateRead | None:
     """Read the caller's Swarm roster and public message board for this thread."""
+    await require_owned_thread(session, access, thread_id)
     response.headers["Cache-Control"] = "private, no-store"
     return await service.get_thread_swarm(
         access.project.workspace_id,

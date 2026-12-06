@@ -620,56 +620,62 @@ class LocalRepoExecutor:
             session.add(row_cmd)
             await session.commit()
 
-        deadline = asyncio.get_running_loop().time() + float(timeout_seconds + 60)
-        result: RepoWorkspaceResult | None = None
-        reported_sha: str | None = None
-        while True:
-            if cancel is not None and cancel.is_set():
-                async with sessions() as session:
-                    await _mark_command_stop(session, cmd_uuid)
-                    await session.commit()
-                raise RepoExecutorError("Command cancelled by user")
+        try:
+            deadline = asyncio.get_running_loop().time() + float(timeout_seconds + 60)
+            result: RepoWorkspaceResult | None = None
+            reported_sha: str | None = None
+            while True:
+                if cancel is not None and cancel.is_set():
+                    async with sessions() as session:
+                        await _mark_command_stop(session, cmd_uuid)
+                        await session.commit()
+                    raise RepoExecutorError("Command cancelled by user")
 
-            if asyncio.get_running_loop().time() >= deadline:
-                async with sessions() as session:
-                    await _mark_command_stop(session, cmd_uuid)
-                    await session.commit()
-                raise RepoExecutorError(
-                    "Local runner did not complete the command in time (no silent Cloud fallback)."
-                )
-
-            async with sessions() as session:
-                try:
-                    await admit_runtime_run(session, workspace_id, run_id, token)
-                except Conflict:
-                    await _mark_command_stop(session, cmd_uuid)
-                    await session.commit()
-                    raise
-
-                cmd_row = await session.get(WorkspaceCommand, cmd_uuid)
-                assert cmd_row is not None
-                if cmd_row.status == "completed":
-                    result = RepoWorkspaceResult.from_dict(cmd_row.result_json or {})
-                    reported_sha = cmd_row.base_sha
-                    break
-                if cmd_row.status == "cancelled":
-                    raise RepoExecutorError(cmd_row.error or "Command cancelled")
-                if cmd_row.status == "failed":
-                    if cmd_row.result_json:
-                        result = RepoWorkspaceResult.from_dict(cmd_row.result_json)
-                        reported_sha = cmd_row.base_sha
-                        break
-                    raise RepoExecutorError(cmd_row.error or "Local command failed")
-
-                runner = await session.get(CodingRunner, target.runner_id)
-                if runner is None or not _runner_is_online(runner, project_id):
-                    await _mark_command_stop(session, cmd_uuid)
-                    await session.commit()
+                if asyncio.get_running_loop().time() >= deadline:
+                    async with sessions() as session:
+                        await _mark_command_stop(session, cmd_uuid)
+                        await session.commit()
                     raise RepoExecutorError(
-                        "Pinned local runner went offline or was revoked (no silent Cloud fallback)."
+                        "Local runner did not complete the command in time (no silent Cloud fallback)."
                     )
 
-            await asyncio.sleep(self._poll_interval)
+                async with sessions() as session:
+                    try:
+                        await admit_runtime_run(session, workspace_id, run_id, token)
+                    except Conflict:
+                        await _mark_command_stop(session, cmd_uuid)
+                        await session.commit()
+                        raise
+
+                    cmd_row = await session.get(WorkspaceCommand, cmd_uuid)
+                    assert cmd_row is not None
+                    if cmd_row.status == "completed":
+                        result = RepoWorkspaceResult.from_dict(cmd_row.result_json or {})
+                        reported_sha = cmd_row.base_sha
+                        break
+                    if cmd_row.status == "cancelled":
+                        raise RepoExecutorError(cmd_row.error or "Command cancelled")
+                    if cmd_row.status == "failed":
+                        if cmd_row.result_json:
+                            result = RepoWorkspaceResult.from_dict(cmd_row.result_json)
+                            reported_sha = cmd_row.base_sha
+                            break
+                        raise RepoExecutorError(cmd_row.error or "Local command failed")
+
+                    runner = await session.get(CodingRunner, target.runner_id)
+                    if runner is None or not _runner_is_online(runner, project_id):
+                        await _mark_command_stop(session, cmd_uuid)
+                        await session.commit()
+                        raise RepoExecutorError(
+                            "Pinned local runner went offline or was revoked (no silent Cloud fallback)."
+                        )
+
+                await asyncio.sleep(self._poll_interval)
+        except asyncio.CancelledError:
+            async with sessions() as session:
+                await _mark_command_stop(session, cmd_uuid)
+                await session.commit()
+            raise
 
         assert result is not None
         _validate_and_check_result(result, secrets_to_check=secrets_to_check)

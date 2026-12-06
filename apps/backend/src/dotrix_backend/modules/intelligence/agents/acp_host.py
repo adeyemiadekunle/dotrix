@@ -2215,6 +2215,10 @@ async def run_fx_acp_turn(
                 await asyncio.sleep(0.25)
                 if turn_task.done():
                     return
+                if swarm_coordinator is not None:
+                    await swarm_coordinator.reconcile_controls()
+                    if cancel_event.is_set():
+                        raise asyncio.CancelledError
                 for key, text in await steering(sessions, workspace_id, run_id, token):
                     await authorize_acp()
                     try:
@@ -2253,6 +2257,8 @@ async def run_fx_acp_turn(
         )
         if swarm_coordinator is not None:
             await swarm_coordinator.await_workers()
+            if cancel_event.is_set():
+                raise asyncio.CancelledError
             await swarm_coordinator.set_coordinator_idle()
         return output.turn
     except asyncio.CancelledError:

@@ -75,7 +75,7 @@ from .models import (
 from .models import (
     ScratchWorkspace as ScratchWorkspaceRow,
 )
-from .privacy import run_openable_by, runs_visible_to
+from .privacy import require_owned_thread, run_openable_by, runs_visible_to
 from .project_home import primary_thread_id, resumable_chat_for, thread_can_resume
 from .repo_executor import cancel_run_workspace_commands
 from .runner import BRIEFING_PROMPT, AgentRunner
@@ -1140,25 +1140,10 @@ class AgentService:
             title=title,
         )
 
-    async def _require_owned_thread(self, access: ProjectAccess, thread_id: uuid.UUID) -> None:
-        owned = await self.session.scalar(
-            select(AgentRun.id)
-            .where(
-                AgentRun.workspace_id == access.project.workspace_id,
-                AgentRun.project_id == access.project.id,
-                AgentRun.thread_id == thread_id,
-                AgentRun.parent_run_id.is_(None),
-                AgentRun.requested_by_id == access.member.user_id,
-            )
-            .limit(1)
-        )
-        if owned is None:
-            raise NotFound("Thread not found in this project")
-
     async def _load_thread_scratch(
         self, access: ProjectAccess, thread_id: uuid.UUID
     ) -> tuple[ScratchWorkspace, int, bool]:
-        await self._require_owned_thread(access, thread_id)
+        await require_owned_thread(self.session, access, thread_id)
         row = await self.session.scalar(
             select(ScratchWorkspaceRow).where(
                 ScratchWorkspaceRow.workspace_id == access.project.workspace_id,
@@ -1212,7 +1197,7 @@ class AgentService:
 
     async def thread_workspace(self, access: ProjectAccess, thread_id: uuid.UUID) -> ThreadWorkspaceRead:
         """Private read-only inspection of the thread's repo or scratch workspace without allocating one."""
-        await self._require_owned_thread(access, thread_id)
+        await require_owned_thread(self.session, access, thread_id)
         repo_ws = await self.session.scalar(
             select(ThreadRepoWorkspace).where(
                 ThreadRepoWorkspace.workspace_id == access.project.workspace_id,
@@ -1298,7 +1283,7 @@ class AgentService:
         self, access: ProjectAccess, thread_id: uuid.UUID, path: str
     ) -> ScratchFileRead:
         """Read one file from the thread's repo or scratch workspace privately without allocating."""
-        await self._require_owned_thread(access, thread_id)
+        await require_owned_thread(self.session, access, thread_id)
         repo_ws = await self.session.scalar(
             select(ThreadRepoWorkspace).where(
                 ThreadRepoWorkspace.workspace_id == access.project.workspace_id,
