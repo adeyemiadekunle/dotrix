@@ -124,6 +124,9 @@ export interface Notif {
   codingRun?: string;
   /** the exact session that coding turn belongs to */
   codingSession?: string;
+  /** canonical approval / tool activity ID shared across surfaces */
+  approvalId?: string;
+  activityId?: string;
   text: string;
   snippet: string;
   at: number;

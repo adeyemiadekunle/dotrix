@@ -21,6 +21,19 @@ from .contracts import (
     WorkspaceCheckout,
 )
 from .fences import defuse, fence, label
+from .scratch import (
+    MAX_FILE_BYTES,
+    MAX_PATH_LEN,
+    MAX_SCRATCH_FILES,
+    MAX_WORKSPACE_BYTES,
+    ScratchDiffFile,
+    ScratchDiffResult,
+    ScratchFile,
+    ScratchPatchOp,
+    ScratchPathError,
+    ScratchWorkspace,
+    validate_scratch_path,
+)
 
 __all__ = [
     "CheckpointPatch",
@@ -28,11 +41,21 @@ __all__ = [
     "CodingEngineKind",
     "ExecResult",
     "ExecutionUsage",
+    "MAX_FILE_BYTES",
+    "MAX_PATH_LEN",
+    "MAX_SCRATCH_FILES",
+    "MAX_WORKSPACE_BYTES",
     "NetworkPolicySpec",
     "SandboxHandle",
     "SandboxKind",
     "SandboxProvider",
     "SandboxSpec",
+    "ScratchDiffFile",
+    "ScratchDiffResult",
+    "ScratchFile",
+    "ScratchPatchOp",
+    "ScratchPathError",
+    "ScratchWorkspace",
     "SliceWorkspaceSpec",
     "SteeringMessage",
     "TurnEvent",
@@ -43,4 +66,5 @@ __all__ = [
     "defuse",
     "fence",
     "label",
+    "validate_scratch_path",
 ]

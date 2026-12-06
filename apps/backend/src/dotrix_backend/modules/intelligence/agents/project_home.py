@@ -14,7 +14,7 @@ def resumable_chat_for(viewer_id: uuid.UUID):
         AgentRun.requested_by_id == viewer_id,
         AgentRun.parent_run_id.is_(None),
         AgentRun.kind == RunKind.CHAT,
-        AgentRun.chat_runtime == ChatRuntime.FX,
+        AgentRun.chat_runtime.in_((ChatRuntime.FX, ChatRuntime.FX_ACP)),
         AgentRun.automation_id.is_(None),
         AgentRun.mode.is_(None),
         AgentRun.source == "user",

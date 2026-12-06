@@ -2,6 +2,8 @@
 import asyncio
 import json
 import os
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -90,6 +92,9 @@ def test_the_kai_runtime_is_admitted_only_as_its_own_package(tmp_path):
     assert LIBFX_ARTIFACTS["0.0.17-kai.3"] == ("0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
     assert LIBFX_ARTIFACTS["0.0.18-kai.1"] == ("0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
     assert LIBFX_ARTIFACTS["0.0.18-kai.2"] == ("0.0.18-kai.1", "0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
+    assert LIBFX_ARTIFACTS["0.0.19-kai.1"] == (
+        "0.0.18-kai.2", "0.0.18-kai.1", "0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16",
+    )
     kai = "npm:@kunemi-group/kai@0.0.17-kai.1"
     assert libfx_version(_host(tmp_path / "kai", kai)) == "0.0.17-kai.1"
     assert installed_libfx_version(_host(tmp_path / "kai-installed", kai, installed="0.0.17-kai.1")) == "0.0.17-kai.1"
@@ -109,6 +114,27 @@ async def test_the_fx_host_refuses_an_install_that_differs_from_its_pin(tmp_path
     monkeypatch.setattr(fx_module, "_HOST", _host(tmp_path, "0.0.16", installed="0.0.17"))
     with pytest.raises(RuntimeError, match="0.0.17 is installed but this host pins 0.0.16"):
         await FxRuntime.create(AgentRuntimeConfig("nova", "Answer.", ()), model="test-model")
+
+
+@pytest.mark.parametrize("meter_refused", [False, True])
+async def test_close_keeps_a_model_meter_refusal_from_being_masked(monkeypatch, meter_refused):
+    from dotrix_engine.runtimes import FxRuntime
+
+    process = SimpleNamespace(returncode=None, stdin=None, wait=AsyncMock())
+    monkeypatch.setattr(FxRuntime, "_read", AsyncMock())
+    close_request = AsyncMock(side_effect=RuntimeError("libfx operation failed"))
+    monkeypatch.setattr(FxRuntime, "_request", close_request)
+    runtime = FxRuntime(AgentRuntimeConfig("nova", "Answer."), process)
+
+    if meter_refused:
+        runtime._meter_error = ValueError("Model usage gate refused the request")
+        await runtime.close()
+    else:
+        with pytest.raises(RuntimeError, match="libfx operation failed"):
+            await runtime.close()
+
+    close_request.assert_awaited_once_with({"op": "close"})
+    process.wait.assert_awaited_once()
 
 
 def test_the_configuration_digest_names_the_pinned_artifact(monkeypatch):

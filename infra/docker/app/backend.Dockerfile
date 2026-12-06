@@ -16,10 +16,27 @@ COPY packages/engine/src/dotrix_engine/runtimes/fx_host/package.json packages/en
 RUN --mount=type=secret,id=kai_packages_token,required=true \
   NODE_AUTH_TOKEN="$(cat /run/secrets/kai_packages_token)" npm ci --omit=dev
 
+FROM node:22-bookworm-slim AS fx-cli
+ARG KAI_CLI_VERSION=0.0.19-kai.1
+ARG KAI_CLI_SHA256_X64=e10d004ac4e4653dadd04265571ac8bf46d0ef7b50cb6c6bd53fd283a8c88672
+ARG KAI_CLI_SHA256_ARM64=e57cccacbfef2e195bb17ab7e58d31ef7c9fd05f2512a6adb913581e94c684a6
+RUN --mount=type=secret,id=kai_packages_token,required=true set -eu; \
+  case "$(uname -m)" in x86_64) cpu=x64; sum="$KAI_CLI_SHA256_X64" ;; aarch64|arm64) cpu=arm64; sum="$KAI_CLI_SHA256_ARM64" ;; *) echo "fx: unsupported $(uname -m)"; exit 1 ;; esac; \
+  work=$(mktemp -d) && cd "$work"; \
+  printf '@kunemi-group:registry=https://npm.pkg.github.com\n//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' > .npmrc; \
+  NODE_AUTH_TOKEN="$(cat /run/secrets/kai_packages_token)" npm pack "@kunemi-group/kai-cli-linux-${cpu}@${KAI_CLI_VERSION}" --userconfig .npmrc --ignore-scripts --silent > archive; \
+  tar -xzf "$(cat archive)"; \
+  echo "${sum}  package/bin/fx" | sha256sum -c -; \
+  install -m 0755 package/bin/fx /usr/local/bin/fx; \
+  mkdir -p /usr/local/share/doc/kai-cli && cp package/LICENSE package/THIRD_PARTY_NOTICES.md /usr/local/share/doc/kai-cli/; \
+  cd / && rm -rf "$work"
+
 FROM python:3.13-slim-bookworm
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /uvx /bin/
 COPY --from=fx-host /usr/local/bin/node /usr/local/bin/node
+COPY --from=fx-cli /usr/local/bin/fx /usr/local/bin/fx
+COPY --from=fx-cli /usr/local/share/doc/kai-cli /usr/local/share/doc/kai-cli
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 

@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { allowed, defaultApproval } from "../../../core/can";
 import { desktopBrowser } from "../../../core/desktop";
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { go, useRoute } from "../../../core/nav";
 import { CODING_AGENT } from "../../../core/team";
@@ -41,6 +42,7 @@ import {
 } from "../../coding";
 import { ChatEnvironmentPicker } from "./ChatEnvironmentPicker";
 import { ConversationComposer, ConversationView, DemoConversation } from "./ConversationView";
+import { ScratchWorkPanel } from "./ScratchWorkPanel";
 import { ThreadAgentsPanel, threadCodingAnchor, threadRunAnchor, type ThreadRun } from "./ThreadAgentsPanel";
 
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : 0);
@@ -58,6 +60,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   const { search } = useRoute();
   const ws = live.ws?.id;
   const liveMode = isLive();
+  const oneAgent = useOneAgentAcp() && liveMode;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: p.id } : undefined), [ws, p.id]);
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -99,7 +102,13 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
 
   // Right-side <aside> inspector (Changes, Files, Terminal, Review, Browser) shared with Code.
   const hasDesktopBrowser = Boolean(desktopBrowser());
-  const panesCatalog = useMemo(() => CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser), [hasDesktopBrowser]);
+  const panesCatalog = useMemo(
+    () =>
+      oneAgent
+        ? CODING_VIEWS.filter((view) => view.id === "changes" || view.id === "files")
+        : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser),
+    [hasDesktopBrowser, oneAgent],
+  );
   const urlCodingId = search.get("coding");
   const threadSessions = useMemo(
     () => (activeThreadId ? projectSessions.filter((s) => s.thread_id === activeThreadId) : []),
@@ -110,7 +119,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status) ||
       (s.status === "pr_opened" && s.pr_state === "open"),
   );
-  const unifiedRuns = useThreadUnifiedRuns(liveMode ? scope : undefined, activeThreadId, Boolean(liveMode && activeThreadId), linkedCodingActive);
+  const unifiedRuns = useThreadUnifiedRuns(liveMode ? scope : undefined, activeThreadId, Boolean(liveMode && activeThreadId && !oneAgent), linkedCodingActive);
   const [workingWithKaiId, setWorkingWithKaiId] = useState<string | null>(null);
   const kaiDialogTrigger = useRef<HTMLElement | null>(null);
   const canWorkWithKai = canChat && activeChat?.can_resume === true && allowed("agents:code");
@@ -354,19 +363,19 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         {threadHistory}
         <span className="sp" />
         {newChat}
-        {threadAgents}
+        {!oneAgent && threadAgents}
         {inspectToggle}
       </div>
-      {otherCodingSection}
+      {!oneAgent && otherCodingSection}
       <div className="conv new-conversation project-code-chat">
         <div className="ns">
           <div className="ns-mid">
-            <h2 className="ns-title">Brief Nova on {p.name}</h2>
+            <h2 className="ns-title">{oneAgent ? p.name : `Brief Nova on ${p.name}`}</h2>
           </div>
           <div className="ns-bottom">
             <ConversationComposer
               codeLayout
-              placeholder={`Ask Nova about ${p.name}`}
+              placeholder={oneAgent ? `Ask about ${p.name}` : `Ask Nova about ${p.name}`}
               agent="auto"
               model={model}
               setModel={setModel}
@@ -378,7 +387,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               approval={approval}
               setApproval={setApproval}
               environmentPicker={
-                scope && codingLocation ? (
+                !oneAgent && scope && codingLocation ? (
                   <ChatEnvironmentPicker
                     scope={scope}
                     value={codingLocation}
@@ -417,15 +426,16 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         embeddedInProject
         readOnly={!canChat || activeChat?.can_resume === false || (ownThreads.isError && !ownThreads.data)}
         singleProjectThread
+        oneAgent={oneAgent}
         focusRunId={search.get("focusRun") ?? undefined}
-        canPickEnvironment={canPickEnvironment}
+        canPickEnvironment={canPickEnvironment && !oneAgent}
         onRepositoryLink={onRepositoryLink}
         initialDraft={search.get("q") ?? undefined}
         initialMode={search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : undefined}
-        onInspectCoding={openInspect}
-        kaiDialogSessionId={workingWithKai?.session_id}
+        onInspectCoding={oneAgent ? undefined : openInspect}
+        kaiDialogSessionId={oneAgent ? undefined : workingWithKai?.session_id}
         onWorkWithKai={
-          canWorkWithKai
+          !oneAgent && canWorkWithKai
             ? (session) => {
                 kaiDialogTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                 setWorkingWithKaiId(session.session_id);
@@ -440,8 +450,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
           </div>
         }
         headerActions={inspectToggle}
-        participantsControl={threadAgents}
-        betweenMessagesAndComposer={otherCodingSection}
+        participantsControl={oneAgent ? undefined : threadAgents}
+        betweenMessagesAndComposer={oneAgent ? undefined : otherCodingSection}
       />
     </div>
   );
@@ -449,51 +459,65 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   return (
     <div className="project-conv-layout">
       <div className="project-conv-main">{content}</div>
-      <Dialog open={!!workingWithKai} onOpenChange={(open) => !open && setWorkingWithKaiId(null)}>
-        {workingWithKai && (
-          <DialogContent
-            className="project-kai-dialog"
-            onCloseAutoFocus={(event) => {
-              if (kaiDialogTrigger.current?.isConnected) {
-                event.preventDefault();
-                kaiDialogTrigger.current.focus();
-              }
-            }}
-          >
-            <DialogHeader className="project-kai-dialog-head text-left">
-              <DialogTitle>Work with Kai</DialogTitle>
-              <DialogDescription>{workingWithKai.title || workingWithKai.issue_title || "Coding session"}</DialogDescription>
-            </DialogHeader>
-            <div className="project-kai-dialog-body">
-              <Session key={workingWithKai.session_id} cs={workingWithKai} inProjectDialog />
-            </div>
-          </DialogContent>
-        )}
-      </Dialog>
-      {inspectorOpen && (
-        <CodingPanes
-          scope={scope}
-          cs={inspectedSession}
-          emptyMessage={
-            codingSessions.isLoading
-              ? "Loading coding sessions…"
-              : codingSessions.isError
-                ? "Couldn’t load coding sessions."
-                : urlCodingId
-                  ? "This session is unavailable here."
-                  : undefined
-          }
-          active={activePane}
-          views={panes}
-          items={panesCatalog}
-          onAdd={addPane}
-          onSelect={setActivePane}
-          onOpen={openPane}
-          onClose={closePane}
-          onCloseAll={closeAllPanes}
-          fixLabel={`Ask ${CODING_AGENT.name} to fix`}
-        />
+      {!oneAgent && (
+        <Dialog open={!!workingWithKai} onOpenChange={(open) => !open && setWorkingWithKaiId(null)}>
+          {workingWithKai && (
+            <DialogContent
+              className="project-kai-dialog"
+              onCloseAutoFocus={(event) => {
+                if (kaiDialogTrigger.current?.isConnected) {
+                  event.preventDefault();
+                  kaiDialogTrigger.current.focus();
+                }
+              }}
+            >
+              <DialogHeader className="project-kai-dialog-head text-left">
+                <DialogTitle>Work with Kai</DialogTitle>
+                <DialogDescription>{workingWithKai.title || workingWithKai.issue_title || "Coding session"}</DialogDescription>
+              </DialogHeader>
+              <div className="project-kai-dialog-body">
+                <Session key={workingWithKai.session_id} cs={workingWithKai} inProjectDialog />
+              </div>
+            </DialogContent>
+          )}
+        </Dialog>
       )}
+      {inspectorOpen &&
+        (oneAgent && !urlCodingId ? (
+          <ScratchWorkPanel
+            scope={scope}
+            threadId={activeThreadId}
+            active={activePane}
+            views={panes}
+            onAdd={addPane}
+            onSelect={setActivePane}
+            onClose={closePane}
+            onCloseAll={closeAllPanes}
+          />
+        ) : (
+          <CodingPanes
+            scope={scope}
+            cs={inspectedSession}
+            emptyMessage={
+              codingSessions.isLoading
+                ? "Loading coding sessions…"
+                : codingSessions.isError
+                  ? "Couldn’t load coding sessions."
+                  : urlCodingId
+                    ? "This session is unavailable here."
+                    : undefined
+            }
+            active={activePane}
+            views={panes}
+            items={panesCatalog}
+            onAdd={addPane}
+            onSelect={setActivePane}
+            onOpen={openPane}
+            onClose={closePane}
+            onCloseAll={closeAllPanes}
+            fixLabel={`Ask ${CODING_AGENT.name} to fix`}
+          />
+        ))}
     </div>
   );
 }

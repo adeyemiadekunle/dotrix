@@ -259,7 +259,9 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   const agentApprovalScope =
     isLive() && staysUnread(n.type) && n.run && !n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const [agentApproval] = useReviewRunQueries(agentApprovalScope, agentApprovalScope && n.run && !n.read ? [n.run] : []);
-  const pending = agentApproval?.data?.approvals?.filter((approval) => approval.status === "pending") ?? [];
+  const rawPending = agentApproval?.data?.approvals?.filter((approval) => approval.status === "pending") ?? [];
+  const matchedPending = n.approvalId ? rawPending.filter((approval) => approval.id === n.approvalId) : [];
+  const pending = matchedPending.length > 0 ? matchedPending : rawPending;
   const changes = th?.messages.flatMap((m) => m.changes ?? []) ?? [];
   return (
     <>

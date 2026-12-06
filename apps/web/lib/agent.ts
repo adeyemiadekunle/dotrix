@@ -14,6 +14,11 @@ import { issueQueriesOf, type Scope } from "./issues";
 export type Run = Schemas["AgentRunRead"];
 export type Approval = Schemas["ApprovalRead"];
 export type Decision = Schemas["Decision"];
+export type ToolReceipt = Schemas["ToolReceipt"];
+export type ArtifactRef = Schemas["ArtifactRef"];
+export type ScratchTree = Schemas["ScratchTreeRead"];
+export type ScratchFile = Schemas["ScratchFileRead"];
+export type ScratchDiff = Schemas["ScratchDiffRead"];
 
 export type AgentId = NonNullable<Schemas["RunCreate"]["agent"]>;
 export type WorkMode = NonNullable<Schemas["RunCreate"]["work_mode"]>;
@@ -107,6 +112,8 @@ const agentKeys = {
   project: (s: Scope) => ["agent", s.projectId] as const,
   thread: (s: Scope, threadId: string) => ["agent", s.projectId, "thread", threadId] as const,
   recent: (s: Scope) => ["agent", s.projectId, "recent"] as const,
+  scratchProject: (s: Scope) => ["scratch", s.workspaceId, s.projectId] as const,
+  scratch: (s: Scope, threadId: string) => ["scratch", s.workspaceId, s.projectId, threadId] as const,
   workspaceApprovals: (workspaceId: string) => ["approvals", workspaceId] as const,
 };
 
@@ -189,6 +196,7 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
     onSettled: async () => {
       if (!scope) return;
       await queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
+      await queryClient.invalidateQueries({ queryKey: agentKeys.scratchProject(scope) });
       await queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
@@ -316,6 +324,7 @@ export function useRunStream(scope: Scope | undefined, runId: string, active: bo
     onEnd: () => {
       if (!scope) return;
       void queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
+      void queryClient.invalidateQueries({ queryKey: agentKeys.scratchProject(scope) });
       void queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ["coding-sessions", scope.workspaceId] });
@@ -431,4 +440,46 @@ export function useCancelChatInput(scope: Scope | undefined, threadId: string) {
       }),
     ),
   );
+}
+
+/** Files in the private repo-less scratch workspace for a project thread (read-only; allocates nothing). */
+export function useScratchTree(scope: Scope | undefined, threadId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId ? [...agentKeys.scratch(scope, threadId), "tree"] : ["scratch", "tree", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/tree", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+  });
+}
+
+/** One file from the private repo-less scratch workspace for a project thread. */
+export function useScratchFile(scope: Scope | undefined, threadId: string | null, filePath: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId && filePath ? [...agentKeys.scratch(scope, threadId), "file", filePath] : ["scratch", "file", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file", {
+          params: { path: { ...path(scope!), thread_id: threadId! }, query: { path: filePath! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId && filePath) && enabled,
+  });
+}
+
+/** Unified diff for the private repo-less scratch workspace of a project thread. */
+export function useScratchDiff(scope: Scope | undefined, threadId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId ? [...agentKeys.scratch(scope, threadId), "diff"] : ["scratch", "diff", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/diff", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+  });
 }

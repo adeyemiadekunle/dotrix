@@ -147,8 +147,25 @@ class RecordingStream:
             await self.flush()
             await self.recorder.write(RunEventKind.ACTIVITY, {"label": label})
 
-    async def tool_state(self, call_id: str, label: str, status: str) -> None:
-        data = {"tool_call_id": call_id, "label": label, "status": status}
+    async def tool_state(
+        self,
+        call_id: str,
+        label: str,
+        status: str,
+        *,
+        approval_id: str | None = None,
+        receipt: dict[str, Any] | None = None,
+    ) -> None:
+        data: dict[str, Any] = {
+            "activity_id": call_id,
+            "tool_call_id": call_id,
+            "label": label,
+            "status": status,
+        }
+        if approval_id is not None:
+            data["approval_id"] = approval_id
+        if receipt is not None:
+            data["receipt"] = receipt
         seq = await self.recorder.write(RunEventKind.ACTIVITY, data, tool=True)
         if seq is not None:
             try:

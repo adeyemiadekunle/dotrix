@@ -44,7 +44,7 @@ class RuntimeIdentity:
     config_digest: str
 
     def __post_init__(self) -> None:
-        if (self.runtime not in {"deepagents", "fx"} or not _VERSION.fullmatch(self.version)
+        if (self.runtime not in {"deepagents", "fx", "fx_acp"} or not _VERSION.fullmatch(self.version)
                 or not _DIGEST.fullmatch(self.config_digest)):
             raise ValueError("Invalid runtime identity")
 
@@ -148,7 +148,7 @@ def _matches(binding: AgentRuntimeBinding, identity: RuntimeIdentity) -> bool:
 async def _bind_session(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
     identity: RuntimeIdentity, session_id: str, encrypted_context: str | None,
-    admit, make_scope,
+    admit, make_scope, update_context: bool = False,
 ):
     validate_session(session_id, "bind")
     async with sessions() as session:
@@ -159,6 +159,8 @@ async def _bind_session(
         if binding is not None:
             if not _matches(binding, identity) or binding.session_id != session_id:
                 raise Conflict("The run is already bound to another runtime session or configuration")
+            if update_context and encrypted_context is not None:
+                binding.encrypted_context = encrypted_context
         else:
             session.add(AgentRuntimeBinding(
                 workspace_id=workspace_id, run_id=run_id, runtime=identity.runtime,
@@ -179,12 +181,13 @@ async def _bind_session(
 async def bind_runtime_session(
     sessions: SessionFactory, *, workspace_id: uuid.UUID, run_id: uuid.UUID, token: int,
     identity: RuntimeIdentity, session_id: str, encrypted_context: str | None = None,
+    update_context: bool = False,
 ) -> RuntimeRunScope:
     """Bind once, or repeat the identical binding after verifying the live lease and access."""
     return await _bind_session(
         sessions, workspace_id=workspace_id, run_id=run_id, token=token, identity=identity,
         session_id=session_id, encrypted_context=encrypted_context,
-        admit=admit_runtime_run, make_scope=_scope,
+        admit=admit_runtime_run, make_scope=_scope, update_context=update_context,
     )
 
 

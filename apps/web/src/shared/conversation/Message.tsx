@@ -83,6 +83,7 @@ export function Message({
   sources,
   usage,
   codeLayout = false,
+  hideRole = false,
   footerActions,
   children,
 }: {
@@ -95,6 +96,7 @@ export function Message({
   /** A reply's tokens, shown to whoever asked for it (and owners and admins). */
   usage?: Usage & { mine: boolean };
   codeLayout?: boolean;
+  hideRole?: boolean;
   footerActions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -149,11 +151,11 @@ export function Message({
       avatar={codeLayout ? undefined : <Face c={agent?.c ?? "#57544E"} size={24} mood="idle" />}
       author={
         codeLayout ? (
-          <ProjectReplyAuthor name={agent?.name ?? agentName(m.by)} role={agent?.role} color={agent?.c} />
+          <ProjectReplyAuthor name={agent?.name ?? agentName(m.by)} role={hideRole ? undefined : agent?.role} color={agent?.c} />
         ) : (
           <div className="who">
             <b>{agent?.name ?? agentName(m.by)}</b>
-            {agent && <span className="role">{agent.role}</span>}
+            {!hideRole && agent && <span className="role">{agent.role}</span>}
             <time>{ago(m.at)}</time>
             {tag && <span className="badge">{tag}</span>}
             {usage && (usage.mine || admin) ? (

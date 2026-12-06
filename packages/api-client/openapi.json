@@ -11578,7 +11578,7 @@
           "agents"
         ],
         "summary": "Stop Run",
-        "description": "Stop a run that's still working (queued or running). Whoever asked can stop it, and so\ncan owners and admins. Changes already approved stay; the conversation can continue. A run\nwaiting for approval isn't stopped: reject its actions instead. Returns only the run ID\nand status; reading its conversation requires the usual run access.",
+        "description": "Stop a run that's still working or waiting for approval. Whoever asked can stop it, and so\ncan owners and admins. Pending approvals are cancelled and invalidated; changes already approved\nstay, and the conversation can continue. Returns only the run ID and status; reading its\nconversation requires the usual run access.",
         "operationId": "stop_run",
         "security": [
           {
@@ -12339,6 +12339,314 @@
           },
           "503": {
             "description": "A dependency (such as file storage) is unavailable or not configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/tree": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Scratch Tree",
+        "description": "List files in the viewer's private repo-less scratch workspace for this thread without allocating one.",
+        "operationId": "get_thread_scratch_tree",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchTreeRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Scratch File",
+        "description": "Read one file from the viewer's private repo-less scratch workspace for this thread.",
+        "operationId": "get_thread_scratch_file",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchFileRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/diff": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Scratch Diff",
+        "description": "Inspect unified diff of the viewer's private repo-less scratch workspace without allocating one.",
+        "operationId": "get_thread_scratch_diff",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchDiffRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30589,6 +30897,14 @@
             ],
             "description": "Where the tokens went: by agent, by tool, and the files read. Owners and admins only (null otherwise)"
           },
+          "tool_receipts": {
+            "items": {
+              "$ref": "#/components/schemas/ToolReceipt"
+            },
+            "type": "array",
+            "title": "Tool Receipts",
+            "description": "Typed tool execution receipts persisted by the runtime"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -30958,10 +31274,22 @@
             "type": "integer",
             "title": "Position"
           },
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id",
+            "description": "Canonical timeline activity ID matching this approval decision"
+          },
           "tool": {
             "type": "string",
             "title": "Tool",
-            "description": "e.g. write_file, edit_file"
+            "description": "e.g. write_file, edit_file, scratch_patch"
           },
           "agent": {
             "anyOf": [
@@ -31104,6 +31432,71 @@
         },
         "type": "object",
         "title": "ArchitectureDraftRequest"
+      },
+      "ArtifactRef": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scratch_file",
+              "scratch_patch",
+              "document",
+              "issue",
+              "plan"
+            ],
+            "title": "Kind"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ArtifactRef",
+        "description": "Reference to an artifact produced or touched by a tool execution."
       },
       "AttachmentRead": {
         "properties": {
@@ -32225,7 +32618,8 @@
         "type": "string",
         "enum": [
           "deepagents",
-          "fx"
+          "fx",
+          "fx_acp"
         ],
         "title": "ChatRuntime"
       },
@@ -36321,6 +36715,12 @@
             "title": "Unified Conversation Default",
             "description": "Whether newly created projects enable the unified project conversation experience by default.",
             "default": false
+          },
+          "one_agent_acp": {
+            "type": "boolean",
+            "title": "One Agent Acp",
+            "description": "Whether new Project Chat sessions opt into the unified fx ACP single-agent flow.",
+            "default": false
           }
         },
         "type": "object",
@@ -39227,6 +39627,31 @@
               }
             ],
             "title": "Run Id"
+          },
+          "approval_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id",
+            "description": "Specific pending approval ID when linked to one approval decision"
+          },
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id",
+            "description": "Canonical timeline activity ID matching this approval decision"
           },
           "thread_id": {
             "anyOf": [
@@ -43589,6 +44014,150 @@
         ],
         "title": "Scope"
       },
+      "ScratchDiffFileRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Status"
+          },
+          "additions": {
+            "type": "integer",
+            "title": "Additions",
+            "default": 0
+          },
+          "deletions": {
+            "type": "integer",
+            "title": "Deletions",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "status"
+        ],
+        "title": "ScratchDiffFileRead"
+      },
+      "ScratchDiffRead": {
+        "properties": {
+          "allocated": {
+            "type": "boolean",
+            "title": "Allocated"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 0
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff",
+            "default": ""
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ScratchDiffFileRead"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allocated"
+        ],
+        "title": "ScratchDiffRead"
+      },
+      "ScratchFileRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "content",
+          "sha256",
+          "size_bytes"
+        ],
+        "title": "ScratchFileRead"
+      },
+      "ScratchTreeEntry": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Status",
+            "default": "added"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ScratchTreeEntry"
+      },
+      "ScratchTreeRead": {
+        "properties": {
+          "allocated": {
+            "type": "boolean",
+            "title": "Allocated"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 0
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ScratchTreeEntry"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allocated"
+        ],
+        "title": "ScratchTreeRead"
+      },
       "SearchHit": {
         "properties": {
           "source": {
@@ -45044,6 +45613,85 @@
         ],
         "title": "ToolOption"
       },
+      "ToolReceipt": {
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "title": "Activity Id"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "rejected",
+              "awaiting_approval"
+            ],
+            "title": "Status"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactRef"
+            },
+            "type": "array",
+            "title": "Artifacts"
+          },
+          "check_status": {
+            "type": "string",
+            "enum": [
+              "unrun",
+              "passed",
+              "failed"
+            ],
+            "title": "Check Status",
+            "default": "unrun"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "publication_result": {
+            "type": "string",
+            "enum": [
+              "unpublished",
+              "published",
+              "not_applicable"
+            ],
+            "title": "Publication Result",
+            "default": "unpublished"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "activity_id",
+          "tool",
+          "status"
+        ],
+        "title": "ToolReceipt",
+        "description": "Typed, authoritative record of a tool execution (never inferred from model prose)."
+      },
       "ToolUsage": {
         "properties": {
           "tool": {
@@ -46034,10 +46682,22 @@
             "type": "integer",
             "title": "Position"
           },
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id",
+            "description": "Canonical timeline activity ID matching this approval decision"
+          },
           "tool": {
             "type": "string",
             "title": "Tool",
-            "description": "e.g. write_file, edit_file"
+            "description": "e.g. write_file, edit_file, scratch_patch"
           },
           "agent": {
             "anyOf": [

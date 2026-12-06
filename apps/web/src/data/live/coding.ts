@@ -4,7 +4,19 @@ import { toast } from "../../ui/toast";
 import { ISSUES, KNOWLEDGE, failed, projectPath, refresh, write, wsId } from "./core";
 
 /** What an approval or a rejection can change: the run and what it was about to write, the queues, the Inbox. */
-const DECIDED = [...ISSUES, ...KNOWLEDGE, "approvals", "agent", "threads", "conversations", "run-events", "coding-run", "coding-runs", "coding-session"];
+const DECIDED = [
+  ...ISSUES,
+  ...KNOWLEDGE,
+  "approvals",
+  "agent",
+  "scratch",
+  "threads",
+  "conversations",
+  "run-events",
+  "coding-run",
+  "coding-runs",
+  "coding-session",
+];
 type CodingRun = Schemas["CodingRunRead"];
 /** A turn of Kai's waits on you: to start, or (Manual) for its checked changes to be pushed. */
 const waitsOnYou = (r: CodingRun) => (r.status === "awaiting_approval" || r.status === "changes_ready") && r.can_decide;
@@ -62,13 +74,15 @@ export async function codingSessionDecided(projectId: string, sessionId: string,
   }
 }
 
-/** Approve or reject every change an agent's run waits on you for. */
-export async function runChangesDecided(projectId: string, runId: string, approve: boolean, singleChange = false): Promise<boolean> {
+/** Approve or reject every change an agent's run waits on you for (or one targeted `approvalId`). */
+export async function runChangesDecided(projectId: string, runId: string, approve: boolean, singleChange = false, approvalId?: string): Promise<boolean> {
   try {
     const approvals = await unwrap(api.GET("/v1/workspaces/{workspace_id}/approvals", { params: { path: { workspace_id: wsId() } } }));
-    const pending = approvals.filter((a) => a.run_id === runId && a.status === "pending");
+    const runPending = approvals.filter((a) => a.run_id === runId && a.status === "pending");
+    const pending = approvalId ? runPending.filter((a) => a.id === approvalId) : runPending;
     if (!pending.length) return nothingWaits();
-    if (singleChange && (pending.length !== 1 || pending[0]?.tool === "checkpoint")) return false;
+    if (!approvalId && singleChange && (pending.length !== 1 || pending[0]?.tool === "checkpoint")) return false;
+    if (pending[0]?.tool === "checkpoint") return false;
     const decision: "approve" | "reject" = approve ? "approve" : "reject";
     const done = await write({
       what: approve ? "The approval" : "The rejection",

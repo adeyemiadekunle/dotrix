@@ -1,0 +1,461 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import type { Run } from "@/lib/agent";
+import type { Notif, Project } from "../../../data/types";
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
+}
+
+const mockRouteState = {
+  route: "project",
+  params: { id: "ONE", tab: "conversation" } as Record<string, string>,
+  search: new URLSearchParams("thread=thread-1"),
+};
+
+const mockNotifs: Notif[] = [
+  {
+    id: "n-1",
+    type: "approval",
+    by: "auto",
+    project: "proj-1",
+    thread: "thread-1",
+    run: "run-1",
+    approvalId: "app-1",
+    activityId: "act-1",
+    text: "Patch notes.md",
+    snippet: "Patch notes.md",
+    at: Date.now(),
+    read: false,
+  },
+  {
+    id: "n-2",
+    type: "approval",
+    by: "auto",
+    project: "proj-1",
+    thread: "thread-1",
+    run: "run-1",
+    approvalId: "app-1",
+    activityId: "act-1",
+    text: "Patch notes.md",
+    snippet: "Patch notes.md",
+    at: Date.now() - 1000,
+    read: false,
+  },
+];
+
+const mockProject = {
+  id: "proj-1",
+  key: "ONE",
+  name: "One Agent",
+  c: "#4f46e5",
+  archived: false,
+  unifiedConversation: true,
+} as unknown as Project;
+
+const mockRun: Run = {
+  id: "run-1",
+  parent_run_id: null,
+  source: "user",
+  review_context: null,
+  orchestration: false,
+  thread_id: "thread-1",
+  kind: "chat",
+  status: "completed",
+  message: "Create notes.md",
+  reply: "Created notes.md in the scratch workspace.",
+  agent: "project-manager",
+  model: "openai:gpt-5",
+  chat_runtime: "fx_acp",
+  work_mode: "build",
+  approval_mode: "manual",
+  requested_by_id: "u1",
+  has_trace: true,
+  approvals: [
+    {
+      id: "app-1",
+      run_id: "run-1",
+      position: 1,
+      activity_id: "act-1",
+      tool: "scratch_patch",
+      agent: null,
+      action: "scratch.write",
+      target: "notes.md",
+      args: { path: "notes.md" },
+      diff: null,
+      status: "approved",
+      reason: null,
+      decided_by_id: "u1",
+      decided_at: "2026-12-06T12:01:00Z",
+      created_at: "2026-12-06T12:00:00Z",
+    },
+  ],
+  tool_receipts: [
+    {
+      activity_id: "act-1",
+      tool: "scratch_patch",
+      status: "completed",
+      artifacts: [{ kind: "scratch_file", path: "notes.md", sha256: "abc", size_bytes: 20 }],
+      check_status: "unrun",
+      exit_code: null,
+      publication_result: "unpublished",
+      summary: "Patched notes.md (20 bytes)",
+    },
+  ],
+  outputs: [],
+  sources: [],
+  created_at: "2026-12-06T12:00:00Z",
+  updated_at: "2026-12-06T12:01:00Z",
+  finished_at: "2026-12-06T12:01:00Z",
+} as unknown as Run;
+
+const SAMPLE_DIFF = [
+  "diff --git a/notes.md b/notes.md",
+  "new file mode 100644",
+  "--- /dev/null",
+  "+++ b/notes.md",
+  "@@ -0,0 +1,2 @@",
+  "+# Notes",
+  "+One agent",
+].join("\n");
+
+vi.mock("@/lib/agent", () => ({
+  APPROVAL_MODES: [
+    ["manual", "Manual", "Manual approvals"],
+    ["accept_edits", "Accept edits", "Accept edits"],
+    ["auto", "Auto", "Auto"],
+  ],
+  WORK_MODES: [
+    ["discuss", "Discuss", "Advice"],
+    ["plan", "Plan", "Plan"],
+    ["build", "Build", "Build"],
+    ["review", "Review", "Review"],
+  ],
+  MODE_ICONS: { discuss: "message-circle", plan: "list-checks", build: "hammer", review: "eye" },
+  isActive: () => false,
+  modelName: (id: string) => id,
+  providerName: (id: string) => (id.includes(":") ? id.split(":")[0]! : ""),
+  runTitle: (r: { message: string }) => r.message,
+  wasStopped: () => false,
+  useModels: () => ({ data: [{ id: "openai:gpt-5", name: "GPT-5" }] }),
+  useProjectSuggestions: () => ({ data: { prompts: [] } }),
+  useSendMessage: () => ({ mutateAsync: vi.fn(), mutate: vi.fn(), isPending: false }),
+  useCompactThread: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useContinueRun: () => ({ mutate: vi.fn(), isPending: false }),
+  useStopRun: () => ({ mutate: vi.fn(), isPending: false }),
+  useDecide: () => ({ mutate: vi.fn(), isPending: false }),
+  useChatInputs: () => ({ data: [] }),
+  useSubmitChatInput: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCancelChatInput: () => ({ mutate: vi.fn(), isPending: false }),
+  useThread: () => ({ data: [mockRun], isLoading: false, isError: false, isSuccess: true }),
+  useRunStream: () => ({ text: "", activity: null, tools: [], thinking: "", connection: "live" }),
+  useRunSteps: () => ({
+    data: {
+      tools: [{ tool_call_id: "act-1", label: "Patch notes.md", status: "completed", seq: 1 }],
+      steps: [],
+      thinking: "",
+    },
+    isLoading: false,
+    isError: false,
+  }),
+  useThreadPlans: () => ({
+    data: [
+      {
+        id: "plan-1",
+        run_id: "run-1",
+        version: 1,
+        title: "Old Plan Card",
+        summary: "Should stay hidden in oneAgent mode",
+        tasks: [],
+        acceptance_criteria: [],
+        open_questions: [],
+        created_at: "2026-12-06T12:00:00Z",
+      },
+    ],
+  }),
+  useWorkspaceThreads: () => ({
+    data: [
+      {
+        thread_id: "thread-1",
+        project_id: "proj-1",
+        title: "One agent chat",
+        is_primary: true,
+        can_resume: true,
+        waiting: false,
+        updated_at: "2026-12-06T12:01:00Z",
+      },
+    ],
+    isLoading: false,
+    isError: false,
+  }),
+  useThreadUnifiedRuns: () => ({ data: { thread_id: "thread-1", runs: [], active_escalations: [] } }),
+  useWorkspaceApprovals: () => ({
+    data: [
+      {
+        id: "app-1",
+        run_id: "run-1",
+        project_id: "proj-1",
+        tool: "scratch_patch",
+        status: "pending",
+      },
+    ],
+  }),
+  useScratchDiff: () => ({
+    data: { allocated: true, revision: 1, diff: SAMPLE_DIFF, files: [{ path: "notes.md", status: "added", additions: 2, deletions: 0 }] },
+    isLoading: false,
+    isError: false,
+  }),
+  useScratchTree: () => ({
+    data: { allocated: true, revision: 1, files: [{ path: "notes.md", status: "added", size: 20 }] },
+    isLoading: false,
+    isError: false,
+  }),
+  useScratchFile: () => ({
+    data: { path: "notes.md", content: "# Notes\nOne agent\n", sha256: "abc", size_bytes: 20 },
+    isLoading: false,
+    isError: false,
+  }),
+}));
+
+vi.mock("@/lib/coding", () => ({
+  useCodingSessions: () => ({ data: [] }),
+  useCodingRun: () => ({ data: undefined }),
+}));
+
+vi.mock("@/lib/conversations", () => ({
+  useCrossStream: () => ({ text: "", activity: null, tools: [], thinking: "", connection: "live" }),
+  useCrossThread: () => ({ data: [], isLoading: false, isError: false, isSuccess: true }),
+  useSendCross: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useStopCross: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
+vi.mock("@/lib/team", () => ({
+  useConversationTasks: () => [
+    {
+      id: "child-1",
+      parent_run_id: "run-1",
+      agent: "research",
+      status: "completed",
+      message: "Legacy specialist brief",
+      task_result: null,
+    },
+  ],
+  useReviewRuns: () => [],
+}));
+
+vi.mock("@/lib/workspace-data", () => ({
+  useLiveAllTasks: () => [],
+  useLiveKnowledgeFiles: () => [],
+  useLiveNotifications: () => mockNotifs,
+}));
+
+vi.mock("@/components/markdown", () => ({
+  Markdown: ({ children }: { children: string }) => <div>{children}</div>,
+}));
+
+vi.mock("../../../core/features", () => ({
+  useOneAgentAcp: () => true,
+  oneAgentAcp: () => true,
+  useTeams: () => false,
+  teams: () => false,
+}));
+
+vi.mock("../../../core/can", () => ({
+  approvalModes: () => ["manual", "accept_edits", "auto"],
+  defaultApproval: () => "manual",
+  allowed: () => true,
+  canApplyAgentApproval: () => true,
+}));
+
+vi.mock("../../../core/desktop", () => ({
+  desktop: () => null,
+  desktopBrowser: () => null,
+  desktopNotify: () => null,
+  useDesktopRunners: () => [],
+  worktreeHere: () => null,
+}));
+
+vi.mock("../../../core/nav", () => ({
+  go: vi.fn(),
+  useRoute: () => mockRouteState,
+}));
+
+vi.mock("../../../data/lists", () => ({
+  useAgents: () => ({
+    items: [{ handle: "auto", name: "Dotrix", role: "Product Lead", c: "#E0A92E", builtIn: true }],
+    loading: false,
+  }),
+  useNotifs: () => ({ items: mockNotifs, loading: false }),
+  useProjects: () => ({ items: [mockProject], loading: false }),
+}));
+
+vi.mock("../../../data/live", () => ({
+  live: { ws: { id: "ws-1", permissions: ["agents:chat"] } },
+  isLive: () => true,
+  codingRunDecided: vi.fn(),
+  codingSessionDecided: vi.fn(),
+  runChangesDecided: vi.fn(),
+}));
+
+vi.mock("../../../data/store", () => ({
+  D: () => ({
+    me: "u1",
+    projects: [mockProject],
+    agents: [{ handle: "auto", name: "Dotrix", role: "Assistant", c: "#E0A92E", builtIn: true }],
+    members: [{ id: "u1", name: "Ada", role: "Owner" }],
+    tasks: [],
+    knowledge: [],
+    threads: [],
+    coding: [],
+    notifs: [],
+    files: [],
+    views: [],
+    activity: [],
+  }),
+  S: { prefs: { density: "balanced" }, ui: { noticesShut: [], offline: false } },
+  proj: () => mockProject,
+  who: () => ({ id: "u1", name: "Ada", role: "Owner" }),
+  me: () => ({ id: "u1", name: "Ada", role: "Owner" }),
+  task: () => null,
+  render: vi.fn(),
+  demoRuntime: () => null,
+}));
+
+import { ConversationView } from "./ConversationView";
+import { ScratchWorkPanel } from "./ScratchWorkPanel";
+import { ApprovalBell, Notices } from "../../../shell/Notices";
+
+let root: Root | null = null;
+let container: HTMLDivElement | null = null;
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: () => ({
+      matches: false,
+      media: "",
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  });
+  HTMLElement.prototype.showPopover = function () {};
+  HTMLElement.prototype.hidePopover = function () {};
+  Element.prototype.getAnimations = () => [];
+  Element.prototype.scrollIntoView = function () {};
+  Element.prototype.scrollTo = function () {};
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+});
+
+afterEach(async () => {
+  if (root) {
+    const r = root;
+    root = null;
+    await act(async () => r.unmount());
+  }
+  container?.remove();
+  container = null;
+});
+
+function mount(node: ReactNode): HTMLDivElement {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  root = createRoot(container);
+  act(() => {
+    root!.render(<QueryClientProvider client={client}>{node}</QueryClientProvider>);
+  });
+  return container;
+}
+
+describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
+  it("renders a writable clean chat thread without role badges, inline cards, or View changes buttons", () => {
+    const el = mount(<ConversationView id="thread-1" projectId="proj-1" embeddedInProject singleProjectThread oneAgent />);
+
+    expect(el.textContent).not.toContain("Past conversation · read only");
+    expect(el.querySelector("textarea")).not.toBeNull();
+
+    // Clean thread: no role badge, no legacy specialist/plan/coding cards, no inline View changes button.
+    expect(el.querySelector(".role")).toBeNull();
+    expect(el.textContent).not.toContain("Legacy specialist brief");
+    expect(el.textContent).not.toContain("Old Plan Card");
+    expect(el.textContent).not.toContain("View changes");
+    expect(el.textContent).not.toContain("Download patch");
+
+    // Collapsed-by-default tool disclosure: trigger shows summary, list stays collapsed initially.
+    const trigger = el.querySelector<HTMLButtonElement>(".agent-trace button[aria-expanded]");
+    expect(trigger).not.toBeNull();
+    expect(trigger!.getAttribute("aria-expanded")).toBe("false");
+    expect(trigger!.textContent).toContain("1 tool call");
+  });
+
+  it("renders on-demand ScratchWorkPanel Changes and Files without Download patch", () => {
+    const el = mount(
+      <ScratchWorkPanel
+        scope={{ workspaceId: "ws-1", projectId: "proj-1" }}
+        threadId="thread-1"
+        active="changes"
+        views={["changes", "files"]}
+        onAdd={vi.fn()}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        onCloseAll={vi.fn()}
+      />,
+    );
+
+    expect(el.querySelector("aside.side-panel.panes")).not.toBeNull();
+    expect(el.textContent).toContain("notes.md");
+    expect(el.textContent).toContain("+2");
+    expect(el.textContent).not.toContain("Download patch");
+    expect(el.querySelector('a[href*="draft.patch"]')).toBeNull();
+  });
+
+  it("deduplicates canonical approvals in ApprovalBell and suppresses duplicate floating overlay on active thread", () => {
+    mockRouteState.route = "project";
+    mockRouteState.params = { id: "ONE", tab: "conversation" };
+    mockRouteState.search = new URLSearchParams("thread=thread-1");
+
+    const el = mount(
+      <>
+        <ApprovalBell />
+        <Notices />
+      </>,
+    );
+
+    // Floating overlay suppressed while viewing the active thread inline.
+    expect(el.querySelector('[aria-label="Waiting for you"]')).toBeNull();
+
+    // Open ApprovalBell popup: two duplicate notifications sharing app-1/act-1 collapse to 1 item.
+    const bell = el.querySelector<HTMLButtonElement>('button[aria-label="Notifications"]');
+    expect(bell).not.toBeNull();
+    act(() => bell!.click());
+    expect(document.body.querySelectorAll(".approval-bell-item")).toHaveLength(1);
+    expect(document.body.textContent).toContain("Needs you (1)");
+
+    // Navigating away (e.g. home) shows the floating overlay for the same pending decision.
+    mockRouteState.route = "home";
+    mockRouteState.params = {};
+    mockRouteState.search = new URLSearchParams();
+    act(() => {
+      root!.render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ApprovalBell />
+          <Notices />
+        </QueryClientProvider>,
+      );
+    });
+    expect(el.querySelector('[aria-label="Waiting for you"]')).not.toBeNull();
+  });
+});

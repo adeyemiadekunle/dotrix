@@ -62,6 +62,23 @@ async def read(client: AsyncClient, base: str, path: str, headers) -> str:
 # -- chat -----------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("reason", ["max_tokens", "refusal", "cancelled", "unknown"])
+async def test_acp_does_not_complete_an_unsuccessful_turn(project, db_client, monkeypatch, reason):
+    from dotrix_backend.modules.intelligence.agents import acp_host
+    from dotrix_engine.runtimes import TurnResult
+
+    app = db_client._transport.app
+    app.state.runner.settings.one_agent_acp = True
+
+    async def stopped(*_args, **_kwargs):
+        return TurnResult(text="An incomplete reply", stop_reason=reason)
+
+    monkeypatch.setattr(acp_host, "run_fx_acp_turn", stopped)
+    ada, _, base = await project()
+    result = await run(db_client, base, ada.headers, "Review the project", chat_runtime="fx_acp")
+    assert result["status"] == "failed", result
+
+
 async def test_chat_run_completes(project, db_client: AsyncClient, agent_script) -> None:
     ada, _, base = await project()
     model = agent_script.say("We're in the discovery phase.")

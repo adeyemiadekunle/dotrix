@@ -15,11 +15,14 @@ from .contracts import (
     UnsupportedRuntimeOperation,
 )
 from .fx import FxRuntime, fx_configuration_digest
+from .fx_acp import AcpTurnOutput, FxAcpRuntime, acp_profile_digest, build_acp_settings
 from .model_policy import ModelPolicy, ModelSelection
 
 __all__ = [
+    "AcpTurnOutput",
     "AgentRuntimeConfig",
     "ConversationRuntime",
+    "FxAcpRuntime",
     "FxRuntime",
     "ModelPolicy",
     "ModelSelection",
@@ -33,5 +36,7 @@ __all__ = [
     "RuntimeToolError",
     "TurnResult",
     "UnsupportedRuntimeOperation",
+    "acp_profile_digest",
+    "build_acp_settings",
     "fx_configuration_digest",
 ]

@@ -38,7 +38,7 @@ def eligible(run: AgentRun) -> bool:
     return (
         (run.agent or PM_HANDLE) == PM_HANDLE
         and run.kind is RunKind.CHAT
-        and run.chat_runtime is ChatRuntime.FX
+        and run.chat_runtime in (ChatRuntime.FX, ChatRuntime.FX_ACP)
         and run.source == "user"
         and run.parent_run_id is None
         and run.mode is None
@@ -58,7 +58,7 @@ async def latest_suggestions(session: AsyncSession, access: ProjectAccess) -> Ch
             AgentRun.parent_run_id.is_(None),
             AgentRun.kind == RunKind.CHAT,
             AgentRun.source == "user",
-            AgentRun.chat_runtime == ChatRuntime.FX,
+            AgentRun.chat_runtime.in_((ChatRuntime.FX, ChatRuntime.FX_ACP)),
             AgentRun.automation_id.is_(None),
             AgentRun.mode.is_(None),
             AgentRun.work_mode.in_((WorkMode.DISCUSS, WorkMode.PLAN)),
