@@ -27,6 +27,7 @@ class Automation(UUIDPrimaryKeyMixin, TimestampMixin, WorkspaceScopedMixin, Base
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     agent: Mapped[str | None] = mapped_column(String(32))  # a handle; null: Auto (the Project Manager)
+    mode: Mapped[str] = mapped_column(String(20), default="single", server_default="single")
     instructions: Mapped[str] = mapped_column(Text)
     # When: on events, and/or on a schedule (every day, or one weekday, at an hour in UTC).
     events: Mapped[list[str]] = mapped_column(ARRAY(String(32)), default=list, server_default="{}")

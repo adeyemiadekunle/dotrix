@@ -22,6 +22,11 @@ function SwarmMemberRow({ member, canKill, killing, onKill }: { member: SwarmMem
       <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
         <span className="mono">@{member.name}</span>
         {member.role_kind !== "author" && <span className="pill">{member.role_kind}</span>}
+        {member.workspace_status && member.workspace_status !== "shared" && (
+          <span className={member.workspace_status === "conflict" ? "pill accent" : "pill"} title={member.slice_branch ?? undefined}>
+            {member.workspace_status}
+          </span>
+        )}
         <span className={memberStateClass(member.state)}>{memberStateLabel(member.state)}</span>
         <span className="sp" />
         {canKill && (

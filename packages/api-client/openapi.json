@@ -32857,6 +32857,16 @@
             "description": "`auto` (the Project Manager) or an agent's handle",
             "default": "auto"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "swarm"
+            ],
+            "title": "Mode",
+            "description": "`single` (standard Project Manager turn) or `swarm` (`/swarm` playbook run)",
+            "default": "single"
+          },
           "instructions": {
             "type": "string",
             "maxLength": 4000,
@@ -32967,6 +32977,15 @@
             "type": "string",
             "title": "Agent",
             "description": "`auto` or an agent's handle"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "single",
+              "swarm"
+            ],
+            "title": "Mode",
+            "default": "single"
           },
           "instructions": {
             "type": "string",
@@ -33156,6 +33175,21 @@
               }
             ],
             "title": "Agent"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "swarm"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
           },
           "instructions": {
             "anyOf": [
@@ -46729,6 +46763,33 @@
               }
             ],
             "title": "Owned Paths"
+          },
+          "slice_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Branch"
+          },
+          "workspace_status": {
+            "type": "string",
+            "title": "Workspace Status",
+            "default": "shared"
+          },
+          "slice_diff_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slice Diff Sha"
           },
           "state": {
             "type": "string",

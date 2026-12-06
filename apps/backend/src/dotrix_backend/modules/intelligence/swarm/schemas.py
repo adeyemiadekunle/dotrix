@@ -13,6 +13,9 @@ class SwarmMemberRead(BaseModel):
     model: str
     brief: str
     owned_paths: list[str] | None = None
+    slice_branch: str | None = None
+    workspace_status: str = "shared"
+    slice_diff_sha: str | None = None
     state: str
     wakeup_count: int = 0
     last_summary: str | None = None

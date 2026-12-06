@@ -8,6 +8,7 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select
@@ -46,6 +47,7 @@ from .board import (
     validate_member_name,
 )
 from .models import SwarmMember, SwarmMessage, SwarmSession
+from .workspaces import SwarmSliceWorkspaceAdapter
 
 _AUTHOR_ONLY_TOOLS = frozenset({"repo_patch", "scratch_patch"})
 _VERIFIER_TOOLS = frozenset({"repo_diff", "repo_exec", "repo_review", "scratch_list", "scratch_read", "scratch_diff"})
@@ -59,6 +61,7 @@ _SWARM_RESERVED_TOOLS = frozenset(
         "swarm_status",
         "swarm_wait",
         "swarm_kill",
+        "swarm_merge",
         "swarm_finish",
     }
 )
@@ -122,6 +125,7 @@ class SwarmRuntimeCoordinator:
         ]
         | None = None,
         worker_tools_factory: Callable[[SwarmMember], tuple[RuntimeTool, ...]] | None = None,
+        slice_workspaces: SwarmSliceWorkspaceAdapter | None = None,
     ) -> None:
         self.sessions = sessions
         self.secrets = secrets
@@ -142,6 +146,7 @@ class SwarmRuntimeCoordinator:
         self.cancel_event = cancel_event or asyncio.Event()
         self.run_worker_fn = run_worker_fn
         self.worker_tools_factory = worker_tools_factory
+        self.slice_workspaces = slice_workspaces
 
         self.swarm_id: uuid.UUID | None = None
         self.max_active_workers = int(getattr(settings, "swarm_max_active_workers", 5) or 5)
@@ -250,6 +255,7 @@ class SwarmRuntimeCoordinator:
                 model=self.selected_model,
                 brief="Split work cleanly, monitor progress, judge convergence, and report back to the user.",
                 owned_paths=None,
+                workspace_status="shared",
                 state="working",
                 wakeup_count=0,
                 last_seen_seq=0,
@@ -380,6 +386,9 @@ class SwarmRuntimeCoordinator:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        if self.slice_workspaces is not None:
+            with contextlib.suppress(Exception):
+                await self.slice_workspaces.cleanup_member(clean)
 
     def _guard_worker_tool(self, tool: RuntimeTool, member_name: str) -> RuntimeTool:
         """Ensure a tool call refuses immediately if the Swarm was stopped or this worker was killed/stopped."""
@@ -433,6 +442,7 @@ class SwarmRuntimeCoordinator:
         member: SwarmMember,
         *,
         posted_flag: dict[str, bool],
+        isolated_slice_dir: Path | None = None,
     ) -> tuple[RuntimeTool, ...]:
         tools: list[RuntimeTool] = []
         base_reads = (
@@ -450,6 +460,15 @@ class SwarmRuntimeCoordinator:
             # Verifier is strictly read+verify only: repo_diff, repo_exec, repo_review, read-only scratch.
             for t in (*self.repo_tools, *self.scratch_tools):
                 if t.name in _VERIFIER_TOOLS and t.name not in _AUTHOR_ONLY_TOOLS:
+                    tools.append(t)
+        elif isolated_slice_dir is not None and self.slice_workspaces is not None:
+            # Author works inside an isolated SliceWorkspaceSpec git worktree + scoped scratch tools.
+            tools.extend(self.slice_workspaces.build_member_repo_tools(member, isolated_slice_dir, cancel=self.cancel_event))
+            allowed_paths = set(member.owned_paths) if member.owned_paths else None
+            for t in self.scratch_tools:
+                if t.writes and t.name in _AUTHOR_ONLY_TOOLS:
+                    tools.append(_scope_write_tool(t, allowed_paths))
+                else:
                     tools.append(t)
         else:
             # Author gets disjoint write_paths scoped onto file-mutating tools; repo_exec stays unwrapped.
@@ -656,9 +675,30 @@ class SwarmRuntimeCoordinator:
                 member_snapshot = member
                 await session.commit()
 
+            isolated_slice_dir: Path | None = None
+            if self.slice_workspaces is not None and member_snapshot.role_kind == "author" and self.swarm_id is not None:
+                spec, isolated_slice_dir = await self.slice_workspaces.allocate_member(self.swarm_id, member_snapshot)
+                async with self.sessions() as session:
+                    row = await session.scalar(
+                        select(SwarmMember)
+                        .where(SwarmMember.swarm_id == self.swarm_id, SwarmMember.name == member_name)
+                        .with_for_update()
+                    )
+                    if row is not None and row.state != "killed":
+                        row.slice_branch = spec.slice_branch
+                        if (row.workspace_status or "shared") in ("shared", "cleaned"):
+                            row.workspace_status = "isolated"
+                        row.updated_at = _now()
+                        member_snapshot = row
+                        await session.commit()
+
             self._board_event.set()
             posted_flag = {"done": False}
-            worker_tools = self._build_worker_tools(member_snapshot, posted_flag=posted_flag)
+            worker_tools = self._build_worker_tools(
+                member_snapshot,
+                posted_flag=posted_flag,
+                isolated_slice_dir=isolated_slice_dir,
+            )
             board_lines = "\n".join(
                 f"[{m.seq}] @{m.sender} ({m.kind}): {m.body}" for m in unread
             )
@@ -841,6 +881,9 @@ class SwarmRuntimeCoordinator:
                     )
                     await cancel_run_workspace_commands(session, self.workspace_id, self.run_id)
                     await session.commit()
+        if self.slice_workspaces is not None:
+            with contextlib.suppress(Exception):
+                await self.slice_workspaces.cleanup_all()
 
     async def snapshot_text(self) -> str:
         """Render concise swarm board + roster snapshot for coordinator context injection."""
@@ -940,6 +983,7 @@ class SwarmRuntimeCoordinator:
                             model=str(args.get("model") or self.selected_model),
                             brief=brief,
                             owned_paths=owned_paths,
+                            workspace_status="shared",
                             state="waiting",
                             wakeup_count=0,
                             last_seen_seq=0,
@@ -1049,6 +1093,8 @@ class SwarmRuntimeCoordinator:
                 if member is None:
                     return json.dumps({"error": f"Unknown worker @{target}"})
                 member.state = "killed"
+                if member.slice_branch:
+                    member.workspace_status = "cleaned"
                 member.updated_at = _now()
                 await session.commit()
             await self.cancel_member(target)
@@ -1060,6 +1106,94 @@ class SwarmRuntimeCoordinator:
                     explicit_mentions=[],
                 )
             return json.dumps({"killed": target})
+
+        async def swarm_merge(args: dict[str, Any]) -> str:
+            assert self.swarm_id is not None
+            if self.slice_workspaces is None:
+                return json.dumps({"ok": True, "status": "shared", "merged": [], "files": []})
+            raw_names = args.get("members")
+            filter_names: set[str] | None = None
+            if isinstance(raw_names, list) and raw_names:
+                filter_names = {str(n).strip().lstrip("@").lower() for n in raw_names if str(n).strip()}
+
+            async with self.sessions() as session:
+                swarm = await session.get(SwarmSession, self.swarm_id)
+                if swarm is None or swarm.status != "active":
+                    return json.dumps({"error": "Swarm session is not active"})
+                members = list(
+                    await session.scalars(
+                        select(SwarmMember).where(SwarmMember.swarm_id == swarm.id).order_by(SwarmMember.created_at)
+                    )
+                )
+            candidates = [
+                m
+                for m in members
+                if m.role_kind == "author"
+                and m.state != "killed"
+                and (filter_names is None or m.name in filter_names)
+            ]
+            result, captured = await self.slice_workspaces.merge_members(self.swarm_id, candidates)
+            conflict_map = {c.slice_id: c for c in result.conflicts}
+            async with self.sessions() as session:
+                rows = list(
+                    await session.scalars(
+                        select(SwarmMember).where(SwarmMember.swarm_id == self.swarm_id).with_for_update()
+                    )
+                )
+                now = _now()
+                for row in rows:
+                    if result.ok and row.name in captured:
+                        row.workspace_status = "merged"
+                        row.slice_diff_sha = captured[row.name].diff_sha256
+                        row.updated_at = now
+                    elif not result.ok and row.name in conflict_map:
+                        row.workspace_status = "conflict"
+                        row.last_error = conflict_map[row.name].reason[:500]
+                        row.updated_at = now
+                await session.commit()
+
+            if result.ok:
+                merged_list = list(result.merged_slices)
+                body = (
+                    f"Merged {len(merged_list)} slice(s) ({', '.join(f'@{n}' for n in merged_list)}) "
+                    f"into workspace ({len(result.files)} file(s))."
+                )
+                with contextlib.suppress(SwarmRefused):
+                    await self._post_message_and_wake(
+                        sender="coordinator",
+                        body=body,
+                        kind="status",
+                        explicit_mentions=[],
+                    )
+                return json.dumps(
+                    {
+                        "ok": True,
+                        "merged": merged_list,
+                        "files": [f.to_dict() for f in result.files],
+                    }
+                )
+
+            conflict_text = (
+                "; ".join(f"@{c.slice_id}: {c.reason}" for c in result.conflicts)
+                or (result.error or "Merge conflict")
+            )
+            with contextlib.suppress(SwarmRefused):
+                await self._post_message_and_wake(
+                    sender="coordinator",
+                    body=f"Merge conflict during slice integration: {conflict_text}",
+                    kind="status",
+                    explicit_mentions=[],
+                )
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": result.error or "Merge conflict",
+                    "conflicts": [
+                        {"member": c.slice_id, "reason": c.reason, "paths": list(c.paths)}
+                        for c in result.conflicts
+                    ],
+                }
+            )
 
         async def swarm_finish(args: dict[str, Any]) -> str:
             assert self.swarm_id is None or True
@@ -1080,6 +1214,9 @@ class SwarmRuntimeCoordinator:
                     for m in members:
                         if m.state not in ("killed", "stopped"):
                             m.state = "waiting"
+                            m.updated_at = now
+                        if self.slice_workspaces is not None and m.slice_branch:
+                            m.workspace_status = "cleaned"
                             m.updated_at = now
                     max_seq = int(
                         (
@@ -1103,6 +1240,9 @@ class SwarmRuntimeCoordinator:
                         )
                     )
                     await session.commit()
+            if self.slice_workspaces is not None:
+                with contextlib.suppress(Exception):
+                    await self.slice_workspaces.cleanup_all()
             self._board_event.set()
             return json.dumps({"status": "completed", "summary": summary})
 
@@ -1183,6 +1323,23 @@ class SwarmRuntimeCoordinator:
                     "required": ["name"],
                 },
                 execute=swarm_kill,
+                idempotent=False,
+                writes=False,
+            ),
+            RuntimeTool(
+                name="swarm_merge",
+                description="Merge isolated author slice worktrees into the thread workspace before waking `@verifier`.",
+                input_schema={
+                    "type": "object",
+                    "properties": {
+                        "members": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Optional list of worker handles to merge; omits to merge all active isolated authors.",
+                        }
+                    },
+                },
+                execute=swarm_merge,
                 idempotent=False,
                 writes=False,
             ),

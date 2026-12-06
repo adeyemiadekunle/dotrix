@@ -84,6 +84,7 @@ describe("SwarmPanelTab", () => {
           model: "openai:gpt-5",
           brief: "Coordinate swarm",
           owned_paths: null,
+          workspace_status: "shared",
           state: "working",
           wakeup_count: 0,
           last_summary: null,
@@ -96,6 +97,8 @@ describe("SwarmPanelTab", () => {
           model: "openai:gpt-5",
           brief: "Own tests/api.py",
           owned_paths: ["tests/api.py"],
+          slice_branch: "swarm/swarm-1/api-tests",
+          workspace_status: "isolated",
           state: "working",
           wakeup_count: 2,
           last_summary: null,
@@ -108,6 +111,7 @@ describe("SwarmPanelTab", () => {
           model: "openai:gpt-5",
           brief: "Verify diffs",
           owned_paths: null,
+          workspace_status: "shared",
           state: "waiting",
           wakeup_count: 1,
           last_summary: "Checked once",
@@ -145,6 +149,7 @@ describe("SwarmPanelTab", () => {
     expect(el.textContent).toContain("3/30");
     expect(el.textContent).toContain("No board activity for 120s while waiting on @api-tests.");
     expect(el.textContent).toContain("working");
+    expect(el.textContent).toContain("isolated");
     expect(el.textContent).toContain("waiting · 0 tokens");
     expect(el.textContent).toContain("tests/api.py");
     expect(el.textContent).toContain("→ @api-tests");
