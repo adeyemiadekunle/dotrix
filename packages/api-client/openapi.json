@@ -6076,6 +6076,165 @@
         ]
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/memory": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Get Project Memory",
+        "description": "Read your private note and the repository facts for this project.",
+        "operationId": "get_project_memory",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemoryRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Save Project Memory",
+        "description": "Replace your private project note. An empty note forgets it.",
+        "operationId": "save_project_memory",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/readiness": {
       "get": {
         "tags": [
@@ -38706,6 +38865,20 @@
         ],
         "title": "MemberRoleUpdate"
       },
+      "MemoryUpdate": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1200,
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "MemoryUpdate"
+      },
       "ModelAccessRead": {
         "properties": {
           "ready": {
@@ -41022,6 +41195,30 @@
         ],
         "title": "ProjectMemberRead"
       },
+      "ProjectMemoryRead": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "repository_fact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoMemoryFact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "repository_fact"
+        ],
+        "title": "ProjectMemoryRead"
+      },
       "ProjectMove": {
         "properties": {
           "workspace_id": {
@@ -42049,6 +42246,32 @@
         },
         "type": "object",
         "title": "RepoExplainRequest"
+      },
+      "RepoMemoryFact": {
+        "properties": {
+          "package_manager": {
+            "type": "string",
+            "title": "Package Manager"
+          },
+          "lockfiles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lockfiles"
+          },
+          "commit_sha": {
+            "type": "string",
+            "title": "Commit Sha"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package_manager",
+          "lockfiles",
+          "commit_sha"
+        ],
+        "title": "RepoMemoryFact"
       },
       "RepoOption": {
         "properties": {

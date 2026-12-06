@@ -9,6 +9,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 
 ## [Unreleased]
 
+### Added
+- Workspace Memory in Project Overview: save or forget a private project correction, and see package-manager evidence tied to the connected repository’s current index.
+
 ### Changed
 - Open pending approvals from the notification bell without leaving Project Chat. A dismissible approval card also appears throughout the workspace. Inbox keeps the full history.
 - Stream durable tool activity in Nova’s Project Chat for document reads, document changes, and issue creation.
