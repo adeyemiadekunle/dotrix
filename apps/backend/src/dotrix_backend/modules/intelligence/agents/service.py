@@ -259,7 +259,8 @@ class AgentService:
             if data.agent not in handles:
                 raise UnknownAgent(f"This project has no @{data.agent} agent")
         if interactive:
-            data = data.model_copy(update={"agent": "auto", "work_mode": data.work_mode or WorkMode.DISCUSS})
+            default_mode = WorkMode.BUILD if one_agent_acp else WorkMode.DISCUSS
+            data = data.model_copy(update={"agent": "auto", "work_mode": data.work_mode or default_mode})
         if data.new_thread and (not interactive or data.thread_id is not None):
             raise Unprocessable("A new chat must be interactive and cannot name an existing thread")
         if interactive and project.unified_conversation:

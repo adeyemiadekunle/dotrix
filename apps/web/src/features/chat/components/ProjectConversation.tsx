@@ -1,4 +1,5 @@
 import {
+  ONE_AGENT_WORK_MODES,
   WORK_MODES,
   modelName,
   useModels,
@@ -174,6 +175,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   }, []);
 
   const [mode, setMode] = useState<WorkMode>(() => (search.get("mode") === "build" ? "build" : search.get("mode") === "plan" ? "plan" : "discuss"));
+  const effectiveMode: WorkMode = oneAgent ? (mode === "plan" ? "plan" : "build") : mode;
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const [draftEnvironment, setDraftEnvironment] = useState<{ projectId: string; value: ChatCodingLocation } | null>(null);
   const canPickEnvironment = canChat && allowed("agents:code");
@@ -207,7 +209,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         newThread: newDraft,
         agent: agent as AgentId,
         model: model || null,
-        workMode: mode,
+        workMode: effectiveMode,
         approvalMode: approval,
         codingLocation,
       });
@@ -378,9 +380,10 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               setModel={setModel}
               models={modelOptions}
               context={p.name}
-              mode={mode}
+              mode={effectiveMode}
               setMode={setMode}
-              modeOptions={WORK_MODES}
+              modeOptions={oneAgent ? ONE_AGENT_WORK_MODES : WORK_MODES}
+              oneAgent={oneAgent}
               approval={approval}
               setApproval={setApproval}
               environmentPicker={
