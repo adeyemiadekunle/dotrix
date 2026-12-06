@@ -50,8 +50,9 @@ export function useOneAgentSubagents(): boolean {
 
 /** Whether /swarm multi-worker coordination is enabled in Project Chat. */
 export function useSwarm(): boolean {
-  const enabled = useQuery(featuresQuery).data?.swarm ?? false;
-  return isLive() ? enabled : false;
+  const live = isLive();
+  const query = useQuery({ ...featuresQuery, enabled: live });
+  return live && (query.data?.swarm ?? false);
 }
 
 /** A personal workspace is just its owner's: no members, teams, roles, or invites to show. */

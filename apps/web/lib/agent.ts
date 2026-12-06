@@ -531,7 +531,11 @@ export type SwarmMessage = Schemas["SwarmMessageRead"];
 
 /** Read the latest owner-scoped Swarm state, roster, and public board messages for one thread. */
 export function useThreadSwarm(scope: Scope | undefined, threadId: string | null, enabled = true) {
-  return useQuery({
+  const thread = useThread(enabled ? scope : undefined, threadId);
+  const swarmRun = thread.data?.findLast((run) => /^\/swarm(?: |\n|$)/.test(run.message.trimStart()));
+  const startingSwarm = swarmRun !== undefined && isActive(swarmRun);
+  const settledSwarmRunId = startingSwarm ? undefined : swarmRun?.id;
+  const swarm = useQuery({
     queryKey: scope && threadId ? agentKeys.swarm(scope, threadId) : ["swarm", "none"],
     queryFn: () =>
       unwrap(
@@ -540,8 +544,16 @@ export function useThreadSwarm(scope: Scope | undefined, threadId: string | null
         }),
       ),
     enabled: Boolean(scope && threadId) && enabled,
-    refetchInterval: (query) => (query.state.data?.status === "active" ? POLL_MS : false),
+    refetchInterval: (query) => (startingSwarm || query.state.data?.status === "active" ? POLL_MS : false),
   });
+
+  // A fast run can create and finish its swarm between two polls.
+  const { refetch } = swarm;
+  useEffect(() => {
+    if (settledSwarmRunId) void refetch({ cancelRefetch: false });
+  }, [refetch, settledSwarmRunId]);
+
+  return swarm;
 }
 
 /** Stop the active Swarm session and running workers for a thread. */
