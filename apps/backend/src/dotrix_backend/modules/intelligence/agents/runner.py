@@ -241,6 +241,7 @@ class AgentRunner:
         # Local mode: background tasks by run, so a person can stop one; and why it was stopped.
         self._running: dict[uuid.UUID, asyncio.Task[None]] = {}
         self._stopped: dict[uuid.UUID, str] = {}
+        self._acp_coordinators: dict[uuid.UUID, Any] = {}
         # Runs whose lease another attempt took: this worker stops, and records nothing more.
         self._fenced: set[uuid.UUID] = set()
 
@@ -474,13 +475,15 @@ class AgentRunner:
         task.add_done_callback(lambda _: self._running.pop(run_id, None))
 
     async def stop(self, run_id: uuid.UUID, reason: str) -> bool:
-        """Cancel a run that's queued or working, and wait (briefly) for it to record the stop.
-        False if nothing was running it (finished, or cut off by a restart)."""
+        """Cancel a run that's queued or working, and confirm any ACP subagents stop too."""
+        coord = self._acp_coordinators.get(run_id)
+        if coord is not None:
+            await coord.cancel_all(reason=reason)
         if self.queue is not None:
             return await self.queue.stop(run_id, reason)
         task = self._running.get(run_id)
         if task is None or task.done():
-            return False
+            return coord is not None
         self._stopped[run_id] = reason
         task.cancel()
         await asyncio.wait({task}, timeout=10)
@@ -680,30 +683,48 @@ class AgentRunner:
             fx_code_tools, fx_code_context = (None, "") if briefing else await self._code(workspace_id, project_id, "")
 
             if chat_runtime is ChatRuntime.FX_ACP:
-                from .acp_host import run_fx_acp_turn
+                from .acp_host import _effective_max_subagents, run_fx_acp_turn
 
-                turn = await run_fx_acp_turn(
-                    self.session_factory,
-                    workspace_id=workspace_id,
-                    run_id=run_id,
-                    token=token,
-                    secrets=self.secrets,
-                    settings=self.settings,
-                    payload=payload,
-                    embedder=self.embedder,
-                    on_event=_fx_event_handler(recording),
-                    tool_activity=recording.tool_state,
-                    approval_mode=approval or ApprovalMode.MANUAL,
-                    code_tools=fx_code_tools,
-                    code_context=fx_code_context,
-                    web_tools=run_web.tools if run_web is not None else None,
-                    effective=(policy.spec(speaker), policy, unattended),
-                    e2e_models=bool(getattr(self.settings, "e2e_models", False)),
-                    model_factory=self.model_factory,
-                    checkouts=self.checkouts,
-                    sandbox=self.sandbox,
-                    cloud_executor=self._cloud_repo_executor,
-                )
+                coord_cancel = asyncio.Event()
+                # Track subagent cancel hook during execution so AgentRunner.stop confirms termination.
+                turn_coord_slot: dict[str, Any] = {"coord": None}
+
+                class _RunnerCoordinatorProxy:
+                    async def cancel_all(self, *, reason: str = "Stopped by user") -> None:
+                        coord_cancel.set()
+                        if turn_coord_slot["coord"] is not None:
+                            await turn_coord_slot["coord"].cancel_all(reason=reason)
+
+                if self.settings is not None and _effective_max_subagents(self.settings) > 0:
+                    self._acp_coordinators[run_id] = _RunnerCoordinatorProxy()
+                try:
+                    turn = await run_fx_acp_turn(
+                        self.session_factory,
+                        workspace_id=workspace_id,
+                        run_id=run_id,
+                        token=token,
+                        secrets=self.secrets,
+                        settings=self.settings,
+                        payload=payload,
+                        embedder=self.embedder,
+                        on_event=_fx_event_handler(recording),
+                        tool_activity=recording.tool_state,
+                        approval_mode=approval or ApprovalMode.MANUAL,
+                        code_tools=fx_code_tools,
+                        code_context=fx_code_context,
+                        web_tools=run_web.tools if run_web is not None else None,
+                        effective=(policy.spec(speaker), policy, unattended),
+                        e2e_models=bool(getattr(self.settings, "e2e_models", False)),
+                        model_factory=self.model_factory,
+                        checkouts=self.checkouts,
+                        sandbox=self.sandbox,
+                        cloud_executor=self._cloud_repo_executor,
+                        usage=usage,
+                        cancel_event=coord_cancel,
+                        on_coordinator=lambda c: turn_coord_slot.__setitem__("coord", c),
+                    )
+                finally:
+                    self._acp_coordinators.pop(run_id, None)
                 if turn.usage:
                     in_tok = int(turn.usage.get("inputTokens") or turn.usage.get("input_tokens") or 0)
                     out_tok = int(turn.usage.get("outputTokens") or turn.usage.get("output_tokens") or 0)

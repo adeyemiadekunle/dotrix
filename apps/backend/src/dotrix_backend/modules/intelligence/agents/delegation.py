@@ -117,6 +117,8 @@ class DelegationService:
                 AgentRun.workspace_id == workspace_id, AgentRun.id == parent_id).with_for_update())
             if parent is None or parent.parent_run_id or parent.lease_token != token or parent.status is not RunStatus.RUNNING:
                 raise Conflict("This coordinator no longer owns the delegation")
+            if parent.chat_runtime is ChatRuntime.FX_ACP:
+                raise DelegationRefused("Standalone specialist batches are retired for unified ACP sessions")
             def verify_lease():
                 if verify_runtime_batch and (parent.lease_expires_at is None
                                              or parent.lease_expires_at <= datetime.now(UTC)):

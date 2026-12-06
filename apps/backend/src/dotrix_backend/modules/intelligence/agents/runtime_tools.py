@@ -28,7 +28,7 @@ from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolE
 from dotrix_engine.tools import ToolDef
 
 from .knowledge_tools import build_knowledge_tools
-from .models import AgentRun, AgentRuntimeBinding, RunStatus
+from .models import AcpSubagent, AgentRun, AgentRuntimeBinding, RunStatus
 from .storage_backend import SessionFactory
 
 _READ_TOOLS = frozenset({"document_outline", "read_section", "read_skill", "search_knowledge"})
@@ -45,6 +45,7 @@ class RuntimeRunScope:
     agent: str
     lease_token: int
     session_id: str
+    subagent_id: uuid.UUID | None = None
     skill_snapshot: dict[str, str] | None = field(default=None, compare=False)
     resource_snapshot: dict | None = field(default=None, compare=False)
     # The version each document's last read saw, shared by this run's read and change tools.
@@ -66,12 +67,30 @@ async def _authorize_read(
                 or run.lease_expires_at is None or run.lease_expires_at <= now
                 or (run.agent or PM_HANDLE) != scope.agent):
             raise Conflict("The run no longer owns this work")
-        binding = await session.scalar(select(AgentRuntimeBinding.id).where(
-            AgentRuntimeBinding.workspace_id == scope.workspace_id, AgentRuntimeBinding.run_id == scope.run_id,
-            AgentRuntimeBinding.session_id == scope.session_id,
-        ))
-        if binding is None:
-            raise Forbidden("This runtime session is not bound to the run")
+        if scope.subagent_id is None:
+            binding = await session.scalar(select(AgentRuntimeBinding.id).where(
+                AgentRuntimeBinding.workspace_id == scope.workspace_id, AgentRuntimeBinding.run_id == scope.run_id,
+                AgentRuntimeBinding.session_id == scope.session_id,
+            ))
+            if binding is None:
+                raise Forbidden("This runtime session is not bound to the run")
+        else:
+            if scope.session_id != f"acp-sub-{scope.subagent_id}":
+                raise Forbidden("This runtime session is not bound to the subagent")
+            parent_binding = await session.scalar(select(AgentRuntimeBinding.id).where(
+                AgentRuntimeBinding.workspace_id == scope.workspace_id, AgentRuntimeBinding.run_id == scope.run_id,
+                AgentRuntimeBinding.session_id == f"acp-{scope.run_id}",
+            ))
+            if parent_binding is None:
+                raise Forbidden("This runtime session is not bound to the run")
+            subagent = await session.scalar(select(AcpSubagent).where(
+                AcpSubagent.id == scope.subagent_id,
+                AcpSubagent.workspace_id == scope.workspace_id,
+                AcpSubagent.parent_run_id == scope.run_id,
+                AcpSubagent.owner_user_id == scope.requested_by_id,
+            ))
+            if subagent is None or subagent.status != "running" or subagent.stop_requested:
+                raise Forbidden("This subagent session is no longer active")
         project = await ProjectRepository(session).get(scope.workspace_id, scope.project_id)
         member = await MembershipRepository(session).get(scope.workspace_id, scope.requested_by_id)
         if (project is None or member is None or not can(member, Permission.CHAT)

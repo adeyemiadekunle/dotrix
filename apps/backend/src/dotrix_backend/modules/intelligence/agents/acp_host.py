@@ -7,6 +7,7 @@ import html
 import json
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -48,6 +49,13 @@ from dotrix_execution import (
 )
 from dotrix_execution.providers.base import CodingSandbox
 
+from .acp_subagents import (
+    AcpSubagentCoordinator,
+    SubagentRefused,
+    bind_child_tool,
+    cancel_run_subagents,
+    reconcile_subagent_approvals,
+)
 from .board_tools import board_instructions
 from .chat_inputs import accepted, steering
 from .context import build_context_pack
@@ -63,6 +71,7 @@ from .graph_tools import GRAPH_TOOLS_GUIDE
 from .guidance import project_rules
 from .knowledge_tools import KNOWLEDGE_TOOLS_GUIDE
 from .models import (
+    AcpSubagent,
     AgentApproval,
     AgentRun,
     AgentRuntimeBinding,
@@ -91,6 +100,7 @@ from .schemas import ArtifactRef, ToolReceipt
 from .skill_snapshots import for_role, pin
 from .storage_backend import SessionFactory
 from .unattended import Unattended
+from .usage import TokenBudgetExceeded, TokenUsage
 
 ToolStateEmitter = Callable[..., Awaitable[None]]
 
@@ -630,6 +640,7 @@ async def _run_resumed_decisions(
         )
 
     notes: list[str] = []
+    subagent_outcomes: dict[uuid.UUID, tuple[str, str | None]] = {}
     for approval in approvals:
         activity_id = approval.activity_id or (
             approval.interrupt_id.removeprefix("fx:") if approval.interrupt_id else str(approval.id)
@@ -655,6 +666,7 @@ async def _run_resumed_decisions(
                     approval_id=str(approval.id),
                 )
             reason = f": {approval.reason}" if approval.reason else ""
+            subagent_outcomes[approval.id] = ("rejected", approval.reason or "Rejected by user")
             notes.append(f"The user rejected `{approval.tool}` on `{target}`{reason}. Do not retry it.")
             continue
 
@@ -671,6 +683,7 @@ async def _run_resumed_decisions(
                 )
                 already_done = existing_call is not None and existing_call.finished_at is not None
             if already_done:
+                subagent_outcomes[approval.id] = ("completed", None)
                 notes.append(f"`{approval.tool}` on `{target}` was already applied and confirmed.")
                 continue
             try:
@@ -699,9 +712,14 @@ async def _run_resumed_decisions(
             except RuntimeToolError as exc:
                 if tool_activity is not None:
                     await tool_activity(activity_id, label, "failed", approval_id=str(approval.id))
+                subagent_outcomes[approval.id] = ("failed", str(exc))
                 notes.append(f"The user approved `{approval.tool}` on `{target}`, but running it failed: {exc}")
                 continue
             status_word = str(receipt.get("status") or "completed")
+            subagent_outcomes[approval.id] = (
+                "failed" if status_word == "failed" else "completed",
+                str(receipt.get("summary") or "") or None,
+            )
             if tool_activity is not None:
                 await tool_activity(
                     activity_id,
@@ -737,10 +755,12 @@ async def _run_resumed_decisions(
                 tool_activity=tool_activity,
             )
             if isinstance(result_payload, dict) and result_payload.get("error"):
+                subagent_outcomes[approval.id] = ("failed", str(result_payload["error"]))
                 notes.append(
                     f"The user approved `{approval.tool}` on `{target}`, but applying it failed: {result_payload['error']}"
                 )
             else:
+                subagent_outcomes[approval.id] = ("completed", str(receipt.get("summary") or "done"))
                 notes.append(
                     f"The user approved `{approval.tool}` on `{target}`. Applied ({receipt.get('summary') or 'done'})."
                 )
@@ -758,6 +778,7 @@ async def _run_resumed_decisions(
             already_done = existing_call is not None and existing_call.finished_at is not None
 
         if already_done:
+            subagent_outcomes[approval.id] = ("completed", None)
             notes.append(f"`scratch_patch` on `{target}` was already applied and confirmed.")
             continue
 
@@ -782,10 +803,20 @@ async def _run_resumed_decisions(
                 approval_id=str(approval.id),
                 receipt=receipt,
             )
+        subagent_outcomes[approval.id] = ("completed", f"Applied {target}")
         notes.append(
             f"The user approved `scratch_patch` on `{target}`. Applied (revision {result_payload['revision']}). "
             f"Diff:\n```diff\n{result_payload['diff']}\n```"
         )
+    if subagent_outcomes:
+        async with sessions() as session:
+            if await reconcile_subagent_approvals(
+                session,
+                workspace_id,
+                run_id=run_id,
+                approval_outcomes=subagent_outcomes,
+            ):
+                await session.commit()
     return notes
 
 
@@ -1524,6 +1555,108 @@ def _repo_workspace_tools(
     )
 
 
+def _effective_max_subagents(settings: Settings) -> int:
+    effective = getattr(settings, "effective_one_agent_max_subagents", None)
+    if isinstance(effective, int):
+        return max(0, min(5, effective))
+    acp_on = bool(getattr(settings, "one_agent_acp", False))
+    sub_on = bool(getattr(settings, "one_agent_subagents_enabled", False))
+    if not (acp_on and sub_on):
+        return 0
+    return max(0, min(5, int(getattr(settings, "one_agent_max_subagents", 0))))
+
+
+def _subagent_tools(coordinator: AcpSubagentCoordinator) -> tuple[RuntimeTool, ...]:
+    async def run_subagent(args: dict[str, Any], _ctx: RuntimeToolContext) -> str:
+        label = str(args.get("label") or "").strip()
+        brief = str(args.get("brief") or "").strip()
+        mode = str(args.get("mode") or "read_only")
+        raw_depth = args.get("depth", 0)
+        caller_id_raw = args.get("caller_subagent_id")
+        try:
+            depth = int(raw_depth or 0)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeToolError("depth must be an integer") from exc
+        caller_uuid: uuid.UUID | None = None
+        if caller_id_raw:
+            try:
+                caller_uuid = uuid.UUID(str(caller_id_raw))
+            except ValueError as exc:
+                raise RuntimeToolError("Invalid caller_subagent_id") from exc
+        write_paths = args.get("write_paths")
+        try:
+            res = await coordinator.run_helper(
+                label=label,
+                brief=brief,
+                mode=mode,
+                write_paths=write_paths,
+                depth=depth,
+                caller_subagent_id=caller_uuid,
+            )
+        except (SubagentRefused, TokenBudgetExceeded) as exc:
+            raise RuntimeToolError(str(exc)) from exc
+        return json.dumps(res)
+
+    async def subagent_status(_args: dict[str, Any], _ctx: RuntimeToolContext) -> str:
+        return json.dumps({"subagents": await coordinator.status_snapshot()})
+
+    async def cancel_subagent(args: dict[str, Any], _ctx: RuntimeToolContext) -> str:
+        raw_id = str(args.get("subagent_id") or "").strip()
+        try:
+            sub_id = uuid.UUID(raw_id)
+        except ValueError as exc:
+            raise RuntimeToolError("subagent_id must be a valid UUID") from exc
+        cancelled = await coordinator.cancel_one(sub_id)
+        return json.dumps({"cancelled": cancelled, "subagent_id": str(sub_id)})
+
+    return (
+        RuntimeTool(
+            name="run_subagent",
+            description=(
+                "Launch a focused bounded on-demand helper (max 5 active at once; 6th queues while live & in budget). "
+                "Starts read_only by default; pass mode='write' with disjoint write_paths only in Build mode."
+            ),
+            input_schema={
+                "type": "object",
+                "properties": {
+                    "label": {"type": "string", "description": "Short 2-5 word label for activity summary"},
+                    "brief": {"type": "string", "description": "Focused task instructions for the helper"},
+                    "mode": {"type": "string", "enum": ["read_only", "write"], "default": "read_only"},
+                    "write_paths": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Relative paths the helper may modify when mode='write'",
+                    },
+                },
+                "required": ["label", "brief"],
+            },
+            execute_scoped=run_subagent,
+            idempotent=False,
+            writes=False,
+        ),
+        RuntimeTool(
+            name="subagent_status",
+            description="List status of bounded helpers started in this thread.",
+            input_schema={"type": "object", "properties": {}},
+            execute_scoped=subagent_status,
+            idempotent=True,
+            writes=False,
+        ),
+        RuntimeTool(
+            name="cancel_subagent",
+            description="Stop a running, awaiting-approval, or queued helper.",
+            input_schema={
+                "type": "object",
+                "properties": {"subagent_id": {"type": "string"}},
+                "required": ["subagent_id"],
+            },
+            execute_scoped=cancel_subagent,
+            idempotent=False,
+            writes=False,
+        ),
+    )
+
+
 async def run_fx_acp_turn(
     sessions: SessionFactory,
     *,
@@ -1547,9 +1680,14 @@ async def run_fx_acp_turn(
     sandbox: CodingSandbox | None = None,
     cloud_executor: CloudRepoExecutor | None = None,
     local_poll_interval: float = LOCAL_COMMAND_POLL_SECONDS,
+    usage: TokenUsage | None = None,
+    coordinator: AcpSubagentCoordinator | None = None,
+    subagent_runner: Callable[..., Awaitable[TurnResult]] | None = None,
+    cancel_event: asyncio.Event | None = None,
+    on_coordinator: Callable[[AcpSubagentCoordinator | None], None] | None = None,
 ) -> TurnResult:
     """Run or resume one Project Chat turn through Kai Runtime `fx acp` + authenticated MCP."""
-    cancel_event = asyncio.Event()
+    cancel_event = cancel_event or asyncio.Event()
     has_connected_repo = False
     coding_location: str | None = None
     async with sessions() as session:
@@ -1758,15 +1896,122 @@ async def run_fx_acp_turn(
         if has_connected_repo
         else ()
     )
+    base_tools: tuple[RuntimeTool, ...] = (*project_reads, *project_writes, *repo_tools, *scratch)
+    fx_bin = getattr(settings, "one_agent_fx_bin", "fx") or "fx"
+    max_subagents = _effective_max_subagents(settings)
+
+    def build_child_tools(subagent: AcpSubagent) -> tuple[tuple[RuntimeTool, ...], tuple[RuntimeTool, ...]]:
+        child_session_id = f"acp-sub-{subagent.id}"
+        child_scope = replace(read_scope, session_id=child_session_id, subagent_id=subagent.id)
+
+        async def authorize_child() -> None:
+            async with sessions() as session:
+                await admit_runtime_run(session, workspace_id, run_id, token)
+                sub_row = await session.scalar(
+                    select(AcpSubagent).where(
+                        AcpSubagent.id == subagent.id,
+                        AcpSubagent.workspace_id == workspace_id,
+                        AcpSubagent.parent_run_id == run_id,
+                        AcpSubagent.owner_user_id == owner_user_id,
+                    )
+                )
+                if sub_row is None or sub_row.status != "running" or sub_row.stop_requested:
+                    raise Forbidden("This subagent session is no longer active")
+
+        child_project_reads = scoped_project_tools(
+            sessions,
+            scope=child_scope,
+            spec=spec,
+            embedder=embedder,
+            code_tools=code_tools,
+            web_tools=web_tools,
+        )
+        child_project_writes = (
+            [
+                bind_child_tool(
+                    tool,
+                    expected_session_id=child_session_id,
+                    subagent_id=subagent.id,
+                    authorize_child=authorize_child,
+                )
+                for tool in fx_change_tools(
+                    sessions,
+                    secrets,
+                    scope=child_scope,
+                    spec=effective[0],
+                    policy=effective[1],
+                    unattended=effective[2],
+                    work_mode=work_mode,
+                    mode_context=None,
+                    authorize=authorize_child,
+                    checkpoint=False,
+                    tool_activity=tool_activity,
+                )
+            ]
+            if effective is not None
+            else []
+        )
+        child_scratch = [
+            bind_child_tool(
+                tool,
+                expected_session_id=child_session_id,
+                subagent_id=subagent.id,
+                authorize_child=authorize_child,
+            )
+            for tool in scratch
+        ]
+        child_repo = [
+            bind_child_tool(
+                tool,
+                expected_session_id=child_session_id,
+                subagent_id=subagent.id,
+                authorize_child=authorize_child,
+            )
+            for tool in repo_tools
+        ]
+        combined = (*child_project_reads, *child_project_writes, *child_repo, *child_scratch)
+        return (
+            tuple(t for t in combined if not t.writes),
+            tuple(t for t in combined if t.writes),
+        )
+
+    active_coordinator: AcpSubagentCoordinator | None = coordinator
+    if active_coordinator is None and max_subagents > 0:
+        active_coordinator = AcpSubagentCoordinator(
+            sessions,
+            settings=settings,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            thread_id=thread_id,
+            owner_user_id=owner_user_id,
+            run_id=run_id,
+            token=token,
+            selected_model=selected_model,
+            connection=connection,
+            base_instructions=instructions,
+            read_tools=tuple(t for t in base_tools if not t.writes),
+            write_tools=tuple(t for t in base_tools if t.writes),
+            work_mode=work_mode,
+            max_subagents=max_subagents,
+            usage=usage,
+            tool_activity=tool_activity,
+            cancel_event=cancel_event,
+            run_child_fn=subagent_runner,
+            child_tools_factory=build_child_tools,
+        )
+    if on_coordinator is not None:
+        on_coordinator(active_coordinator)
+
+    all_tools = (*base_tools, *(_subagent_tools(active_coordinator) if active_coordinator is not None else ()))
     config = AgentRuntimeConfig(
         name=PM_HANDLE,
         instructions=instructions,
-        tools=tuple(readable_failures(t) for t in (*project_reads, *project_writes, *repo_tools, *scratch)),
+        tools=tuple(readable_failures(t) for t in all_tools),
     )
 
-    fx_bin = getattr(settings, "one_agent_fx_bin", "fx") or "fx"
-    max_subagents = max(0, min(5, int(getattr(settings, "one_agent_max_subagents", 2))))
     is_anthropic = selected_model.startswith("anthropic:")
+    # Keep FX's unmanaged native `subagent` disabled (`max_subagents=0`) so all delegation flows through
+    # host-managed MCP tools under AcpSubagentCoordinator's single DB admission table and lifecycle.
     runtime = await FxAcpRuntime.create(
         config,
         model=connection.model,
@@ -1775,9 +2020,10 @@ async def run_fx_acp_turn(
         fx_bin=fx_bin,
         protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
         key_header="x-api-key" if is_anthropic else None,
-        max_subagents=max_subagents,
+        max_subagents=0,
         session_bundle=session_bundle,
         bound_session_id=f"acp-{run_id}",
+        on_subagent_request=None,
     )
     identity = RuntimeIdentity(
         runtime=ChatRuntime.FX_ACP.value,
@@ -1894,10 +2140,15 @@ async def run_fx_acp_turn(
         return output.turn
     except asyncio.CancelledError:
         cancel_event.set()
+        if active_coordinator is not None:
+            await active_coordinator.cancel_all(reason="Stopped by user")
         async with sessions() as session:
             await cancel_run_workspace_commands(session, workspace_id, run_id)
+            await cancel_run_subagents(session, workspace_id, run_id, finalize_awaiting=False, finalize_running=True)
             await session.commit()
         raise
     finally:
+        if active_coordinator is not None and cancel_event.is_set():
+            await active_coordinator.cancel_all(reason="Stopped by user")
         cancel_event.set()
         await runtime.close()

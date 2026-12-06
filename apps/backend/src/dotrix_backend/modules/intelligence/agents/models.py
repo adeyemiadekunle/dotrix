@@ -484,3 +484,39 @@ class WorkspaceCommand(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AcpSubagent(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
+    """Server-enforced bounded on-demand helper launched by a unified FX ACP Project Chat run."""
+
+    __tablename__ = "acp_subagents"
+    __table_args__ = (
+        Index(
+            "ix_acp_subagents_thread_status",
+            "workspace_id",
+            "thread_id",
+            "owner_user_id",
+            "status",
+        ),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    thread_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    parent_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"), index=True)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(200))
+    brief: Mapped[str] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(16), default="read_only", server_default="read_only")
+    write_paths: Mapped[list[str] | None] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(24), default="queued", server_default="queued", index=True)
+    stop_requested: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_approvals.id", ondelete="SET NULL"), index=True
+    )
+    result_summary: Mapped[str | None] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(String(500))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

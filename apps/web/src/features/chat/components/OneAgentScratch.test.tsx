@@ -546,6 +546,8 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     expect(el.querySelector('[aria-label^="Kai environment:"]')).not.toBeNull();
     expect(el.textContent).not.toContain("Legacy specialist brief");
     expect(el.textContent).not.toContain("Old Plan Card");
+    expect(el.textContent).not.toContain("Waiting on specialists");
+    expect(el.querySelector('[aria-label="Project participants"]')).toBeNull();
   });
 
   it("deduplicates canonical approvals in ApprovalBell and suppresses duplicate floating overlay on active thread", () => {

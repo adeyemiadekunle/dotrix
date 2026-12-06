@@ -79,7 +79,7 @@ def build_acp_settings(
     permission: dict[str, str] = {"*": "deny"}
     for tool_name in _FORBIDDEN_NATIVE_TOOLS:
         permission[tool_name] = "deny"
-    permission["subagent"] = "allow" if max_subagents > 0 else "deny"
+    permission["subagent"] = "ask" if max_subagents > 0 else "deny"
     permission.update(
         {
             "read_tool_result": "allow",
@@ -438,6 +438,7 @@ class FxAcpRuntime:
         profile_digest: str,
         resumed: bool,
         max_subagents: int = 0,
+        on_subagent_request: Callable[[dict[str, Any]], Awaitable[bool]] | None = None,
     ) -> None:
         self._config = config
         self._root_dir = root_dir
@@ -449,9 +450,12 @@ class FxAcpRuntime:
         self._profile_digest = profile_digest
         self._resumed = resumed
         self._max_subagents = max_subagents
+        self._on_subagent_request = on_subagent_request
         self._pending: dict[int, asyncio.Future[Any]] = {}
         self._counter = 0
         self._calls: dict[str, dict[str, Any]] = {}
+        self._active_subagent_calls: set[str] = set()
+        self._permission_tasks: set[asyncio.Task[Any]] = set()
         self._closed = False
         self._cancelled = False
         self._on_event: EventHandler | None = None
@@ -490,6 +494,7 @@ class FxAcpRuntime:
         session_bundle: bytes | None = None,
         max_subagents: int = 0,
         bound_session_id: str | None = None,
+        on_subagent_request: Callable[[dict[str, Any]], Awaitable[bool]] | None = None,
     ) -> FxAcpRuntime:
         root_dir = tempfile.TemporaryDirectory(prefix="dotrix-fx-acp-")
         root_path = Path(root_dir.name)
@@ -599,6 +604,7 @@ class FxAcpRuntime:
             profile_digest=profile_digest,
             resumed=False,
             max_subagents=max_subagents,
+            on_subagent_request=on_subagent_request,
         )
         runtime_ref.append(instance)
         try:
@@ -767,6 +773,8 @@ class FxAcpRuntime:
                 self._calls[call_id] = update
                 tool_name = str(update.get("name") or "")
                 self._tools.append(tool_name)
+                if tool_name == "subagent":
+                    self._active_subagent_calls.add(call_id)
                 await self._emit(
                     RuntimeEvent(
                         type="tool_start",
@@ -775,16 +783,35 @@ class FxAcpRuntime:
                         correlation_id=self._correlation_id,
                     )
                 )
-            if update.get("status") in ("completed", "failed"):
+            if update.get("status") in ("completed", "failed", "cancelled"):
                 tool_name = str((self._calls.get(call_id) or {}).get("name") or update.get("name") or "")
-                await self._emit(
-                    RuntimeEvent(
-                        type="tool_end",
-                        session_id=self._acp_session_id,
-                        tool=tool_name,
-                        correlation_id=self._correlation_id,
+                if tool_name == "subagent":
+                    self._active_subagent_calls.discard(call_id)
+                if update.get("status") in ("completed", "failed"):
+                    await self._emit(
+                        RuntimeEvent(
+                            type="tool_end",
+                            session_id=self._acp_session_id,
+                            tool=tool_name,
+                            correlation_id=self._correlation_id,
+                        )
                     )
-                )
+
+    def _reply_permission(
+        self,
+        rpc_id: Any,
+        *,
+        allowed: bool,
+        allow_opt: dict[str, Any] | None,
+        reject_opt: dict[str, Any] | None,
+    ) -> None:
+        if allowed and allow_opt is not None:
+            outcome: dict[str, Any] = {"outcome": "selected", "optionId": allow_opt["optionId"]}
+        elif reject_opt is not None:
+            outcome = {"outcome": "selected", "optionId": reject_opt["optionId"]}
+        else:
+            outcome = {"outcome": "cancelled"}
+        self._send({"id": rpc_id, "result": {"outcome": outcome}})
 
     def _handle_permission_request(self, rpc_id: Any, params: dict[str, Any]) -> None:
         tool_call = params.get("toolCall") or {}
@@ -793,15 +820,43 @@ class FxAcpRuntime:
         options = params.get("options") or []
         allow_opt = next((o for o in options if o.get("kind") == "allow_once"), None)
         reject_opt = next((o for o in options if o.get("kind") == "reject_once"), None)
-        # Fail-closed: ONLY server-authorized Dotrix MCP tools (`mcp_dotrix_*`) and bounded `subagent` may proceed.
-        allow_tool = name.startswith("mcp_dotrix_") or (self._max_subagents > 0 and name == "subagent")
-        if allow_tool and allow_opt is not None:
-            outcome: dict[str, Any] = {"outcome": "selected", "optionId": allow_opt["optionId"]}
-        elif reject_opt is not None:
-            outcome = {"outcome": "selected", "optionId": reject_opt["optionId"]}
-        else:
-            outcome = {"outcome": "cancelled"}
-        self._send({"id": rpc_id, "result": {"outcome": outcome}})
+        if name == "subagent":
+            perm_session = params.get("sessionId")
+            nested = perm_session is not None and bool(self._acp_session_id) and str(perm_session) != self._acp_session_id
+            if self._max_subagents <= 0 or self._cancelled or nested:
+                self._reply_permission(rpc_id, allowed=False, allow_opt=allow_opt, reject_opt=reject_opt)
+                return
+            if self._on_subagent_request is not None:
+                gate = self._on_subagent_request
+
+                async def _decide() -> None:
+                    allowed = False
+                    try:
+                        allowed = bool(await gate(tool_call))
+                    except Exception:
+                        allowed = False
+                    if not self._closed:
+                        self._reply_permission(
+                            rpc_id,
+                            allowed=allowed and not self._cancelled,
+                            allow_opt=allow_opt,
+                            reject_opt=reject_opt,
+                        )
+
+                task = asyncio.create_task(_decide())
+                self._permission_tasks.add(task)
+                task.add_done_callback(self._permission_tasks.discard)
+                return
+            self._reply_permission(rpc_id, allowed=True, allow_opt=allow_opt, reject_opt=reject_opt)
+            return
+
+        # Fail-closed: ONLY server-authorized Dotrix MCP tools (`mcp_dotrix_*`) may proceed.
+        self._reply_permission(
+            rpc_id,
+            allowed=name.startswith("mcp_dotrix_"),
+            allow_opt=allow_opt,
+            reject_opt=reject_opt,
+        )
 
     def export_session_bundle(self) -> bytes:
         return _pack_session_bundle(self._fx_home)
@@ -895,6 +950,8 @@ class FxAcpRuntime:
         if self._cancelled:
             return
         self._cancelled = True
+        for task in list(self._permission_tasks):
+            task.cancel()
         if self._acp_session_id and self._proc.returncode is None:
             with contextlib.suppress(Exception):
                 self._send({"method": "session/cancel", "params": {"sessionId": self._acp_session_id}})
@@ -905,6 +962,10 @@ class FxAcpRuntime:
         self._closed = True
         with contextlib.suppress(Exception):
             await self.cancel()
+        for task in list(self._permission_tasks):
+            task.cancel()
+        if self._permission_tasks:
+            await asyncio.gather(*self._permission_tasks, return_exceptions=True)
         if self._proc.stdin is not None and not self._proc.stdin.is_closing():
             with contextlib.suppress(Exception):
                 self._proc.stdin.close()
@@ -919,6 +980,7 @@ class FxAcpRuntime:
                 except TimeoutError:
                     with contextlib.suppress(ProcessLookupError):
                         self._proc.kill()
+        self._active_subagent_calls.clear()
         self._reader_task.cancel()
         with contextlib.suppress(BaseException):
             await self._reader_task

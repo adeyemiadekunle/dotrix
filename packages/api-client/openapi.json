@@ -9387,6 +9387,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -9959,6 +9969,16 @@
           },
           "403": {
             "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -37251,8 +37271,20 @@
           "one_agent_acp": {
             "type": "boolean",
             "title": "One Agent Acp",
-            "description": "Whether new Project Chat sessions opt into the unified fx ACP single-agent flow.",
+            "description": "Whether new Project Chat sessions use the unified fx ACP single-agent flow.",
             "default": false
+          },
+          "one_agent_subagents": {
+            "type": "boolean",
+            "title": "One Agent Subagents",
+            "description": "Whether on-demand bounded subagents are enabled for unified fx ACP Project Chat.",
+            "default": false
+          },
+          "one_agent_max_subagents": {
+            "type": "integer",
+            "title": "One Agent Max Subagents",
+            "description": "Maximum concurrent active subagents per primary Project Chat session (0-5).",
+            "default": 0
           }
         },
         "type": "object",
