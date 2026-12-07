@@ -222,7 +222,7 @@ export function Home() {
             Completed
           </span>
           <span className="v">{doneWk.length}</span>
-          <span className="d up">this week</span>
+          <span className={doneWk.length ? "d up" : "d"}>this week</span>
         </button>
         <button className="stat" onClick={() => goTasks("overdue")}>
           <span className="k">
@@ -275,22 +275,9 @@ export function Home() {
                 <Empty
                   icon={tab === "overdue" ? "circle-check" : "list-checks"}
                   title={tab === "overdue" ? "Nothing overdue" : "No tasks here"}
-                  text={
-                    tab === "overdue"
-                      ? personal
-                        ? "Every task is on schedule."
-                        : "Every task assigned to you is on schedule."
-                      : "Add a task to get things moving."
-                  }
+                  text={tab === "overdue" ? (personal ? "Every task is on schedule." : "Every task assigned to you is on schedule.") : ""}
                   cls="sm"
-                >
-                  {tab !== "overdue" && (
-                    <button className="btn btn-secondary btn-sm" onClick={() => newTask()}>
-                      <Ic n="plus" s={13} />
-                      New task
-                    </button>
-                  )}
-                </Empty>
+                />
               )}
               {lists[tab].length > 7 && (
                 <button className="addrow" style={{ paddingLeft: 14, borderTop: "1px solid var(--divider)", borderBottom: 0 }} onClick={() => go("mytasks")}>
@@ -457,37 +444,43 @@ export function Home() {
                   ))}
                 </div>
               )}
-              {dls.map((g) => (
-                <div key={g.lab} style={{ marginBottom: 10 }}>
-                  <div className="row" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-2)", marginBottom: 4 }}>
-                    {g.lab}
-                    <span className="faint" style={{ fontWeight: 500 }}>
-                      {g.ts.length}
-                    </span>
-                  </div>
-                  {g.ts.length ? (
-                    <>
-                      {g.ts.slice(0, 4).map((t) => (
-                        <div key={t.id} className="row" style={{ height: 30, cursor: "pointer", gap: 8, fontSize: 13 }} onClick={() => openTask(t.id)}>
-                          <span className="pdot" style={css({ "--c": pColor(proj(t.project)) })} />
-                          <span className="trunc grow">{t.title}</span>
-                          <PrIcon p={t.priority} s={13} />
-                          <Av id={t.assignee} cls="sm" />
-                        </div>
-                      ))}
-                      {g.ts.length > 4 && (
-                        <div className="faint" style={{ fontSize: 11.5, paddingLeft: 16 }}>
-                          +{g.ts.length - 4} more
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="faint" style={{ fontSize: 12.5, padding: "4px 0 2px" }}>
-                      Nothing due
-                    </div>
-                  )}
+              {ms.length === 0 && dls.every((g) => g.ts.length === 0) ? (
+                <div className="faint" style={{ fontSize: 12.5, padding: "6px 0 8px" }}>
+                  Nothing due this week.
                 </div>
-              ))}
+              ) : (
+                dls.map((g) => (
+                  <div key={g.lab} style={{ marginBottom: 10 }}>
+                    <div className="row" style={{ fontSize: 11.5, fontWeight: 600, color: "var(--text-2)", marginBottom: 4 }}>
+                      {g.lab}
+                      <span className="faint" style={{ fontWeight: 500 }}>
+                        {g.ts.length}
+                      </span>
+                    </div>
+                    {g.ts.length ? (
+                      <>
+                        {g.ts.slice(0, 4).map((t) => (
+                          <div key={t.id} className="row" style={{ height: 30, cursor: "pointer", gap: 8, fontSize: 13 }} onClick={() => openTask(t.id)}>
+                            <span className="pdot" style={css({ "--c": pColor(proj(t.project)) })} />
+                            <span className="trunc grow">{t.title}</span>
+                            <PrIcon p={t.priority} s={13} />
+                            <Av id={t.assignee} cls="sm" />
+                          </div>
+                        ))}
+                        {g.ts.length > 4 && (
+                          <div className="faint" style={{ fontSize: 11.5, paddingLeft: 16 }}>
+                            +{g.ts.length - 4} more
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="faint" style={{ fontSize: 12.5, padding: "4px 0 2px" }}>
+                        Nothing due
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
             </div>
           </section>
 

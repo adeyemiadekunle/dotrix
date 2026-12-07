@@ -8,7 +8,7 @@ export function WorkspaceMemory({ workspaceId, projectId }: { workspaceId: strin
   const titleId = useId();
   return (
     <section className="panel" aria-labelledby={titleId}>
-      <div className="panel-h">
+      <div className="panel-h" style={open ? undefined : { borderBottom: 0 }}>
         <h2 id={titleId}>Workspace Memory</h2>
         <button type="button" className="btn btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Close" : "Manage"}

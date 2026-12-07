@@ -197,7 +197,7 @@ async def project_readiness(
             "A To do task and saved prerequisites are available. Starting Kai still requires live repository checks and the usual approvals.",
             "plan", Permission.INSTRUCT_CODING_AGENT)
     if not purpose:
-        action, title, detail = "purpose", "Clarify the project goal", "Save the problem and intended outcome before deciding scope."
+        action, title, detail = "purpose", "Clarify the project goal", "Add a short project purpose."
     elif needs_baseline and not has_repo:
         action, title, detail = "repository", "Connect the existing repository", "Keep planning or managing tasks while repository access is arranged."
     elif has_repo and not repository_ok:

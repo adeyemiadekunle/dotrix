@@ -37,6 +37,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Recheck the coding requester's project access and permissions before Kai executes or publishes, including recovery.
 
 ### Fixed
+- Shell, Home, and Project Overview polish: hid the multi-agent floating launcher under One-Agent ACP, deduplicated the sidebar Projects link and desktop header avatar, cleared neutral empty-week and deadline states on Home, hydrated Project Overview conversations via `useThreads()`, removed duplicated project names and raw `/dotrix/` path prefixes from Recent activity, cleaned up collapsed Workspace Memory borders, and surfaced the connected repo name in the Project header.
 - Recover interrupted private coding drafts without GitHub and report completed drafts back to their originating Nova conversation.
 - FX keeps approval notices actionable and hands provider rate limits back to Dotrix so a person can continue the run after the limit clears.
 - Preserve actual Nova replies when the provider returns no final text. Report usage by agent and tool without counting replayed tool calls twice.

@@ -24,6 +24,7 @@ import { Knowledge } from "./Knowledge";
 import { GitHubIssueImport } from "../views/GitHubIssueImport";
 import { ProjectReadiness } from "../views/ProjectReadiness";
 import { ProjectRepositoryDialog } from "../features/repositories";
+import { githubRepositoryName } from "../features/repositories/repositoryLink";
 
 const PTABS: [string, string, string][] = [
   ["overview", "Overview", "layout-dashboard"],
@@ -215,11 +216,13 @@ export function Project() {
               <ActionButton
                 className="btn btn-secondary btn-sm project-repo-button"
                 onClick={() => openRepository()}
-                data-tip={p.repo ? "Repo settings" : "Link repo"}
-                aria-label={p.repo ? "Repo settings" : "Link repo"}
+                data-tip={p.repo ? `Repo settings (${githubRepositoryName(p.repo) ?? p.repo})` : "Link repo"}
+                aria-label={p.repo ? `Repo settings (${githubRepositoryName(p.repo) ?? p.repo})` : "Link repo"}
               >
                 <Ic n="github" s={15} />
-                <span className="hide-m">{p.repo ? "Repo" : "Link repo"}</span>
+                <span className="hide-m trunc" style={{ maxWidth: 180 }}>
+                  {p.repo ? (githubRepositoryName(p.repo) ?? "Repo") : "Link repo"}
+                </span>
               </ActionButton>
             )}
             <ActionButton className="ibtn ibtn-sm" onClick={() => editProject(p.id)} data-tip="Project settings" aria-label="Project settings">

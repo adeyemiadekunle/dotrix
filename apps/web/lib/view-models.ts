@@ -208,9 +208,11 @@ export function toActivity(a: Schemas["ActivityItem"]): Activity {
     "issue.claimed": "started",
     "document.changed": "updated",
     "document.deleted": "deleted",
-    "run.started": "asked the agents about",
+    "run.started": "started a chat in",
     "approval.decided": a.decision === "rejected" ? "rejected a change to" : "approved a change to",
   };
+  const cleanPath = a.path ? a.path.replace(/^\/dotrix\//, "") : undefined;
+  const target = a.target && a.target !== a.project_name ? a.target : "";
   return {
     id: uid("a"),
     by: actor(a.actor_user_id, a.actor_agent),
@@ -218,14 +220,14 @@ export function toActivity(a: Schemas["ActivityItem"]): Activity {
     task: a.issue_key ?? null,
     project: a.project_id,
     at: ms(a.at),
-    extra: a.path ?? (a.kind.startsWith("run.") || a.kind.startsWith("approval.") ? (a.target ?? a.project_name) : ""),
+    extra: cleanPath ?? (a.kind.startsWith("run.") || a.kind.startsWith("approval.") ? target : ""),
   };
 }
 
 const SCHEDULE_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const EVENT_LABEL: Record<string, string> = {
-  "issue.created": "When an issue is created",
-  "issue.done": "When an issue is done",
+  "issue.created": "When a task is created",
+  "issue.done": "When a task is done",
   "document.changed": "When a document changes",
   "changes.approved": "When changes are approved",
   "code.pushed": "When code is pushed",
