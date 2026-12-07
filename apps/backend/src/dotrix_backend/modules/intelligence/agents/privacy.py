@@ -9,10 +9,14 @@ admins included — don't see each other's conversations; what an agent changed 
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
-from sqlalchemy import or_
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from dotrix_backend.core.errors import NotFound
+from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
 from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_backend.modules.workspace.workspaces.permissions import (
     Permission,
@@ -37,3 +41,21 @@ def run_openable_by(member: Membership) -> Any:
     if can_approve_others(member):
         clause = or_(clause, AgentRun.status == RunStatus.AWAITING_APPROVAL)
     return clause
+
+
+async def require_owned_thread(
+    session: AsyncSession, access: ProjectAccess, thread_id: uuid.UUID
+) -> None:
+    owned = await session.scalar(
+        select(AgentRun.id)
+        .where(
+            AgentRun.workspace_id == access.project.workspace_id,
+            AgentRun.project_id == access.project.id,
+            AgentRun.thread_id == thread_id,
+            AgentRun.parent_run_id.is_(None),
+            AgentRun.requested_by_id == access.member.user_id,
+        )
+        .limit(1)
+    )
+    if owned is None:
+        raise NotFound("Thread not found in this project")

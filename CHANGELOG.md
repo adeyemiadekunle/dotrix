@@ -10,6 +10,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Added
+- Swarm backend (`DOTRIX_SWARM_ENABLED`): `/swarm` coordinator turns, disjoint `owned_paths` author admission, read-only `@verifier`, public team board, sleep/wake `fx acp` workers, host stall detection, and owner-scoped Swarm API endpoints (Slice 1).
+- One-Agent `Default` and read-only `Plan` modes in Project Chat (#441).
+- One-Agent ACP Project Chat (`DOTRIX_ONE_AGENT_ACP`): unified single-agent `fx acp` conversations, private scratch and connected-repository workspaces (`Changes`, `Files`, `Terminal`, `Review`), bounded ACP subagents, and legacy specialist retirement controls (#434, #435, #437, #438, #439).
 - Workspace Memory in Project Overview: save or forget a private project correction, and see package-manager evidence tied to the connected repository’s current index.
 
 ### Changed

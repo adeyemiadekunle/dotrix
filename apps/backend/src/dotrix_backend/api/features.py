@@ -31,6 +31,10 @@ class Features(BaseModel):
         default=0,
         description="Maximum concurrent active subagents per primary Project Chat session (0-5).",
     )
+    swarm: bool = Field(
+        default=False,
+        description="Whether /swarm multi-worker coordination is enabled in Project Chat.",
+    )
 
 
 @router.get("")
@@ -43,4 +47,5 @@ async def get_features(settings: SettingsDep) -> Features:
         one_agent_acp=settings.one_agent_acp_enabled,
         one_agent_subagents=max_subagents > 0,
         one_agent_max_subagents=max_subagents,
+        swarm=settings.swarm_available,
     )

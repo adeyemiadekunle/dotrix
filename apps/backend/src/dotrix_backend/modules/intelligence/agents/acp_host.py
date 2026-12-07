@@ -49,6 +49,13 @@ from dotrix_execution import (
 )
 from dotrix_execution.providers.base import CodingSandbox
 
+from ..swarm import (
+    SwarmMember,
+    SwarmRuntimeCoordinator,
+    SwarmSession,
+    extract_swarm_goal,
+    is_swarm_trigger,
+)
 from .acp_subagents import (
     AcpSubagentCoordinator,
     SubagentRefused,
@@ -105,6 +112,11 @@ from .usage import TokenBudgetExceeded, TokenUsage
 ToolStateEmitter = Callable[..., Awaitable[None]]
 
 _ACP_RUNTIME_VERSION = "fx-acp-2"
+_SWARM_COORDINATOR_GUIDE = """## Swarm Coordinator Mode
+You are `@coordinator` leading a multi-worker Swarm on a shared public board (`swarm_messages`).
+- Split the task into independent, non-overlapping workers via `swarm_add`: give each `author` disjoint `owned_paths` so no two authors touch the same files, and include one read-only `verifier` (`role_kind='verifier'`) to read diffs (`repo_diff`) and run tests (`repo_exec`).
+- Every brief and follow-up goes to the public board (`swarm_add` / `swarm_post`); workers sleep at 0 tokens between `@mentions` and wake only when mentioned.
+- You never write code directly (`repo_patch`, `scratch_patch`, and project writes are disabled). Monitor progress with `swarm_wait` / `swarm_status`, let `@verifier` route failures back to `@<author>`, and call `swarm_finish` before giving the user your final summary."""
 _ONE_AGENT_GUIDE = """You are the Dotrix assistant in Project Chat.
 Answer questions concisely using the project tools, skill catalog (`read_skill`), connected-repository reads (`code_tree`, `code_read`, `code_search` when attached), repository coding tools (`repo_patch`, `repo_diff`, `repo_exec`, `repo_review` when a repository is connected), web tools when enabled, project updates (Knowledge/Board/Graph when permitted), and scratch workspace tools (`scratch_list`, `scratch_read`, `scratch_patch`, `scratch_diff`).
 Load a listed skill with `read_skill` when its procedure fits the task.
@@ -1689,12 +1701,15 @@ async def run_fx_acp_turn(
     usage: TokenUsage | None = None,
     coordinator: AcpSubagentCoordinator | None = None,
     subagent_runner: Callable[..., Awaitable[TurnResult]] | None = None,
+    swarm_worker_runner: Callable[..., Awaitable[Any]] | None = None,
     cancel_event: asyncio.Event | None = None,
-    on_coordinator: Callable[[AcpSubagentCoordinator | None], None] | None = None,
+    on_coordinator: Callable[[Any], None] | None = None,
 ) -> TurnResult:
     """Run or resume one Project Chat turn through Kai Runtime `fx acp` + authenticated MCP."""
     cancel_event = cancel_event or asyncio.Event()
     has_connected_repo = False
+    is_swarm_turn = False
+    swarm_goal = ""
     coding_location: str | None = None
     async with sessions() as session:
         run = await admit_runtime_run(session, workspace_id, run_id, token)
@@ -1712,6 +1727,26 @@ async def run_fx_acp_turn(
         user_message = run.message
         work_mode = run.work_mode
         coding_location = run.coding_location
+
+        swarm_enabled = bool(getattr(settings, "swarm_available", False))
+        active_swarm_id = (
+            await session.scalar(
+                select(SwarmSession.id)
+                .where(
+                    SwarmSession.workspace_id == workspace_id,
+                    SwarmSession.project_id == project_id,
+                    SwarmSession.thread_id == thread_id,
+                    SwarmSession.owner_user_id == owner_user_id,
+                    SwarmSession.status == "active",
+                )
+                .limit(1)
+            )
+            if swarm_enabled
+            else None
+        )
+        if swarm_enabled and (is_swarm_trigger(user_message) or active_swarm_id is not None):
+            is_swarm_turn = True
+            swarm_goal = extract_swarm_goal(user_message) if is_swarm_trigger(user_message) else user_message
 
         project = await ProjectRepository(session).get(workspace_id, project_id)
         assert project is not None
@@ -1849,7 +1884,7 @@ async def run_fx_acp_turn(
         code_tools=code_tools,
         web_tools=web_tools,
     )
-    project_writes = (
+    raw_project_writes = (
         fx_change_tools(
             sessions,
             secrets,
@@ -1867,7 +1902,7 @@ async def run_fx_acp_turn(
         else []
     )
     plan_only = work_mode is WorkMode.PLAN
-    scratch = tuple(
+    raw_scratch = tuple(
         tool
         for tool in _scratch_tools(
             sessions,
@@ -1883,7 +1918,7 @@ async def run_fx_acp_turn(
         )
         if not plan_only or not tool.writes
     )
-    repo_tools = (
+    raw_repo_tools = (
         tuple(
             tool
             for tool in _repo_workspace_tools(
@@ -1911,6 +1946,15 @@ async def run_fx_acp_turn(
         if has_connected_repo
         else ()
     )
+    if is_swarm_turn:
+        # Coordinator never writes code directly: strip all write/exec tools while passing full scoped sets to workers.
+        project_writes: list[RuntimeTool] = []
+        scratch = tuple(t for t in raw_scratch if not t.writes)
+        repo_tools = tuple(t for t in raw_repo_tools if t.name == "repo_diff")
+    else:
+        project_writes = raw_project_writes
+        scratch = raw_scratch
+        repo_tools = raw_repo_tools
     base_tools: tuple[RuntimeTool, ...] = (*project_reads, *project_writes, *repo_tools, *scratch)
     fx_bin = getattr(settings, "one_agent_fx_bin", "fx") or "fx"
     max_subagents = _effective_max_subagents(settings)
@@ -1990,8 +2034,48 @@ async def run_fx_acp_turn(
             tuple(t for t in combined if t.writes),
         )
 
+    swarm_coordinator: SwarmRuntimeCoordinator | None = None
+    swarm_snapshot = ""
+    if is_swarm_turn:
+        def build_swarm_worker_reads(member: SwarmMember) -> tuple[RuntimeTool, ...]:
+            worker_scope = replace(read_scope, session_id=f"swarm-{member.id}")
+            return tuple(
+                scoped_project_tools(
+                    sessions,
+                    scope=worker_scope,
+                    spec=spec,
+                    embedder=embedder,
+                    code_tools=code_tools,
+                    web_tools=web_tools,
+                )
+            )
+
+        swarm_coordinator = SwarmRuntimeCoordinator(
+            sessions,
+            secrets=secrets,
+            settings=settings,
+            workspace_id=workspace_id,
+            project_id=project_id,
+            thread_id=thread_id,
+            owner_user_id=owner_user_id,
+            run_id=run_id,
+            token=token,
+            selected_model=selected_model,
+            connection=connection,
+            base_instructions=instructions,
+            read_tools=tuple(project_reads),
+            repo_tools=tuple(raw_repo_tools),
+            scratch_tools=tuple(raw_scratch),
+            usage=usage,
+            cancel_event=cancel_event,
+            run_worker_fn=swarm_worker_runner,
+            worker_tools_factory=build_swarm_worker_reads,
+        )
+        await swarm_coordinator.ensure_session(swarm_goal)
+        swarm_snapshot = await swarm_coordinator.snapshot_text()
+
     active_coordinator: AcpSubagentCoordinator | None = coordinator
-    if active_coordinator is None and max_subagents > 0:
+    if not is_swarm_turn and active_coordinator is None and max_subagents > 0:
         active_coordinator = AcpSubagentCoordinator(
             sessions,
             settings=settings,
@@ -2015,9 +2099,14 @@ async def run_fx_acp_turn(
             child_tools_factory=build_child_tools,
         )
     if on_coordinator is not None:
-        on_coordinator(active_coordinator)
+        on_coordinator(swarm_coordinator if swarm_coordinator is not None else active_coordinator)
 
-    all_tools = (*base_tools, *(_subagent_tools(active_coordinator) if active_coordinator is not None else ()))
+    extra_coord_tools: tuple[RuntimeTool, ...] = ()
+    if swarm_coordinator is not None:
+        extra_coord_tools = swarm_coordinator.coordinator_tools()
+    elif active_coordinator is not None:
+        extra_coord_tools = _subagent_tools(active_coordinator)
+    all_tools = (*base_tools, *extra_coord_tools)
     config = AgentRuntimeConfig(
         name=PM_HANDLE,
         instructions=instructions,
@@ -2097,6 +2186,10 @@ async def run_fx_acp_turn(
             "Inspect the codebase, documents, and board, clarify open questions, and present a concise plan "
             "(goal, affected files, ordered steps, verification checks, and open questions) for review before switching out of Plan mode."
         )
+    if swarm_coordinator is not None:
+        context_sections.append(_SWARM_COORDINATOR_GUIDE)
+        if swarm_snapshot:
+            context_sections.append(swarm_snapshot)
     if pinned_code_context:
         context_sections.append(pinned_code_context)
     if context_pack:
@@ -2122,6 +2215,10 @@ async def run_fx_acp_turn(
                 await asyncio.sleep(0.25)
                 if turn_task.done():
                     return
+                if swarm_coordinator is not None:
+                    await swarm_coordinator.reconcile_controls()
+                    if cancel_event.is_set():
+                        raise asyncio.CancelledError
                 for key, text in await steering(sessions, workspace_id, run_id, token):
                     await authorize_acp()
                     try:
@@ -2158,10 +2255,17 @@ async def run_fx_acp_turn(
             encrypted_context=_encode_bundle(output.acp_session_id, output.session_bundle),
             update_context=True,
         )
+        if swarm_coordinator is not None:
+            await swarm_coordinator.await_workers()
+            if cancel_event.is_set():
+                raise asyncio.CancelledError
+            await swarm_coordinator.set_coordinator_idle()
         return output.turn
     except asyncio.CancelledError:
         cancel_event.set()
-        if active_coordinator is not None:
+        if swarm_coordinator is not None:
+            await swarm_coordinator.cancel_all(reason="Stopped by user")
+        elif active_coordinator is not None:
             await active_coordinator.cancel_all(reason="Stopped by user")
         async with sessions() as session:
             await cancel_run_workspace_commands(session, workspace_id, run_id)
@@ -2169,7 +2273,14 @@ async def run_fx_acp_turn(
             await session.commit()
         raise
     finally:
-        if active_coordinator is not None and cancel_event.is_set():
-            await active_coordinator.cancel_all(reason="Stopped by user")
+        if cancel_event.is_set():
+            if swarm_coordinator is not None:
+                await swarm_coordinator.cancel_all(reason="Stopped by user")
+            elif active_coordinator is not None:
+                await active_coordinator.cancel_all(reason="Stopped by user")
+        elif swarm_coordinator is not None:
+            await swarm_coordinator.set_coordinator_idle()
+        if swarm_coordinator is not None:
+            swarm_coordinator.unregister()
         cancel_event.set()
         await runtime.close()

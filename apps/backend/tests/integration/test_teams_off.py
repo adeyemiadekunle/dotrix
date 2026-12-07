@@ -49,6 +49,7 @@ async def test_features_say_whether_teams_are_available(db_client: AsyncClient) 
         "one_agent_acp": False,
         "one_agent_subagents": False,
         "one_agent_max_subagents": 0,
+        "swarm": False,
     }
     _settings(db_client).teams = False
     assert (await db_client.get("/v1/features")).json() == {
@@ -57,6 +58,7 @@ async def test_features_say_whether_teams_are_available(db_client: AsyncClient) 
         "one_agent_acp": False,
         "one_agent_subagents": False,
         "one_agent_max_subagents": 0,
+        "swarm": False,
     }
 
 
