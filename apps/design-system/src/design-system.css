@@ -197,19 +197,79 @@ body,
 }
 
 .ds-side-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
   transition:
     background 0.12s ease,
     color 0.12s ease;
+}
+
+.ds-side-count {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+}
+
+.ds-dir-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ds-dir-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease;
+}
+
+.ds-dir-card:hover {
+  border-color: var(--acc);
+  background: var(--surface-2);
+}
+
+.ds-dir-card b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ds-dir-card span {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (max-width: 960px) {
+  .ds-dir-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .ds-side-btn:hover {
@@ -617,6 +677,7 @@ body,
   }
   .ds-grid-2,
   .ds-grid-3,
+  .ds-dir-grid,
   .ds-metrics {
     grid-template-columns: minmax(0, 1fr);
   }
