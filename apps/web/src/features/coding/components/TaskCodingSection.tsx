@@ -2,6 +2,7 @@ import { useCodingRuns } from "@/lib/coding";
 import { closeDrawer } from "../../../core/actions";
 import { startCoding } from "../../../core/agents";
 import { allowed, canManageIssues } from "../../../core/can";
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { go } from "../../../core/nav";
 import { CODING_AGENT } from "../../../core/team";
@@ -20,6 +21,7 @@ function openInCoding(search: string) {
 }
 
 export function CodingSection({ t }: { t: Task }) {
+  const oneAgent = useOneAgentAcp();
   const scope = isLive() && live.ws ? { workspaceId: live.ws.id, projectId: t.project } : undefined;
   const runs = useCodingRuns(scope, isLive() ? t.key : null);
   const sessions = isLive()
@@ -75,7 +77,7 @@ export function CodingSection({ t }: { t: Task }) {
           {canStart && (
             <button className="btn btn-sm btn-ghost" onClick={start}>
               <Ic n="bot" s={13} />
-              Ask Nova to build
+              {oneAgent ? "Ask Agent to build" : "Ask Nova to build"}
             </button>
           )}
         </div>

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { APPROVAL_MODES, modelName, type ApprovalMode } from "@/lib/agent";
 import { useCodingSessions, type CodingRun, type CodingSession } from "@/lib/coding";
 import { approvalModes, defaultApproval } from "../core/can";
+import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
 import { ago } from "../core/utils";
@@ -46,6 +47,7 @@ const parseDemoPanes = (value: string | null): CodingPaneId[] =>
     .filter((v, i, all) => all.indexOf(v) === i);
 
 export function Coding() {
+  const oneAgent = useOneAgentAcp();
   const { search } = useRoute();
   const ws = isLive() ? live.ws?.id : undefined;
   const sessionId = search.get("session");
@@ -105,7 +107,10 @@ export function Coding() {
             />
           )
         ) : (
-          <Pending text="Past coding sessions. Open a project and ask Nova to start new work." back={["Open projects", () => go("projects")]} />
+          <Pending
+            text={oneAgent ? "Past coding sessions. Open a project to start new work." : "Past coding sessions. Open a project and ask Nova to start new work."}
+            back={["Open projects", () => go("projects")]}
+          />
         )}
       </section>
     </div>
@@ -402,7 +407,7 @@ function DemoSession({ id }: { id: string }) {
                       >
                         <div className="kt-actions">
                           {item.summary && (
-                            <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(item.summary ?? "")} aria-label="Copy Kai's reply" data-tip="Copy">
+                            <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(item.summary ?? "")} aria-label="Copy reply" data-tip="Copy">
                               <Ic n="copy" s={13} />
                             </ActionButton>
                           )}

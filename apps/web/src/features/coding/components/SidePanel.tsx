@@ -26,6 +26,7 @@ import { useReviewRunQueries } from "@/lib/team";
 import { Markdown } from "@/components/markdown";
 import { createTask, openTask } from "../../../core/actions";
 import { allowed } from "../../../core/can";
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { parseDiff } from "../../../core/kaiWork";
 import { go, useRoute } from "../../../core/nav";
@@ -393,7 +394,7 @@ export function CodingPanes({
   views,
   items,
   linkSearch,
-  emptyMessage = "Kai’s work will appear here once it starts in this chat.",
+  emptyMessage,
   onAdd,
   onSelect,
   onOpen,
@@ -417,6 +418,9 @@ export function CodingPanes({
   onAskFix?: (message: string) => void;
   fixLabel: string;
 }) {
+  const oneAgent = useOneAgentAcp();
+  const resolvedEmptyMessage =
+    emptyMessage ?? (oneAgent ? "Agent’s work will appear here once it starts in this chat." : "Kai’s work will appear here once it starts in this chat.");
   const [expanded, setExpanded] = useState(false);
   const panelId = useId().replace(/:/g, "");
   // Over the page on narrow screens: Escape closes the panes.
@@ -471,7 +475,7 @@ export function CodingPanes({
               >
                 {!cs ? (
                   <div className="side-panel-body">
-                    <p className="muted">{emptyMessage}</p>
+                    <p className="muted">{resolvedEmptyMessage}</p>
                   </div>
                 ) : view === "browser" ? (
                   <BrowserPane

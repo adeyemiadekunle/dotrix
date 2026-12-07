@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { errorMessage, type Schemas } from "@/lib/api";
 
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { PROJECT_STARTS, projectDiscussionHref, projectImplementationHref, projectStart, type ProjectStart } from "../../../core/projectSetup";
 import { installGitHub, type myModels } from "../../../data/account";
@@ -568,6 +569,7 @@ export function ReadyStep({
   busy: boolean;
   move: MoveFn;
 }) {
+  const oneAgent = useOneAgentAcp();
   return (
     <>
       <Head
@@ -594,11 +596,15 @@ export function ReadyStep({
       <div className="onb2-acts onb2-acts-wrap">
         {modelReady ? (
           <a className="btn btn-secondary onb2-btn" href={projectDiscussionHref(workspace!.slug, project!.key, discussionStart!)}>
-            {discussionStart === "idea" ? "Explore with Nova" : discussionStart === "new" ? "Plan with Nova" : "Discuss with Nova"}
+            {discussionStart === "idea"
+              ? `Explore with ${oneAgent ? "Agent" : "Nova"}`
+              : discussionStart === "new"
+                ? `Plan with ${oneAgent ? "Agent" : "Nova"}`
+                : `Discuss with ${oneAgent ? "Agent" : "Nova"}`}
           </a>
         ) : (
           <button className="btn btn-secondary onb2-btn" disabled={busy} onClick={() => move("model")}>
-            Set up Nova
+            {oneAgent ? "Set up Agent" : "Set up Nova"}
           </button>
         )}
         {project?.repo_url && intention === "existing" && (
