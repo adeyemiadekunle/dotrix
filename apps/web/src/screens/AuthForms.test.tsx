@@ -67,6 +67,7 @@ describe("LoginForm", () => {
     expect(el.querySelector('button[type="submit"]')?.textContent).toBe("Login");
     expect(el.textContent).toContain("Or continue with");
     expect(el.querySelector('a[href="/api/auth/github?next=%2Fonboarding"]')?.textContent?.trim()).toBe("Sign in with GitHub");
+    expect(Array.from(el.querySelectorAll("button")).some((btn) => btn.textContent?.includes("Sign in with Magic Link"))).toBe(true);
     expect(el.querySelector('a[href="/signup?next=%2Fonboarding"]')?.textContent).toBe("Sign up");
 
     const pw = el.querySelector<HTMLInputElement>('input[name="password"]')!;

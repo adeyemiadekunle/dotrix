@@ -14,6 +14,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "btn-primary",
+        contrast: "btn-contrast",
         destructive: "btn-danger",
         outline: "btn-secondary",
         secondary: "btn-secondary",
@@ -25,6 +26,7 @@ const buttonVariants = cva(
         xs: "btn-sm h-[22px]! px-1.5! [&_svg:not([class*='size-'])]:size-3",
         sm: "btn-sm [&_svg:not([class*='size-'])]:size-3.5",
         lg: "btn-lg",
+        xl: "btn-xl",
         icon: "aspect-square px-0!",
         "icon-xs": "btn-sm aspect-square h-[22px]! px-0! [&_svg:not([class*='size-'])]:size-3.5",
         "icon-sm": "btn-sm aspect-square px-0!",

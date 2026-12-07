@@ -222,8 +222,12 @@ class AuthService:
             await self.session.commit()  # the link is used up either way
             raise Conflict("An account with this email already exists; sign in instead")
         user = User(
-            email=signup.email, display_name=data.display_name, password_hash=None, email_verified_at=now,
-            terms_version=data.terms_version, terms_accepted_at=now,
+            email=signup.email,
+            display_name=data.display_name or self._default_display_name(signup.email),
+            password_hash=None,
+            email_verified_at=now,
+            terms_version=data.terms_version,
+            terms_accepted_at=now,
         )
         self.users.add(user)
         try:

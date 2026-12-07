@@ -51,11 +51,11 @@ export function VerifyEmail({ token }: { token: string }) {
           )}
           {resend.isError && <p className="text-destructive text-sm">{errorMessage(resend.error)}</p>}
           {signedIn && (
-            <Button variant="outline" className="w-full" disabled={resend.isPending} onClick={() => resend.mutate()}>
+            <Button variant="outline" size="xl" className="w-full" disabled={resend.isPending} onClick={() => resend.mutate()}>
               {resend.isPending ? "Sending…" : "Resend verification email"}
             </Button>
           )}
-          <Button asChild className="w-full">
+          <Button asChild variant="contrast" size="xl" className="w-full">
             <Link href={signedIn ? "/onboarding" : "/login"}>{signedIn ? "Back to setup" : "Sign in"}</Link>
           </Button>
         </div>
@@ -70,9 +70,16 @@ export function VerifyEmail({ token }: { token: string }) {
             <CircleCheckIcon className="size-4 shrink-0 text-emerald-600" />
             Thanks, your email address is confirmed.
           </p>
-          <Button asChild className="w-full" disabled={signedIn && profile.isLoading}>
-            <Link href={continueHref}>{continueLabel}</Link>
-          </Button>
+          {signedIn && profile.isLoading ? (
+            <Button variant="contrast" size="xl" className="w-full" disabled>
+              <LoaderCircleIcon className="animate-spin" />
+              Loading…
+            </Button>
+          ) : (
+            <Button asChild variant="contrast" size="xl" className="w-full">
+              <Link href={continueHref}>{continueLabel}</Link>
+            </Button>
+          )}
         </div>
       </AuthCard>
     );

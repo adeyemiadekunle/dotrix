@@ -1,5 +1,6 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Input as DesignInput } from "@dotrix/ui/components/input";
+import { PasswordInput } from "@dotrix/ui/components/password-input";
 import { SelectField } from "@dotrix/ui/components/select";
 import { SelectionInput } from "@dotrix/ui/components/selection-input";
 import { type ReactNode, useState } from "react";
@@ -244,9 +245,8 @@ export function Password() {
             <label className="label" htmlFor="pw-cur">
               Current password
             </label>
-            <DesignInput
+            <PasswordInput
               aria-label="Current password"
-              type="password"
               className={`input ${errs.cur ? "is-error" : ""}`}
               id="pw-cur"
               autoComplete="current-password"
@@ -260,9 +260,8 @@ export function Password() {
           <label className="label" htmlFor="pw-new">
             New password
           </label>
-          <DesignInput
+          <PasswordInput
             aria-label="New password"
-            type="password"
             className={`input ${errs.pw ? "is-error" : ""}`}
             id="pw-new"
             autoComplete="new-password"
@@ -276,9 +275,8 @@ export function Password() {
           <label className="label" htmlFor="pw-conf">
             Confirm new password
           </label>
-          <DesignInput
+          <PasswordInput
             aria-label="Confirm new password"
-            type="password"
             className={`input ${errs.conf ? "is-error" : ""}`}
             id="pw-conf"
             autoComplete="new-password"

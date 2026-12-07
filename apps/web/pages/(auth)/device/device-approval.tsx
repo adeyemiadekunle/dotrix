@@ -80,7 +80,7 @@ export function DeviceApproval({ initialCode }: { initialCode: string }) {
               Code <span className="text-foreground font-mono">{initialCode}</span>
             </div>
           )}
-          <Button asChild className="w-full">
+          <Button asChild variant="contrast" size="xl" className="w-full">
             <Link href={`/login?next=${encodeURIComponent("/device")}`}>Sign in to continue</Link>
           </Button>
         </div>

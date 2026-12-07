@@ -36,7 +36,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       </div>
       <main className="auth-c">{children}</main>
       <div className="auth-foot auth-legal">
-        By creating an account, you agree to our{" "}
+        By continuing, you agree to our{" "}
         <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
           Privacy Policy
         </a>{" "}

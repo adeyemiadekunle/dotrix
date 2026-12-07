@@ -59,7 +59,7 @@ class MagicLinkRequest(BaseModel):
 
 class EmailSignupFinish(TermsAcceptance):
     token: str = Field(max_length=256)
-    display_name: DisplayName
+    display_name: DisplayName | None = None
 
 
 class EmailSignupAddress(BaseModel):

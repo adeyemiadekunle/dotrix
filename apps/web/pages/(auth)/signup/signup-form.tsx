@@ -1,5 +1,6 @@
 import { Button } from "@dotrix/ui/components/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
+import { ConfirmDialog } from "@dotrix/ui/components/confirm-dialog";
+import { Divider } from "@dotrix/ui/components/divider";
 import { MailIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
 import { useState, type FormEvent } from "react";
@@ -89,42 +90,43 @@ export function SignupForm({ next, github = false, signupError }: { next?: strin
           minLength={10}
           maxLength={128}
         />
-        <Field label="Confirm Password" name="confirm_password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} />
-        <SubmitButton pending={pending} className="w-full auth-submit">
+        <Field
+          label="Confirm Password"
+          name="confirm_password"
+          type="password"
+          autoComplete="new-password"
+          placeholder="Re-enter your password"
+          required
+          minLength={10}
+          maxLength={128}
+        />
+        <SubmitButton pending={pending} variant="contrast" size="xl" className="w-full">
           Create Account
         </SubmitButton>
-        <div className="or">Or continue with</div>
+        <Divider label="Or continue with" />
         <div className="social">
           {github && <GitHubSignIn onClick={() => openTerms({ kind: "github" })} disabled={pending} />}
-          <Button type="button" variant="ghost" className="w-full auth-alt-link" asChild>
+          <Button type="button" variant="outline" size="xl" className="w-full" asChild>
             <Link href={`/login?link=1&next=${encodeURIComponent(destination)}`}>
-              <MailIcon /> Sign up with an email link instead
+              <MailIcon /> Sign up with Magic Link
             </Link>
           </Button>
         </div>
       </form>
-      <Dialog
+      <ConfirmDialog
         open={confirming !== null}
         onOpenChange={(open) => {
-          if (!open && !pending) setConfirming(null);
+          if (!open) setConfirming(null);
         }}
+        title="Accept Terms & Privacy"
+        description="Confirm before creating your account."
+        confirmLabel="Accept and continue"
+        confirmDisabled={!accepted}
+        pending={pending}
+        onConfirm={() => void confirmSignup()}
       >
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Accept Terms &amp; Privacy</DialogTitle>
-            <DialogDescription>Confirm before creating your account.</DialogDescription>
-          </DialogHeader>
-          <TermsAcceptance onChange={setAccepted} />
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirming(null)}>
-              Cancel
-            </Button>
-            <Button type="button" disabled={!accepted || pending} onClick={() => void confirmSignup()}>
-              Accept and continue
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        <TermsAcceptance onChange={setAccepted} />
+      </ConfirmDialog>
     </AuthCard>
   );
 }

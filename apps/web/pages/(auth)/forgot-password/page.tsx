@@ -26,7 +26,7 @@ export default function ForgotPasswordPage() {
   }
 
   const back = (
-    <Link href="/login" className="text-foreground underline underline-offset-4">
+    <Link href="/login" className="auth-switch-link">
       Back to sign in
     </Link>
   );
@@ -44,8 +44,8 @@ export default function ForgotPasswordPage() {
     <AuthCard title="Reset your password" description="We'll email you a link to choose a new one." footer={back}>
       <form onSubmit={onSubmit} className="grid gap-4">
         <FormError message={error} />
-        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@company.com" required />
-        <SubmitButton pending={pending} className="w-full">
+        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
+        <SubmitButton pending={pending} variant="contrast" size="xl" className="w-full">
           Send reset link
         </SubmitButton>
       </form>

@@ -1,5 +1,6 @@
 import { Button } from "@dotrix/ui/components/button";
-import { MailIcon } from "lucide-react";
+import { Divider } from "@dotrix/ui/components/divider";
+import { LockIcon, MailIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
 import { useState, type FormEvent } from "react";
 
@@ -67,13 +68,14 @@ export function LoginForm({
       >
         <Button
           variant="outline"
-          className="w-full auth-social-btn"
+          size="xl"
+          className="w-full"
           onClick={() => {
             setSentTo(null);
             setMode("password");
           }}
         >
-          Sign in with a password instead
+          <LockIcon /> Sign in with Password
         </Button>
       </AuthCard>
     );
@@ -110,16 +112,17 @@ export function LoginForm({
             }
           />
         )}
-        <SubmitButton pending={pending} className="w-full auth-submit">
-          {mode === "password" ? "Login" : "Email me a sign-in link"}
+        <SubmitButton pending={pending} variant="contrast" size="xl" className="w-full">
+          {mode === "password" ? "Login" : "Send Magic Link"}
         </SubmitButton>
-        <div className="or">Or continue with</div>
+        <Divider label="Or continue with" />
         <div className="social">
           {github && <GitHubSignIn next={next} />}
           <Button
             type="button"
-            variant="ghost"
-            className="w-full auth-alt-link"
+            variant="outline"
+            size="xl"
+            className="w-full"
             onClick={() => {
               setMode(mode === "password" ? "link" : "password");
               setError(null);
@@ -127,10 +130,12 @@ export function LoginForm({
           >
             {mode === "password" ? (
               <>
-                <MailIcon /> Email me a sign-in link instead
+                <MailIcon /> Sign in with Magic Link
               </>
             ) : (
-              "Sign in with a password instead"
+              <>
+                <LockIcon /> Sign in with Password
+              </>
             )}
           </Button>
         </div>

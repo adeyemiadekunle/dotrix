@@ -37426,17 +37426,23 @@
             "title": "Token"
           },
           "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Display Name"
           }
         },
         "type": "object",
         "required": [
           "terms_version",
-          "token",
-          "display_name"
+          "token"
         ],
         "title": "EmailSignupFinish"
       },
