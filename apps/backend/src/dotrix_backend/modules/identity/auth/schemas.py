@@ -26,7 +26,7 @@ class TermsAcceptance(BaseModel):
 class SignupRequest(TermsAcceptance):
     email: Email
     password: Password
-    display_name: DisplayName
+    display_name: DisplayName | None = None
 
 
 class LoginRequest(BaseModel):

@@ -6,26 +6,30 @@ import { useState, type FormEvent } from "react";
 import { AuthCard } from "@/components/auth-card";
 import { Field, FormError, SubmitButton } from "@/components/form";
 import { GitHubSignIn } from "@/components/github-sign-in";
-import { TERMS_VERSION, TermsAcceptance } from "@/components/terms-acceptance";
+import { TERMS_VERSION } from "@/components/terms-acceptance";
 import { authPost, errorMessage, safeNext } from "@/lib/api";
 
 export function SignupForm({ next, github = false, signupError }: { next?: string; github?: boolean; signupError?: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(signupError ?? null);
-  const [accepted, setAccepted] = useState(false);
   const destination = next ? safeNext(next) : "/onboarding";
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (!form.has("accept_terms")) return;
+    const email = form.get("email");
+    const password = String(form.get("password") ?? "");
+    const confirmPassword = String(form.get("confirm_password") ?? "");
+    if (password !== confirmPassword) {
+      setError("Passwords do not match");
+      return;
+    }
     setPending(true);
     setError(null);
     try {
       await authPost("signup", {
-        display_name: form.get("display_name"),
-        email: form.get("email"),
-        password: form.get("password"),
+        email,
+        password,
         terms_version: TERMS_VERSION,
       });
       window.location.assign(destination);
@@ -36,7 +40,7 @@ export function SignupForm({ next, github = false, signupError }: { next?: strin
   }
 
   async function withGitHub() {
-    if (!accepted || pending) return;
+    if (pending) return;
     setPending(true);
     setError(null);
     try {
@@ -52,40 +56,43 @@ export function SignupForm({ next, github = false, signupError }: { next?: strin
   const loginHref = next ? `/login?next=${encodeURIComponent(next)}` : "/login";
   return (
     <AuthCard
-      title="Create your account"
+      title="Create an account"
+      description="Enter your details below to get started"
       footer={
         <span>
           Already have an account?{" "}
-          <Link href={loginHref} className="text-foreground underline underline-offset-4">
-            Sign in
+          <Link href={loginHref} className="auth-switch-link">
+            Log in
           </Link>
         </span>
       }
     >
       <form onSubmit={onSubmit} className="grid gap-4">
         <FormError message={error} />
-        <TermsAcceptance onChange={setAccepted} />
-        {github && <GitHubSignIn onClick={() => void withGitHub()} disabled={!accepted || pending} />}
-        <Field label="Name" name="display_name" autoComplete="name" placeholder="Ada Lovelace" required maxLength={100} />
-        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@company.com" required />
+        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
         <Field
           label="Password"
           name="password"
           type="password"
           autoComplete="new-password"
+          placeholder="At least 10 characters"
           required
           minLength={10}
           maxLength={128}
-          hint="At least 10 characters."
         />
-        <SubmitButton pending={pending} className="w-full">
-          Create account
+        <Field label="Confirm Password" name="confirm_password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} />
+        <SubmitButton pending={pending} className="w-full auth-submit">
+          Create Account
         </SubmitButton>
-        <Button type="button" variant="ghost" className="w-full" asChild>
-          <Link href={`/login?link=1&next=${encodeURIComponent(next ? safeNext(next) : "/onboarding")}`}>
-            <MailIcon /> Sign up with an email link instead
-          </Link>
-        </Button>
+        <div className="or">Or continue with</div>
+        <div className="social">
+          {github && <GitHubSignIn onClick={() => void withGitHub()} disabled={pending} />}
+          <Button type="button" variant="ghost" className="w-full auth-alt-link" asChild>
+            <Link href={`/login?link=1&next=${encodeURIComponent(destination)}`}>
+              <MailIcon /> Sign up with an email link instead
+            </Link>
+          </Button>
+        </div>
       </form>
     </AuthCard>
   );

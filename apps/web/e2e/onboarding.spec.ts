@@ -16,11 +16,10 @@ test("new accounts save a first project, resume setup and connect a personal mod
   );
   await page.route("**/github", (route) => route.fulfill({ json: { configured: false, install_url: null, installations: [] } }));
   await page.goto("/signup");
-  await page.getByLabel("Name", { exact: true }).fill(person.name);
   await page.getByLabel("Email", { exact: true }).fill(person.email);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
-  await page.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.getByLabel("Confirm Password", { exact: true }).fill(person.password);
+  await page.getByRole("button", { name: "Create Account", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding/);
   await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toHaveCount(0);
@@ -34,7 +33,8 @@ test("new accounts save a first project, resume setup and connect a personal mod
   await page.getByLabel("Verification token or link", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Verify and continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Your name", { exact: true })).toHaveValue(person.name);
+  await expect(page.getByLabel("Your name", { exact: true })).toHaveValue(person.email.split("@")[0]!);
+  await page.getByLabel("Your name", { exact: true }).fill(person.name);
   await page.goto("/");
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
@@ -201,7 +201,7 @@ test("signed-out setup retains its saved workspace and project through sign-in",
   await visitor.getByRole("link", { name: "Sign in", exact: true }).click();
   await visitor.getByLabel("Email", { exact: true }).fill(person.email);
   await visitor.getByLabel("Password", { exact: true }).fill(person.password);
-  await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
+  await visitor.getByRole("button", { name: "Login", exact: true }).click();
   await expect(visitor.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   expect(visitor.url()).toBe(saved.href);
   await context.close();
@@ -231,11 +231,10 @@ test("new invitees join the intended project without creating a personal project
   await expect(member.getByRole("heading", { name: "Join Inviting team", exact: true })).toBeVisible();
   await member.getByRole("link", { name: "Create an account to join", exact: true }).click();
   const person = newUser("New teammate");
-  await member.getByLabel("Name", { exact: true }).fill(person.name);
   await member.getByLabel("Email", { exact: true }).fill(person.email);
   await member.getByLabel("Password", { exact: true }).fill(person.password);
-  await member.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
-  await member.getByRole("button", { name: "Create account", exact: true }).click();
+  await member.getByLabel("Confirm Password", { exact: true }).fill(person.password);
+  await member.getByRole("button", { name: "Create Account", exact: true }).click();
   await expect(member.getByRole("button", { name: "Accept and join", exact: true })).toBeVisible();
   await member.getByRole("button", { name: "Accept and join", exact: true }).click();
   await expect(member).toHaveURL(new URL(destination, page.url()).href);
