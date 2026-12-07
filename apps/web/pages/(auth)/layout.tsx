@@ -35,17 +35,16 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         </div>
       </div>
       <main className="auth-c">{children}</main>
-      <div className="auth-foot" style={{ padding: 18, fontSize: 12 }}>
-        <span className="faint">
-          © 2026 dotrix ·{" "}
-          <a href={TERMS_URL} target="_blank" rel="noreferrer">
-            Terms
-          </a>{" "}
-          ·{" "}
-          <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
-            Privacy
-          </a>
-        </span>
+      <div className="auth-foot auth-legal">
+        By creating an account, you agree to our{" "}
+        <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
+          Privacy Policy
+        </a>{" "}
+        and{" "}
+        <a href={TERMS_URL} target="_blank" rel="noreferrer">
+          Terms of Service
+        </a>
+        .
       </div>
     </div>
   );

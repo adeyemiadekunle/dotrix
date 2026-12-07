@@ -76,12 +76,16 @@ class AuthService:
 
     # -- sign-up and login -------------------------------------------------------
 
+    @staticmethod
+    def _default_display_name(email: str) -> str:
+        return email.split("@", 1)[0].strip()[:100] or "User"
+
     async def signup(self, data: SignupRequest) -> SignupResponse:
         if await self.users.get_by_email(data.email):
             raise Conflict("An account with this email already exists")
         user = User(
             email=data.email,
-            display_name=data.display_name,
+            display_name=data.display_name or self._default_display_name(data.email),
             password_hash=security.hash_password(data.password),
             terms_version=data.terms_version,
             terms_accepted_at=_now(),

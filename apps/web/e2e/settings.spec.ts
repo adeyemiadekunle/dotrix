@@ -51,7 +51,7 @@ test("where you're signed in: each browser is listed, and another one can be sig
   await second.goto(`/login?next=${encodeURIComponent(workspacePath)}`);
   await second.getByLabel("Email", { exact: true }).fill(user.email);
   await second.getByLabel("Password", { exact: true }).fill(user.password);
-  await second.getByRole("button", { name: "Sign in", exact: true }).click();
+  await second.getByRole("button", { name: "Login", exact: true }).click();
   await expect(second).toHaveURL(workspacePath);
 
   await settings(page, "sessions");

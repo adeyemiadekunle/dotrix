@@ -1,11 +1,16 @@
 import { Button } from "@dotrix/ui/components/button";
 import { Input } from "@dotrix/ui/components/input";
 import { Label } from "@dotrix/ui/components/label";
-import { CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { CircleAlertIcon, EyeIcon, EyeOffIcon, LoaderCircleIcon } from "lucide-react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 
 export function Field({ label, hint, action, ...input }: ComponentProps<typeof Input> & { label: string; hint?: ReactNode; action?: ReactNode }) {
   const id = useId();
+  const isPassword = input.type === "password";
+  const [shown, setShown] = useState(false);
+  const resolvedType = isPassword && shown ? "text" : input.type;
+  const control = <Input id={id} {...input} type={resolvedType} className={`input-lg ${input.className ?? ""}`} />;
+
   return (
     <div className="field">
       <div className="row">
@@ -15,7 +20,22 @@ export function Field({ label, hint, action, ...input }: ComponentProps<typeof I
         <span className="sp" />
         {action}
       </div>
-      <Input id={id} {...input} className={`input-lg ${input.className ?? ""}`} />
+      {isPassword ? (
+        <div className="field-pw">
+          {control}
+          <button
+            type="button"
+            className="field-pw-toggle"
+            aria-label={shown ? "Hide password" : "Show password"}
+            aria-pressed={shown}
+            onClick={() => setShown((prev) => !prev)}
+          >
+            {shown ? <EyeOffIcon size={16} aria-hidden="true" /> : <EyeIcon size={16} aria-hidden="true" />}
+          </button>
+        </div>
+      ) : (
+        control
+      )}
       {hint && <span className="hint">{hint}</span>}
     </div>
   );

@@ -51,9 +51,9 @@ export function LoginForm({
   const signupHref = next ? `/signup?next=${encodeURIComponent(next)}` : "/signup";
   const footer = (
     <span>
-      New to dotrix?{" "}
-      <Link href={signupHref} className="text-foreground underline underline-offset-4">
-        Create an account
+      Don’t have an account?{" "}
+      <Link href={signupHref} className="auth-switch-link">
+        Sign up
       </Link>
     </span>
   );
@@ -67,7 +67,7 @@ export function LoginForm({
       >
         <Button
           variant="outline"
-          className="w-full"
+          className="w-full auth-social-btn"
           onClick={() => {
             setSentTo(null);
             setMode("password");
@@ -83,20 +83,19 @@ export function LoginForm({
   const forDevice = next?.split("?")[0] === "/device";
   return (
     <AuthCard
-      title={forDevice ? "Sign in to approve a device" : mode === "link" ? "Sign in or sign up by email" : "Welcome back"}
+      title={forDevice ? "Sign in to approve a device" : mode === "link" ? "Sign in or sign up by email" : "Welcome back!"}
       description={
         forDevice
           ? "Sign in to your dotrix account; you'll approve the device next."
           : mode === "link"
             ? "We'll email you a one-time sign-in link."
-            : "Sign in to your dotrix account."
+            : "Enter your email below to login to your account"
       }
       footer={footer}
     >
       <form onSubmit={onSubmit} className="grid gap-4">
         <FormError message={error} />
-        {github && <GitHubSignIn next={next} />}
-        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@company.com" required />
+        <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
         {mode === "password" && (
           <Field
             label="Password"
@@ -105,32 +104,36 @@ export function LoginForm({
             autoComplete="current-password"
             required
             action={
-              <Link href="/forgot-password" className="text-muted-foreground text-sm underline-offset-4 hover:underline">
-                Forgot password?
+              <Link href="/forgot-password" className="auth-forgot">
+                Forgot your password?
               </Link>
             }
           />
         )}
-        <SubmitButton pending={pending} className="w-full">
-          {mode === "password" ? "Sign in" : "Email me a sign-in link"}
+        <SubmitButton pending={pending} className="w-full auth-submit">
+          {mode === "password" ? "Login" : "Email me a sign-in link"}
         </SubmitButton>
-        <Button
-          type="button"
-          variant="ghost"
-          className="w-full"
-          onClick={() => {
-            setMode(mode === "password" ? "link" : "password");
-            setError(null);
-          }}
-        >
-          {mode === "password" ? (
-            <>
-              <MailIcon /> Email me a sign-in link instead
-            </>
-          ) : (
-            "Sign in with a password instead"
-          )}
-        </Button>
+        <div className="or">Or continue with</div>
+        <div className="social">
+          {github && <GitHubSignIn next={next} />}
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-full auth-alt-link"
+            onClick={() => {
+              setMode(mode === "password" ? "link" : "password");
+              setError(null);
+            }}
+          >
+            {mode === "password" ? (
+              <>
+                <MailIcon /> Email me a sign-in link instead
+              </>
+            ) : (
+              "Sign in with a password instead"
+            )}
+          </Button>
+        </div>
       </form>
     </AuthCard>
   );

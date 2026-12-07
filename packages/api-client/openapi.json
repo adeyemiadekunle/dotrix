@@ -45857,9 +45857,16 @@
             "title": "Password"
           },
           "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Display Name"
           }
         },
@@ -45867,8 +45874,7 @@
         "required": [
           "terms_version",
           "email",
-          "password",
-          "display_name"
+          "password"
         ],
         "title": "SignupRequest"
       },

@@ -60,6 +60,19 @@ async def test_signup_validates_input(db_client: AsyncClient) -> None:
     assert fields == {"email", "password", "display_name", "terms_version"}
 
 
+async def test_signup_without_display_name_derives_default(db_client: AsyncClient) -> None:
+    res = await db_client.post(
+        "/v1/auth/signup",
+        json={"email": "bola@example.com", "password": "correct horse battery", "terms_version": TermsVersion.CURRENT},
+    )
+    assert res.status_code == 201
+    data = res.json()
+    assert data["user"]["display_name"] == "bola"
+    headers = {"Authorization": f"Bearer {data['tokens']['access_token']}"}
+    workspaces = (await db_client.get("/v1/workspaces", headers=headers)).json()
+    assert [(w["kind"], w["role"]) for w in workspaces] == [("personal", "owner")]
+
+
 # -- login and tokens ---------------------------------------------------------------
 
 

@@ -12915,7 +12915,7 @@ export interface components {
             /** Password */
             password: string;
             /** Display Name */
-            display_name: string;
+            display_name?: string | null;
         };
         /** SignupResponse */
         SignupResponse: {
