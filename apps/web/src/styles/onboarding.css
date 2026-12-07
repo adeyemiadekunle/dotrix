@@ -20,22 +20,22 @@
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  min-height: 100vh;
+  min-height: 100%;
 }
 .onb2-main {
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 40px;
-  padding: 88px 24px 40px;
+  gap: clamp(20px, 3.5vh, 36px);
+  padding: clamp(56px, 7vh, 80px) 24px clamp(20px, 3vh, 36px);
 }
 .onb2-col {
   width: 100%;
   max-width: 440px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: clamp(16px, 2.2vh, 22px);
 }
 /* A standalone screen (sign in, loading, an error, a team workspace): centred like a card. */
 .onb2-col.center {
@@ -279,7 +279,8 @@ textarea.onb2-input {
 .onb2-art {
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
+  max-height: 100%;
   overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--bg-side);
@@ -386,7 +387,7 @@ textarea.onb2-input {
     display: none;
   }
   .onb2-main {
-    padding: 80px 16px 32px;
+    padding: clamp(56px, 6vh, 72px) 16px 24px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
