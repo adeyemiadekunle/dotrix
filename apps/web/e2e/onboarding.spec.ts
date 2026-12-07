@@ -20,6 +20,9 @@ test("new accounts save a first project, resume setup and connect a personal mod
   await page.getByLabel("Password", { exact: true }).fill(person.password);
   await page.getByLabel("Confirm Password", { exact: true }).fill(person.password);
   await page.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = page.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding/);
   await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toHaveCount(0);
@@ -235,6 +238,9 @@ test("new invitees join the intended project without creating a personal project
   await member.getByLabel("Password", { exact: true }).fill(person.password);
   await member.getByLabel("Confirm Password", { exact: true }).fill(person.password);
   await member.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = member.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(member.getByRole("button", { name: "Accept and join", exact: true })).toBeVisible();
   await member.getByRole("button", { name: "Accept and join", exact: true }).click();
   await expect(member).toHaveURL(new URL(destination, page.url()).href);
