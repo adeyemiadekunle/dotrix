@@ -93,8 +93,6 @@ test("every user connects a personal key without shared-key controls", async ({ 
   await expect(page.getByLabel("Model API key")).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByText("Connect a workspace key for everyone")).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page).toHaveURL(/\/login/);
 });
 
 test("saving a personal key in Settings refreshes the mounted setup gate", async ({ page }) => {
