@@ -53,7 +53,7 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
     >
       <div className="grid gap-4">
         <FormError message={error ? `${error.replace(/\.$/, "")}. Ask for a new link from the sign-in page.` : null} />
-        <Button className="w-full auth-submit" disabled={pending} onClick={() => void signIn()}>
+        <Button variant="contrast" size="xl" className="w-full" disabled={pending} onClick={() => void signIn()}>
           {pending && <LoaderCircleIcon className="animate-spin" />}
           Sign in
         </Button>

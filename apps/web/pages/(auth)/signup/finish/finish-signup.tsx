@@ -72,7 +72,7 @@ export function FinishSignup({ token, next }: { token: string; next?: string | n
         <form onSubmit={onSubmit} className="grid gap-4">
           <FormError message={error} />
           <TermsAcceptance />
-          <SubmitButton pending={pending} className="w-full auth-submit">
+          <SubmitButton pending={pending} variant="contrast" size="xl" className="w-full">
             Create Account
           </SubmitButton>
         </form>

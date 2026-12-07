@@ -12,13 +12,13 @@ export function GitHubSignIn({ next, onClick, disabled }: GitHubAuthProps) {
   );
   if (onClick) {
     return (
-      <Button variant="outline" className="w-full auth-social-btn" type="button" disabled={disabled} onClick={onClick}>
+      <Button variant="outline" size="xl" className="w-full" type="button" disabled={disabled} onClick={onClick}>
         {label}
       </Button>
     );
   }
   return (
-    <Button variant="outline" className="w-full auth-social-btn" asChild>
+    <Button variant="outline" size="xl" className="w-full" asChild>
       <a href={href}>{label}</a>
     </Button>
   );

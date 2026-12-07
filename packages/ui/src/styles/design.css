@@ -3843,7 +3843,9 @@ table.tbl {
   display: flex;
   align-items: center;
 }
+.field-pw .input,
 .field-pw .input-lg {
+  width: 100%;
   padding-right: 42px;
 }
 .field-pw-toggle {
@@ -3873,26 +3875,49 @@ table.tbl {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.auth-submit {
-  height: 44px;
-  border-radius: var(--r);
+.btn-contrast {
   background: var(--text);
   color: var(--bg);
-  font-size: 15px;
-  font-weight: 500;
+  border-color: transparent;
 }
-.auth-submit:hover:not(:disabled) {
+.btn-contrast:hover:not(:disabled) {
   opacity: 0.92;
   background: var(--text);
   color: var(--bg);
 }
-.dark .auth-submit {
+.btn-contrast:disabled {
+  opacity: 0.45;
+  background: var(--text);
+  color: var(--bg);
+}
+.dark .btn-contrast {
   background: #ffffff;
   color: #09090b;
 }
-.dark .auth-submit:hover:not(:disabled) {
+.dark .btn-contrast:hover:not(:disabled) {
   background: #f4f4f5;
   color: #09090b;
+}
+.dark .btn-contrast:disabled {
+  opacity: 0.42;
+  background: #ffffff;
+  color: #09090b;
+}
+.btn-xl {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r);
+  font-size: 15px;
+  font-weight: 500;
+  gap: 10px;
+}
+.btn-xl.btn-secondary {
+  border-color: var(--border-strong);
+  background: transparent;
+}
+.btn-xl svg {
+  width: 17px;
+  height: 17px;
 }
 .or {
   display: flex;
@@ -3912,25 +3937,6 @@ table.tbl {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-.auth-social-btn {
-  height: 44px;
-  border-radius: var(--r);
-  border-color: var(--border-strong);
-  background: transparent;
-  font-size: 15px;
-  font-weight: 500;
-  justify-content: center;
-  gap: 10px;
-}
-.auth-social-btn svg {
-  width: 17px;
-  height: 17px;
-}
-.auth-alt-link {
-  height: 34px;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
 }
 .auth-switch {
   text-align: center;
@@ -3968,24 +3974,14 @@ table.tbl {
 .dark .scrim[data-slot='dialog-overlay'] {
   background: rgba(0, 0, 0, 0.68);
 }
-.modal.auth-terms-dialog {
+.modal[data-slot='dialog-content'] {
   background: var(--surface);
   border: 1px solid var(--border-strong);
   z-index: 62;
 }
-.dark .modal.auth-terms-dialog {
+.dark .modal[data-slot='dialog-content'] {
   background: #161618;
   border-color: #2f2f35;
-}
-.auth-terms-accept:disabled {
-  opacity: 0.48;
-  background: var(--text);
-  color: var(--bg);
-}
-.dark .auth-terms-accept:disabled {
-  opacity: 0.45;
-  background: #ffffff;
-  color: #09090b;
 }
 .auth-foot a {
   color: var(--text-2);

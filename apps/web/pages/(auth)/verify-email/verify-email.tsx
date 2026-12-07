@@ -51,11 +51,11 @@ export function VerifyEmail({ token }: { token: string }) {
           )}
           {resend.isError && <p className="text-destructive text-sm">{errorMessage(resend.error)}</p>}
           {signedIn && (
-            <Button variant="outline" className="w-full auth-social-btn" disabled={resend.isPending} onClick={() => resend.mutate()}>
+            <Button variant="outline" size="xl" className="w-full" disabled={resend.isPending} onClick={() => resend.mutate()}>
               {resend.isPending ? "Sending…" : "Resend verification email"}
             </Button>
           )}
-          <Button asChild className="w-full auth-submit">
+          <Button asChild variant="contrast" size="xl" className="w-full">
             <Link href={signedIn ? "/onboarding" : "/login"}>{signedIn ? "Back to setup" : "Sign in"}</Link>
           </Button>
         </div>
@@ -71,12 +71,12 @@ export function VerifyEmail({ token }: { token: string }) {
             Thanks, your email address is confirmed.
           </p>
           {signedIn && profile.isLoading ? (
-            <Button className="w-full auth-submit" disabled>
+            <Button variant="contrast" size="xl" className="w-full" disabled>
               <LoaderCircleIcon className="animate-spin" />
               Loading…
             </Button>
           ) : (
-            <Button asChild className="w-full auth-submit">
+            <Button asChild variant="contrast" size="xl" className="w-full">
               <Link href={continueHref}>{continueLabel}</Link>
             </Button>
           )}

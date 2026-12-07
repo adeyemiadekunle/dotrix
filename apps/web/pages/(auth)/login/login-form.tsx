@@ -1,4 +1,5 @@
 import { Button } from "@dotrix/ui/components/button";
+import { Divider } from "@dotrix/ui/components/divider";
 import { LockIcon, MailIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
 import { useState, type FormEvent } from "react";
@@ -67,7 +68,8 @@ export function LoginForm({
       >
         <Button
           variant="outline"
-          className="w-full auth-social-btn"
+          size="xl"
+          className="w-full"
           onClick={() => {
             setSentTo(null);
             setMode("password");
@@ -110,16 +112,17 @@ export function LoginForm({
             }
           />
         )}
-        <SubmitButton pending={pending} className="w-full auth-submit">
+        <SubmitButton pending={pending} variant="contrast" size="xl" className="w-full">
           {mode === "password" ? "Login" : "Send Magic Link"}
         </SubmitButton>
-        <div className="or">Or continue with</div>
+        <Divider label="Or continue with" />
         <div className="social">
           {github && <GitHubSignIn next={next} />}
           <Button
             type="button"
             variant="outline"
-            className="w-full auth-social-btn"
+            size="xl"
+            className="w-full"
             onClick={() => {
               setMode(mode === "password" ? "link" : "password");
               setError(null);

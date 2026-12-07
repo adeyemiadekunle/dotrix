@@ -53,7 +53,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   if (done) {
     return (
       <AuthCard title="Password changed" description="You've been signed out on every device. Sign in with your new password.">
-        <Button asChild className="w-full auth-submit">
+        <Button asChild variant="contrast" size="xl" className="w-full">
           <Link href="/login">Sign in</Link>
         </Button>
       </AuthCard>
@@ -74,7 +74,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           hint="At least 10 characters."
         />
         <Field label="Confirm password" name="confirm" type="password" autoComplete="new-password" required />
-        <SubmitButton pending={pending} className="w-full auth-submit">
+        <SubmitButton pending={pending} variant="contrast" size="xl" className="w-full">
           Change password
         </SubmitButton>
       </form>

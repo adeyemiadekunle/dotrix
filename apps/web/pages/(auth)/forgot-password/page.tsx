@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
       <form onSubmit={onSubmit} className="grid gap-4">
         <FormError message={error} />
         <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" required />
-        <SubmitButton pending={pending} className="w-full auth-submit">
+        <SubmitButton pending={pending} variant="contrast" size="xl" className="w-full">
           Send reset link
         </SubmitButton>
       </form>
