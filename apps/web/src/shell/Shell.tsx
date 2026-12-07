@@ -14,7 +14,7 @@ import { D, S, pColor, projByKey, render, useStudio } from "../data/store";
 import { isDemo } from "../data/live";
 import { useMembers, useNotifs, useProjects } from "../data/lists";
 import { useAllTasks } from "../data/tasks";
-import { isMine, tasksLabel } from "../core/features";
+import { isMine, tasksLabel, useOneAgentAcp } from "../core/features";
 import { Av } from "../ui/helpers";
 import { PopLayer } from "../overlays/PopLayer";
 import { Toasts } from "../ui/toast";
@@ -139,6 +139,7 @@ export function Shell({ children }: { children: ReactNode }) {
     navWasOpen.current = u.mnav;
   }, [u.mnav]);
   const phone = isPhone();
+  const oneAgent = useOneAgentAcp();
   return (
     <>
       <a className="skip" href="#main-content">
@@ -149,7 +150,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <SideTip />
         {u.mnav && <div className="side-scrim" onClick={() => ((S.ui.mnav = false), render())} />}
         <main className="main" id="main">
-          <Topbar openNavigation={openNavigation} inlineAgents={phone && !inSessionArea()} />
+          <Topbar openNavigation={openNavigation} inlineAgents={phone && !inSessionArea() && !oneAgent} />
           <UpdateBar />
           {isOffline && (
             <div className="offline-bar" role="alert">
@@ -170,18 +171,18 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             </div>
           )}
-          <Notices suppressed={agentsShown()} />
+          <Notices suppressed={!oneAgent && agentsShown()} />
           <div className="content" id="main-content" tabIndex={-1}>
             {children}
           </div>
         </main>
-        {agentsShown() && (
+        {!oneAgent && agentsShown() && (
           <>
             <div className="agents-scrim" onClick={() => ((S.ui.agentsSheet = false), rerender())} />
             <AgentsPanel />
           </>
         )}
-        {!inSessionArea() && !phone && <AgentsLauncher />}
+        {!oneAgent && !inSessionArea() && !phone && <AgentsLauncher />}
         <BottomNav openNavigation={openNavigation} />
       </div>
       <PopLayer />
@@ -312,12 +313,30 @@ function Sidebar() {
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
-        <SItem route="projects" label="Projects" icon="folder-kanban" />
+        {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
         <SItem route="activity" label="Activity" icon="activity" />
         <SItem route="skills" label="Skills" icon="scroll-text" />
         <div className="sgroup" id="side-projects">
           <div className="sgroup-h">
-            <span>Projects</span>
+            <button
+              type="button"
+              className="link"
+              style={{
+                color: route === "projects" ? "var(--text)" : "inherit",
+                fontWeight: "inherit",
+                fontSize: "inherit",
+                textDecoration: "none",
+              }}
+              onClick={() => {
+                go("projects");
+                if (narrow() && S.ui.mnav) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Projects
+            </button>
             <span className="sp" />
             {allowed("projects:manage") && (
               <button className="ibtn ibtn-xs" onClick={newProject} data-tip="New project  P" aria-label="New project">
@@ -522,9 +541,6 @@ function Topbar({ openNavigation, inlineAgents }: { openNavigation: (e: MouseEve
         <Ic n="plus" s={14} />
         <span className="hide-m">New</span>
         <Ic n="chevron-down" s={12} cls="hide-m" />
-      </button>
-      <button className="ibtn hide-m" onClick={(e) => openPop(e.currentTarget, "user")} aria-label="Account menu" style={{ width: "auto", padding: "0 2px" }}>
-        <Av id={D().me} cls="md" tip={false} />
       </button>
     </header>
   );

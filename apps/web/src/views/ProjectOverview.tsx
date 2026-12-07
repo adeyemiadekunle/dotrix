@@ -2,7 +2,7 @@
 // "Ask in Chat" for a summary, and the agents' latest conversations about the project.
 
 import { allowed } from "../core/can";
-import { personal } from "../core/features";
+import { personal, useOneAgentAcp } from "../core/features";
 import { openPop } from "../core/actions";
 import { STATUSES } from "../core/constants";
 import { Ic } from "../core/icons";
@@ -10,7 +10,7 @@ import { editProject, share } from "../core/more";
 import { go } from "../core/nav";
 import { TODAY, ago, dayBucket, diffD, fmtDate, parse } from "../core/utils";
 import { D, isOver, mem, pColor, progressOf, task } from "../data/store";
-import { useProjectActivity } from "../data/lists";
+import { useProjectActivity, useThreads } from "../data/lists";
 import { useProjectTasks } from "../data/tasks";
 import { isLive, live, liveCommentsOf } from "../data/live";
 import type { Activity, Project } from "../data/types";
@@ -28,9 +28,11 @@ function goFilteredList(p: Project, st: string) {
 }
 
 export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?: () => void }) {
+  const oneAgent = useOneAgentAcp();
   const scope = live.ws && isLive() ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const { tasks: ts } = useProjectTasks(p.id);
   const { items: projectActs } = useProjectActivity(p.id);
+  const { items: allThreads } = useThreads();
   const pr = progressOf(p.id);
   const cnt = STATUSES.map((s) => ({ s, n: ts.filter((t) => t.status === s.id).length }));
   const over = ts.filter(isOver);
@@ -40,9 +42,8 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
   ).slice(0, 6);
   const acts = projectActs.slice(0, 6);
   const daysLeft = p.due ? diffD(parse(p.due)!, TODAY) : null;
-  const threads = D()
-    .threads.filter((t) => t.project === p.id)
-    .slice(0, 3);
+  const threads = allThreads.filter((t) => t.project === p.id).slice(0, 3);
+  const hasDesc = Boolean(p.desc?.trim() && p.desc.trim() !== "No description yet.");
   return (
     <div className="page" style={{ maxWidth: 1160, paddingTop: 22 }}>
       <ProjectReadiness workspaceId={scope?.workspaceId} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} overview />
@@ -58,14 +59,16 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
                     Link repo
                   </button>
                 )}
-                <button className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>
-                  <Ic n="pencil" s={13} />
-                  Edit
-                </button>
+                {hasDesc && (
+                  <button className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>
+                    <Ic n="pencil" s={13} />
+                    Edit
+                  </button>
+                )}
               </div>
             </div>
             <div className="panel-b" style={{ fontSize: 14, lineHeight: 1.6, color: "var(--text)" }}>
-              {p.desc?.trim() && p.desc.trim() !== "No description yet." ? (
+              {hasDesc ? (
                 p.desc
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
@@ -137,11 +140,7 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
                 </button>
               </div>
             </div>
-            {soon.length ? (
-              soon.map((t) => <MiniRow key={t.id} t={t} noProj />)
-            ) : (
-              <Empty icon="circle-check" title="Nothing scheduled" text="Tasks with due dates will show up here." cls="sm" />
-            )}
+            {soon.length ? soon.map((t) => <MiniRow key={t.id} t={t} noProj />) : <Empty icon="circle-check" title="Nothing scheduled" text="" cls="sm" />}
           </section>
         </div>
         <div className="stack">
@@ -208,11 +207,11 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
           </section>
           <section className="panel">
             <div className="panel-h">
-              <h2>Ask the agents</h2>
+              <h2>{oneAgent ? "Chat" : "Ask the agents"}</h2>
               <div className="acts">
                 <button className="btn btn-sm btn-secondary" onClick={() => go("project", { id: p.key })}>
                   <Ic n="messages-square" s={13} />
-                  Ask in Chat
+                  Open Chat
                 </button>
               </div>
             </div>

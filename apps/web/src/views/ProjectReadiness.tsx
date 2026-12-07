@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
+import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { projectDiscussionHref, projectImplementationHref, projectStart } from "../core/projectSetup";
 
@@ -58,6 +59,11 @@ export function ProjectReadiness({
   compact?: boolean;
   overview?: boolean;
 }) {
+  const oneAgent = useOneAgentAcp();
+  const actionLabels: Record<Action, string> = {
+    ...labels,
+    discuss: oneAgent ? "Discuss with Agent" : "Discuss with Nova",
+  };
   const readiness = useQuery({
     queryKey: ["project-readiness", workspaceId, projectId],
     enabled: !!workspaceId,
@@ -111,7 +117,7 @@ export function ProjectReadiness({
         {showAction && (
           <div className="readiness-row-act">
             <a className="btn btn-secondary btn-sm" href={check.key === "baseline" ? `${root}/knowledge?view=coverage` : links[check.action]}>
-              {check.key === "baseline" ? "Open repository coverage" : labels[check.action]}
+              {check.key === "baseline" ? "Open repository coverage" : actionLabels[check.action]}
             </a>
           </div>
         )}
@@ -137,7 +143,7 @@ export function ProjectReadiness({
           <div className="acts">
             <button className="btn btn-ghost btn-sm" disabled={readiness.isFetching} onClick={() => void readiness.refetch()}>
               <Ic n="refresh-cw" s={12} />
-              Refresh saved readiness
+              Refresh
             </button>
           </div>
         )}
@@ -170,7 +176,7 @@ export function ProjectReadiness({
                   <div className="readiness-actions">
                     {data.next_allowed ? (
                       <a className="btn btn-primary btn-sm" href={links[data.next_action]}>
-                        {labels[data.next_action]}
+                        {actionLabels[data.next_action]}
                       </a>
                     ) : (
                       <p className="muted" style={{ margin: 0 }}>
