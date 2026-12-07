@@ -1006,18 +1006,19 @@ export function ConversationView({
           >
             <Ic n="link" s={14} />
           </ActionButton>
-          {participantsControl ?? (
-            <span className="chat-faces hide-m" aria-label="Agents in this conversation">
-              {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
-                const ag = agents.find((x) => x.handle === h);
-                return ag ? (
-                  <span key={h} data-tip={`${ag.name} · ${ag.role}`}>
-                    <Face c={ag.c} size={20} mood={moodOf(h)} />
-                  </span>
-                ) : null;
-              })}
-            </span>
-          )}
+          {participantsControl ??
+            (!oneAgentMode ? (
+              <span className="chat-faces hide-m" aria-label="Agents in this conversation">
+                {[...new Set(runs.map((r) => handleOf(r.agent)))].map((h) => {
+                  const ag = agents.find((x) => x.handle === h);
+                  return ag ? (
+                    <span key={h} data-tip={`${ag.name} · ${ag.role}`}>
+                      <Face c={ag.c} size={20} mood={moodOf(h)} />
+                    </span>
+                  ) : null;
+                })}
+              </span>
+            ) : null)}
           {headerActions}
         </SessionHeader>
         <ChatLayout

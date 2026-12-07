@@ -287,7 +287,7 @@ export function PaneTabs({
           className="ibtn ibtn-sm ptabs-expand"
           onClick={onExpand}
           aria-pressed={expanded}
-          aria-label={expanded ? "Restore the panes" : "Expand the panes over Code"}
+          aria-label={expanded ? "Restore panes" : "Expand panes"}
           data-tip={expanded ? "Restore" : "Expand"}
         >
           <Ic n={expanded ? "arrows-in" : "arrows-out"} s={14} />
@@ -305,7 +305,6 @@ export function PaneTabs({
             <div className="ptabs-chooser-inner">
               <div className="ptabs-chooser-head">
                 <h2 id={`${idPrefix}-chooser-title`}>Open a pane</h2>
-                <p>Choose a view to open in a new tab.</p>
               </div>
               <div className="ptabs-chooser-grid">
                 {items.map((candidate, index) => (

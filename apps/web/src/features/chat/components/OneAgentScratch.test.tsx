@@ -573,7 +573,7 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     mockRouteState.search = new URLSearchParams("thread=thread-1");
 
     const el = mount(<ProjectConversation p={mockProject} />);
-    expect(el.querySelector('[aria-label^="Kai environment:"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label^="Agent environment:"]')).not.toBeNull();
     expect(el.textContent).not.toContain("Legacy specialist brief");
     expect(el.textContent).not.toContain("Old Plan Card");
     expect(el.textContent).not.toContain("Waiting on specialists");
