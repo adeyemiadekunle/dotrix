@@ -84,6 +84,7 @@ export function Message({
   usage,
   codeLayout = false,
   hideRole = false,
+  oneAgent = false,
   footerActions,
   children,
 }: {
@@ -97,6 +98,7 @@ export function Message({
   usage?: Usage & { mine: boolean };
   codeLayout?: boolean;
   hideRole?: boolean;
+  oneAgent?: boolean;
   footerActions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -144,17 +146,19 @@ export function Message({
         {children}
       </>
     );
+  const displayName = oneAgent ? "Agent" : (agent?.name ?? agentName(m.by));
+  const displayColor = oneAgent ? undefined : agent?.c;
   return (
     <ChatTranscriptReply
       data-sender="assistant"
       className={codeLayout ? "chat-msg dotrix-message project-reply" : "chat-msg dotrix-message"}
-      avatar={codeLayout ? undefined : <Face c={agent?.c ?? "#57544E"} size={24} mood="idle" />}
+      avatar={codeLayout ? undefined : <Face c={displayColor ?? "#57544E"} size={24} mood="idle" />}
       author={
         codeLayout ? (
-          <ProjectReplyAuthor name={agent?.name ?? agentName(m.by)} role={hideRole ? undefined : agent?.role} color={agent?.c} />
+          <ProjectReplyAuthor name={displayName} role={hideRole ? undefined : agent?.role} color={displayColor} />
         ) : (
           <div className="who">
-            <b>{agent?.name ?? agentName(m.by)}</b>
+            <b>{displayName}</b>
             {!hideRole && agent && <span className="role">{agent.role}</span>}
             <time>{ago(m.at)}</time>
             {tag && <span className="badge">{tag}</span>}

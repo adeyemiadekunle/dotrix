@@ -97,7 +97,7 @@ export function SessionTabs({
             <Ic n="chevron-down" s={15} />
           </PopoverTrigger>
           <PopoverPopup className="session-tab-popup" align="end" sideOffset={8} collisionPadding={12} aria-label={browse}>
-            <Input className="input search-sm" placeholder={find} aria-label={find} value={query} onChange={(event) => setQuery(event.target.value)} />
+            <Input className="search-sm" placeholder={find} aria-label={find} value={query} onChange={(event) => setQuery(event.target.value)} />
             {children(() => setOpen(false))}
             {activeId && (
               <ActionButton

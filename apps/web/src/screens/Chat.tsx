@@ -5,6 +5,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useWorkspaceThreads } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { useCrossConversations } from "@/lib/conversations";
+import { useOneAgentAcp } from "../core/features";
 import { go, useRoute } from "../core/nav";
 import { ago } from "../core/utils";
 import { isLive, live } from "../data/live";
@@ -122,6 +123,7 @@ export function Chat() {
 
 function Conversations({ search }: { search: URLSearchParams }) {
   const ws = wsId();
+  const oneAgent = useOneAgentAcp();
   const projectKey = search.get("project");
   const across = search.get("across") === "1";
   const threadId = search.get("thread");
@@ -181,7 +183,10 @@ function Conversations({ search }: { search: URLSearchParams }) {
             <Pending text={loaded ? MISSING_THREAD : "Loading the conversation…"} loading={!loaded} />
           )
         ) : (
-          <Pending text="Past conversations. Open a project to brief Nova." back={["Open projects", () => go("projects")]} />
+          <Pending
+            text={oneAgent ? "Past conversations. Open a project to start a chat." : "Past conversations. Open a project to brief Nova."}
+            back={["Open projects", () => go("projects")]}
+          />
         )}
       </section>
     </div>
