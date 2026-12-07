@@ -71,6 +71,7 @@ def test_skill_bundles_and_taxonomy_are_valid_and_pinned() -> None:
         "product-auth-and-onboarding-flows",
         "architecture-swarm-coordination",
         "general-dead-code-and-bundle-hygiene",
+        "frontend-seo-and-discoverability",
     } <= set(BUNDLED_SKILLS)
     assert BUNDLED_SKILLS["ui-visual-and-ux-audit"].required_tools == ("browser",)
     assert {b.category for b in BUNDLED_SKILLS.values()} == VALID_CATEGORY_IDS

@@ -12,6 +12,10 @@ Read [CLAUDE.md](CLAUDE.md) before any change: it has the repo map, commands, ru
   - GitHub auth buttons always state intent explicitly: **"Sign up with GitHub"** on `/signup` and **"Sign in with GitHub"** on `/login` (never bare `"GitHub"`).
   - Onboarding **Set up your profile** (`Your name` / workspace) is **required** (no `Skip` button); only **Connect GitHub** and **Connect your model** offer `Skip`. Keep `.onb2` sized to `min-height: 100%` / `100dvh` with `clamp(...)` spacing so steps fit visible tab height without unnecessary scrolling.
   - In Playwright E2E specs, always use `getByLabel("Password", { exact: true })` (never non-exact `getByLabel("Password")`) because password fields include an `aria-label="Show password"` visibility toggle button.
+- **Technical SEO & discoverability invariants:**
+  - Public marketing/docs routes (`apps/site`) must be prerendered/SSR with unique `<title>`, unique `<meta name="description">`, `<link rel="canonical">`, complete OpenGraph (`og:title`, `og:description`, `og:url`, `og:image` with dimensions/alt, `og:site_name`) and Twitter Card tags, `JSON-LD` structured data (`Organization`, `WebSite`, `SoftwareApplication`), `robots.txt`, and an up-to-date `sitemap.xml` generated from the route list.
+  - Web application (`apps/web`) must maintain `robots.txt` blocking private/authenticated routes (`/w/`, `/onboarding`, `/verify-email`, `/reset-password`), keep clean share metadata in `index.html`, and update `document.title` per screen.
+  - Keep `<title>` and `<meta>` descriptions aligned with current **`Agent`** positioning (no stale `Nova`/`Kai` copy).
 
 ## Product direction
 
