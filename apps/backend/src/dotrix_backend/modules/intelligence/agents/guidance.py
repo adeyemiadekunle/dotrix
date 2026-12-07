@@ -16,7 +16,15 @@ from dotrix_engine.skills import (
 from dotrix_engine.templates import TEMPLATES_GUIDE, default_templates
 
 
-async def project_rules(session, project_id, handles=None, workspace_id=None, skill_snapshot=None) -> dict[str, str]:
+async def project_rules(
+    session,
+    project_id,
+    handles=None,
+    workspace_id=None,
+    skill_snapshot=None,
+    *,
+    include_all_skills: bool = False,
+) -> dict[str, str]:
     files = await KnowledgeRepository(session).list_files(project_id)
     names = ("base", *AGENTS, *(handles or []))
     live = {f.path: f.content for f in files if not f.deleted}
@@ -41,12 +49,17 @@ async def project_rules(session, project_id, handles=None, workspace_id=None, sk
                and "/" not in p.removeprefix(SKILLS_FOLDER)}
     if skill_snapshot is not None:
         skills = skill_snapshot
-    # Skills for every agent go with the base rules; a skill naming its agents, with theirs only.
-    shared = {name: text for name, text in skills.items() if skill_agents(text) is None}
-    rules["base"] = "\n\n".join(part for part in (rules.get("base", "").rstrip(), TEMPLATES_GUIDE, skills_guide(shared)) if part)
-    for name in dict.fromkeys(names[1:]):  # handles may repeat a built-in role
-        own = {skill: text for skill, text in skills.items() if name in (skill_agents(text) or ())}
-        if own:
-            heading = "## Skills" if not shared else "## Your skills"
-            rules[name] = "\n\n".join(part for part in (rules.get(name, "").rstrip(), skills_guide(own, heading)) if part)
+    if include_all_skills:
+        rules["base"] = "\n\n".join(
+            part for part in (rules.get("base", "").rstrip(), TEMPLATES_GUIDE, skills_guide(skills)) if part
+        )
+    else:
+        # Skills for every agent go with the base rules; a skill naming its agents, with theirs only.
+        shared = {name: text for name, text in skills.items() if skill_agents(text) is None}
+        rules["base"] = "\n\n".join(part for part in (rules.get("base", "").rstrip(), TEMPLATES_GUIDE, skills_guide(shared)) if part)
+        for name in dict.fromkeys(names[1:]):  # handles may repeat a built-in role
+            own = {skill: text for skill, text in skills.items() if name in (skill_agents(text) or ())}
+            if own:
+                heading = "## Skills" if not shared else "## Your skills"
+                rules[name] = "\n\n".join(part for part in (rules.get(name, "").rstrip(), skills_guide(own, heading)) if part)
     return rules

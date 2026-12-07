@@ -207,3 +207,33 @@ def test_describe_capabilities_handles_missing_tool(monkeypatch):
     settings = Settings(database_url="postgresql+asyncpg://localhost/unused", jwt_secret="test-only-secret-for-missing-tool")
     caps = {item["id"]: item for item in capabilities.describe(run, settings)}
     assert caps["browser"]["available"] is False
+
+
+async def test_project_rules_include_all_skills_exposes_non_pm_skills_in_base(monkeypatch):
+    import uuid
+
+    from dotrix_backend.modules.intelligence.agents import guidance
+
+    repo = SimpleNamespace(list_files=AsyncMock(return_value=[]))
+    monkeypatch.setattr(guidance, "KnowledgeRepository", lambda session: repo)
+    snapshot = {
+        "pm-only": "# PM\nDescription: Plan milestones.\nAgents: project-manager\n",
+        "frontend-reusable": "# Frontend\nDescription: Extract shared UI primitives.\nAgents: coding, reviewer\n",
+        "shared-all": "# Shared\nDescription: Always available.\n",
+    }
+
+    role_filtered = await guidance.project_rules(
+        None, uuid.uuid4(), ["project-manager"], None, snapshot, include_all_skills=False
+    )
+    assert "shared-all" in role_filtered["base"]
+    assert "frontend-reusable" not in role_filtered["base"]
+    assert "pm-only" in role_filtered["project-manager"]
+    assert "frontend-reusable" not in role_filtered["project-manager"]
+
+    all_skills = await guidance.project_rules(
+        None, uuid.uuid4(), ["project-manager"], None, snapshot, include_all_skills=True
+    )
+    assert "shared-all" in all_skills["base"]
+    assert "pm-only" in all_skills["base"]
+    assert "frontend-reusable" in all_skills["base"]
+    assert "project-manager" not in all_skills or "pm-only" not in all_skills["project-manager"]

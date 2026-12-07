@@ -61,8 +61,23 @@ def test_skill_bundles_and_taxonomy_are_valid_and_pinned() -> None:
         assert category in VALID_CATEGORY_IDS, name
         assert tags, name
 
-    assert {"frontend-modern-web-guidance", "browser-exploratory-verification", "product-requirements-brief"} <= set(BUNDLED_SKILLS)
+    assert {
+        "frontend-modern-web-guidance",
+        "frontend-design-system-and-reusable-components",
+        "browser-exploratory-verification",
+        "ui-visual-and-ux-audit",
+        "testing-playwright-e2e",
+        "product-requirements-brief",
+        "product-auth-and-onboarding-flows",
+        "architecture-swarm-coordination",
+        "general-dead-code-and-bundle-hygiene",
+    } <= set(BUNDLED_SKILLS)
+    assert BUNDLED_SKILLS["ui-visual-and-ux-audit"].required_tools == ("browser",)
     assert {b.category for b in BUNDLED_SKILLS.values()} == VALID_CATEGORY_IDS
+    total_catalog_bytes = sum(len(text.encode()) for text in SKILLS.values()) + sum(
+        len(bundle.content.encode()) for bundle in BUNDLED_SKILLS.values()
+    )
+    assert total_catalog_bytes < 256 * 1024
     for bundle_id, bundle in BUNDLED_SKILLS.items():
         assert bundle.id == bundle_id
         assert bundle.category in VALID_CATEGORY_IDS
