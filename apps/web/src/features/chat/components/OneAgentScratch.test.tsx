@@ -385,6 +385,7 @@ vi.mock("../../../data/store", () => ({
   demoRuntime: () => null,
 }));
 
+import { ContextUsage } from "../../../shared/conversation";
 import { ConversationView } from "./ConversationView";
 import { ProjectConversation } from "./ProjectConversation";
 import { ScratchWorkPanel } from "./ScratchWorkPanel";
@@ -446,6 +447,8 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     const el = mount(<ConversationView id="thread-1" projectId="proj-1" embeddedInProject singleProjectThread oneAgent />);
 
     expect(el.textContent).not.toContain("Past conversation · read only");
+    expect(el.querySelector(".project-reply-author b")?.textContent).toBe("Agent");
+    expect(el.querySelector("textarea")?.getAttribute("placeholder")).toBe("Ask about One Agent");
     expect(el.querySelector("textarea")).not.toBeNull();
 
     // Clean thread: no role badge, no default work-mode tag, no legacy cards, no inline View changes button.
@@ -615,5 +618,16 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
       );
     });
     expect(el.querySelector('[aria-label="Waiting for you"]')).not.toBeNull();
+  });
+
+  it("opens ContextUsage breakdown only when clicked rather than on hover", () => {
+    const el = mount(<ContextUsage usage={{ input: 1200, output: 300, calls: 2, model: "Haiku 5.5" }} />);
+    const trigger = el.querySelector<HTMLButtonElement>('button[aria-label="1.5k tokens: details"]');
+    expect(trigger).not.toBeNull();
+    expect(document.body.textContent).not.toContain("Model calls");
+
+    act(() => trigger!.click());
+    expect(document.body.textContent).toContain("Model calls");
+    expect(document.body.textContent).toContain("Haiku 5.5 · on your key");
   });
 });

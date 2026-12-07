@@ -830,7 +830,7 @@
   margin-left: 4px;
 }
 
-/* Context: a reply's tokens, broken down on hover. */
+/* Context: a reply's tokens, broken down on click. */
 .agent-usage {
   display: inline-flex;
   align-items: center;
@@ -842,7 +842,7 @@
   color: var(--text-3);
   font: inherit;
   font-size: 11.5px;
-  cursor: default;
+  cursor: pointer;
 }
 .agent-usage:hover,
 .agent-usage:focus-visible {

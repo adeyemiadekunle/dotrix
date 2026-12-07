@@ -1190,6 +1190,9 @@
     z-index: 40;
     box-shadow: -4px 0 12px rgba(0, 0, 0, 0.15);
   }
+  .project-conv-layout > .side-panel.panes {
+    top: 0;
+  }
 }
 
 @media (max-width: 640px) {

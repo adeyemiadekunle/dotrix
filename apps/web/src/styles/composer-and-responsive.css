@@ -344,6 +344,11 @@
   .cs-head {
     padding-block: 6px;
   }
+  .tabs {
+    padding-right: 20px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
 }
 .agents-launcher.inline {
   position: static;
@@ -458,10 +463,10 @@
 }
 .dotrix-composer:focus-within,
 .compact-composer:focus-within {
-  border-color: var(--accent-line);
+  border-color: color-mix(in srgb, var(--acc) 55%, var(--border-strong));
   box-shadow:
-    0 0 0 3px var(--accent-soft),
-    0 6px 20px -12px rgba(0, 0, 0, 0.12);
+    0 0 0 2px color-mix(in srgb, var(--acc) 18%, transparent),
+    0 6px 20px -12px rgba(0, 0, 0, 0.14);
 }
 .cmp-header {
   display: flex;
@@ -801,6 +806,10 @@
   /* Keep the full composer in the scrollable area when the draft grows. */
   flex-shrink: 0;
 }
+.project-code-chat.new-conversation .ns-bottom {
+  max-width: 760px;
+  padding: 8px var(--gutter, 24px) 18px;
+}
 
 @keyframes cmpPopIn {
   from {
@@ -1088,22 +1097,26 @@
   padding: 0;
 }
 
-.project-code-composer.has-text .cmp-body {
+.project-code-composer.has-text .cmp-body,
+.project-code-composer:has(.cmp-status-badge.accent) .cmp-body {
   grid-column: 1 / -1;
   padding: 4px 4px 2px;
 }
 
 .project-code-composer.has-text .cmp-leading,
-.project-code-composer.has-text .cmp-toolbar {
+.project-code-composer.has-text .cmp-toolbar,
+.project-code-composer:has(.cmp-status-badge.accent) .cmp-leading,
+.project-code-composer:has(.cmp-status-badge.accent) .cmp-toolbar {
   grid-row: 2;
 }
 
-.project-code-composer.has-text .cmp-toolbar {
+.project-code-composer.has-text .cmp-toolbar,
+.project-code-composer:has(.cmp-status-badge.accent) .cmp-toolbar {
   grid-column: 2 / -1;
   justify-content: space-between;
 }
 
-@container (max-width: 460px) {
+@container (max-width: 560px) {
   .project-code-composer .cmp-body {
     grid-column: 2 / -1;
   }

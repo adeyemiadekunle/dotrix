@@ -9,6 +9,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useState, type ReactNode } from "react";
 
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@dotrix/ui/components/hover-card";
+import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@dotrix/ui/components/item";
 import { Marker, MarkerContent, MarkerIcon } from "@dotrix/ui/components/marker";
 
@@ -766,14 +767,12 @@ export function ContextUsage({ usage }: { usage: Usage }) {
   if (!total) return null;
   const share = total ? Math.round((input / total) * 100) : 0;
   return (
-    <HoverCard>
-      <HoverCardTrigger asChild>
-        <button type="button" className="agent-usage" aria-label={`${k(total)} tokens: details`}>
-          <Ic n="chart-donut" s={12} />
-          {k(total)} tokens
-        </button>
-      </HoverCardTrigger>
-      <HoverCardContent align="start" className="agent-usage-pop">
+    <Popover>
+      <PopoverTrigger render={<button type="button" className="agent-usage" aria-label={`${k(total)} tokens: details`} />}>
+        <Ic n="chart-donut" s={12} />
+        {k(total)} tokens
+      </PopoverTrigger>
+      <PopoverPopup side="top" align="start" sideOffset={6} collisionPadding={12} className="agent-usage-pop">
         <div className="agent-usage-card" data-align="start">
           <div className="agent-usage-h">
             <b>Tokens</b>
@@ -809,7 +808,7 @@ export function ContextUsage({ usage }: { usage: Usage }) {
           {usage.model && <p className="agent-usage-note">{usage.model} · on your key</p>}
           {usage.complete === false && <p className="agent-usage-note">The provider didn't report all of it: the real use is higher.</p>}
         </div>
-      </HoverCardContent>
-    </HoverCard>
+      </PopoverPopup>
+    </Popover>
   );
 }

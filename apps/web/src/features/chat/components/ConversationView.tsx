@@ -146,7 +146,7 @@ function RunMessages({
           projectId={projectId}
           codeLayout={codeLayout}
           tag={oneAgent ? (run.work_mode === "plan" ? "Plan" : undefined) : WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
-          receipt={chatPromptReceipt(run.status, agentName(handleOf(run.agent)), {
+          receipt={chatPromptReceipt(run.status, oneAgent ? "Agent" : agentName(handleOf(run.agent)), {
             started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
           })}
         />
@@ -156,6 +156,7 @@ function RunMessages({
           m={reply}
           codeLayout={codeLayout}
           hideRole={oneAgent}
+          oneAgent={oneAgent}
           footerActions={!oneAgent && codeLayout ? publication : undefined}
           projectId={projectId}
           sources={stream ? undefined : run.sources}
@@ -183,7 +184,7 @@ function RunMessages({
               </TraceLine>
             </Trace>
           )}
-          {broke && <RunFailure who={agentName(handleOf(run.agent))} message={run.error} />}
+          {broke && <RunFailure who={oneAgent ? "Agent" : agentName(handleOf(run.agent))} message={run.error} />}
           {!oneAgent && !codeLayout && publication}
           {projectId && !(oneAgent && dockApprovals) && <RunApprovals run={run} scope={scope} show={dockApprovals ? "decided" : "all"} />}
           {!oneAgent && !codeLayout && projectId && !stream && run.has_trace && <RunSteps scope={scope} run={run} />}
@@ -1062,7 +1063,9 @@ export function ConversationView({
                   placeholder={
                     singleProjectThread
                       ? oneAgentMode
-                        ? "Ask about this project"
+                        ? p
+                          ? `Ask about ${p.name}`
+                          : "Ask about this project"
                         : "Ask Nova about this project"
                       : "Ask Nova, or type /compact or @ to pick a mode"
                   }
