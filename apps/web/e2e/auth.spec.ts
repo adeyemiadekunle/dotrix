@@ -25,7 +25,8 @@ test("sign up, then sign in: a wrong password is refused, the right one opens th
   // A new account that has not saved or skipped onboarding yet resumes onboarding on sign-in.
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.goto("/");
   await expect(page).toHaveURL(/\/w\/[^/]+$/);
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();

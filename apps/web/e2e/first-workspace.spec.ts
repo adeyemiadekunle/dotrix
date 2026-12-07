@@ -1,15 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { signUp } from "./helpers";
 
-test("skipping the first step keeps Personal even after choosing to set up for a team", async ({ page }) => {
+test("switching back to Personal on the profile step keeps Personal without skipping", async ({ page }) => {
   await signUp(page);
   await page.goto("/onboarding");
   await expect(page.getByLabel("Team name", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
   const progress = page.getByRole("navigation", { name: "Onboarding progress", exact: true });
   await expect(progress.locator('[aria-current="step"]')).toHaveText(/Profile/);
   await page.getByRole("button", { name: "Setting up for a team?", exact: true }).click();
   await expect(page.getByLabel("Team name", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("button", { name: "Just me", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "How do you want to start?", exact: true })).toBeVisible();
   await expect(progress.locator('[aria-current="step"]')).toHaveText(/Starting point/);
   await page.reload();
@@ -100,7 +102,7 @@ test("a different saved choice opens its summary instead of continuing in the st
     },
     { times: 1 },
   );
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Your workspace is saved", exact: true })).toBeVisible();
   await expect(page.getByText(/Saved in another tab · Team/)).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("Review it before continuing");
