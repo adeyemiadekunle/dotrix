@@ -59,12 +59,14 @@ export function SearchableRepositoryPicker({
   label,
   options,
   selected,
+  fallbackLabel,
   disabled,
   onSelect,
 }: {
   label: string;
   options: Repo[];
   selected: string;
+  fallbackLabel?: string;
   disabled: boolean;
   onSelect: (repo: Repo | null) => void;
 }) {
@@ -80,7 +82,7 @@ export function SearchableRepositoryPicker({
       }}
     >
       <PopoverTrigger render={<ActionButton className="btn btn-secondary btn-sm" disabled={disabled} aria-label={label} />}>
-        {current?.full_name ?? "No repository"} ▾
+        {current?.full_name ?? fallbackLabel ?? "No repository"} ▾
       </PopoverTrigger>
       <PopoverPopup className="session-tab-popup" align="end" aria-label={label}>
         <RepositorySearch
@@ -88,10 +90,10 @@ export function SearchableRepositoryPicker({
           query={query}
           onSearch={setQuery}
           selected={selected}
-          allowDisconnect={Boolean(current)}
+          allowDisconnect={Boolean(current || fallbackLabel)}
           onSelect={(repo) => {
             setOpen(false);
-            if ((repo ? repoOptionId(repo) : "") !== selected) onSelect(repo);
+            if ((repo ? repoOptionId(repo) : "") !== selected || (!repo && Boolean(fallbackLabel))) onSelect(repo);
           }}
         />
       </PopoverPopup>

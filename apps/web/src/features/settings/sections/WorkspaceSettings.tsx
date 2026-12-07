@@ -52,6 +52,7 @@ export function Workspace() {
   const d = D();
   const [name, setName] = useState(d.ws.name);
   const [url, setUrl] = useState(d.ws.url);
+  const hostPrefix = typeof window !== "undefined" && window.location.host ? `${window.location.host}/w/` : "dotrix.app/w/";
   const saveWs = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return toast("Give the workspace a name", { kind: "err" });
@@ -128,7 +129,7 @@ export function Workspace() {
                     color: "var(--text-2)",
                   }}
                 >
-                  dotrix.app/w/
+                  {hostPrefix}
                 </span>
                 <DesignInput
                   aria-label="Workspace URL"
@@ -140,7 +141,6 @@ export function Workspace() {
                   disabled={isLive()}
                 />
               </div>
-              <span className="hint">{isLive() ? "The address is fixed when the workspace is created." : "Changing the URL will break existing links."}</span>
             </div>
             <div>
               <ActionButton className="btn btn-primary" type="submit">
@@ -154,7 +154,7 @@ export function Workspace() {
       {d.ws.kind === "personal" && teams() && (
         <div className="sblock">
           <h2>Work with a team</h2>
-          <SRow t="Create a Team workspace" d="Keep this workspace personal. Manage projects and assign tasks in a separate Team workspace.">
+          <SRow t="Create a Team workspace">
             {isLive() ? (
               <a className="btn btn-secondary" href="/onboarding?mode=project&team=1">
                 Create Team workspace

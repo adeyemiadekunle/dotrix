@@ -6,7 +6,8 @@ import { SelectField } from "@dotrix/ui/components/select";
 
 import { openPop, setPref } from "../core/actions";
 import { allowed, canInvite, type Perm } from "../core/can";
-import { personal, tasksLabel } from "../core/features";
+import { desktopApp } from "../core/desktop";
+import { personal, tasksLabel, useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { invite, restoreProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
@@ -15,13 +16,14 @@ import { dOff, fmtDate } from "../core/utils";
 import { isLive } from "../data/live";
 import { D, S, mutate } from "../data/store";
 import { useMembers } from "../data/lists";
-import { SHORTCUTS } from "../overlays/Modals";
+import { getShortcuts } from "../overlays/Modals";
 import { Av, Empty, PIcon } from "../ui/helpers";
 import { toast } from "../ui/toast";
 import { PermsTable } from "./Members";
 import {
   ACCENTS,
   Agents,
+  Approvals,
   Audit,
   Automations,
   BrowserSettingsPage,
@@ -49,57 +51,70 @@ import {
   css,
 } from "../features/settings";
 
-const SET_NAV: [string, [string, string, string][], boolean?][] = [
-  [
-    "General",
+type NavItem = [string, string, string];
+type NavGroup = [string, NavItem[], boolean?];
+
+function buildSetNav(oneAgent: boolean, isDesktop: boolean): NavGroup[] {
+  return [
     [
-      ["workspace", "Workspace", "building-2"],
-      ["datetime", "Date & time", "clock"],
+      "Workspace",
+      [
+        ["workspace", "Workspace", "building-2"],
+        ["projects", "Projects", "folder-kanban"],
+        ["members", "Members", "users"],
+        ["permissions", "Permissions", "shield"],
+      ],
     ],
-  ],
-  [
-    "Workspace",
+    oneAgent
+      ? [
+          "Agent",
+          [
+            ["approvals", "Approvals", "shield-check"],
+            ["rules", "Rules", "scroll-text"],
+            ["automations", "Automations", "zap"],
+            ["integrations", "Integrations", "plug"],
+            ["sandbox", "Environments", "container"],
+            ["audit", "Audit log", "list-checks"],
+          ],
+          true,
+        ]
+      : [
+          "Agents",
+          [
+            ["agents", "Agents", "bot"],
+            ["integrations", "Integrations", "plug"],
+            ["sandbox", "Environments", "shield-check"],
+            ["audit", "Audit log", "list-checks"],
+          ],
+          true,
+        ],
+    ["Notifications", [["notif-email", "Notifications", "bell"]]],
     [
-      ["members", "Members", "users"],
-      ["projects", "Projects", "folder-kanban"],
-      ["permissions", "Permissions", "shield"],
+      "Personal",
+      [
+        ["profile", "Profile", "user"],
+        ["my-models", "Your models", "key-round"],
+        ["datetime", "Date & time", "clock"],
+        ...(isDesktop ? ([["browser", "Browser", "globe"]] as NavItem[]) : []),
+        ["remote", "Remote control", "smartphone"],
+        ["preferences", "Preferences", "sliders-horizontal"],
+      ],
     ],
-  ],
-  [
-    "Agents",
     [
-      ["agents", "Agents", "bot"],
-      ["integrations", "Integrations", "plug"],
-      ["sandbox", "Environments", "shield-check"],
-      ["audit", "Audit log", "list-checks"],
+      "Security",
+      [
+        ["password", "Password", "key-round"],
+        ["sessions", "Sessions", "monitor-smartphone"],
+      ],
     ],
-    true,
-  ],
-  ["Notifications", [["notif-email", "Notifications", "bell"]]],
-  [
-    "Personal",
-    [
-      ["profile", "Profile", "user"],
-      ["my-models", "Your models", "key-round"],
-      ["browser", "Browser", "globe"],
-      ["remote", "Remote control", "smartphone"],
-      ["preferences", "Preferences", "sliders-horizontal"],
-    ],
-  ],
-  [
-    "Security",
-    [
-      ["password", "Password", "key-round"],
-      ["sessions", "Sessions", "monitor-smartphone"],
-    ],
-  ],
-];
+  ];
+}
 
 /* ---------- sections ---------- */
 
 /** Uploaded documents and task attachments against the workspace's limit; the seeded workspace shows a sample figure. */
 
-function Body({ sec }: { sec: string }) {
+function Body({ sec, oneAgent }: { sec: string; oneAgent: boolean }) {
   if (sec === "appearance" || sec === "shortcuts") sec = "preferences";
   const d = D();
   const Pr = S.prefs;
@@ -292,6 +307,8 @@ function Body({ sec }: { sec: string }) {
           </div>
         </>
       );
+    case "approvals":
+      return <Approvals />;
     case "agents":
       return <Agents />;
     case "models":
@@ -331,7 +348,7 @@ function Body({ sec }: { sec: string }) {
           <SRow t="Comments">
             <NTog k="email_comment" />
           </SRow>
-          <SRow t="Agents' changes">
+          <SRow t={oneAgent ? "Agent changes" : "Agents' changes"}>
             <NTog k="email_approval" def />
           </SRow>
           <SRow t="Daily digest">
@@ -371,10 +388,10 @@ function Body({ sec }: { sec: string }) {
       return (
         <>
           <SRow t="Changes waiting for approval" d="Always on">
-            <Tog on set={() => toast("Approvals always come through", { kind: "info" })} label="Approvals" />
+            <Tog on disabled set={() => {}} label="Approvals" />
           </SRow>
-          <SRow t="Plans to steer">
-            <Tog on set={() => toast("Checkpoints always come through", { kind: "info" })} label="Checkpoints" />
+          <SRow t="Plans to steer" d="Always on">
+            <Tog on disabled set={() => {}} label="Checkpoints" />
           </SRow>
           <SRow t="Findings">
             <NTog k="findings" def />
@@ -382,7 +399,7 @@ function Body({ sec }: { sec: string }) {
           <SRow t="Decisions on my requests">
             <NTog k="decided" def />
           </SRow>
-          <SRow t="Kai's turns">
+          <SRow t={oneAgent ? "Agent turns" : "Kai's turns"}>
             <NTog k="coding" def />
           </SRow>
         </>
@@ -392,10 +409,8 @@ function Body({ sec }: { sec: string }) {
     case "preferences":
       return (
         <>
-          <div className="gh" style={{ marginTop: 0 }}>
-            Appearance
-          </div>
-          <div className="sblock">
+          <h2 style={{ margin: "0 0 4px", fontSize: 16 }}>Appearance</h2>
+          <div className="sblock" style={{ marginTop: 12 }}>
             <h2>Theme</h2>
             <ThemeCards />
           </div>
@@ -439,7 +454,7 @@ function Body({ sec }: { sec: string }) {
               />
             </SRow>
           </div>
-          <div className="gh">Personal defaults</div>
+          <h2 style={{ margin: "28px 0 4px", fontSize: 16 }}>Personal defaults</h2>
           <CodeModeSettings />
           <SRow t="Open on launch">
             <Sel
@@ -466,8 +481,8 @@ function Body({ sec }: { sec: string }) {
           <SRow t="Confirm before deleting tasks">
             <PTog k="confirmDel" />
           </SRow>
-          <div className="gh">Keyboard shortcuts</div>
-          {SHORTCUTS.map(([g, list]) => (
+          <h2 style={{ margin: "28px 0 4px", fontSize: 16 }}>Keyboard shortcuts</h2>
+          {getShortcuts().map(([g, list]) => (
             <div key={g} className="sblock" style={{ marginTop: 18 }}>
               <h2>{g}</h2>
               {list.map(([n, k]) => (
@@ -567,7 +582,7 @@ const LEADS: Record<string, string> = {
 
 // Old sec ids fold into a page: Agents holds Rules and Automations, Notifications holds the
 // four notif- pages, Preferences holds Appearance and Shortcuts (normalized inside Body).
-const SEC_PAGE: Record<string, string> = {
+const LEGACY_SEC_PAGE: Record<string, string> = {
   rules: "agents",
   automations: "agents",
   "notif-mentions": "notif-email",
@@ -576,7 +591,14 @@ const SEC_PAGE: Record<string, string> = {
   appearance: "preferences",
   shortcuts: "preferences",
 };
-const SEC_TABS: Record<string, [string, string][]> = {
+const ONE_AGENT_SEC_PAGE: Record<string, string> = {
+  "notif-mentions": "notif-email",
+  "notif-assign": "notif-email",
+  "notif-agents": "notif-email",
+  appearance: "preferences",
+  shortcuts: "preferences",
+};
+const LEGACY_SEC_TABS: Record<string, [string, string][]> = {
   agents: [
     ["agents", "Agents"],
     ["rules", "Rules and skills"],
@@ -587,6 +609,14 @@ const SEC_TABS: Record<string, [string, string][]> = {
     ["notif-mentions", "Mentions"],
     ["notif-assign", "Task assignments"],
     ["notif-agents", "Agents"],
+  ],
+};
+const ONE_AGENT_SEC_TABS: Record<string, [string, string][]> = {
+  "notif-email": [
+    ["notif-email", "Email"],
+    ["notif-mentions", "Mentions"],
+    ["notif-assign", "Task assignments"],
+    ["notif-agents", "Agent"],
   ],
 };
 
@@ -602,17 +632,25 @@ const ITEM_NEEDS: Record<string, Perm> = {
 export function Settings() {
   const { items: members } = useMembers();
   const { params } = useRoute();
-  const asked = params.sec || S.ui.settings || "profile";
-  const renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked === "github" ? "integrations" : asked;
+  const oneAgent = useOneAgentAcp();
+  const isDesktop = Boolean(desktopApp());
+  const nav = buildSetNav(oneAgent, isDesktop);
+  const asked = params.sec || S.ui.settings || (allowed("workspace:manage") ? "workspace" : "profile");
+  let renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked === "github" ? "integrations" : asked;
+  if (oneAgent && renamed === "agents") renamed = "approvals";
   const admin = allowed("workspace:manage");
   const unavailable = (personal() && TEAM_ONLY.has(renamed)) || (renamed === "permissions" && !admin);
-  const sec = unavailable ? "profile" : renamed;
+  const defaultSec = admin ? "workspace" : "profile";
+  const sec = unavailable ? defaultSec : renamed;
   // Pages only some people may open: shown to them alone (the API refuses the rest anyway).
   const shown = (k: string) => (ITEM_NEEDS[k] ? allowed(ITEM_NEEDS[k]) : true) && !(personal() && TEAM_ONLY.has(k));
-  const page = SEC_PAGE[sec] ?? sec;
-  const title = SET_NAV.flatMap((g) => g[1]).find((x) => x[0] === page);
+  const pageMap = oneAgent ? ONE_AGENT_SEC_PAGE : LEGACY_SEC_PAGE;
+  const tabMap = oneAgent ? ONE_AGENT_SEC_TABS : LEGACY_SEC_TABS;
+  const page = pageMap[sec] ?? sec;
+  const title =
+    nav.flatMap((g) => g[1]).find((x) => x[0] === page) ?? (sec === "my-agents" ? ["my-agents", "Agent preferences", "sliders-horizontal"] : undefined);
   const lead = sec === "members" ? `${members.length} ${LEADS.members}` : LEADS[page];
-  const groups = SET_NAV.filter(([, items, adminOnly]) => (!adminOnly || admin) && items.some(([k]) => shown(k)));
+  const groups = nav.filter(([, items, adminOnly]) => (!adminOnly || admin) && items.some(([k]) => shown(k)));
   const openSection = (section: string) => {
     S.ui.settings = section;
     S.ui.agentSel = null;
@@ -669,16 +707,16 @@ export function Settings() {
               {lead && <p className="lead">{lead}</p>}
             </>
           )}
-          {SEC_TABS[page] && (
+          {tabMap[page] && (
             <div className="seg" style={{ marginBottom: 14 }}>
-              {SEC_TABS[page].map(([k, n]) => (
+              {tabMap[page].map(([k, n]) => (
                 <button key={k} className={sec === k ? "on" : ""} onClick={() => ((S.ui.settings = k), go("settings", { sec: k }))}>
                   {n}
                 </button>
               ))}
             </div>
           )}
-          <Body sec={sec} />
+          <Body sec={sec} oneAgent={oneAgent} />
         </div>
       </div>
     </div>

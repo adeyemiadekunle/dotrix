@@ -193,53 +193,55 @@ function PromptModal({ m }: { m: Modal }) {
 }
 
 /* ---------- shortcuts ---------- */
-export const SHORTCUTS: [string, [string, string[]][]][] = [
-  [
-    "General",
+export function getShortcuts(): [string, [string, string[]][]][] {
+  return [
     [
-      ["Command menu", [MOD, "K"]],
-      ["Search", ["/"]],
-      ["Keyboard shortcuts", ["?"]],
-      ["Toggle sidebar", ["["]],
-      ["Toggle dark mode", [MOD, "Shift", "L"]],
-      ["Close panel or dialog", ["Esc"]],
+      "General",
+      [
+        ["Command menu", [MOD, "K"]],
+        ["Search", ["/"]],
+        ["Keyboard shortcuts", ["?"]],
+        ["Toggle sidebar", ["["]],
+        ["Toggle dark mode", [MOD, "Shift", "L"]],
+        ["Close panel or dialog", ["Esc"]],
+      ],
     ],
-  ],
-  [
-    "Create",
     [
-      ["New task", ["N"]],
-      ["New project", ["P"]],
-      ["Submit form", [MOD, "↵"]],
-      ["Send comment", [MOD, "↵"]],
+      "Create",
+      [
+        ["New task", ["N"]],
+        ["New project", ["P"]],
+        ["Submit form", [MOD, "↵"]],
+        ["Send comment", [MOD, "↵"]],
+      ],
     ],
-  ],
-  [
-    "Navigate",
     [
-      ["Go to Home", ["G", "H"]],
-      [`Go to ${tasksLabel()}`, ["G", "T"]],
-      ["Go to Projects", ["G", "P"]],
-      ["Go to Inbox", ["G", "I"]],
-      ["Go to Settings", ["G", "S"]],
+      "Navigate",
+      [
+        ["Go to Home", ["G", "H"]],
+        [`Go to ${tasksLabel()}`, ["G", "T"]],
+        ["Go to Projects", ["G", "P"]],
+        ["Go to Inbox", ["G", "I"]],
+        ["Go to Settings", ["G", "S"]],
+      ],
     ],
-  ],
-  [
-    "Command menu",
     [
-      ["Move selection", ["↑", "↓"]],
-      ["Run command", ["↵"]],
-      ["Search mode", ["Tab"]],
+      "Command menu",
+      [
+        ["Move selection", ["↑", "↓"]],
+        ["Run command", ["↵"]],
+        ["Search mode", ["Tab"]],
+      ],
     ],
-  ],
-];
+  ];
+}
 
 function ShortcutsModal() {
   return (
     <>
       <ModalHeader id="shortcuts" title="Keyboard shortcuts" />
       <div className="modal-b" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 22 }}>
-        {SHORTCUTS.map(([g, list]) => (
+        {getShortcuts().map(([g, list]) => (
           <div key={g}>
             <div className="eyebrow" style={{ marginBottom: 6 }}>
               {g}

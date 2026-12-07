@@ -11,33 +11,24 @@ import {
   type BrowserSettings,
   type DevCommand,
 } from "../../../core/desktop";
+import { useOneAgentAcp } from "../../../core/features";
 import { CODING_AGENT } from "../../../core/team";
+import { Empty } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { SRow, Tog } from "../primitives";
 
-const SAMPLE_BROWSER_RUNNERS = [
-  { folder: "~/code/website-redesign", projectKey: "WEB" },
-  { folder: "~/code/mobile-app", projectKey: "MOB" },
-];
-
-/** The desktop app's Browser pane: on or off, Kai's use of it, and what its pages keep. Saved by the app, for this computer. */
+/** The desktop app's Browser pane: on or off, Agent's use of it, and what its pages keep. Saved by the app, for this computer. */
 
 export function BrowserSettingsPage() {
   const bridge = desktopBrowser();
   const liveSettings = useBrowserSettings();
-  const [sampleSettings, setSampleSettings] = useState<BrowserSettings>({
-    enabled: true,
-    keepCookies: false,
-    kaiAllowed: true,
-    partition: "persist:dotrix-browser",
-  });
-  const settings = bridge ? liveSettings : sampleSettings;
-  const change = (send: () => Promise<BrowserSettings>, patch: Partial<BrowserSettings>) => () => {
-    if (!bridge) {
-      setSampleSettings((current) => ({ ...current, ...patch }));
-      toast("Browser setting saved");
-      return;
-    }
+  const oneAgent = useOneAgentAcp();
+  const agentName = oneAgent ? "Agent" : CODING_AGENT.name;
+  if (!bridge) {
+    return <Empty icon="globe" title="Desktop app only" text="Browser settings require the Dotrix desktop app." cls="sm" />;
+  }
+  const settings = liveSettings;
+  const change = (send: () => Promise<BrowserSettings>) => () => {
     void send()
       .then(setBrowserSettings)
       .catch(() => toast("The setting couldn't be saved"));
@@ -45,22 +36,21 @@ export function BrowserSettingsPage() {
   const on = settings?.enabled ?? false;
   return (
     <>
-      {!bridge && <p className="hint">Sample settings · Available in the desktop app.</p>}
       <SRow t="Browser pane">
-        <Tog on={on} set={(v) => change(() => bridge!.setEnabled(v), { enabled: v })()} label="Browser pane" disabled={!settings} />
+        <Tog on={on} set={(v) => change(() => bridge.setEnabled(v))()} label="Browser pane" disabled={!settings} />
       </SRow>
-      <SRow t={`Let ${CODING_AGENT.name} use the browser`}>
+      <SRow t={`Let ${agentName} use the browser`}>
         <Tog
           on={on && (settings?.kaiAllowed ?? false)}
-          set={(v) => change(() => bridge!.setKaiAllowed(v), { kaiAllowed: v })()}
-          label={`Let ${CODING_AGENT.name} use the browser`}
+          set={(v) => change(() => bridge.setKaiAllowed(v))()}
+          label={`Let ${agentName} use the browser`}
           disabled={!on}
         />
       </SRow>
       <SRow t="Keep cookies after quitting">
         <Tog
           on={on && (settings?.keepCookies ?? false)}
-          set={(v) => change(() => bridge!.setKeepCookies(v), { keepCookies: v })()}
+          set={(v) => change(() => bridge.setKeepCookies(v))()}
           label="Keep cookies after quitting"
           disabled={!on}
         />
@@ -69,10 +59,6 @@ export function BrowserSettingsPage() {
         <ActionButton
           className="btn btn-sm"
           onClick={() => {
-            if (!bridge) {
-              toast("Browsing data cleared");
-              return;
-            }
             void bridge.clear().then(
               () => toast("Browsing data cleared"),
               () => toast("The browsing data couldn't be cleared"),
@@ -82,19 +68,17 @@ export function BrowserSettingsPage() {
           Clear browsing data
         </ActionButton>
       </SRow>
-      {on && settings?.kaiAllowed && <AppCommands />}
+      {on && settings?.kaiAllowed && <AppCommands agentName={agentName} />}
     </>
   );
 }
 
-/** The command that starts each folder's app, for Kai to start in its worktree and open in the pane. */
+/** The command that starts each folder's app, for Agent to start in its worktree and open in the pane. */
 
-export function AppCommands() {
+export function AppCommands({ agentName = CODING_AGENT.name }: { agentName?: string }) {
   const bridge = desktopDevServers();
   const liveRunners = useDesktopRunners();
-  const [saved, setSaved] = useState<Record<string, DevCommand> | null>(() =>
-    bridge ? null : { "~/code/website-redesign": { command: "pnpm dev", port: 3000 } },
-  );
+  const [saved, setSaved] = useState<Record<string, DevCommand> | null>(null);
   useEffect(() => {
     if (!bridge) return;
     let live = true;
@@ -103,10 +87,11 @@ export function AppCommands() {
       live = false;
     };
   }, [bridge]);
-  const runners = bridge ? liveRunners : SAMPLE_BROWSER_RUNNERS;
+  if (!bridge) return null;
+  const runners = liveRunners;
   return (
     <div className="sblock">
-      <h2>Start your app for {CODING_AGENT.name}</h2>
+      <h2>Start your app for {agentName}</h2>
       <p className="faint" style={{ marginTop: 0 }}>
         Runs locally without a sandbox — only add commands for trusted repositories.
       </p>
@@ -121,16 +106,7 @@ export function AppCommands() {
             saved={saved?.[runner.folder] ?? null}
             loading={saved === null}
             onSave={async (next) => {
-              if (bridge) {
-                setSaved(await bridge.save(runner.folder, next));
-                return;
-              }
-              setSaved((current) => {
-                const copy = { ...(current ?? {}) };
-                if (next) copy[runner.folder] = next;
-                else delete copy[runner.folder];
-                return copy;
-              });
+              setSaved(await bridge.save(runner.folder, next));
             }}
           />
         ))

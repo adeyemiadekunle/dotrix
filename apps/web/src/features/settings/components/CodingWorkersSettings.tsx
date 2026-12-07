@@ -2,6 +2,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { SelectField } from "@dotrix/ui/components/select";
 import { useEffect, useState } from "react";
 import { modelName } from "@/lib/agent";
+import { useOneAgentAcp } from "../../../core/features";
 import { codingWorkers, codingWorkersSaved, type CodingWorkers } from "../../../data/account";
 import { isLive } from "../../../data/live";
 import { toast } from "../../../ui/toast";
@@ -24,6 +25,7 @@ const draftOf = (data: CodingWorkers | undefined, project: boolean): Draft =>
  *  one project over it. A session uses a worker's model only on its own provider, and pins what applies at its first
  *  turn. Owners and admins change it; everyone reads it. */
 export function CodingWorkersSettings({ projectId, canEdit }: { projectId?: string; canEdit: boolean }) {
+  const oneAgent = useOneAgentAcp();
   const [data, setData] = useState<CodingWorkers>();
   const [draft, setDraft] = useState<Draft>({});
   const [error, setError] = useState("");
@@ -49,7 +51,7 @@ export function CodingWorkersSettings({ projectId, canEdit }: { projectId?: stri
       const saved = await codingWorkersSaved({ workers }, projectId);
       setData(saved);
       setDraft(draftOf(saved, project));
-      toast("Kai's workers saved");
+      toast(oneAgent ? "Workers saved" : "Kai's workers saved");
     } catch (e) {
       toast(`It didn't save: ${e instanceof Error && e.message ? e.message : "try again"}`, { kind: "err", ms: 7000 });
     } finally {
@@ -59,15 +61,16 @@ export function CodingWorkersSettings({ projectId, canEdit }: { projectId?: stri
 
   if (!isLive()) return null;
   const models = data?.models ?? [];
+  const defaultModelLabel = oneAgent ? "Agent's model" : "Kai's model";
   return (
     <div className="sblock">
-      <h2>Kai&apos;s workers</h2>
+      <h2>{oneAgent ? "Workers" : "Kai's workers"}</h2>
       {error && <div className="alert danger">{error}</div>}
       {(data?.workers ?? []).map((w) => {
         const current = draft[w.name] ?? { model: "", effort: "" };
         const runsOn = current.model || (project ? w.workspace_model : null) || "";
         const levels = runsOn ? data?.efforts?.[runsOn]?.levels : undefined;
-        const inherited = project ? (w.workspace_model ? modelName(w.workspace_model) : "Kai's model") : "Kai's model";
+        const inherited = project ? (w.workspace_model ? modelName(w.workspace_model) : defaultModelLabel) : defaultModelLabel;
         const inheritedEffort = project && w.workspace_effort ? w.workspace_effort : "Default";
         return (
           <div key={w.name} className="env-worker" style={{ display: "grid", gap: 6, padding: "10px 0", borderTop: "1px solid var(--line)" }}>
@@ -79,27 +82,33 @@ export function CodingWorkersSettings({ projectId, canEdit }: { projectId?: stri
                 </span>
               )}
             </div>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <SelectField
-                aria-label={`${w.name} model`}
-                size="sm"
-                value={current.model}
-                disabled={!canEdit || busy}
-                onValueChange={(model) => setDraft({ ...draft, [w.name]: { ...current, model } })}
-                options={[{ value: "", label: inherited }, ...models.map((m) => ({ value: m, label: modelName(m) }))]}
-              />
-              <SelectField
-                aria-label={`${w.name} effort`}
-                size="sm"
-                value={current.effort}
-                disabled={!canEdit || busy || (!levels?.length && !current.effort)}
-                onValueChange={(effort) => setDraft({ ...draft, [w.name]: { ...current, effort } })}
-                options={[
-                  { value: "", label: inheritedEffort },
-                  ...(levels ?? []).map((l) => ({ value: l.name, label: l.label })),
-                  ...(current.effort && !levels?.some((l) => l.name === current.effort) ? [{ value: current.effort, label: current.effort }] : []),
-                ]}
-              />
+            <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+              <label className="row faint" style={{ gap: 6, fontSize: 12.5 }}>
+                <span>Model</span>
+                <SelectField
+                  aria-label={`${w.name} model`}
+                  size="sm"
+                  value={current.model}
+                  disabled={!canEdit || busy}
+                  onValueChange={(model) => setDraft({ ...draft, [w.name]: { ...current, model } })}
+                  options={[{ value: "", label: inherited }, ...models.map((m) => ({ value: m, label: modelName(m) }))]}
+                />
+              </label>
+              <label className="row faint" style={{ gap: 6, fontSize: 12.5 }}>
+                <span>Effort</span>
+                <SelectField
+                  aria-label={`${w.name} effort`}
+                  size="sm"
+                  value={current.effort}
+                  disabled={!canEdit || busy || (!levels?.length && !current.effort)}
+                  onValueChange={(effort) => setDraft({ ...draft, [w.name]: { ...current, effort } })}
+                  options={[
+                    { value: "", label: inheritedEffort },
+                    ...(levels ?? []).map((l) => ({ value: l.name, label: l.label })),
+                    ...(current.effort && !levels?.some((l) => l.name === current.effort) ? [{ value: current.effort, label: current.effort }] : []),
+                  ]}
+                />
+              </label>
             </div>
           </div>
         );

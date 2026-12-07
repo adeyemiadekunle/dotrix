@@ -7,7 +7,7 @@ import { openTask, setPref, toggleSide } from "../core/actions";
 import { PSTAT } from "../core/constants";
 import { Ic, Logo, WsLogo } from "../core/icons";
 import { allowed, canInvite, canManageIssues } from "../core/can";
-import { personal, tasksLabel } from "../core/features";
+import { oneAgentAcp, personal, tasksLabel } from "../core/features";
 import { invite, newProject, newTask, openModal, shortcuts, signOut, switchWs } from "../core/more";
 import { go } from "../core/nav";
 import { effectiveDark } from "../core/theme";
@@ -60,7 +60,12 @@ function commands(): (Item & { id: string })[] {
       { id: "c-projs", name: "Go to Projects", icon: "folder-kanban", kbd: "G P", run: () => go("projects") },
       { id: "c-mem", name: "Members settings", icon: "users", run: () => go("settings", { sec: "members" }) },
       { id: "c-set", name: "Open settings", icon: "settings", kbd: "G S", run: () => go("settings") },
-      { id: "c-agents", name: "Agents settings", icon: "bot", run: () => go("settings", { sec: "agents" }) },
+      {
+        id: "c-agents",
+        name: oneAgentAcp() ? "Approvals settings" : "Agents settings",
+        icon: oneAgentAcp() ? "shield-check" : "bot",
+        run: () => go("settings", { sec: oneAgentAcp() ? "approvals" : "agents" }),
+      },
       { id: "c-app", name: "Preferences settings", icon: "palette", run: () => go("settings", { sec: "preferences" }) },
       { id: "c-ws", name: "Switch workspace…", icon: "arrow-left-right", run: () => ((S.ui.palette = { q: "", mode: "ws", scope: "all", hl: 0 }), render()) },
       {

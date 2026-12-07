@@ -28,7 +28,7 @@ import { SharedSecrets } from "../components/SharedSecrets";
 import { Av, PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
 import { SRow, Tog, errText } from "../primitives";
-import { repoOptionId, SearchableRepositoryPicker } from "../../repositories";
+import { githubRepositoryName, repoOptionId, SearchableRepositoryPicker } from "../../repositories";
 
 function LiveGitHub() {
   const st = useApi(githubStatus);
@@ -147,7 +147,11 @@ function GitHubContent({
       <div className="sblock">
         <h2>Connected repositories</h2>
         {projects.map((p) => {
-          const cur = byProject.get(p.key);
+          const normalizedRepo = p.repo ? (githubRepositoryName(p.repo) ?? p.repo).toLowerCase() : null;
+          const cur =
+            byProject.get(p.key) ??
+            (normalizedRepo ? (options ?? []).find((repo) => repo.html_url === p.repo || repo.full_name.toLowerCase() === normalizedRepo) : undefined);
+          const fallbackLabel = p.repo ? (githubRepositoryName(p.repo) ?? p.repo) : undefined;
           return (
             <SRow
               key={p.id}
@@ -161,6 +165,7 @@ function GitHubContent({
             >
               <SearchableRepositoryPicker
                 selected={cur ? repoOptionId(cur) : ""}
+                fallbackLabel={fallbackLabel}
                 disabled={!admin || busy === p.key || !options}
                 onSelect={(repo) => onConnect(p.id, p.key, repo)}
                 label={`Repository for ${p.name}`}
@@ -365,6 +370,55 @@ export function GitHub() {
   );
 }
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "agent.run": "Agent run",
+  "agent_run.started": "Agent run started",
+  "agent_run.completed": "Agent run completed",
+  "agent_run.stopped": "Agent run stopped",
+  "agent_run.continued": "Agent run continued",
+  "agent_run.awaiting_approval": "Awaiting approval",
+  "agent_run.failed": "Agent run failed",
+  "approval.approved": "Approved change",
+  "approval.rejected": "Rejected change",
+  "approval.decided": "Approval decided",
+  "coding.started": "Started coding session",
+  "coding.draft_ready": "Draft ready",
+  "coding.requested_in_conversation": "Requested coding session",
+  "coding.spawned_in_conversation": "Started coding session",
+  "coding.handoff_updated": "Updated coding brief",
+  "coding.stop_requested": "Stop requested",
+  "workspace_rules.saved": "Saved workspace rules",
+  "project.access_changed": "Changed project access",
+  "project.agent_model_settings_changed": "Updated project model",
+  "project.archived": "Archived project",
+  "project.restored": "Restored project",
+  "project.created": "Created project",
+  "project.deleted": "Deleted project",
+  "project.member_added": "Added member",
+  "project.member_removed": "Removed member",
+  "workspace.created": "Created workspace",
+  "workspace.renamed": "Renamed workspace",
+  "workspace.member_permissions_changed": "Updated member permissions",
+  "workspace.unattended_paused": "Paused changes without approval",
+  "workspace.unattended_resumed": "Resumed changes without approval",
+  "workspace.approval_mode_cap_changed": "Changed approval cap",
+  "invite.sent": "Sent invitation",
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function formatAuditAction(action: string): string {
+  if (AUDIT_ACTION_LABELS[action]) return AUDIT_ACTION_LABELS[action];
+  const normalized = action.replace(/[._]+/g, " ").trim();
+  return normalized ? normalized[0]!.toUpperCase() + normalized.slice(1) : action;
+}
+
+export function formatAuditTarget(target: string | null | undefined, projectName: string | null | undefined): string {
+  const cleanTarget = target && !UUID_RE.test(target.trim()) ? target.trim() : "";
+  if (cleanTarget && projectName) return `${cleanTarget} · ${projectName}`;
+  return cleanTarget || projectName || "—";
+}
+
 export function Audit() {
   const { items: audit } = useAudit();
   return (
@@ -379,26 +433,25 @@ export function Audit() {
           </tr>
         </thead>
         <tbody>
-          {audit.map((a) => (
-            <tr key={a.id}>
-              <td style={{ paddingLeft: 14, textAlign: "left" }} className="muted">
-                {ago(a.at)}
-              </td>
-              <td style={{ textAlign: "left" }}>
-                <span className="row">
-                  <Av id={a.by} cls="sm" tip={false} />
-                  {who(a.by)?.name}
-                </span>
-              </td>
-              <td style={{ textAlign: "left" }} className="mono">
-                {a.action}
-              </td>
-              <td style={{ textAlign: "left" }}>
-                {a.target}
-                {a.project && <span className="faint"> · {proj(a.project)?.name}</span>}
-              </td>
-            </tr>
-          ))}
+          {audit.map((a) => {
+            const actor = who(a.by);
+            const projectName = a.project ? proj(a.project)?.name : undefined;
+            return (
+              <tr key={a.id}>
+                <td style={{ paddingLeft: 14, textAlign: "left" }} className="muted">
+                  {ago(a.at)}
+                </td>
+                <td style={{ textAlign: "left" }}>
+                  <span className="row" style={{ gap: 8 }}>
+                    {actor ? <Av id={a.by} cls="sm" tip={false} /> : null}
+                    <span>{actor?.name ?? "System"}</span>
+                  </span>
+                </td>
+                <td style={{ textAlign: "left" }}>{formatAuditAction(a.action)}</td>
+                <td style={{ textAlign: "left" }}>{formatAuditTarget(a.target, projectName)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

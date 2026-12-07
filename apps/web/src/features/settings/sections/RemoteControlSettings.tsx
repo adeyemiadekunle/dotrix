@@ -3,6 +3,7 @@ import { SelectField } from "@dotrix/ui/components/select";
 import { useEffect, useState } from "react";
 
 import { copy } from "../../../core/actions";
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { uid } from "../../../core/utils";
 import { codingRunnerRevoked, codingRunners, myRemoteControl, myRemoteControlSaved, myRemotePairCreated, useApi } from "../../../data/account";
@@ -13,6 +14,8 @@ import { toast } from "../../../ui/toast";
 import { SRow, Tog, errText, formatCountdown } from "../primitives";
 
 export function RemoteControlSettings() {
+  const oneAgent = useOneAgentAcp();
+  const agentName = oneAgent ? "Agent" : "Kai";
   const loaded = useApi(myRemoteControl);
   const runnersLoaded = useApi(codingRunners);
   const projects = visibleProjects();
@@ -81,8 +84,7 @@ export function RemoteControlSettings() {
   return (
     <>
       <div className="sblock" style={{ marginTop: 0 }}>
-        <h2>Remote control</h2>
-        <SRow t="Enable remote control" d="View and control Kai's local Code sessions on this computer from another browser or phone.">
+        <SRow t="Enable remote control">
           <Tog
             label="Enable remote control"
             on={enabled}
@@ -110,11 +112,8 @@ export function RemoteControlSettings() {
         <>
           <div className="sblock">
             <h2>Connect a device</h2>
-            <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-              Scan this QR code to open Kai&apos;s Code sessions on your phone. Each code works once and expires after 5 minutes.
-            </p>
             {projects.length > 0 && (
-              <SRow t="Project" d="Open all Code sessions in this workspace, or jump directly to one project.">
+              <SRow t="Project">
                 <SelectField
                   style={{ width: "auto", minWidth: 200, maxWidth: "100%" }}
                   aria-label="Remote control project"
@@ -128,7 +127,7 @@ export function RemoteControlSettings() {
               <div style={{ position: "relative", width: 184, height: 184 }}>
                 {pairState ? (
                   <div style={{ filter: expired ? "blur(6px)" : undefined, opacity: expired ? 0.35 : 1 }}>
-                    <QrCode value={pairUrl || `${origin}/remote-pair`} size={184} label="Expiring QR code to connect a device to Kai" />
+                    <QrCode value={pairUrl || `${origin}/remote-pair`} size={184} label={`Expiring QR code to connect a device to ${agentName}`} />
                   </div>
                 ) : (
                   <div

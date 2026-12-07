@@ -118,10 +118,12 @@ export function LiveAgent({ handle }: { handle: string }) {
         {ag.version != null && <span className="badge mono">v{ag.version}</span>}
       </div>
       <SRow t="Name">
-        <DesignInput className="input" style={{ width: 220 }} value={v.name} readOnly aria-label="Name" />
+        <span className="muted">{v.name}</span>
       </SRow>
       <SRow t="Description">
-        <DesignInput className="input" style={{ width: 320 }} value={v.description} readOnly aria-label="Description" />
+        <span className="muted" style={{ textAlign: "right", maxWidth: 420 }}>
+          {v.description}
+        </span>
       </SRow>
       {handle === "coding-agent" ? (
         <SRow t="Coding tool and model">
@@ -132,7 +134,7 @@ export function LiveAgent({ handle }: { handle: string }) {
       ) : (
         <SRow t="Model">
           <SelectField
-            style={{ width: "auto", minWidth: 180, maxWidth: "100%" }}
+            style={{ width: 240, maxWidth: "100%" }}
             value={v.model ?? ""}
             disabled={readOnly}
             onValueChange={(value) => set({ model: value || null })}
@@ -151,7 +153,7 @@ export function LiveAgent({ handle }: { handle: string }) {
             <DesignInput
               className="input"
               inputMode="numeric"
-              style={{ width: 140 }}
+              style={{ width: 240, maxWidth: "100%" }}
               value={v.budget_tokens ?? ""}
               placeholder="No limit"
               disabled={readOnly}
@@ -188,7 +190,7 @@ export function LiveAgent({ handle }: { handle: string }) {
                 return (
                   <SRow key={act} t={t.label} d={rule === "allow" && risky ? "Changes go through without anyone approving them." : undefined}>
                     <SelectField
-                      style={{ width: "auto", minWidth: 140, maxWidth: "100%" }}
+                      style={{ width: 240, maxWidth: "100%" }}
                       value={rule}
                       disabled={readOnly}
                       onValueChange={(value) => set({ autonomy: { ...v.autonomy, [act]: value as "allow" | "ask" | "block" } })}
@@ -212,8 +214,26 @@ export function LiveAgent({ handle }: { handle: string }) {
       )}
       <div className="sblock">
         <h2>Built-in instructions</h2>
-        <DesignTextarea className="textarea" rows={6} value={ag.instructions} readOnly aria-label="Built-in instructions" />
-        <h2>Additional instructions</h2>
+        <pre
+          aria-label="Built-in instructions"
+          className="muted"
+          style={{
+            margin: "8px 0 0",
+            padding: "10px 12px",
+            borderRadius: 6,
+            background: "var(--surface-2)",
+            border: "1px solid var(--border)",
+            whiteSpace: "pre-wrap",
+            fontFamily: "var(--mono)",
+            fontSize: 12,
+            lineHeight: 1.5,
+            maxHeight: 180,
+            overflowY: "auto",
+          }}
+        >
+          {ag.instructions}
+        </pre>
+        <h2 style={{ marginTop: 20 }}>Additional instructions</h2>
         <DesignTextarea
           className="textarea"
           rows={10}
@@ -493,8 +513,14 @@ export function Agents() {
         >
           <Face c="var(--acc)" size={26} mood={moodOf("agent:coding-agent")} />
           <div className="grow">
-            <b>Kai</b> <span className="muted">Coding</span>
-            <div className="faint">Implements instructed work through Nova in Build mode.</div>
+            <b>Kai</b>{" "}
+            <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>
+              Coding
+            </span>{" "}
+            <span className="faint mono" style={{ fontSize: 11.5, fontWeight: 400 }}>
+              @coding-agent
+            </span>
+            <div className="faint">Implements instructed coding work.</div>
           </div>
           <span className="badge">Built-in</span>
           {(roster.data?.find((agent) => agent.handle === "coding-agent")?.customised || kaiGuidance) && <span className="badge">Customised</span>}
@@ -505,15 +531,13 @@ export function Agents() {
   );
 }
 
-/** The workspace's switch for every agent's changes without approval: owners and admins pause, owners resume. */
-function UnattendedPause() {
+/** Shared approval policy rows: pause toggle and highest approval mode cap. */
+function ApprovalRows({ role }: { role: string | undefined }) {
   const [demo, setDemo] = useState(false);
-  const role = isLive() ? live.ws?.role : "owner";
-  if (role !== "owner" && role !== "admin") return null;
   const paused = isLive() ? !!live.ws?.unattended_paused : demo;
   return (
-    <div className="panel" style={{ padding: "4px 14px", marginBottom: 12 }}>
-      <SRow t="Pause changes without approval" d={paused ? "All agent changes require approval." : undefined}>
+    <>
+      <SRow t="Pause changes without approval" d={paused ? "All changes require approval." : undefined}>
         <Tog
           on={paused}
           set={(on) => (isLive() ? void unattendedPaused(on) : setDemo(on))}
@@ -522,6 +546,35 @@ function UnattendedPause() {
         />
       </SRow>
       <ApprovalCap role={role} />
+    </>
+  );
+}
+
+/** Standalone Settings → Approvals view under One-Agent ACP. */
+export function Approvals() {
+  const role = isLive() ? live.ws?.role : "owner";
+  return (
+    <div className="sblock" style={{ marginTop: 0 }}>
+      <h2>Approval policy</h2>
+      {role === "owner" || role === "admin" ? (
+        <ApprovalRows role={role} />
+      ) : (
+        <Empty icon="lock" title="Owners and admins only" text="Only workspace owners and admins can change approval policy." cls="sm" />
+      )}
+    </div>
+  );
+}
+
+/** The workspace's switch for every agent's changes without approval: owners and admins pause, owners resume. */
+function UnattendedPause() {
+  const role = isLive() ? live.ws?.role : "owner";
+  if (role !== "owner" && role !== "admin") return null;
+  return (
+    <div className="sblock" style={{ marginTop: 0, marginBottom: 14 }}>
+      <h2>Approval policy</h2>
+      <div className="panel" style={{ padding: "4px 14px" }}>
+        <ApprovalRows role={role} />
+      </div>
     </div>
   );
 }
@@ -651,7 +704,15 @@ export function CodeModeSettings() {
   if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
   if (!data) return <div className="faint">Loading Code Mode…</div>;
   return (
-    <SRow t="Code Mode" d={data.available ? "Experimental." : "Not enabled on this server."}>
+    <SRow
+      t={
+        <span className="row" style={{ gap: 8 }}>
+          <span>Code Mode</span>
+          {data.available && <span className="badge">Experimental</span>}
+        </span>
+      }
+      d={data.available ? undefined : "Not enabled on this server."}
+    >
       <Tog
         label="Code Mode"
         on={data.available && data.enabled}
@@ -726,6 +787,11 @@ export function MyModels() {
             aria-label="Your default model"
             options={[{ value: "", label: "Each project's model" }, ...d.models.map((m) => ({ value: m, label: m.split(":")[1] ?? m }))]}
           />
+        </SRow>
+        <SRow t="Personal agent overrides">
+          <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-agents" })}>
+            Manage
+          </ActionButton>
         </SRow>
       </div>
     </>
@@ -919,6 +985,7 @@ function RulesEditor({
   saveRule: (text: string, version: number) => Promise<{ version: number }>;
   saveSkill: (name: string, text: string, version: number) => Promise<{ version: number }>;
 }) {
+  const acpOn = useOneAgentAcp();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <>
@@ -926,58 +993,69 @@ function RulesEditor({
         <h2>Rules for every project</h2>
         <VersionedText title="Rules" content={base?.content ?? ""} version={base?.version ?? 0} save={(t, b) => saveRule(t, b)} />
       </div>
-      <div className="sblock">
-        <h2>Skills</h2>
-        {items.map((x) => (
-          <div key={x.name}>
-            <SRow
-              t={
-                <span className="row" style={{ gap: 6 }}>
-                  <Ic n="scroll-text" s={14} />
-                  <span className="mono">{x.name}</span>
-                </span>
-              }
-              d={x.description}
-            >
-              <ActionButton className="btn btn-secondary btn-sm" onClick={() => setOpen(open === x.name ? null : x.name)}>
-                {open === x.name ? "Close" : "Edit"}
-              </ActionButton>
-            </SRow>
-            {open === x.name && (
-              <div style={{ padding: "4px 0 14px" }}>
-                <VersionedText title={x.name} content={x.content} version={x.version} rows={12} save={(t, b) => saveSkill(x.name, t, b)} />
-              </div>
-            )}
-          </div>
-        ))}
-        {!items.length && <p className="faint">No workspace skills yet.</p>}
-        <div style={{ marginTop: 12 }}>
-          <ActionButton
-            className="btn btn-secondary btn-sm"
-            onClick={() =>
-              promptDlg({
-                title: "New skill",
-                label: "Name (lowercase, with dashes)",
-                value: "",
-                run: (v: string) => {
-                  const name = v
-                    .trim()
-                    .toLowerCase()
-                    .replace(/[^a-z0-9]+/g, "-")
-                    .replace(/^-+|-+$/g, "");
-                  if (!name) return;
-                  saveSkill(name, `Description: what this skill is for.\n\n1. The first step.\n2. The next.`, 0)
-                    .then(() => (setOpen(name), toast(`Added ${name}: describe its steps`)))
-                    .catch((e: unknown) => toast(`The skill wasn't added: ${errText(e)}`, { kind: "err" }));
-                },
-              })
-            }
-          >
-            <Ic n="plus" s={13} />
-            New skill
-          </ActionButton>
+      {acpOn ? (
+        <div className="sblock">
+          <h2>Skills</h2>
+          <SRow t="Workspace skills">
+            <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("skills")}>
+              Open Skills
+            </ActionButton>
+          </SRow>
         </div>
-      </div>
+      ) : (
+        <div className="sblock">
+          <h2>Skills</h2>
+          {items.map((x) => (
+            <div key={x.name}>
+              <SRow
+                t={
+                  <span className="row" style={{ gap: 6 }}>
+                    <Ic n="scroll-text" s={14} />
+                    <span className="mono">{x.name}</span>
+                  </span>
+                }
+                d={x.description}
+              >
+                <ActionButton className="btn btn-secondary btn-sm" onClick={() => setOpen(open === x.name ? null : x.name)}>
+                  {open === x.name ? "Close" : "Edit"}
+                </ActionButton>
+              </SRow>
+              {open === x.name && (
+                <div style={{ padding: "4px 0 14px" }}>
+                  <VersionedText title={x.name} content={x.content} version={x.version} rows={12} save={(t, b) => saveSkill(x.name, t, b)} />
+                </div>
+              )}
+            </div>
+          ))}
+          {!items.length && <p className="faint">No workspace skills yet.</p>}
+          <div style={{ marginTop: 12 }}>
+            <ActionButton
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                promptDlg({
+                  title: "New skill",
+                  label: "Name (lowercase, with dashes)",
+                  value: "",
+                  run: (v: string) => {
+                    const name = v
+                      .trim()
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/^-+|-+$/g, "");
+                    if (!name) return;
+                    saveSkill(name, `Description: what this skill is for.\n\n1. The first step.\n2. The next.`, 0)
+                      .then(() => (setOpen(name), toast(`Added ${name}: describe its steps`)))
+                      .catch((e: unknown) => toast(`The skill wasn't added: ${errText(e)}`, { kind: "err" }));
+                  },
+                })
+              }
+            >
+              <Ic n="plus" s={13} />
+              New skill
+            </ActionButton>
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -1024,6 +1102,7 @@ function SeedRules() {
 
 export function Automations() {
   const { items: automations } = useAutomations();
+  const acpOn = useOneAgentAcp();
   return (
     <>
       <div className="panel" style={{ overflow: "hidden" }}>
@@ -1038,7 +1117,7 @@ export function Automations() {
                 <div className="grow" style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 500 }}>{a.name}</div>
                   <div className="faint trunc" style={{ fontSize: 12 }}>
-                    {who(a.agent)?.name ?? a.agent} · {a.trigger} · {p?.name}
+                    {acpOn ? "Agent" : (who(a.agent)?.name ?? a.agent)} · {a.trigger} · {p?.name}
                     {a.last ? ` · last ran ${ago(a.last)}` : ""}
                   </div>
                   {a.lastError && (
@@ -1077,45 +1156,52 @@ export function Automations() {
             );
           })
         ) : (
-          <Empty icon="zap" title="No automations" text="Let agents run on a schedule or when something happens." cls="sm" />
+          <Empty icon="zap" title="No automations" text="" cls="sm" />
         )}
       </div>
       <div className="sblock">
         <h2>Presets</h2>
-        {[
-          ["Keep documents current", "After approved changes, Documentation proposes current-state and roadmap updates."],
-          ["Flag stale documents", "Weekly, lists documents that may be out of date."],
-          ["Triage new bugs", "When an issue is created, Nova checks for duplicates and fills in the fields."],
-        ].map(([n, d]) => {
-          const on = automations.some((x) => x.name === n);
+        {(acpOn
+          ? ([
+              ["Keep documents current", "Keep documents current", "After approved changes, Agent proposes current-state and roadmap updates."],
+              ["Flag stale documents", "Flag stale documents", "Weekly, lists documents that may be out of date."],
+              ["Triage new bugs", "Triage new tasks", "When a task is created, Agent checks for duplicates and fills in fields."],
+            ] as const)
+          : ([
+              ["Keep documents current", "Keep documents current", "After approved changes, Documentation proposes current-state and roadmap updates."],
+              ["Flag stale documents", "Flag stale documents", "Weekly, lists documents that may be out of date."],
+              ["Triage new bugs", "Triage new bugs", "When an issue is created, Nova checks for duplicates and fills in the fields."],
+            ] as const)
+        ).map(([presetKey, label, d]) => {
+          const on = automations.some((x) => x.name === presetKey || x.name === label);
           return (
-            <SRow key={n} t={n} d={d}>
+            <SRow key={presetKey} t={label} d={d}>
               <Tog
                 on={on}
-                label={`Turn ${n} on`}
+                label={`Turn ${label} on`}
                 set={(v) => {
                   if (v) {
                     if (isLive()) {
-                      void automationAdded(visibleProjects()[0]!.id, n!);
+                      void automationAdded(visibleProjects()[0]!.id, presetKey);
                       return;
                     }
                     mutate(() =>
                       D().automations.push({
                         id: uid("am"),
                         project: visibleProjects()[0]!.id,
-                        name: n!,
-                        agent: n!.startsWith("Triage") ? "auto" : "documentation",
-                        trigger: n!.startsWith("Triage") ? "When an issue is created" : "Weekly, Monday 08:00",
+                        name: presetKey,
+                        agent: presetKey.startsWith("Triage") ? "auto" : "documentation",
+                        trigger: presetKey.startsWith("Triage") ? "When a task is created" : "Weekly, Monday 08:00",
                         enabled: true,
                       }),
                     );
-                    toast(`Added “${n}”`);
+                    toast(`Added “${label}”`);
                     return;
                   }
-                  const existing = D().automations.filter((x) => x.name === n);
+                  const existing = D().automations.filter((x) => x.name === presetKey || x.name === label);
                   if (isLive()) existing.forEach((x) => automationRemoved(x));
-                  mutate(() => (D().automations = D().automations.filter((x) => x.name !== n)));
-                  toast(`Removed “${n}”`);
+                  mutate(() => (D().automations = D().automations.filter((x) => x.name !== presetKey && x.name !== label)));
+                  toast(`Removed “${label}”`);
                 }}
               />
             </SRow>
