@@ -23,6 +23,10 @@ export function isSwarmActive(swarm: SwarmState | null | undefined): boolean {
   return swarm?.status === "active";
 }
 
+export function swarmRefetchInterval(swarm: SwarmState | null | undefined, keepPolling: boolean): number | false {
+  return isSwarmActive(swarm) || keepPolling ? SWARM_POLL_MS : false;
+}
+
 const swarmPath = (s: Scope, threadId: string) => ({
   workspace_id: s.workspaceId,
   project_id: s.projectId,
@@ -34,8 +38,8 @@ export const swarmKeys = {
   thread: (s: Scope, threadId: string) => ["swarm", s.workspaceId, s.projectId, threadId] as const,
 };
 
-/** Thread-scoped Swarm roster and public message board, polled while active. */
-export function useThreadSwarm(scope: Scope | undefined, threadId: string | null, enabled = true) {
+/** Thread-scoped Swarm roster and public message board, polled while active or while a turn is running. */
+export function useThreadSwarm(scope: Scope | undefined, threadId: string | null, enabled = true, keepPolling = false) {
   return useQuery({
     queryKey: scope && threadId ? swarmKeys.thread(scope, threadId) : ["swarm", "none"],
     queryFn: () =>
@@ -45,7 +49,7 @@ export function useThreadSwarm(scope: Scope | undefined, threadId: string | null
         }),
       ),
     enabled: Boolean(scope && threadId) && enabled,
-    refetchInterval: (query) => (isSwarmActive(query.state.data) ? SWARM_POLL_MS : false),
+    refetchInterval: (query) => swarmRefetchInterval(query.state.data, keepPolling),
   });
 }
 

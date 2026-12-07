@@ -19,9 +19,11 @@ vi.mock("@/lib/agent", () => ({
     ["plan", "Plan", "Read-only planning before any edits"],
   ],
   modelName: (id: string) => id,
+  isActive: () => false,
   useModels: () => ({ data: [] }),
   useProjectSuggestions: () => ({ data: { prompts: [] } }),
   useSendMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useThread: () => ({ data: [] }),
   useWorkspaceThreads: () => ({
     data: mockThreadError
       ? undefined

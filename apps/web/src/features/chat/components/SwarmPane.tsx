@@ -1,6 +1,6 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
 
-import { modelName } from "@/lib/agent";
+import { isActive, modelName, useThread } from "@/lib/agent";
 import type { Scope } from "@/lib/issues";
 import { isSwarmActive, useKillSwarmMember, useStopSwarm, useThreadSwarm, type SwarmMember } from "@/lib/swarm";
 
@@ -55,7 +55,9 @@ function SwarmMemberCard({ member, canKill, killing, onKill }: { member: SwarmMe
 
 /** Right-dock Swarm panel showing thread coordinator/worker roster (`waiting · 0 tokens`) and public message board. */
 export function SwarmPane({ scope, threadId, active }: { scope: Scope | undefined; threadId: string | null; active: boolean }) {
-  const swarmQuery = useThreadSwarm(scope, threadId, active && Boolean(scope && threadId));
+  const thread = useThread(active && scope ? scope : undefined, threadId);
+  const threadBusy = (thread.data ?? []).some(isActive);
+  const swarmQuery = useThreadSwarm(scope, threadId, active && Boolean(scope && threadId), threadBusy);
   const stopSwarm = useStopSwarm(scope, threadId);
   const killMember = useKillSwarmMember(scope, threadId);
   const swarm = swarmQuery.data;

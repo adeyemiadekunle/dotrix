@@ -4,7 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { SwarmState } from "@/lib/swarm";
+import { swarmRefetchInterval, type SwarmState } from "@/lib/swarm";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -35,6 +35,7 @@ vi.mock("@/lib/agent", async () => {
   const actual = await vi.importActual<typeof import("@/lib/agent")>("@/lib/agent");
   return {
     ...actual,
+    useThread: () => ({ data: [] }),
     useScratchDiff: () => ({ data: { diff: "", files: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
     useScratchTree: () => ({ data: { files: [] }, isLoading: false, isError: false, refetch: vi.fn() }),
     useScratchFile: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -212,6 +213,13 @@ describe("Swarm Slice 2 web UI", () => {
     }
     container?.remove();
     container = null;
+  });
+
+  it("keeps Swarm discovery polling active while the chat run is queued or running even before creation", () => {
+    expect(swarmRefetchInterval(null, true)).toBe(2000);
+    expect(swarmRefetchInterval(null, false)).toBe(false);
+    expect(swarmRefetchInterval(SAMPLE_SWARM, false)).toBe(2000);
+    expect(swarmRefetchInterval({ ...SAMPLE_SWARM, status: "completed" }, false)).toBe(false);
   });
 
   it("renders Swarm roster, waiting · 0 tokens pill, board messages, and triggers Stop and Kill controls", () => {

@@ -1,10 +1,12 @@
 import {
   ONE_AGENT_WORK_MODES,
   WORK_MODES,
+  isActive,
   modelName,
   useModels,
   useProjectSuggestions,
   useSendMessage,
+  useThread,
   useThreadUnifiedRuns,
   useWorkspaceThreads,
   type AgentId,
@@ -107,11 +109,11 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
 
   // Right-side <aside> inspector (Changes, Files, Terminal, Review, Browser) shared with Code.
   const hasDesktopBrowser = Boolean(desktopBrowser());
+  const urlCodingId = search.get("coding");
   const panesCatalog = useMemo(() => {
     const base = oneAgent ? CODING_VIEWS.filter((view) => view.id !== "browser") : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser);
-    return swarmAvailable ? [...base, SWARM_PANE_ITEM] : base;
-  }, [hasDesktopBrowser, oneAgent, swarmAvailable]);
-  const urlCodingId = search.get("coding");
+    return swarmAvailable && !urlCodingId ? [...base, SWARM_PANE_ITEM] : base;
+  }, [hasDesktopBrowser, oneAgent, swarmAvailable, urlCodingId]);
   const threadSessions = useMemo(
     () => (activeThreadId ? projectSessions.filter((s) => s.thread_id === activeThreadId) : []),
     [projectSessions, activeThreadId],
@@ -156,6 +158,10 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   };
 
   const addPane = (view: CodingView) => {
+    if (view === "swarm") {
+      openSwarmPane();
+      return;
+    }
     const id = newCodingPane(view, panes);
     setActivePane(id);
     if (!panes.includes(id)) updatePanelUrl(urlCodingId, [...panes, id]);
@@ -192,7 +198,9 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
   const model = modelOptions.find(([id]) => id === chosenModel)?.[0] ?? modelOptions[0]?.[0] ?? "";
   const send = useSendMessage(scope);
-  const threadSwarm = useThreadSwarm(scope, activeThreadId, Boolean(swarmAvailable && activeThreadId));
+  const activeThread = useThread(liveMode && swarmAvailable ? scope : undefined, activeThreadId);
+  const threadBusy = (activeThread.data ?? []).some(isActive);
+  const threadSwarm = useThreadSwarm(scope, activeThreadId, Boolean(swarmAvailable && activeThreadId), threadBusy);
   const suggestionScope = canChat && model && !activeThreadId ? scope : undefined;
   const suggestions = useProjectSuggestions(suggestionScope, D().me);
 
