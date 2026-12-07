@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { oneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { extractTurnPlan, turnPlanProgress, type TurnPlanEvent } from "../../../core/turnPlan";
 
@@ -14,7 +15,7 @@ export function TurnPlan({ events, running }: { events: readonly TurnPlanEvent[]
   const working = running && (Boolean(active) || completed < total);
 
   return (
-    <section className="turn-plan" aria-label="Kai's task plan">
+    <section className="turn-plan" aria-label={oneAgentAcp() ? "Agent's task plan" : "Kai's task plan"}>
       <button type="button" className="turn-plan-head" aria-expanded={open} onClick={() => setToggled(!open)}>
         <Ic n={open ? "chevron-down" : "chevron-right"} s={13} />
         <Ic n={working ? "spinner-gap" : "list-checks"} cls={working ? "animate-spin" : undefined} s={14} />

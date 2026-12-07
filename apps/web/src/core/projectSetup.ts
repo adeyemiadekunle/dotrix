@@ -31,6 +31,6 @@ export function projectDiscussionHref(slug: string, key: string, start: ProjectS
 export function projectImplementationHref(slug: string, key: string): string {
   return `${projectChatHref(slug, key)}?${new URLSearchParams({
     mode: "plan",
-    q: "Plan the first useful implementation from this project's saved goal and knowledge. Clarify scope and acceptance criteria, save an agreed plan and propose a small initial task. Do not start Kai or change code until I explicitly request implementation in Build mode. Keep checks, independent review and my merge decision explicit.",
+    q: "Plan the first useful implementation from this project's saved goal and knowledge. Clarify scope and acceptance criteria, save an agreed plan and propose a small initial task. Do not start coding or change code until I explicitly request implementation in Build mode. Keep checks, independent review and my merge decision explicit.",
   })}`;
 }

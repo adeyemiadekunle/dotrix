@@ -383,6 +383,7 @@ function RunSteps({
 
 /** A version of the conversation's plan; the latest can be built (a Build message naming its version). */
 function PlanCard({ plan, latest, busy, onBuild }: { plan: Plan; latest: boolean; busy: boolean; onBuild: () => void }) {
+  const oneAgent = useOneAgentAcp();
   return (
     <div className="change" role="group" aria-label={`Plan version ${plan.version}`} style={{ margin: "4px 0 12px" }}>
       <div className="change-h">
@@ -428,7 +429,9 @@ function PlanCard({ plan, latest, busy, onBuild }: { plan: Plan; latest: boolean
       {latest && (
         <div className="change-f">
           <span className="faint" style={{ fontSize: 12 }}>
-            Building asks for your approval before anything changes, and Kai's coding before it starts.
+            {oneAgent
+              ? "Building asks for your approval before anything changes."
+              : "Building asks for your approval before anything changes, and Kai's coding before it starts."}
           </span>
           <span className="sp" />
           <ActionButton className="btn btn-sm btn-primary" disabled={busy} onClick={onBuild}>
@@ -658,8 +661,8 @@ export function ConversationComposer({
   return (
     <div className="dotrix-composer-wrap">
       {!!suggestions?.length && !text.trim() && !submitting && !draftOnly && (
-        <div className="nova-chat-suggestions" role="region" aria-label="Suggested by Nova">
-          <span>Suggested by Nova</span>
+        <div className="nova-chat-suggestions" role="region" aria-label={oneAgent ? "Suggested prompts" : "Suggested by Nova"}>
+          <span>{oneAgent ? "Suggested" : "Suggested by Nova"}</span>
           <Suggestions
             className="justify-center"
             items={suggestions}
@@ -1169,7 +1172,9 @@ export function ConversationView({
                           ? `Ask about ${p.name}`
                           : "Ask about this project"
                         : "Ask Nova about this project"
-                      : "Ask Nova, or type /compact or @ to pick a mode"
+                      : oneAgentMode
+                        ? "Ask Agent, or type /compact"
+                        : "Ask Nova, or type /compact or @ to pick a mode"
                   }
                   key={initialDraft ?? ""}
                   draftActions={

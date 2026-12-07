@@ -1,5 +1,6 @@
 import { api, unwrap, type Schemas } from "@/lib/api";
 
+import { oneAgentAcp } from "../../core/features";
 import { toast } from "../../ui/toast";
 import { ISSUES, KNOWLEDGE, failed, projectPath, refresh, write, wsId } from "./core";
 
@@ -38,8 +39,15 @@ async function decideCodingRun(projectId: string, r: CodingRun, approve: boolean
       }),
     refresh: DECIDED,
   });
+  const actor = oneAgentAcp() ? "Agent" : "Kai";
   if (done)
-    toast(approve ? (pushing ? `Pushing Kai's changes on ${r.issue_key}` : `Kai is starting on ${r.issue_key}`) : `Rejected Kai's turn on ${r.issue_key}`);
+    toast(
+      approve
+        ? pushing
+          ? `Pushing ${actor}'s changes on ${r.issue_key}`
+          : `${actor} is starting on ${r.issue_key}`
+        : `Rejected ${actor}'s turn on ${r.issue_key}`,
+    );
   return done !== undefined;
 }
 

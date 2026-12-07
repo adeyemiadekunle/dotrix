@@ -8,6 +8,7 @@ import { modelName } from "@/lib/agent";
 import { statusLabel, useCodingEvents, type CodingRun, type CodingSession } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 import { taskStatus } from "../../../core/backgroundTasks";
+import { oneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { toast } from "../../../ui/toast";
 import { kaiBackground } from "./BackgroundTasks";
@@ -71,6 +72,7 @@ export function SessionDetails({
 }) {
   const [allFiles, setAllFiles] = useState(false);
   const latest = turns.at(-1);
+  const oneAgent = oneAgentAcp();
   const local = (latest?.location ?? cs.location) === "local";
   const eventsQuery = useCodingEvents(scope, latest, Boolean(scope && latest));
   const latestEvents = eventsQuery.data ?? latest?.events ?? [];
@@ -276,12 +278,12 @@ export function SessionDetails({
             <span className="minus">−{removed}</span>
           </button>
         ) : (
-          <p className="sd-empty">Shows here once Kai pushes.</p>
+          <p className="sd-empty">Shows here once {oneAgent ? "Agent" : "Kai"} pushes.</p>
         )}
       </Section>
 
       <Section title="Outputs" aside={files.length + shots.length > 0 ? <span className="sd-count">{files.length + shots.length}</span> : undefined}>
-        {files.length === 0 && shots.length === 0 && <p className="sd-empty">Files Kai changes and screenshots it takes show here.</p>}
+        {files.length === 0 && shots.length === 0 && <p className="sd-empty">Files {oneAgent ? "Agent" : "Kai"} changes and screenshots it takes show here.</p>}
         {shown.map(([path, f]) => (
           <button
             type="button"

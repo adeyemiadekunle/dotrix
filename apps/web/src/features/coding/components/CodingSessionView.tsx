@@ -31,6 +31,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { openTask } from "../../../core/actions";
 import { defaultApproval } from "../../../core/can";
 import { desktopBrowser, useBrowserSettings } from "../../../core/desktop";
+import { oneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { go, useRoute } from "../../../core/nav";
 import { CODING_AGENT } from "../../../core/team";
@@ -331,7 +332,12 @@ function KaiTurn({
           )}
           <div className="kt-actions">
             {turn.summary && (
-              <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(turn.summary ?? "")} aria-label="Copy Kai's reply" data-tip="Copy">
+              <ActionButton
+                className="ibtn ibtn-xs"
+                onClick={() => copyText(turn.summary ?? "")}
+                aria-label={oneAgentAcp() ? "Copy reply" : "Copy Kai's reply"}
+                data-tip="Copy"
+              >
                 <Ic n="copy" s={13} />
               </ActionButton>
             )}
@@ -964,7 +970,7 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
                   const planCriteria = Array.isArray(latest.plan_result.acceptance_criteria) ? latest.plan_result.acceptance_criteria.map(String) : [];
                   const planQuestions = Array.isArray(latest.plan_result.open_questions) ? latest.plan_result.open_questions.map(String) : [];
                   return (
-                    <div className="change" aria-label="Kai's saved plan">
+                    <div className="change" aria-label={oneAgentAcp() ? "Agent's saved plan" : "Kai's saved plan"}>
                       <div className="change-h">
                         <Ic n="list-checks" s={14} />
                         <b style={{ fontWeight: 500 }}>{String(latest.plan_result.title ?? "Implementation plan")}</b>
