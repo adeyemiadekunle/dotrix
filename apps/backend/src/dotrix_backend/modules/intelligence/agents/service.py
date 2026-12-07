@@ -249,13 +249,15 @@ class AgentService:
         project, member = access.project, access.member
         interactive = mode is None and automation_id is None and kind is RunKind.CHAT
         one_agent_acp = _one_agent_acp_enabled(getattr(self.runner, "settings", None))
-        if interactive:
+        swarm_available = bool(getattr(getattr(self.runner, "settings", None), "swarm_available", False))
+        is_swarm_message = False
+        if interactive or automation_id is not None:
             from ..swarm.board import is_swarm_trigger
 
-            if is_swarm_trigger(data.message) and not bool(
-                getattr(getattr(self.runner, "settings", None), "swarm_available", False)
-            ):
+            is_swarm_message = is_swarm_trigger(data.message)
+            if is_swarm_message and not swarm_available:
                 raise Unprocessable("Swarm mode is not enabled on this server.")
+        is_swarm_automation = automation_id is not None and is_swarm_message and swarm_available
         requested_agent = data.agent
         if interactive and one_agent_acp and requested_agent not in ("auto", PM_ROLE):
             raise Unprocessable("Standalone specialist selection is retired in unified chat; ask the assistant directly.")
@@ -333,7 +335,7 @@ class AgentService:
             runtime = data.chat_runtime
             if runtime is ChatRuntime.DEEPAGENTS:
                 raise Unprocessable("DeepAgents chat runtime has been retired; new project conversations run on Kai runtime (fx)")
-            acp_enabled = interactive and one_agent_acp
+            acp_enabled = (interactive or is_swarm_automation) and one_agent_acp
             if runtime is ChatRuntime.FX_ACP and not acp_enabled:
                 raise Unprocessable("One-agent ACP is not available for new conversations here")
             if runtime is None:

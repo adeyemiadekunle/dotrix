@@ -5,10 +5,12 @@ import asyncio
 import base64
 import html
 import json
+import tempfile
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select
@@ -53,6 +55,7 @@ from ..swarm import (
     SwarmMember,
     SwarmRuntimeCoordinator,
     SwarmSession,
+    SwarmSliceWorkspaceAdapter,
     extract_swarm_goal,
     is_swarm_trigger,
 )
@@ -116,6 +119,7 @@ _SWARM_COORDINATOR_GUIDE = """## Swarm Coordinator Mode
 You are `@coordinator` leading a multi-worker Swarm on a shared public board (`swarm_messages`).
 - Split the task into independent, non-overlapping workers via `swarm_add`: give each `author` disjoint `owned_paths` so no two authors touch the same files, and include one read-only `verifier` (`role_kind='verifier'`) to read diffs (`repo_diff`) and run tests (`repo_exec`).
 - Every brief and follow-up goes to the public board (`swarm_add` / `swarm_post`); workers sleep at 0 tokens between `@mentions` and wake only when mentioned.
+- When isolated worker worktrees are active, call `swarm_merge` after `@<author>` workers finish so `@verifier` tests the integrated changes; if `swarm_merge` reports conflicts, route them back to the conflicting `@<author>`s on the board.
 - You never write code directly (`repo_patch`, `scratch_patch`, and project writes are disabled). Monitor progress with `swarm_wait` / `swarm_status`, let `@verifier` route failures back to `@<author>`, and call `swarm_finish` before giving the user your final summary."""
 _ONE_AGENT_GUIDE = """You are the Dotrix assistant in Project Chat.
 Answer questions concisely using the project tools, skill catalog (`read_skill`), connected-repository reads (`code_tree`, `code_read`, `code_search` when attached), repository coding tools (`repo_patch`, `repo_diff`, `repo_exec`, `repo_review` when a repository is connected), web tools when enabled, project updates (Knowledge/Board/Graph when permitted), and scratch workspace tools (`scratch_list`, `scratch_read`, `scratch_patch`, `scratch_diff`).
@@ -2035,8 +2039,44 @@ async def run_fx_acp_turn(
         )
 
     swarm_coordinator: SwarmRuntimeCoordinator | None = None
+    slice_workspaces: SwarmSliceWorkspaceAdapter | None = None
     swarm_snapshot = ""
     if is_swarm_turn:
+        if has_connected_repo and checkouts is not None:
+            base_sha = await checkouts.head(workspace_id, project_id)
+            if base_sha is not None:
+                async with sessions() as session:
+                    repo_row = await connected_repo_for_project(session, workspace_id, project_id)
+                if repo_row is not None:
+                    async def _sync_cloud_merged_diff(_merged_diff: str) -> None:
+                        if cloud_executor is None:
+                            return
+                        async with sessions() as session:
+                            ws_row = await session.scalar(
+                                select(ThreadRepoWorkspace).where(
+                                    ThreadRepoWorkspace.workspace_id == workspace_id,
+                                    ThreadRepoWorkspace.thread_id == thread_id,
+                                    ThreadRepoWorkspace.owner_user_id == owner_user_id,
+                                )
+                            )
+                        if ws_row is not None and ws_row.location == "cloud":
+                            await cloud_executor.close_workspace(ws_row.id)
+
+                    slice_workspaces = SwarmSliceWorkspaceAdapter(
+                        sessions,
+                        base_repo=checkouts.path(workspace_id, project_id),
+                        repo_full_name=repo_row.full_name,
+                        base_branch=repo_row.default_branch,
+                        base_commit=base_sha,
+                        worktrees_root=Path(tempfile.gettempdir()) / "dotrix-swarm-worktrees",
+                        workspace_id=workspace_id,
+                        project_id=project_id,
+                        thread_id=thread_id,
+                        owner_user_id=owner_user_id,
+                        secrets_to_check=(connection.api_key,) if connection.api_key else (),
+                        on_merged_diff=_sync_cloud_merged_diff,
+                    )
+
         def build_swarm_worker_reads(member: SwarmMember) -> tuple[RuntimeTool, ...]:
             worker_scope = replace(read_scope, session_id=f"swarm-{member.id}")
             return tuple(
@@ -2070,6 +2110,7 @@ async def run_fx_acp_turn(
             cancel_event=cancel_event,
             run_worker_fn=swarm_worker_runner,
             worker_tools_factory=build_swarm_worker_reads,
+            slice_workspaces=slice_workspaces,
         )
         await swarm_coordinator.ensure_session(swarm_goal)
         swarm_snapshot = await swarm_coordinator.snapshot_text()
@@ -2282,5 +2323,10 @@ async def run_fx_acp_turn(
             await swarm_coordinator.set_coordinator_idle()
         if swarm_coordinator is not None:
             swarm_coordinator.unregister()
+        if slice_workspaces is not None:
+            try:
+                await slice_workspaces.cleanup_all()
+            except Exception:
+                pass
         cancel_event.set()
         await runtime.close()

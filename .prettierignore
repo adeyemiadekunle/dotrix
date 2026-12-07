@@ -20,6 +20,7 @@ packages/engine/tests/fixtures/
 **/test-results/
 .venv/
 .claude/
+.worktrees/
 # Python is formatted by Ruff; Markdown and docs keep their own wrapping
 **/*.py
 **/*.md

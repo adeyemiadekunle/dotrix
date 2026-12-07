@@ -289,6 +289,7 @@ export interface Automation {
   project: string;
   name: string;
   agent: string;
+  mode?: "single" | "swarm";
   trigger: string;
   enabled: boolean;
   /** its runs may make the changes the agent's contract allows without approval */

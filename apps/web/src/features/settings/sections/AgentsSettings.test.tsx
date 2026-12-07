@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const state = { oneAgentAcp: true };
+const state = { oneAgentAcp: true, swarm: true };
 
 const mockAgent = {
   handle: "research",
@@ -22,7 +22,10 @@ const mockAgent = {
 
 vi.mock("../../../core/features", () => ({
   useOneAgentAcp: () => state.oneAgentAcp,
+  useSwarm: () => state.swarm,
 }));
+
+const mockAutomations: Array<Record<string, unknown>> = [];
 
 vi.mock("../../../data/lists", () => ({
   useAgents: () => ({
@@ -31,7 +34,7 @@ vi.mock("../../../data/lists", () => ({
       { handle: "research", name: "Vega", desc: "Researches topics.", role: "Research", c: "#57544E", builtIn: true },
     ],
   }),
-  useAutomations: () => ({ items: [] }),
+  useAutomations: () => ({ items: mockAutomations }),
 }));
 
 vi.mock("../../../data/account", () => {
@@ -99,7 +102,7 @@ vi.mock("../../../data/live", () => ({
   reloadAgents: vi.fn(),
 }));
 
-import { LiveAgent, MyAgents } from "./AgentsSettings";
+import { Automations, LiveAgent, MyAgents } from "./AgentsSettings";
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -172,5 +175,53 @@ describe("AgentsSettings retired role read-only behavior", () => {
     expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="How you like Vega to work"]')?.disabled).toBe(false);
     expect(container.textContent).not.toContain("Read-only");
     expect(Array.from(container.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Save")).toHaveLength(3);
+  });
+
+  it("shows Swarm playbook toggle on Auto automations when One-Agent ACP and Swarm are enabled", () => {
+    mockAutomations.length = 0;
+    mockAutomations.push(
+      {
+        id: "am-1",
+        project: "proj-1",
+        name: "Nightly sweep",
+        agent: "project-manager",
+        mode: "single",
+        trigger: "Daily, 08:00",
+        enabled: true,
+        unattended: false,
+      },
+      {
+        id: "am-2",
+        project: "proj-1",
+        name: "Doc sync",
+        agent: "research",
+        mode: "single",
+        trigger: "Daily, 09:00",
+        enabled: true,
+        unattended: false,
+      },
+    );
+    state.oneAgentAcp = true;
+    state.swarm = true;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    act(() => {
+      root!.render(<Automations />);
+    });
+
+    const swarmToggles = container.querySelectorAll<HTMLInputElement>('input[aria-label="Swarm mode"]');
+    expect(swarmToggles).toHaveLength(1);
+    act(() => {
+      swarmToggles[0]!.click();
+    });
+
+    state.swarm = false;
+    act(() => {
+      root!.render(<Automations />);
+    });
+    expect(container.querySelectorAll('input[aria-label="Swarm mode"]')).toHaveLength(0);
+    mockAutomations.length = 0;
   });
 });

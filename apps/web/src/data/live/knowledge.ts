@@ -42,18 +42,18 @@ export function knowledgeSaved(f: KnowledgeFile, content: string, message: strin
 type AutomationRow = Schemas["AutomationRead"];
 const automationsKey = (pid: string) => ["automations", pid] as const;
 
-/** An automation switched on or off, or let act without approval, in Settings (the store already shows it). */
-export function automationToggled(a: Automation, field: "enabled" | "unattended" = "enabled") {
+/** An automation switched on or off, set unattended, or switched between single and Swarm mode. */
+export function automationToggled(a: Automation, field: "enabled" | "unattended" | "mode" = "enabled") {
   if (!isLive()) return;
-  const on = !!a[field];
+  const val = field === "mode" ? (a.mode === "swarm" ? "swarm" : "single") : !!a[field];
   void write({
     what: a.name,
     touches: [automationsKey(a.project)],
-    show: () => patchList<AutomationRow>(automationsKey(a.project), (as) => as.map((x) => (x.id === a.id ? { ...x, [field]: on } : x))),
+    show: () => patchList<AutomationRow>(automationsKey(a.project), (as) => as.map((x) => (x.id === a.id ? { ...x, [field]: val } : x))),
     request: () =>
       api.PATCH("/v1/workspaces/{workspace_id}/projects/{project_id}/automations/{automation_id}", {
         params: { path: { ...projectPath(a.project), automation_id: a.id } },
-        body: { [field]: on },
+        body: { [field]: val },
       }),
     refresh: AUTOMATIONS,
   });
@@ -106,6 +106,7 @@ export async function automationAdded(pid: string, preset: string) {
         body: {
           name: preset,
           agent: spec.agent,
+          mode: "single",
           instructions: spec.instructions,
           events: spec.events ?? [],
           schedule_hour: spec.weekly ? 8 : null,

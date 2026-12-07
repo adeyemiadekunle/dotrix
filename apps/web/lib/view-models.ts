@@ -244,6 +244,7 @@ export const toAutomation = (a: Schemas["AutomationRead"]): Automation => ({
   project: a.project_id,
   name: a.name,
   agent: AGENT_IN[a.agent] ?? a.agent,
+  mode: a.mode,
   trigger: triggerLabel(a),
   enabled: a.enabled,
   unattended: a.unattended,

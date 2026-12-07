@@ -23,7 +23,7 @@ from dotrix_backend.modules.intelligence.agent_definitions.repository import (
     AgentDefinitionRepository,
 )
 from dotrix_backend.modules.intelligence.agent_definitions.router import RETIRED_ROLE_HANDLES
-from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus, WorkMode
 from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
 from dotrix_backend.modules.knowledge.models import AuthorType
 from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
@@ -69,6 +69,21 @@ def _one_agent_acp_enabled(settings: object | None) -> bool:
     return bool(getattr(settings, "one_agent_acp", False))
 
 
+def _swarm_available(settings: object | None) -> bool:
+    if settings is None:
+        return False
+    return bool(getattr(settings, "swarm_available", False))
+
+
+def _validate_swarm_automation(settings: object | None, *, mode: str, agent: str | None) -> None:
+    if mode != "swarm":
+        return
+    if not _swarm_available(settings):
+        raise Unprocessable("Swarm playbook mode requires DOTRIX_SWARM_ENABLED and One-Agent ACP")
+    if agent is not None:
+        raise Unprocessable("Swarm automations must use Auto (the coordinator)")
+
+
 def next_run(hour: int | None, weekday: int | None, after: datetime) -> datetime | None:
     """The next time on the schedule strictly after `after` (UTC); None without a schedule."""
     if hour is None:
@@ -110,8 +125,10 @@ class AutomationService:
         agent = await self._agent(project, data.agent)
         if _one_agent_acp_enabled(getattr(self.runner, "settings", None)) and agent in RETIRED_ROLE_HANDLES:
             raise Unprocessable("Retired specialist roles cannot be assigned to new automations; use Auto instead.")
+        _validate_swarm_automation(getattr(self.runner, "settings", None), mode=data.mode, agent=agent)
         row = Automation(
             workspace_id=project.workspace_id, project_id=project.id, name=data.name, agent=agent,
+            mode=data.mode,
             instructions=data.instructions, events=[e.value for e in data.events],
             schedule_hour=data.schedule_hour, schedule_weekday=data.schedule_weekday, enabled=data.enabled,
             max_runs_per_day=data.max_runs_per_day, created_by_id=access.member.user_id,
@@ -144,6 +161,9 @@ class AutomationService:
             row.unattended = _unattended(access, data.unattended, row.unattended)
         if "max_runs_per_day" in fields:
             row.max_runs_per_day = data.max_runs_per_day  # null: no limit
+        if "mode" in fields and data.mode is not None:
+            row.mode = data.mode
+        _validate_swarm_automation(getattr(self.runner, "settings", None), mode=row.mode, agent=row.agent)
         for name in ("name", "instructions", "enabled"):
             if name in fields and getattr(data, name) is not None:
                 setattr(row, name, getattr(data, name))
@@ -272,10 +292,23 @@ class AutomationService:
         )
 
         message = _message(automation, why, events)
+        work_mode: WorkMode | None = None
+        if automation.mode == "swarm":
+            if not _swarm_available(getattr(self.runner, "settings", None)):
+                automation.last_error = "Skipped: Swarm mode is not enabled on this server"
+                return False
+            if not message.lstrip().lower().startswith("/swarm"):
+                message = f"/swarm {message}"
+            work_mode = WorkMode.BUILD
         try:
             run = await AgentService(self.session, self.runner).create_run(
                 ProjectAccess(project=project, member=member),
-                RunCreate(message=message, agent=automation.agent or "auto", thread_id=automation.thread_id),
+                RunCreate(
+                    message=message,
+                    agent=automation.agent or "auto",
+                    thread_id=automation.thread_id,
+                    work_mode=work_mode,
+                ),
                 title=f"Automation: {automation.name}",
                 automation_id=automation.id,
             )
@@ -317,16 +350,24 @@ class AutomationService:
         ) or 0
 
     async def _read(self, row: Automation) -> AutomationRead:
-        fields = {name: getattr(row, name) for name in AutomationRead.model_fields if name not in ("agent", "runs_today")}
+        fields = {
+            name: getattr(row, name)
+            for name in AutomationRead.model_fields
+            if name not in ("agent", "mode", "runs_today")
+        }
+        mode_val = row.mode if row.mode in ("single", "swarm") else "single"
         return AutomationRead(
-            **fields, agent=row.agent or "auto", runs_today=await self._runs_today(row.id, _day_start(_now()))
+            **fields,
+            agent=row.agent or "auto",
+            mode=mode_val,  # type: ignore[arg-type]
+            runs_today=await self._runs_today(row.id, _day_start(_now())),
         )
 
     def _audit(self, access: ProjectAccess, row: Automation, action: str) -> None:
         AuditLog(self.session).record(
             workspace_id=access.project.workspace_id, project_id=access.project.id, action=action, target=row.name,
             actor_type=AuthorType.USER, actor_user_id=access.member.user_id,
-            details={"agent": row.agent or "auto", "events": list(row.events), "schedule_hour": row.schedule_hour,
+            details={"agent": row.agent or "auto", "mode": row.mode, "events": list(row.events), "schedule_hour": row.schedule_hour,
                      "schedule_weekday": row.schedule_weekday, "enabled": row.enabled,
                      "unattended": row.unattended},
         )

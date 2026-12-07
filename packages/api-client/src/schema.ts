@@ -7226,6 +7226,13 @@ export interface components {
              */
             agent: string;
             /**
+             * Mode
+             * @description `single` (standard Project Manager turn) or `swarm` (`/swarm` playbook run)
+             * @default single
+             * @enum {string}
+             */
+            mode: "single" | "swarm";
+            /**
              * Instructions
              * @description What the agent should do each time, as you'd ask it in Chat
              */
@@ -7282,6 +7289,12 @@ export interface components {
              * @description `auto` or an agent's handle
              */
             agent: string;
+            /**
+             * Mode
+             * @default single
+             * @enum {string}
+             */
+            mode: "single" | "swarm";
             /** Instructions */
             instructions: string;
             /** Events */
@@ -7343,6 +7356,8 @@ export interface components {
             name?: string | null;
             /** Agent */
             agent?: string | null;
+            /** Mode */
+            mode?: ("single" | "swarm") | null;
             /** Instructions */
             instructions?: string | null;
             /** Events */
@@ -13245,6 +13260,15 @@ export interface components {
             brief: string;
             /** Owned Paths */
             owned_paths?: string[] | null;
+            /** Slice Branch */
+            slice_branch?: string | null;
+            /**
+             * Workspace Status
+             * @default shared
+             */
+            workspace_status: string;
+            /** Slice Diff Sha */
+            slice_diff_sha?: string | null;
             /** State */
             state: string;
             /**

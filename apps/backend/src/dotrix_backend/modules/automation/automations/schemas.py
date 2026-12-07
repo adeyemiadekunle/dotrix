@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
@@ -18,6 +18,10 @@ RunsPerDay = Annotated[int, Field(ge=1, le=1000, description="At most this many 
 class AutomationCreate(BaseModel):
     name: Name
     agent: str = Field(default="auto", max_length=32, description="`auto` (the Project Manager) or an agent's handle")
+    mode: Literal["single", "swarm"] = Field(
+        default="single",
+        description="`single` (standard Project Manager turn) or `swarm` (`/swarm` playbook run)",
+    )
     instructions: Instructions = Field(description="What the agent should do each time, as you'd ask it in Chat")
     events: list[AutomationEvent] = Field(default_factory=list, max_length=5, description="What sets it off")
     schedule_hour: Hour | None = Field(default=None, description="Run every day (or `schedule_weekday`) at this hour, UTC")
@@ -40,6 +44,7 @@ class AutomationUpdate(BaseModel):
 
     name: Name | None = None
     agent: str | None = Field(default=None, max_length=32)
+    mode: Literal["single", "swarm"] | None = None
     instructions: Instructions | None = None
     events: list[AutomationEvent] | None = Field(default=None, max_length=5)
     schedule_hour: Hour | None = None
@@ -56,6 +61,7 @@ class AutomationRead(BaseModel):
     project_id: uuid.UUID
     name: str
     agent: str = Field(description="`auto` or an agent's handle")
+    mode: Literal["single", "swarm"] = "single"
     instructions: str
     events: list[AutomationEvent]
     schedule_hour: int | None

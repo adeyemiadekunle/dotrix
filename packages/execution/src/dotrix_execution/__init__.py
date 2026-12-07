@@ -56,6 +56,16 @@ from .scratch import (
     ScratchWorkspace,
     validate_scratch_path,
 )
+from .worktrees import (
+    MergeBackResult,
+    SliceConflict,
+    SliceDiffResult,
+    SliceWorktreeError,
+    SliceWorktreeManager,
+    validate_branch_name,
+    validate_session_id,
+    validate_slice_id,
+)
 
 __all__ = [
     "CI_CONFIG_DIRS",
@@ -76,6 +86,7 @@ __all__ = [
     "MAX_PATH_LEN",
     "MAX_SCRATCH_FILES",
     "MAX_WORKSPACE_BYTES",
+    "MergeBackResult",
     "NetworkPolicySpec",
     "RepoDiffFile",
     "RepoPathError",
@@ -91,7 +102,11 @@ __all__ = [
     "ScratchPatchOp",
     "ScratchPathError",
     "ScratchWorkspace",
+    "SliceConflict",
+    "SliceDiffResult",
     "SliceWorkspaceSpec",
+    "SliceWorktreeError",
+    "SliceWorktreeManager",
     "SteeringMessage",
     "TurnEvent",
     "TurnMode",
@@ -107,6 +122,9 @@ __all__ = [
     "is_ci_sensitive_path",
     "label",
     "run_bounded_command",
+    "validate_branch_name",
     "validate_repo_path",
     "validate_scratch_path",
+    "validate_session_id",
+    "validate_slice_id",
 ]

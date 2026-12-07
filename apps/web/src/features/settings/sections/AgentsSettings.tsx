@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { useBuiltinTeam } from "@/lib/team";
 import { ACTION_OF } from "../../../core/agents";
-import { useOneAgentAcp } from "../../../core/features";
+import { useOneAgentAcp, useSwarm } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { confirmDlg, promptDlg } from "../../../core/more";
 import { go } from "../../../core/nav";
@@ -1024,19 +1024,26 @@ function SeedRules() {
 
 export function Automations() {
   const { items: automations } = useAutomations();
+  const acpOn = useOneAgentAcp();
+  const swarmOn = useSwarm();
+  const swarmPlaybooks = acpOn && swarmOn;
   return (
     <>
       <div className="panel" style={{ overflow: "hidden" }}>
         {automations.length ? (
           automations.map((a) => {
             const p = proj(a.project);
+            const canUseSwarm = swarmPlaybooks && (a.agent === "auto" || a.agent === "project-manager");
             return (
               <div key={a.id} className="mini" style={{ minHeight: 56, cursor: "default", gap: 12 }}>
                 <span className="ftype" style={css({ "--c": "var(--acc)" })}>
                   <Ic n="zap" s={14} />
                 </span>
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 500 }}>{a.name}</div>
+                  <div className="row" style={{ gap: 6, fontWeight: 500 }}>
+                    <span>{a.name}</span>
+                    {a.mode === "swarm" && <span className="pill accent">Swarm</span>}
+                  </div>
                   <div className="faint trunc" style={{ fontSize: 12 }}>
                     {who(a.agent)?.name ?? a.agent} · {a.trigger} · {p?.name}
                     {a.last ? ` · last ran ${ago(a.last)}` : ""}
@@ -1047,6 +1054,21 @@ export function Automations() {
                     </div>
                   )}
                 </div>
+                {canUseSwarm && (
+                  <label className="row faint" style={{ gap: 6, fontSize: 12.5, whiteSpace: "nowrap" }}>
+                    <SelectionInput
+                      aria-label="Swarm mode"
+                      type="checkbox"
+                      checked={a.mode === "swarm"}
+                      onChange={(e) => {
+                        const mode = e.target.checked ? "swarm" : "single";
+                        if (isLive()) automationToggled({ ...a, mode }, "mode");
+                        else mutate(() => (a.mode = mode));
+                      }}
+                    />
+                    Swarm
+                  </label>
+                )}
                 <label
                   className="row faint"
                   style={{ gap: 6, fontSize: 12.5, whiteSpace: "nowrap" }}

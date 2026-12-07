@@ -12,6 +12,7 @@ from .models import SwarmMember, SwarmMessage, SwarmSession
 from .runtime import SwarmRefused, SwarmRuntimeCoordinator
 from .schemas import SwarmMemberRead, SwarmMessageRead, SwarmStateRead
 from .service import SwarmService
+from .workspaces import SwarmSliceWorkspaceAdapter
 
 __all__ = [
     "MAX_SWARM_MEMBERS",
@@ -23,6 +24,7 @@ __all__ = [
     "SwarmRuntimeCoordinator",
     "SwarmSession",
     "SwarmService",
+    "SwarmSliceWorkspaceAdapter",
     "SwarmStateRead",
     "detect_stall",
     "extract_swarm_goal",

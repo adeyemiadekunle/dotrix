@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import subprocess
 import sys
 import uuid
 from contextlib import asynccontextmanager
@@ -19,6 +20,9 @@ from dotrix_backend.api.features import get_features
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.core.errors import Conflict, NotFound, Unprocessable
 from dotrix_backend.core.settings import Settings
+from dotrix_backend.modules.automation.automations.models import Automation
+from dotrix_backend.modules.automation.automations.schemas import AutomationCreate
+from dotrix_backend.modules.automation.automations.service import AutomationService
 from dotrix_backend.modules.intelligence.agents import acp_host
 from dotrix_backend.modules.intelligence.agents.models import (
     AgentRun,
@@ -26,6 +30,7 @@ from dotrix_backend.modules.intelligence.agents.models import (
     ChatRuntime,
     RunKind,
     RunStatus,
+    ThreadRepoWorkspace,
     WorkMode,
 )
 from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
@@ -37,6 +42,7 @@ from dotrix_backend.modules.intelligence.swarm import (
     SwarmRuntimeCoordinator,
     SwarmService,
     SwarmSession,
+    SwarmSliceWorkspaceAdapter,
     detect_stall,
     extract_swarm_goal,
     is_swarm_trigger,
@@ -54,7 +60,7 @@ from dotrix_backend.modules.workspace.workspaces.models import (
 )
 from dotrix_engine.builtins import builtin
 from dotrix_engine.contracts import PM_HANDLE
-from dotrix_engine.runtimes import RuntimeTool, RuntimeToolError, TurnResult
+from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolError, TurnResult
 
 
 def _settings(*, swarm_enabled: bool = True, max_wakeups: int = 30, fx_bin: str = "fx") -> Settings:
@@ -131,6 +137,7 @@ def _build_swarm_harness(
         "sessions": {},
         "members": {},
         "messages": {},
+        "workspaces": [],
         "runs": {run_id: run},
         "bindings": [],
         "member": member,
@@ -161,6 +168,8 @@ def _build_swarm_harness(
                     state["messages"][obj.id] = obj
                 elif isinstance(obj, AgentRuntimeBinding) and obj not in state["bindings"]:
                     state["bindings"].append(obj)
+                elif isinstance(obj, ThreadRepoWorkspace) and obj not in state["workspaces"]:
+                    state["workspaces"].append(obj)
             self._pending.clear()
 
         async def commit(self) -> None:
@@ -215,6 +224,11 @@ def _build_swarm_harness(
                 return None
             if "FROM agent_runs" in sql:
                 return state["runs"].get(run_id)
+            if "FROM thread_repo_workspaces" in sql:
+                for ws in state["workspaces"]:
+                    if ws.thread_id == thread_id and ws.owner_user_id == user_id:
+                        return ws
+                return None
             return None
 
         async def scalars(self, stmt: object) -> list[object]:
@@ -584,3 +598,232 @@ async def test_swarm_worker_tools_repo_exec_and_live_stop_kill_cancellation(
     finally:
         await coord.cancel_all(reason="cleanup")
         coord.unregister()
+
+
+async def test_swarm_isolated_worktrees_merge_conflict_and_cleanup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    worktrees_root = tmp_path / "worktrees"
+    repo.mkdir()
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@e.com", "init", "-q", "-b", "main"], cwd=repo, check=True)
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    (repo / "src" / "parser.py").write_text("def parse():\n    return 1\n", encoding="utf-8")
+    (repo / "tests" / "test_api.py").write_text("assert True\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@e.com", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+    base_sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, check=True).stdout.decode().strip()
+
+    ws_id, proj_id, thread_id, user_id, run_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    state, sessions = _build_swarm_harness(ws_id=ws_id, proj_id=proj_id, thread_id=thread_id, user_id=user_id, run_id=run_id)
+    secrets = Secrets(Fernet.generate_key().decode())
+    settings = _settings(swarm_enabled=True)
+
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.cancel_run_workspace_commands", AsyncMock(return_value=0))
+
+    synced_diffs: list[str] = []
+
+    async def on_merged(diff: str) -> None:
+        synced_diffs.append(diff)
+
+    adapter = SwarmSliceWorkspaceAdapter(
+        sessions,
+        base_repo=repo,
+        repo_full_name="acme/demo",
+        base_branch="main",
+        base_commit=base_sha,
+        worktrees_root=worktrees_root,
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        owner_user_id=user_id,
+        secrets_to_check=("sk-super-secret-value-123456",),
+        on_merged_diff=on_merged,
+    )
+
+    async def slice_worker(member: SwarmMember, tools: tuple[RuntimeTool, ...], _p: str, _b: bytes | None):
+        by_name = {t.name: t for t in tools}
+        ctx = RuntimeToolContext(session_id=f"swarm-{member.id}")
+        patch_tool = by_name["repo_patch"]
+        exec_tool = by_name["repo_exec"]
+        if member.name == "parser":
+            with pytest.raises(RuntimeToolError, match="outside owned_paths"):
+                await patch_tool.execute_scoped({"path": "tests/test_api.py", "content": "nope"}, ctx)  # type: ignore[misc]
+            out = json.loads(
+                await patch_tool.execute_scoped({"path": "src/parser.py", "content": "def parse():\n    return 42\n"}, ctx)  # type: ignore[misc]
+            )
+            assert out["isolated"] is True
+        elif member.name == "api-tests":
+            out = json.loads(
+                await patch_tool.execute_scoped({"path": "tests/test_api.py", "content": "assert 42 == 42\n"}, ctx)  # type: ignore[misc]
+            )
+            assert out["isolated"] is True
+            # Side-effect write from repo_exec outside owned_paths is rejected.
+            with pytest.raises(RuntimeToolError, match="outside owned_paths"):
+                await exec_tool.execute_scoped({"command": "echo bad >> src/parser.py"}, ctx)  # type: ignore[misc]
+        await by_name["board_post"].execute({"body": f"@coordinator @{member.name} slice ready.", "kind": "handoff"})  # type: ignore[misc]
+        return TurnResult(text=f"{member.name} done", stop_reason="end_turn")
+
+    coord = SwarmRuntimeCoordinator(
+        sessions,
+        secrets=secrets,
+        settings=settings,
+        workspace_id=ws_id,
+        project_id=proj_id,
+        thread_id=thread_id,
+        owner_user_id=user_id,
+        run_id=run_id,
+        token=1,
+        selected_model="openai:gpt-5",
+        connection=SimpleNamespace(model="gpt-5", base_url="x", api_key="k"),
+        run_worker_fn=slice_worker,
+        slice_workspaces=adapter,
+    )
+    swarm = await coord.ensure_session("Parallel isolated slices")
+    try:
+        ctools = {t.name: t for t in coord.coordinator_tools()}
+        await ctools["swarm_add"].execute({"name": "parser", "role_kind": "author", "brief": "Parser", "owned_paths": ["src"]})  # type: ignore[misc]
+        await ctools["swarm_add"].execute({"name": "api-tests", "role_kind": "author", "brief": "Tests", "owned_paths": ["tests"]})  # type: ignore[misc]
+        await coord.await_workers()
+
+        parser_row = next(m for m in state["members"].values() if m.name == "parser")
+        assert parser_row.workspace_status == "isolated"
+        assert parser_row.slice_branch == f"swarm/{str(swarm.id)[:8]}/parser"
+        parser_slice_dir = worktrees_root / f"swarm-{str(swarm.id)[:8]}" / "parser"
+        assert parser_slice_dir.exists()
+
+        merge_res = json.loads(await ctools["swarm_merge"].execute({}))  # type: ignore[misc]
+        assert merge_res["ok"] is True
+        assert set(merge_res["merged"]) == {"parser", "api-tests"}
+        assert len(synced_diffs) == 1
+        assert "return 42" in state["workspaces"][0].diff_text
+        assert "assert 42 == 42" in state["workspaces"][0].diff_text
+        assert parser_row.workspace_status == "merged"
+        assert parser_row.slice_diff_sha is not None
+
+        # Conflict check: re-merging when ThreadRepoWorkspace already has incompatible edits triggers conflict status.
+        state["workspaces"][0].diff_text = "diff --git a/src/parser.py b/src/parser.py\n--- a/src/parser.py\n+++ b/src/parser.py\n@@ -1,2 +1,2 @@\n-def parse():\n-    return 1\n+def other():\n+    return 99\n"
+        conflict_res = json.loads(await ctools["swarm_merge"].execute({"members": ["parser"]}))  # type: ignore[misc]
+        assert conflict_res["ok"] is False
+        assert conflict_res["conflicts"][0]["member"] == "parser"
+        assert parser_row.workspace_status == "conflict"
+
+        await ctools["swarm_finish"].execute({"summary": "Done and cleaned up"})  # type: ignore[misc]
+        assert parser_row.workspace_status == "cleaned"
+        assert not parser_slice_dir.exists()
+    finally:
+        await coord.cancel_all(reason="cleanup")
+        coord.unregister()
+
+
+async def test_automation_swarm_playbook_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    ws_id, proj_id, user_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    now = datetime.now(UTC)
+    member = Membership(id=uuid.uuid4(), workspace_id=ws_id, user_id=user_id, role=Role.OWNER, created_at=now)
+    project = SimpleNamespace(
+        id=proj_id, workspace_id=ws_id, key="SWM", name="Swarm", description="", model="openai:gpt-5", unified_conversation=True
+    )
+    access = ProjectAccess(project=project, member=member)
+
+    class AutoSession:
+        def __init__(self) -> None:
+            self.added: list[object] = []
+
+        def add(self, obj: object) -> None:
+            if getattr(obj, "id", None) is None:
+                obj.id = uuid.uuid4()
+            if getattr(obj, "created_at", None) is None:
+                obj.created_at = now
+            self.added.append(obj)
+
+        async def commit(self) -> None:
+            return None
+
+        async def refresh(self, _obj: object) -> None:
+            return None
+
+        async def rollback(self) -> None:
+            return None
+
+        async def get(self, _model: object, _id: object) -> None:
+            return None
+
+        async def scalar(self, stmt: object) -> object:
+            sql = str(stmt)
+            if "count(*)" in sql:
+                return 0
+            return None
+
+        async def execute(self, _stmt: object) -> SimpleNamespace:
+            return SimpleNamespace(one=lambda: (0, 0))
+
+    db = AutoSession()
+    monkeypatch.setattr("dotrix_backend.modules.automation.automations.service.AuditLog.record", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        "dotrix_backend.modules.automation.automations.service.AgentDefinitionRepository.resolve",
+        AsyncMock(return_value=[SimpleNamespace(spec=builtin(PM_HANDLE)), SimpleNamespace(spec=SimpleNamespace(handle="research"))]),
+    )
+
+    # Disabled server refuses Swarm playbook creation.
+    svc_off = AutomationService(db, MagicMock(settings=_settings(swarm_enabled=False)))  # type: ignore[arg-type]
+    with pytest.raises(Unprocessable, match="DOTRIX_SWARM_ENABLED"):
+        await svc_off.create(
+            access,
+            AutomationCreate(name="Swarm sweep", agent="auto", mode="swarm", instructions="Check tests", schedule_hour=8),
+        )
+
+    # Non-Auto agent cannot use Swarm mode.
+    svc_on = AutomationService(db, MagicMock(settings=_settings(swarm_enabled=True)))  # type: ignore[arg-type]
+    with pytest.raises(Unprocessable, match="Auto"):
+        await svc_on.create(
+            access,
+            AutomationCreate(name="Bad swarm", agent="research", mode="swarm", instructions="Check tests", schedule_hour=8),
+        )
+
+    created = await svc_on.create(
+        access,
+        AutomationCreate(name="Nightly sweep", agent="auto", mode="swarm", instructions="Run checks and fix lint", schedule_hour=8),
+    )
+    assert created.mode == "swarm"
+    assert created.agent == "auto"
+
+    # Firing a Swarm automation prepends `/swarm ` and targets WorkMode.BUILD + ChatRuntime.FX_ACP admission.
+    captured_runs: list[tuple[RunCreate, uuid.UUID | None]] = []
+
+    class FakeAgentSvc:
+        def __init__(self, *_a: object, **_kw: object) -> None:
+            pass
+
+        async def create_run(self, _acc: object, data: RunCreate, *, title: str | None = None, automation_id: uuid.UUID | None = None):
+            captured_runs.append((data, automation_id))
+            return SimpleNamespace(id=uuid.uuid4(), thread_id=uuid.uuid4())
+
+    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.service.AgentService", FakeAgentSvc)
+    monkeypatch.setattr("dotrix_backend.modules.automation.automations.service.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr("dotrix_backend.modules.automation.automations.service.ProjectRepository.visible", AsyncMock(return_value=project))
+
+    row = Automation(
+        id=created.id, workspace_id=ws_id, project_id=proj_id, name="Nightly sweep",
+        agent=None, mode="swarm", instructions="Run checks", events=[], schedule_hour=8,
+        schedule_weekday=None, enabled=True, max_runs_per_day=None, unattended=False,
+        created_by_id=user_id, thread_id=None, last_run_id=None,
+    )
+    ok = await svc_on._fire(row, "on its schedule", [])
+    assert ok is True
+    assert captured_runs[0][0].message.startswith("/swarm Run checks")
+    assert captured_runs[0][0].work_mode is WorkMode.BUILD
+    assert captured_runs[0][1] == created.id
+
+    # AgentService refuses `/swarm` automation runs when swarm_enabled=False.
+    sess_check = AsyncMock()
+    sess_check.scalar = AsyncMock(return_value=None)
+    sess_check.scalars = AsyncMock(return_value=[])
+    with pytest.raises(Unprocessable, match="Swarm mode is not enabled"):
+        await AgentService(sess_check, MagicMock(settings=_settings(swarm_enabled=False))).create_run(
+            access,
+            RunCreate(message="/swarm Run checks", work_mode=WorkMode.BUILD),
+            automation_id=created.id,
+        )
