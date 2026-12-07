@@ -7,7 +7,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { WS, setRouter } from "./core/nav";
 import { startDestination } from "./data/live";
 import { NotFoundPage, RootLayout } from "./root";
-import { Studio } from "./shell/Studio";
 import AuthLayout from "../pages/(auth)/layout";
 
 declare module "@tanstack/react-router" {
@@ -82,7 +81,8 @@ const chatUiLab = createRoute({
   staticData: { title: "chat/ui lab" },
   component: page(() => import("./screens/ChatUiLab")),
 });
-const workspace = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws", component: Studio });
+const StudioRoute = page(() => import("./shell/Studio").then((m) => ({ default: m.Studio })));
+const workspace = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws", component: StudioRoute });
 // Keep old URLs working without reserializing their query string or hash.
 function LegacyProjectConversationRedirect() {
   useEffect(() => {
@@ -98,7 +98,7 @@ const legacyProjectConversation = createRoute({
   path: "/w/$ws/p/$project/conversation",
   component: LegacyProjectConversationRedirect,
 });
-const workspaceAny = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws/$", component: Studio });
+const workspaceAny = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws/$", component: StudioRoute });
 
 const routeTree = rootRoute.addChildren([auth.addChildren(authRoutes), home, demoRoot, demoAny, chatUiLab, workspace, legacyProjectConversation, workspaceAny]);
 

@@ -141,7 +141,7 @@
   border-top: 1px solid var(--divider);
 }
 
-/* ---------- Project readiness card & empty task views ---------- */
+/* ---------- Empty task views ---------- */
 .project-empty-shell {
   max-width: 980px;
   width: 100%;
@@ -149,189 +149,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-}
-.readiness-panel {
-  margin-bottom: 16px;
-}
-.project-empty-shell .readiness-panel {
-  margin-bottom: 0;
-}
-.readiness-head {
-  border-bottom: 1px solid var(--divider);
-  padding-bottom: 10px;
-  flex-wrap: wrap;
-}
-.readiness-head-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  flex-shrink: 0;
-}
-.readiness-body {
-  padding-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.readiness-sample {
-  margin: 0;
-  font-size: var(--fs-sm);
-  color: var(--text-2);
-  line-height: 1.5;
-}
-.readiness-next {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 14px 16px;
-  border-radius: var(--r);
-  background: var(--surface-2);
-  border: 1px solid var(--divider);
-}
-.readiness-next-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: min(100%, 260px);
-  flex: 1;
-}
-.readiness-eyebrow {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-3);
-}
-.readiness-next-copy h3 {
-  margin: 0;
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text);
-}
-.readiness-next-copy p {
-  margin: 0;
-  font-size: var(--fs-sm);
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.readiness-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.readiness-details {
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--surface);
-  overflow: hidden;
-}
-.readiness-settled {
-  border-top: 1px solid var(--divider);
-}
-.readiness-nothing {
-  padding: 10px 12px;
-  margin: 0;
-  color: var(--text-2);
-}
-.readiness-summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text);
-  cursor: pointer;
-  user-select: none;
-  transition: background var(--dur);
-}
-.readiness-summary::-webkit-details-marker {
-  display: none;
-}
-.readiness-summary:hover {
-  background: var(--surface-2);
-}
-.readiness-chev {
-  display: inline-flex;
-  color: var(--text-3);
-  transition: transform var(--dur) var(--ease);
-}
-.readiness-details[open] > .readiness-summary .readiness-chev,
-.readiness-settled[open] > .readiness-summary .readiness-chev {
-  transform: rotate(90deg);
-}
-.readiness-details[open] > .readiness-summary,
-.readiness-settled[open] > .readiness-summary {
-  border-bottom: 1px solid var(--divider);
-}
-.readiness-meta {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--text-3);
-}
-.readiness-list {
-  display: flex;
-  flex-direction: column;
-}
-.readiness-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-}
-.readiness-row + .readiness-row {
-  border-top: 1px solid var(--divider);
-}
-.readiness-row-ic {
-  display: inline-flex;
-  margin-top: 2px;
-  flex-shrink: 0;
-}
-.readiness-row-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.readiness-row-top {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-}
-.readiness-row-top b {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-.readiness-row-main p {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
-.readiness-stamp {
-  font-size: 11.5px !important;
-}
-.readiness-row-act {
-  flex-shrink: 0;
-  align-self: center;
-}
-.readiness-foot {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--text-3);
 }
 
 @media (max-width: 640px) {
@@ -344,14 +161,6 @@
   }
   .model-gate-card {
     padding: 18px;
-  }
-  .readiness-row {
-    flex-wrap: wrap;
-  }
-  .readiness-row-act {
-    width: 100%;
-    padding-left: 25px;
-    margin-top: 4px;
   }
 }
 
