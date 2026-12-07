@@ -116,7 +116,7 @@ export function ModelGate({ children }: { children: ReactNode }) {
       <div className="model-gate-card">
         <div className="model-gate-top">
           <div className="model-gate-faces" aria-hidden="true">
-            <Face c={novaColor} size={32} />
+            <Face c={oneAgent ? "#3D8B5C" : novaColor} size={32} />
             {!oneAgent && <Face c={CODING_AGENT.c} size={32} />}
           </div>
           <span className="badge gray">
