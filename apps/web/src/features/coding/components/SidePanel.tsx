@@ -143,6 +143,7 @@ const PANE_DESCRIPTIONS: Record<CodingView, string> = {
   files: "Browse repository files",
   terminal: "Command output and logs",
   review: "Code review and checks",
+  swarm: "Workers and shared board",
   browser: "Preview running app",
 };
 
@@ -483,7 +484,7 @@ export function CodingPanes({
                     expanded={false}
                     onClose={() => onClose(id)}
                   />
-                ) : (
+                ) : view === "swarm" ? null : (
                   <CodingPanel
                     key={cs.session_id}
                     scope={scope}
@@ -533,7 +534,7 @@ function NoTurn({ query }: { query: ReturnType<typeof useCodingSession> }) {
 }
 
 /** What Coding's panel shows; the session header's buttons pick it (screens/Chat.tsx Session). */
-export type CodingView = "changes" | "files" | "terminal" | "review" | "browser";
+export type CodingView = "changes" | "files" | "terminal" | "review" | "swarm" | "browser";
 export type CodingPaneId = CodingView | `${"terminal" | "browser"}-${number}`;
 
 export function codingPaneType(id: CodingPaneId): CodingView {
@@ -546,6 +547,8 @@ export function newCodingPane(view: CodingView, open: CodingPaneId[]): CodingPan
   while (open.includes(`${view}-${number}`)) number += 1;
   return `${view}-${number}`;
 }
+
+export const SWARM_PANE_ITEM: { id: CodingView; label: string; icon: string } = { id: "swarm", label: "Swarm", icon: "users" };
 
 export const CODE_PANE_ITEMS: { id: CodingView; label: string; icon: string }[] = [
   { id: "changes", label: "Changes", icon: "git-compare" },
@@ -595,7 +598,7 @@ function CodingPanel({
 }: {
   scope: Scope | undefined;
   cs: CodingSession;
-  view: Exclude<CodingView, "browser">;
+  view: Exclude<CodingView, "browser" | "swarm">;
   linkSearch?: URLSearchParams;
   onView: (view: CodingView, extra?: Record<string, string>) => void;
   onClose: () => void;

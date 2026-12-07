@@ -8,7 +8,19 @@ import type { Scope } from "@/lib/issues";
 import { Ic } from "../../../core/icons";
 import { buildTree, fileIcon, parseDiff } from "../../../core/kaiWork";
 import { toast } from "../../../ui/toast";
-import { CODING_VIEWS, CodePaneAside, ChangeList, FileTree, FilesEmpty, PaneTabs, codingPaneType, type CodingPaneId, type CodingView } from "../../coding";
+import {
+  CODING_VIEWS,
+  SWARM_PANE_ITEM,
+  CodePaneAside,
+  ChangeList,
+  FileTree,
+  FilesEmpty,
+  PaneTabs,
+  codingPaneType,
+  type CodingPaneId,
+  type CodingView,
+} from "../../coding";
+import { SwarmPane } from "./SwarmPane";
 
 const WORKSPACE_ITEMS = CODING_VIEWS.filter((v) => v.id !== "browser");
 const narrowPanes = () => typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches;
@@ -354,12 +366,13 @@ function WorkspaceReviewTab({ workspace, loading }: { workspace: ThreadWorkspace
   );
 }
 
-/** On-demand right-side `<aside>` (and sheet on phones) for thread Changes, Files, Terminal, and self-Review. */
+/** On-demand right-side `<aside>` (and sheet on phones) for thread Changes, Files, Terminal, Swarm, and self-Review. */
 export function ScratchWorkPanel({
   scope,
   threadId,
   active,
   views,
+  swarmEnabled = false,
   onAdd,
   onSelect,
   onClose,
@@ -369,6 +382,7 @@ export function ScratchWorkPanel({
   threadId: string | null;
   active: CodingPaneId | null;
   views: CodingPaneId[];
+  swarmEnabled?: boolean;
   onAdd: (view: CodingView) => void;
   onSelect: (view: CodingPaneId) => void;
   onClose: (view: CodingPaneId) => void;
@@ -398,14 +412,15 @@ export function ScratchWorkPanel({
     return () => document.removeEventListener("keydown", escape);
   }, [expanded]);
 
-  const panelViews = views.filter((v) => codingPaneType(v) !== "browser");
+  const items = useMemo(() => (swarmEnabled ? [...WORKSPACE_ITEMS, SWARM_PANE_ITEM] : WORKSPACE_ITEMS), [swarmEnabled]);
+  const panelViews = views.filter((v) => codingPaneType(v) !== "browser" && (swarmEnabled || codingPaneType(v) !== "swarm"));
   const current = panelViews.includes(active as CodingPaneId) ? active : (panelViews.at(-1) ?? null);
   if (!panelViews.length || !current) return null;
 
   return (
     <CodePaneAside column={column} expanded={expanded}>
       <PaneTabs
-        items={WORKSPACE_ITEMS}
+        items={items}
         open={panelViews}
         active={current}
         idPrefix={panelId}
@@ -443,6 +458,8 @@ export function ScratchWorkPanel({
                 <WorkspaceTerminalTab workspace={workspace.data} loading={workspace.isLoading} />
               ) : view === "review" ? (
                 <WorkspaceReviewTab workspace={workspace.data} loading={workspace.isLoading} />
+              ) : view === "swarm" ? (
+                <SwarmPane scope={scope} threadId={threadId} active={isActive} />
               ) : (
                 <ScratchChangesTab
                   scope={scope}

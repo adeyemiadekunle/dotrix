@@ -13,6 +13,7 @@ import {
   type WorkMode,
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
+import { isSwarmActive, isSwarmTrigger, useThreadSwarm } from "@/lib/swarm";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
@@ -20,7 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { allowed, defaultApproval } from "../../../core/can";
 import { desktopBrowser } from "../../../core/desktop";
-import { useOneAgentAcp } from "../../../core/features";
+import { useOneAgentAcp, useSwarmEnabled } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { go, useRoute } from "../../../core/nav";
 import { CODING_AGENT } from "../../../core/team";
@@ -31,6 +32,7 @@ import type { Project } from "../../../data/types";
 import { Pending } from "../../../shared/conversation";
 import {
   CODING_VIEWS,
+  SWARM_PANE_ITEM,
   CodingPanes,
   EmbeddedCodingRunCard,
   SAMPLE_COMPOSER_MODELS,
@@ -48,11 +50,11 @@ import { ThreadAgentsPanel, threadCodingAnchor, threadRunAnchor, type ThreadRun 
 
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : 0);
 
-const paneList = (value: string | null, catalog: typeof CODING_VIEWS): CodingPaneId[] =>
+const paneList = (value: string | null, catalog: { id: CodingView }[]): CodingPaneId[] =>
   (value ?? "")
     .split(",")
     .map((v) => (v === "coding" ? "changes" : v))
-    .filter((v): v is CodingPaneId => /^(changes|files|terminal|review|browser)$|^(terminal|browser)-[1-9]\d{0,5}$/.test(v))
+    .filter((v): v is CodingPaneId => /^(changes|files|terminal|review|swarm|browser)$|^(terminal|browser)-[1-9]\d{0,5}$/.test(v))
     .filter((v) => catalog.some((item) => item.id === codingPaneType(v)))
     .filter((v, i, all) => all.indexOf(v) === i);
 
@@ -62,6 +64,8 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   const ws = live.ws?.id;
   const liveMode = isLive();
   const oneAgent = useOneAgentAcp() && liveMode;
+  const swarmFlag = useSwarmEnabled();
+  const swarmAvailable = oneAgent && swarmFlag;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: p.id } : undefined), [ws, p.id]);
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -103,10 +107,10 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
 
   // Right-side <aside> inspector (Changes, Files, Terminal, Review, Browser) shared with Code.
   const hasDesktopBrowser = Boolean(desktopBrowser());
-  const panesCatalog = useMemo(
-    () => (oneAgent ? CODING_VIEWS.filter((view) => view.id !== "browser") : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser)),
-    [hasDesktopBrowser, oneAgent],
-  );
+  const panesCatalog = useMemo(() => {
+    const base = oneAgent ? CODING_VIEWS.filter((view) => view.id !== "browser") : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser);
+    return swarmAvailable ? [...base, SWARM_PANE_ITEM] : base;
+  }, [hasDesktopBrowser, oneAgent, swarmAvailable]);
   const urlCodingId = search.get("coding");
   const threadSessions = useMemo(
     () => (activeThreadId ? projectSessions.filter((s) => s.thread_id === activeThreadId) : []),
@@ -188,14 +192,22 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
   const model = modelOptions.find(([id]) => id === chosenModel)?.[0] ?? modelOptions[0]?.[0] ?? "";
   const send = useSendMessage(scope);
+  const threadSwarm = useThreadSwarm(scope, activeThreadId, Boolean(swarmAvailable && activeThreadId));
   const suggestionScope = canChat && model && !activeThreadId ? scope : undefined;
   const suggestions = useProjectSuggestions(suggestionScope, D().me);
 
-  const openThread = (threadId: string) => {
+  const openThread = (threadId: string, overridePanes?: CodingPaneId[]) => {
     // Keep the dock open, but never carry a previous chat’s session, turn or file into another chat.
     const query = new URLSearchParams({ thread: threadId });
-    if (panes.length) query.set("panel", panes.join(","));
+    const nextPanes = overridePanes ?? panes;
+    if (nextPanes.length) query.set("panel", nextPanes.join(","));
     go("project", { id: p.key, tab: "conversation" }, { search: query.toString() });
+  };
+
+  const openSwarmPane = () => {
+    const next: CodingPaneId[] = panes.includes("swarm") ? panes : [...panes, "swarm"];
+    setActivePane("swarm");
+    updatePanelUrl(null, next);
   };
 
   const starting = useRef(false);
@@ -214,7 +226,9 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         codingLocation,
       });
       setDraftEnvironment(null);
-      openThread(run.thread_id);
+      const nextPanes = swarmAvailable && isSwarmTrigger(text) && !panes.includes("swarm") ? ([...panes, "swarm"] as CodingPaneId[]) : undefined;
+      if (nextPanes) setActivePane("swarm");
+      openThread(run.thread_id, nextPanes);
     } finally {
       starting.current = false;
     }
@@ -292,6 +306,16 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     </Popover>
   );
 
+  const swarmData = swarmAvailable ? threadSwarm.data : null;
+  const workingWorkers = swarmData ? swarmData.members.filter((m) => m.state === "working").length : 0;
+  const swarmStatusText = !swarmData
+    ? null
+    : isSwarmActive(swarmData)
+      ? workingWorkers > 0
+        ? `Swarm · ${workingWorkers} working`
+        : "Swarm · active"
+      : `Swarm · ${swarmData.status}`;
+
   const inspectorOpen = panes.length > 0;
   const inspectToggle = (
     <ActionButton
@@ -307,6 +331,17 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     >
       <Ic n="square-padding-right" s={16} />
     </ActionButton>
+  );
+  const toolbarRight = (
+    <>
+      {swarmStatusText && (
+        <ActionButton className="btn btn-xs btn-ghost swarm-toolbar-pill" onClick={openSwarmPane} aria-label="Open Swarm panel">
+          <Ic n="users" s={12} />
+          <span>{swarmStatusText}</span>
+        </ActionButton>
+      )}
+      {inspectToggle}
+    </>
   );
 
   const focusRun = (run: ThreadRun) => {
@@ -399,6 +434,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               onSend={startBrief}
               suggestions={suggestionScope ? suggestions.data?.prompts : undefined}
               onRepositoryLink={onRepositoryLink}
+              swarmAvailable={swarmAvailable}
               draftOnly={!canChat}
               initial={search.get("q") ?? undefined}
             />
@@ -449,7 +485,9 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
             {newChat}
           </div>
         }
-        headerActions={inspectToggle}
+        headerActions={toolbarRight}
+        swarmAvailable={swarmAvailable}
+        onSwarmStart={openSwarmPane}
         participantsControl={oneAgent ? undefined : threadAgents}
         betweenMessagesAndComposer={oneAgent ? undefined : otherCodingSection}
       />
@@ -489,6 +527,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
             threadId={activeThreadId}
             active={activePane}
             views={panes}
+            swarmEnabled={swarmAvailable}
             onAdd={addPane}
             onSelect={setActivePane}
             onClose={closePane}

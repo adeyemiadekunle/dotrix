@@ -61,6 +61,12 @@ vi.mock("@/lib/coding", () => ({
   useCodingSessions: () => ({ data: [] }),
 }));
 
+vi.mock("@/lib/swarm", () => ({
+  useThreadSwarm: () => ({ data: undefined }),
+  isSwarmActive: () => false,
+  isSwarmTrigger: () => false,
+}));
+
 vi.mock("../../../core/can", () => ({
   defaultApproval: () => "manual",
   allowed: () => true,
@@ -68,6 +74,7 @@ vi.mock("../../../core/can", () => ({
 
 vi.mock("../../../core/features", () => ({
   useOneAgentAcp: () => false,
+  useSwarmEnabled: () => false,
 }));
 
 vi.mock("../../../core/desktop", () => ({
@@ -88,6 +95,7 @@ vi.mock("../../../data/live", () => ({
 
 vi.mock("../../coding", () => ({
   CODING_VIEWS: [{ id: "changes" }],
+  SWARM_PANE_ITEM: { id: "swarm", label: "Swarm", icon: "users" },
   CodePaneAside: ({ children }: { children: React.ReactNode }) => <aside>{children}</aside>,
   CodingPanes: () => null,
   EmbeddedCodingRunCard: () => null,

@@ -14,6 +14,7 @@ export {
 export {
   CODE_PANE_ITEMS,
   CODING_VIEWS,
+  SWARM_PANE_ITEM,
   CodePaneAside,
   CodingPanes,
   PaneTabs,

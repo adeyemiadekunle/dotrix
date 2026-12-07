@@ -320,6 +320,8 @@ vi.mock("@/components/markdown", () => ({
 vi.mock("../../../core/features", () => ({
   useOneAgentAcp: () => true,
   oneAgentAcp: () => true,
+  useSwarmEnabled: () => false,
+  swarmEnabled: () => false,
   useTeams: () => false,
   teams: () => false,
 }));
