@@ -1,5 +1,19 @@
-import { useState, type ReactNode } from "react";
-import { CheckIcon, ChevronRightIcon, FolderGit2Icon, InfoIcon, MessageSquareIcon, ShieldAlertIcon, TerminalIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  FolderGit2Icon,
+  FolderTreeIcon,
+  GitCompareIcon,
+  GlobeIcon,
+  InfoIcon,
+  MessageSquareIcon,
+  ShieldAlertIcon,
+  ShieldCheckIcon,
+  SquareTerminalIcon,
+  TerminalIcon,
+  XIcon,
+} from "lucide-react";
 
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Confirmation } from "@dotrix/ui/components/ai-elements/confirmation";
@@ -7,27 +21,34 @@ import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
 import { AuthCard } from "@dotrix/ui/components/auth-card";
 import { Badge } from "@dotrix/ui/components/badge";
 import { AgentIcon } from "@dotrix/ui/components/brand";
+import { BrowserPreview, type BrowserTabItem } from "@dotrix/ui/components/browser-preview";
 import { Button } from "@dotrix/ui/components/button";
+import { ChangesDiff, type DiffFile } from "@dotrix/ui/components/changes-diff";
 import { Bar, BarChart, CartesianGrid, ChartContainer, ChartTooltip, ChartTooltipContent, XAxis, type ChartConfig } from "@dotrix/ui/components/chart";
 import { ChatScroller } from "@dotrix/ui/components/chat-scroller";
 import { ChatBubble, ChatBubbleReactions } from "@dotrix/ui/components/chat/chat-bubble";
 import { ChatCollapsibleMessage } from "@dotrix/ui/components/chat/chat-collapsible-message";
+import { ChatConversation } from "@dotrix/ui/components/chat/chat-conversation";
 import { ChatDatePill } from "@dotrix/ui/components/chat/chat-date-pill";
 import { ChatDeliveryIndicator } from "@dotrix/ui/components/chat/chat-delivery-indicator";
 import { ChatJumpToLatestButton } from "@dotrix/ui/components/chat/chat-jump-to-latest-button";
 import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
+import { ChatMessageText } from "@dotrix/ui/components/chat/chat-message-text";
 import { ChatReactionChip } from "@dotrix/ui/components/chat/chat-reaction-chip";
 import { ChatReactionPicker } from "@dotrix/ui/components/chat/chat-reaction-picker";
 import { ChatReplyReference } from "@dotrix/ui/components/chat/chat-reply-reference";
 import { ChatEmptyState, ChatLoadingState, ChatStatusBar } from "@dotrix/ui/components/chat/chat-states";
+import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";
 import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
 import { ChatUnreadDivider } from "@dotrix/ui/components/chat/chat-unread-divider";
+import { useChatScroll } from "@dotrix/ui/components/chat/hooks/use-chat-scroll";
 import { Checkbox } from "@dotrix/ui/components/checkbox";
 import { CodeBlock } from "@dotrix/ui/components/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
 import { ConfirmDialog } from "@dotrix/ui/components/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@dotrix/ui/components/dialog";
 import { Divider } from "@dotrix/ui/components/divider";
+import { FileExplorer, type FileEntry } from "@dotrix/ui/components/file-explorer";
 import { FormAlert, FormField, SubmitButton } from "@dotrix/ui/components/form-field";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@dotrix/ui/components/hover-card";
 import { Input } from "@dotrix/ui/components/input";
@@ -45,12 +66,14 @@ import {
 } from "@dotrix/ui/components/pagination";
 import { PasswordInput } from "@dotrix/ui/components/password-input";
 import { PromptInput, type PromptStatus } from "@dotrix/ui/components/prompt-input";
+import { ReviewPanel, type ReviewFinding } from "@dotrix/ui/components/review-panel";
 import { SelectField } from "@dotrix/ui/components/select";
 import { SelectionInput } from "@dotrix/ui/components/selection-input";
 import { Skeleton } from "@dotrix/ui/components/skeleton";
 import { toast } from "@dotrix/ui/components/sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dotrix/ui/components/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dotrix/ui/components/tabs";
+import { TerminalView, type TerminalCommandEntry } from "@dotrix/ui/components/terminal-view";
 import { Textarea } from "@dotrix/ui/components/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@dotrix/ui/components/tooltip";
 import {
@@ -63,20 +86,14 @@ import {
   TraceLine,
   TraceTitle,
 } from "@dotrix/ui/components/trace";
+import { TurnPlan, type TurnPlanStep } from "@dotrix/ui/components/turn-plan";
+import { WorkspacePaneTabs, type WorkspacePaneItem } from "@dotrix/ui/components/workspace-pane-tabs";
 
 import { Playground } from "./Playground";
-
-export interface ComponentDoc {
-  id: string;
-  name: string;
-  importPath: string;
-  summary: string;
-  column?: boolean;
-  code: string;
-  render: () => ReactNode;
-  notes?: string[];
-  extra?: () => ReactNode;
-}
+import { AI_EXTRA_DOCS } from "./catalog-ai-extras";
+import { APP_EXTRA_DOCS } from "./catalog-app-extras";
+import type { ComponentDoc } from "./catalog-types";
+import { WORKSPACE_EXTRA_DOCS } from "./catalog-workspace-extras";
 
 type ButtonVariant = "default" | "contrast" | "secondary" | "outline" | "ghost" | "destructive";
 type ButtonSize = "sm" | "default" | "lg" | "xl";
@@ -425,9 +442,506 @@ function SuggestionsDemo() {
   );
 }
 
-export const COMPONENT_CATALOG: ComponentDoc[] = [
+function ChatComposerDemo() {
+  const [value, setValue] = useState("");
+  const [mode, setMode] = useState<"discuss" | "plan" | "build">("plan");
+  const [model, setModel] = useState("claude-sonnet");
+  const [status, setStatus] = useState<PromptStatus>("ready");
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 560, margin: "0 auto" }}>
+      <PromptInput
+        value={value}
+        onValueChange={setValue}
+        status={status}
+        placeholder="Ask Agent to inspect, plan, or ship changes…"
+        above={<Suggestions items={["Audit onboarding", "Plan database index", "Run checks"]} onSelect={(prompt) => setValue(prompt)} />}
+        onSubmit={(text) => {
+          toast.success(`[${mode} · ${model}] ${text}`);
+          setStatus("working");
+          setValue("");
+          window.setTimeout(() => setStatus("ready"), 1000);
+        }}
+        onStop={() => setStatus("ready")}
+        footer={
+          <div className="row" style={{ width: "100%", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+            <div className="row" style={{ gap: 4 }}>
+              {(["discuss", "plan", "build"] as const).map((m) => (
+                <Button key={m} size="sm" variant={mode === m ? "contrast" : "ghost"} onClick={() => setMode(m)}>
+                  {m[0]!.toUpperCase() + m.slice(1)}
+                </Button>
+              ))}
+            </div>
+            <div style={{ width: 170 }}>
+              <SelectField
+                aria-label="Model"
+                value={model}
+                onValueChange={setModel}
+                options={[
+                  { value: "claude-sonnet", label: "Claude Sonnet" },
+                  { value: "gpt-5", label: "GPT-5" },
+                ]}
+              />
+            </div>
+          </div>
+        }
+        hint="Composed from Suggestions + PromptInput + mode & model footer."
+      />
+    </div>
+  );
+}
+
+function ChatConversationDemo() {
+  const items = [
+    "01 · Workspace initialized",
+    "02 · Connected GitHub repository",
+    "03 · Loaded 14 Shiki grammars lazily",
+    "04 · Verified bundle entry dropped to 49 KB",
+    "05 · Ran 42 Vitest suites",
+    "06 · Ready for human approval",
+  ];
+  const scroll = useChatScroll({ itemCount: items.length });
+  return (
+    <div
+      style={{
+        width: "100%",
+        maxWidth: 500,
+        height: 210,
+        margin: "0 auto",
+        border: "1px solid var(--border)",
+        borderRadius: 8,
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      <ChatConversation scroll={scroll} label="Sample conversation" jumpLabel="Jump to latest">
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 12 }}>
+          {items.map((text, idx) => (
+            <ChatMessage key={text} side={idx % 2 === 0 ? "incoming" : "outgoing"} author={idx % 2 === 0 ? "Agent" : undefined}>
+              {text}
+            </ChatMessage>
+          ))}
+        </div>
+      </ChatConversation>
+    </div>
+  );
+}
+
+function ChatThreadDemo() {
+  const [messages, setMessages] = useState<{ id: number; side: "incoming" | "outgoing"; text: string }[]>([
+    { id: 1, side: "outgoing", text: "Trim unused bundles and verify dark-mode contrast." },
+  ]);
+  const [draft, setDraft] = useState("");
+  const [approval, setApproval] = useState<"pending" | "approved" | "denied">("pending");
+  const scroll = useChatScroll({ itemCount: messages.length });
+
+  const send = (text: string) => {
+    setMessages((cur) => [...cur, { id: Date.now(), side: "outgoing", text }]);
+    setDraft("");
+    window.setTimeout(() => {
+      setMessages((cur) => [...cur, { id: Date.now() + 1, side: "incoming", text: `Verified "${text}" against @dotrix/ui tokens.` }]);
+    }, 350);
+  };
+
+  return (
+    <div
+      style={{
+        width: "100%",
+        maxWidth: 580,
+        margin: "0 auto",
+        border: "1px solid var(--border)",
+        borderRadius: 8,
+        background: "var(--surface)",
+        display: "flex",
+        flexDirection: "column",
+        height: 440,
+        overflow: "hidden",
+      }}
+    >
+      <ChatConversation scroll={scroll} label="Interactive chat thread" jumpLabel="Jump to latest">
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingTop: 14 }}>
+          <ChatDatePill>Today</ChatDatePill>
+          <ChatMessage side="outgoing" footer={<ChatDeliveryIndicator status="read" label="Read" />}>
+            {messages[0]!.text}
+          </ChatMessage>
+          <ChatTranscriptReply
+            author="Agent"
+            avatar={<AgentIcon size={24} mood="idle" />}
+            beforeBody={
+              <Trace>
+                <TraceCollapsible defaultOpen={false}>
+                  <TraceCollapsibleTrigger>
+                    <TraceLine>
+                      <TraceIcon>
+                        <CheckIcon />
+                      </TraceIcon>
+                      <TraceTitle>Audited bundle &amp; tokens</TraceTitle>
+                      <TraceDescription>356ms</TraceDescription>
+                    </TraceLine>
+                  </TraceCollapsibleTrigger>
+                  <TraceCollapsibleContent>Initial JS reduced from 651 KB to 49 KB; contrast checked.</TraceCollapsibleContent>
+                </TraceCollapsible>
+              </Trace>
+            }
+            body="Ready to open PR #460 with the streamlined bundle and Design System showcase."
+          >
+            <Confirmation
+              icon={<ShieldAlertIcon size={16} />}
+              title="Open pull request against staging?"
+              description="Branches cleanly from staging with 0 knip or type errors."
+              approveLabel={approval === "approved" ? "Approved" : "Approve"}
+              denyLabel={approval === "denied" ? "Denied" : "Deny"}
+              disabled={approval !== "pending"}
+              onApprove={() => setApproval("approved")}
+              onDeny={() => setApproval("denied")}
+            />
+          </ChatTranscriptReply>
+          {messages.slice(1).map((m) => (
+            <ChatMessage
+              key={m.id}
+              side={m.side}
+              author={m.side === "incoming" ? "Agent" : undefined}
+              avatar={m.side === "incoming" ? <AgentIcon size={24} mood="idle" /> : undefined}
+            >
+              {m.text}
+            </ChatMessage>
+          ))}
+        </div>
+      </ChatConversation>
+      <div style={{ padding: 12, borderTop: "1px solid var(--border)", background: "var(--bg)" }}>
+        <PromptInput value={draft} onValueChange={setDraft} onSubmit={send} placeholder="Reply in thread…" />
+      </div>
+    </div>
+  );
+}
+
+const SAMPLE_DIFF_FILES: DiffFile[] = [
+  {
+    path: "packages/ui/src/components/button.tsx",
+    status: "modified",
+    added: 3,
+    removed: 1,
+    hunks: [
+      {
+        header: "@@ -18,7 +18,9 @@ const buttonVariants = cva(",
+        lines: [
+          { kind: "ctx", old: 18, new: 18, text: '        default: "bg-primary text-primary-foreground hover:bg-primary/90",' },
+          { kind: "del", old: 19, new: null, text: '        contrast: "bg-foreground text-background hover:opacity-90",' },
+          { kind: "add", old: null, new: 19, text: '        contrast: "bg-[var(--text)] text-[var(--bg)] hover:opacity-90",' },
+          { kind: "add", old: null, new: 20, text: '        outline: "border border-[var(--border)] bg-transparent hover:bg-[var(--surface-2)]",' },
+          { kind: "add", old: null, new: 21, text: '        ghost: "hover:bg-[var(--surface-2)] text-[var(--text)]",' },
+          { kind: "ctx", old: 20, new: 22, text: "      }," },
+        ],
+      },
+    ],
+  },
+  {
+    path: "packages/ui/src/components/turn-plan.tsx",
+    status: "added",
+    added: 4,
+    removed: 0,
+    hunks: [
+      {
+        header: "@@ -0,0 +1,4 @@",
+        lines: [
+          { kind: "add", old: null, new: 1, text: 'import { CheckCircle2Icon } from "lucide-react";' },
+          { kind: "add", old: null, new: 2, text: "" },
+          { kind: "add", old: null, new: 3, text: "export function TurnPlan({ steps, running = false }: TurnPlanProps) {" },
+          { kind: "add", old: null, new: 4, text: '  return <section aria-label="Agent task plan">...</section>;' },
+        ],
+      },
+    ],
+  },
+];
+
+function ChangesDiffDemo() {
+  return (
+    <div style={{ width: "100%", maxWidth: 680, margin: "0 auto" }}>
+      <ChangesDiff
+        files={SAMPLE_DIFF_FILES}
+        findings={{
+          "packages/ui/src/components/button.tsx": [{ line: 19, severity: "low", title: "Contrast ratio verified against --bg token in Dark mode." }],
+        }}
+        onFindingClick={(path, finding) => toast.info(`${path}:${finding.line} — ${finding.title}`)}
+      />
+    </div>
+  );
+}
+
+const SAMPLE_REPO_FILES: FileEntry[] = [
+  {
+    path: "packages/ui/src/components/button.tsx",
+    status: "modified",
+    highlightLine: 4,
+    content: `import { cva } from "class-variance-authority";\n\nexport const buttonVariants = cva(\n  "inline-flex items-center justify-center rounded-md text-sm font-medium",\n  { variants: { variant: { default: "bg-[var(--acc)] text-[var(--on-accent)]" } } },\n);\n`,
+  },
+  {
+    path: "packages/ui/src/components/changes-diff.tsx",
+    status: "added",
+    content: `import { useHighlight } from "@dotrix/ui/hooks/use-highlight";\n\nexport function ChangesDiff({ files }: ChangesDiffProps) {\n  return <div data-slot="changes-diff">{files.length} files</div>;\n}\n`,
+  },
+  {
+    path: "packages/ui/src/components/terminal-view.tsx",
+    status: "added",
+    content: `export function TerminalView({ entries }: TerminalViewProps) {\n  return <div data-slot="terminal-view">{entries.length} commands</div>;\n}\n`,
+  },
+  {
+    path: "packages/ui/src/styles/globals.css",
+    status: "unchanged",
+    content: `@import "./design.css";\n\n:root {\n  --background: var(--bg);\n  --foreground: var(--text);\n}\n`,
+  },
+];
+
+function FileExplorerDemo() {
+  return (
+    <div style={{ width: "100%", maxWidth: 720, margin: "0 auto" }}>
+      <FileExplorer
+        files={SAMPLE_REPO_FILES}
+        defaultSelectedPath="packages/ui/src/components/button.tsx"
+        refLabel="f5968da"
+        onCopyPath={(p) => toast.success(`Copied ${p}`)}
+      />
+    </div>
+  );
+}
+
+const SAMPLE_LONG_OUTPUT = Array.from({ length: 28 }, (_, i) => `PASS  src/components/suite-${String(i + 1).padStart(2, "0")}.test.ts`).join("\n");
+
+function TerminalViewDemo() {
+  const [entries, setEntries] = useState<TerminalCommandEntry[]>([
+    {
+      id: "1",
+      command: "pnpm --filter @dotrix/ui typecheck",
+      output: "Scope: @dotrix/ui\nDone in 640ms (0 errors)",
+      exitCode: 0,
+    },
+    {
+      id: "2",
+      command: "pnpm vitest run",
+      output: SAMPLE_LONG_OUTPUT,
+      exitCode: 0,
+    },
+    {
+      id: "3",
+      command: "pnpm lint --strict",
+      output: "apps/web/src/demo.ts:14:7 error Unexpected unused token",
+      exitCode: 1,
+      failed: true,
+    },
+  ]);
+
+  return (
+    <div style={{ width: "100%", maxWidth: 680, margin: "0 auto" }}>
+      <TerminalView
+        targetLabel="Local worktree"
+        entries={entries}
+        onRunCommand={(cmd) => {
+          setEntries((prev) => [
+            ...prev,
+            {
+              id: String(Date.now()),
+              command: cmd,
+              output:
+                cmd === "git status"
+                  ? "On branch feat/perf-trim-and-design-system\nnothing to commit, working tree clean"
+                  : cmd === "ls"
+                    ? "apps/  packages/  docs/  scripts/  package.json"
+                    : `Executed "${cmd}" cleanly in workspace sandbox.`,
+              exitCode: 0,
+            },
+          ]);
+        }}
+      />
+    </div>
+  );
+}
+
+const SAMPLE_REVIEW_FINDINGS: ReviewFinding[] = [
+  {
+    id: "rf-1",
+    severity: "medium",
+    title: "Avoid un-tokenized hex values in workspace diffs",
+    detail: "Ensure added and deleted diff gutters consume --green-soft and --red-soft rather than custom RGBA colors.",
+    suggestedFix: "Replace inline rgba values with bg-[var(--green-soft)] and bg-[var(--red-soft)].",
+    refs: ["packages/ui/src/components/changes-diff.tsx:92"],
+  },
+  {
+    id: "rf-2",
+    severity: "low",
+    title: "Keyboard focus order on close-tab icon button",
+    detail: "Verified ArrowLeft/ArrowRight navigation preserves roving focus across WorkspacePaneTabs.",
+    state: "resolved",
+    refs: ["packages/ui/src/components/workspace-pane-tabs.tsx:74"],
+  },
+];
+
+function ReviewPanelDemo() {
+  return (
+    <div style={{ width: "100%", maxWidth: 640, margin: "0 auto" }}>
+      <ReviewPanel
+        status="completed"
+        summary="All 7 workspace primitives reuse @dotrix/ui tokens across light and dark modes with zero new runtime dependencies."
+        findings={SAMPLE_REVIEW_FINDINGS}
+        evidence={{
+          revision: "f5968da1",
+          turnId: "turn_046_workspace",
+          verification: "typecheck, design-system build, knip, and boundary checks passed",
+        }}
+        onSelectReference={(ref) => toast.info(`Open ${ref}`)}
+        onCreateIssue={(f) => toast.success(`Created issue for "${f.title}"`)}
+        onAskFix={(f) => toast.info(`Sent "${f.title}" to Agent`)}
+      />
+    </div>
+  );
+}
+
+function BrowserPreviewDemo() {
+  const [tabs, setTabs] = useState<BrowserTabItem[]>([
+    { id: "t1", title: "Design System · dotrix", url: "http://localhost:3005/", agentControlled: true },
+    { id: "t2", title: "Dashboard · app", url: "http://localhost:3000/w/default" },
+  ]);
+  const [activeId, setActiveId] = useState("t1");
+  const activeTab = tabs.find((t) => t.id === activeId) ?? tabs[0];
+
+  return (
+    <div style={{ width: "100%", maxWidth: 680, margin: "0 auto" }}>
+      <BrowserPreview
+        tabs={tabs}
+        activeTabId={activeId}
+        onSelectTab={setActiveId}
+        onCloseTab={(id) => {
+          const rest = tabs.filter((t) => t.id !== id);
+          if (!rest.length) {
+            const blank: BrowserTabItem = { id: `t-${Date.now()}`, title: "New tab", url: null };
+            setTabs([blank]);
+            setActiveId(blank.id);
+          } else {
+            setTabs(rest);
+            if (activeId === id) setActiveId(rest[0]!.id);
+          }
+        }}
+        onNewTab={() => {
+          const next: BrowserTabItem = { id: `t-${Date.now()}`, title: "Local preview", url: "http://localhost:3005/" };
+          setTabs((prev) => [...prev, next]);
+          setActiveId(next.id);
+        }}
+        onNavigate={(url) => {
+          setTabs((prev) => prev.map((t) => (t.id === activeId ? { ...t, url: url || null, title: url || "New tab" } : t)));
+        }}
+        onReload={() => toast.info(`Reloaded ${activeTab?.url ?? "tab"}`)}
+      >
+        <div style={{ padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <strong style={{ fontSize: 14, color: "var(--text)" }}>{activeTab?.title}</strong>
+            <Badge variant="outline">200 OK</Badge>
+          </div>
+          <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-2)" }}>
+            Live preview viewport using semantic @dotrix/ui tokens. Toggle Desktop / Mobile width in the toolbar above.
+          </p>
+        </div>
+      </BrowserPreview>
+    </div>
+  );
+}
+
+const PLAN_SAMPLES: Record<"running" | "done" | "failed", { running: boolean; steps: TurnPlanStep[] }> = {
+  running: {
+    running: true,
+    steps: [
+      { title: "Audit token usage across packages/ui", status: "completed" },
+      { title: "Build ChangesDiff, FileExplorer, and TerminalView", status: "in_progress" },
+      { title: "Run typecheck and boundary verification", status: "pending" },
+    ],
+  },
+  done: {
+    running: false,
+    steps: [
+      { title: "Audit token usage across packages/ui", status: "completed" },
+      { title: "Build ChangesDiff, FileExplorer, and TerminalView", status: "completed" },
+      { title: "Run typecheck and boundary verification", status: "completed" },
+    ],
+  },
+  failed: {
+    running: false,
+    steps: [
+      { title: "Audit token usage across packages/ui", status: "completed" },
+      { title: "Build ChangesDiff, FileExplorer, and TerminalView", status: "failed" },
+      { title: "Run typecheck and boundary verification", status: "pending" },
+    ],
+  },
+};
+
+function TurnPlanDemo() {
+  const [mode, setMode] = useState<"running" | "done" | "failed">("running");
+  const current = PLAN_SAMPLES[mode];
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", maxWidth: 480, margin: "0 auto" }}>
+      <div className="row" style={{ gap: 6 }}>
+        {(["running", "done", "failed"] as const).map((m) => (
+          <Button key={m} size="sm" variant={mode === m ? "contrast" : "outline"} onClick={() => setMode(m)}>
+            {m === "running" ? "Running" : m === "done" ? "Completed" : "With failure"}
+          </Button>
+        ))}
+      </div>
+      <TurnPlan steps={current.steps} running={current.running} />
+    </div>
+  );
+}
+
+const PANE_CATALOG: WorkspacePaneItem[] = [
+  { id: "changes", label: "Changes", description: "Diffs and modified files", icon: <GitCompareIcon size={14} /> },
+  { id: "files", label: "Files", description: "Browse repository files", icon: <FolderTreeIcon size={14} /> },
+  { id: "terminal", label: "Terminal", description: "Command output and logs", icon: <SquareTerminalIcon size={14} /> },
+  { id: "review", label: "Review", description: "Code review and checks", icon: <ShieldCheckIcon size={14} /> },
+  { id: "browser", label: "Browser", description: "Preview running app", icon: <GlobeIcon size={14} /> },
+];
+
+function WorkspacePaneTabsDemo() {
+  const [openIds, setOpenIds] = useState<string[]>(["changes", "files", "terminal"]);
+  const [activeId, setActiveId] = useState<string | null>("changes");
+  const [expanded, setExpanded] = useState(false);
+
+  return (
+    <div style={{ width: "100%", maxWidth: 680, margin: "0 auto" }}>
+      <WorkspacePaneTabs
+        items={PANE_CATALOG}
+        openIds={openIds}
+        activeId={activeId}
+        expanded={expanded}
+        onToggleExpand={() => setExpanded((v) => !v)}
+        onSelect={setActiveId}
+        onClose={(id) => {
+          const rest = openIds.filter((item) => item !== id);
+          setOpenIds(rest);
+          if (activeId === id) setActiveId(rest.at(-1) ?? null);
+        }}
+        onAdd={(id) => {
+          setOpenIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+          setActiveId(id);
+        }}
+        onCloseAll={() => {
+          setOpenIds([]);
+          setActiveId(null);
+        }}
+      >
+        {activeId === "changes" && <ChangesDiff files={SAMPLE_DIFF_FILES.slice(0, 1)} />}
+        {activeId === "files" && <FileExplorer files={SAMPLE_REPO_FILES} defaultSelectedPath="packages/ui/src/components/button.tsx" />}
+        {activeId === "terminal" && (
+          <TerminalView
+            entries={[{ id: "demo-1", command: "pnpm --filter @dotrix/design-system build", output: "Built 58 component pages cleanly.", exitCode: 0 }]}
+          />
+        )}
+        {activeId === "review" && <ReviewPanel summary="Ready to merge once checks complete." findings={SAMPLE_REVIEW_FINDINGS.slice(0, 1)} />}
+        {activeId === "browser" && <p className="m-0 text-xs text-[var(--text-2)]">Browser viewport connected to localhost:3005.</p>}
+      </WorkspacePaneTabs>
+    </div>
+  );
+}
+
+const BASE_CATALOG: ComponentDoc[] = [
   {
     id: "action-button",
+    section: "components",
     name: "ActionButton",
     importPath: "@dotrix/ui/components/action-button",
     summary: "Async-aware button primitive built on @ui-sdk/react for inline actions.",
@@ -436,6 +950,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "auth-card",
+    section: "components",
     name: "AuthCard",
     importPath: "@dotrix/ui/components/auth-card",
     summary: "Centered authentication card with brand mark, heading, subtitle, and switcher footer.",
@@ -459,6 +974,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "badge",
+    section: "components",
     name: "Badge",
     importPath: "@dotrix/ui/components/badge",
     summary: "Compact status indicator and metadata pill.",
@@ -473,7 +989,18 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     ),
   },
   {
+    id: "browser-preview",
+    section: "workspace",
+    name: "BrowserPreview",
+    importPath: "@dotrix/ui/components/browser-preview",
+    summary: "Workspace browser frame with multi-tab strip, URL navigation, Agent badge, and Desktop/Mobile toggle.",
+    column: true,
+    code: `import { BrowserPreview } from "@dotrix/ui/components/browser-preview";\n\n<BrowserPreview tabs={tabs} activeTabId={activeId} onSelectTab={setActiveId}>...</BrowserPreview>`,
+    render: () => <BrowserPreviewDemo />,
+  },
+  {
     id: "button",
+    section: "components",
     name: "Button",
     importPath: "@dotrix/ui/components/button",
     summary: "Triggers primary actions, form submissions, and dialog confirmations across all Dotrix surfaces.",
@@ -521,7 +1048,18 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     ),
   },
   {
+    id: "changes-diff",
+    section: "workspace",
+    name: "ChangesDiff",
+    importPath: "@dotrix/ui/components/changes-diff",
+    summary: "Unified multi-file diff viewer with line numbers, Shiki highlighting, wrap toggle, viewed markers, and inline findings.",
+    column: true,
+    code: `import { ChangesDiff } from "@dotrix/ui/components/changes-diff";\n\n<ChangesDiff files={diffFiles} findings={findings} />`,
+    render: () => <ChangesDiffDemo />,
+  },
+  {
     id: "chart",
+    section: "components",
     name: "Chart",
     importPath: "@dotrix/ui/components/chart",
     summary: "Themed Recharts container with token-aware tooltip and legend support.",
@@ -540,6 +1078,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-bubble",
+    section: "ai",
     name: "ChatBubble",
     importPath: "@dotrix/ui/components/chat/chat-bubble",
     summary: "Aligned conversation bubble primitive supporting grouped messages and reactions.",
@@ -559,6 +1098,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-collapsible-message",
+    section: "ai",
     name: "ChatCollapsibleMessage",
     importPath: "@dotrix/ui/components/chat/chat-collapsible-message",
     summary: "Truncates long chat messages with an accessible Show more / Show less toggle.",
@@ -577,7 +1117,28 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     ),
   },
   {
+    id: "chat-composer",
+    section: "ai",
+    name: "ChatComposer",
+    importPath: "@dotrix/ui/components/prompt-input",
+    summary: "Full chat composer combining quick suggestions, expanding PromptInput, mode switcher, and model picker.",
+    column: true,
+    code: `import { PromptInput } from "@dotrix/ui/components/prompt-input";\nimport { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";\n\n<PromptInput value={value} onValueChange={setValue} above={<Suggestions ... />} footer={<ModeAndModelBar />} onSubmit={send} />`,
+    render: () => <ChatComposerDemo />,
+  },
+  {
+    id: "chat-conversation",
+    section: "ai",
+    name: "ChatConversation",
+    importPath: "@dotrix/ui/components/chat/chat-conversation",
+    summary: "Managed scrollable conversation viewport paired with useChatScroll and auto jump-to-latest button.",
+    column: true,
+    code: `import { ChatConversation } from "@dotrix/ui/components/chat/chat-conversation";\nimport { useChatScroll } from "@dotrix/ui/components/chat/hooks/use-chat-scroll";\n\n<ChatConversation scroll={scroll} label="Conversation" jumpLabel="Jump to latest">{messages}</ChatConversation>`,
+    render: () => <ChatConversationDemo />,
+  },
+  {
     id: "chat-date-pill",
+    section: "ai",
     name: "ChatDatePill",
     importPath: "@dotrix/ui/components/chat/chat-date-pill",
     summary: "Centered date separator pill inside a conversation timeline.",
@@ -591,6 +1152,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-delivery-indicator",
+    section: "ai",
     name: "ChatDeliveryIndicator",
     importPath: "@dotrix/ui/components/chat/chat-delivery-indicator",
     summary: "Compact delivery state icon for outgoing messages (sending, sent, delivered, read, failed).",
@@ -608,6 +1170,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-empty-state",
+    section: "ai",
     name: "ChatEmptyState",
     importPath: "@dotrix/ui/components/chat/chat-states",
     summary: "Centered empty-state layout before the first message in a thread.",
@@ -623,6 +1186,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-jump-to-latest-button",
+    section: "ai",
     name: "ChatJumpToLatestButton",
     importPath: "@dotrix/ui/components/chat/chat-jump-to-latest-button",
     summary: "Floating pill button shown when scrolled away from the newest messages.",
@@ -631,6 +1195,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-loading-state",
+    section: "ai",
     name: "ChatLoadingState",
     importPath: "@dotrix/ui/components/chat/chat-states",
     summary: "Accessible conversation skeleton placeholder while thread history loads.",
@@ -644,6 +1209,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-message",
+    section: "ai",
     name: "ChatMessage",
     importPath: "@dotrix/ui/components/chat/chat-message",
     summary: "Complete incoming or outgoing chat message with avatar, author header, bubble, and footer.",
@@ -661,7 +1227,17 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     ),
   },
   {
+    id: "chat-message-text",
+    section: "ai",
+    name: "ChatMessageText",
+    importPath: "@dotrix/ui/components/chat/chat-message-text",
+    summary: "Formatted chat text paragraph with inline @mention emphasis.",
+    code: `import { ChatMessageText } from "@dotrix/ui/components/chat/chat-message-text";\n\n<ChatMessageText text="Hey @Agent, check PR #460 with @adeyemi" mentions={["Agent", "adeyemi"]} />`,
+    render: () => <ChatMessageText text="Hey @Agent, verify the bundle numbers and ping @adeyemi before merging." mentions={["Agent", "adeyemi"]} />,
+  },
+  {
     id: "chat-reaction-chip",
+    section: "ai",
     name: "ChatReactionChip",
     importPath: "@dotrix/ui/components/chat/chat-reaction-chip",
     summary: "Interactive emoji reaction counter chip attached below a message bubble.",
@@ -670,6 +1246,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-reaction-picker",
+    section: "ai",
     name: "ChatReactionPicker",
     importPath: "@dotrix/ui/components/chat/chat-reaction-picker",
     summary: "Popover emoji selector triggered from a message toolbar.",
@@ -678,6 +1255,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-reply-reference",
+    section: "ai",
     name: "ChatReplyReference",
     importPath: "@dotrix/ui/components/chat/chat-reply-reference",
     summary: "Compact quoted-message header showing the author and snippet being replied to.",
@@ -686,6 +1264,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-scroller",
+    section: "ai",
     name: "ChatScroller",
     importPath: "@dotrix/ui/components/chat-scroller",
     summary: "Auto-following scroll container for streaming messages and build logs.",
@@ -703,6 +1282,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-status-bar",
+    section: "ai",
     name: "ChatStatusBar",
     importPath: "@dotrix/ui/components/chat/chat-states",
     summary: "Banner bar anchored above the composer for run notices or reconnect actions.",
@@ -723,7 +1303,49 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     ),
   },
   {
+    id: "chat-thread",
+    section: "ai",
+    name: "ChatThread",
+    importPath: "@dotrix/ui/components/chat/chat-conversation",
+    summary: "End-to-end interactive conversation thread combining ChatConversation, Trace, Confirmation, and PromptInput.",
+    column: true,
+    code: `import { ChatConversation } from "@dotrix/ui/components/chat/chat-conversation";\nimport { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";\nimport { PromptInput } from "@dotrix/ui/components/prompt-input";\n\n<ChatConversation scroll={scroll} label="Thread" jumpLabel="Jump to latest">...</ChatConversation>`,
+    render: () => <ChatThreadDemo />,
+  },
+  {
+    id: "chat-transcript-reply",
+    section: "ai",
+    name: "ChatTranscriptReply",
+    importPath: "@dotrix/ui/components/chat/chat-transcript-reply",
+    summary: "Full-width agent reply layout with trace steps above the bubble and action cards below.",
+    column: true,
+    code: `import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";\n\n<ChatTranscriptReply author="Agent" avatar={<AgentIcon size={24} />} beforeBody={<Trace>...</Trace>} body="Ready for review." />`,
+    render: () => (
+      <div style={{ width: "100%", maxWidth: 480, margin: "0 auto" }}>
+        <ChatTranscriptReply
+          author="Agent"
+          avatar={<AgentIcon size={24} mood="idle" />}
+          beforeBody={
+            <Trace>
+              <TraceLine>
+                <TraceIcon>
+                  <CheckIcon />
+                </TraceIcon>
+                <TraceTitle>Ran typecheck &amp; 42 test suites</TraceTitle>
+                <TraceDescription>2.9s</TraceDescription>
+              </TraceLine>
+            </Trace>
+          }
+          body="All checks passed and PR #460 is ready to review."
+        >
+          <Badge variant="outline">252 tests passed</Badge>
+        </ChatTranscriptReply>
+      </div>
+    ),
+  },
+  {
     id: "chat-typing-indicator",
+    section: "ai",
     name: "ChatTypingIndicator",
     importPath: "@dotrix/ui/components/chat/chat-typing-indicator",
     summary: "Animated thinking/typing status bubble honoring prefers-reduced-motion.",
@@ -732,6 +1354,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "chat-unread-divider",
+    section: "ai",
     name: "ChatUnreadDivider",
     importPath: "@dotrix/ui/components/chat/chat-unread-divider",
     summary: "Horizontal divider highlighting the first unread message in a conversation.",
@@ -745,6 +1368,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "checkbox",
+    section: "components",
     name: "Checkbox",
     importPath: "@dotrix/ui/components/checkbox",
     summary: "Accessible checkbox primitive powered by @ui-sdk/react.",
@@ -753,6 +1377,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "code-block",
+    section: "components",
     name: "CodeBlock",
     importPath: "@dotrix/ui/components/code-block",
     summary: "Syntax-highlighted code viewer using lazy-loaded Shiki grammars with a one-click copy button.",
@@ -769,6 +1394,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "collapsible",
+    section: "components",
     name: "Collapsible",
     importPath: "@dotrix/ui/components/collapsible",
     summary: "Expandable/collapsible disclosure section built on @ui-sdk/react.",
@@ -777,6 +1403,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "confirm-dialog",
+    section: "components",
     name: "ConfirmDialog",
     importPath: "@dotrix/ui/components/confirm-dialog",
     summary: "Opaque modal dialog for explicit user confirmations before destructive or gated actions.",
@@ -785,6 +1412,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "confirmation",
+    section: "ai",
     name: "Confirmation",
     importPath: "@dotrix/ui/components/ai-elements/confirmation",
     summary: "Inline approval card (Approve / Deny) for tool calls and repository changes.",
@@ -793,6 +1421,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "dialog",
+    section: "components",
     name: "Dialog",
     importPath: "@dotrix/ui/components/dialog",
     summary: "Accessible modal dialog primitive with opaque surface and elevated z-index.",
@@ -816,6 +1445,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "divider",
+    section: "components",
     name: "Divider",
     importPath: "@dotrix/ui/components/divider",
     summary: "Horizontal separator with an optional centered text label.",
@@ -829,7 +1459,18 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     ),
   },
   {
+    id: "file-explorer",
+    section: "workspace",
+    name: "FileExplorer",
+    importPath: "@dotrix/ui/components/file-explorer",
+    summary: "Two-pane repository explorer with collapsible directory tree, changed-file filter, breadcrumbs, and syntax-highlighted viewer.",
+    column: true,
+    code: `import { FileExplorer } from "@dotrix/ui/components/file-explorer";\n\n<FileExplorer files={files} refLabel="main" />`,
+    render: () => <FileExplorerDemo />,
+  },
+  {
     id: "form-alert",
+    section: "components",
     name: "FormAlert",
     importPath: "@dotrix/ui/components/form-field",
     summary: "Inline error alert rendered only when an error message is present.",
@@ -843,6 +1484,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "form-field",
+    section: "components",
     name: "FormField",
     importPath: "@dotrix/ui/components/form-field",
     summary: "Complete labeled field wrapper supporting text, email, password toggles, action links, and hints.",
@@ -857,6 +1499,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "hover-card",
+    section: "components",
     name: "HoverCard",
     importPath: "@dotrix/ui/components/hover-card",
     summary: "Lightweight preview popover triggered on hover or focus.",
@@ -877,6 +1520,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "input",
+    section: "components",
     name: "Input",
     importPath: "@dotrix/ui/components/input",
     summary: "Single-line text input with consistent border, focus ring, error, and disabled states.",
@@ -892,6 +1536,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "item",
+    section: "components",
     name: "Item",
     importPath: "@dotrix/ui/components/item",
     summary: "Flexible row primitive with media icon, title, description, and trailing action slots.",
@@ -927,6 +1572,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "label",
+    section: "components",
     name: "Label",
     importPath: "@dotrix/ui/components/label",
     summary: "Accessible form label bound explicitly via htmlFor.",
@@ -940,6 +1586,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "marker",
+    section: "components",
     name: "Marker",
     importPath: "@dotrix/ui/components/marker",
     summary: "Inline timeline marker with separator and bordered variants.",
@@ -961,6 +1608,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "pagination",
+    section: "components",
     name: "Pagination",
     importPath: "@dotrix/ui/components/pagination",
     summary: "Client-side page navigation controls with tabular page numbers.",
@@ -969,6 +1617,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "password-input",
+    section: "components",
     name: "PasswordInput",
     importPath: "@dotrix/ui/components/password-input",
     summary: "Password input with built-in accessible visibility toggle (Show / Hide password).",
@@ -983,6 +1632,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "prompt-input",
+    section: "ai",
     name: "PromptInput",
     importPath: "@dotrix/ui/components/prompt-input",
     summary: "Auto-resizing agent message composer with Send/Stop state transitions.",
@@ -991,7 +1641,18 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     render: () => <PromptInputDemo />,
   },
   {
+    id: "review-panel",
+    section: "workspace",
+    name: "ReviewPanel",
+    importPath: "@dotrix/ui/components/review-panel",
+    summary: "Structured code-review panel with Summary, Findings, severity pills, clickable file refs, and Evidence tabs.",
+    column: true,
+    code: `import { ReviewPanel } from "@dotrix/ui/components/review-panel";\n\n<ReviewPanel summary={summary} findings={findings} evidence={evidence} />`,
+    render: () => <ReviewPanelDemo />,
+  },
+  {
     id: "select-field",
+    section: "components",
     name: "SelectField",
     importPath: "@dotrix/ui/components/select",
     summary: "Keyboard-accessible dropdown select powered by @ui-sdk/react.",
@@ -1000,6 +1661,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "selection-input",
+    section: "components",
     name: "SelectionInput",
     importPath: "@dotrix/ui/components/selection-input",
     summary: "Styled native checkbox selection input for dense tables and multi-select rows.",
@@ -1013,6 +1675,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "skeleton",
+    section: "components",
     name: "Skeleton",
     importPath: "@dotrix/ui/components/skeleton",
     summary: "Pulse loading placeholder for cards, avatars, and list rows.",
@@ -1030,6 +1693,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "submit-button",
+    section: "components",
     name: "SubmitButton",
     importPath: "@dotrix/ui/components/form-field",
     summary: "Submit button that disables automatically and renders a spinner while pending.",
@@ -1038,6 +1702,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "suggestions",
+    section: "ai",
     name: "Suggestions",
     importPath: "@dotrix/ui/components/ai-elements/suggestion",
     summary: "Quick-start prompt chips displayed above an empty or idle composer.",
@@ -1047,6 +1712,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "table",
+    section: "components",
     name: "Table",
     importPath: "@dotrix/ui/components/table",
     summary: "Responsive structured data table with subtle hover states and clean dividers.",
@@ -1078,6 +1744,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "tabs",
+    section: "components",
     name: "Tabs",
     importPath: "@dotrix/ui/components/tabs",
     summary: "Accessible horizontal or vertical tabbed view switcher powered by @ui-sdk/react.",
@@ -1103,7 +1770,18 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
     ),
   },
   {
+    id: "terminal-view",
+    section: "workspace",
+    name: "TerminalView",
+    importPath: "@dotrix/ui/components/terminal-view",
+    summary: "Interactive shell bar with command presets, Up/Down history, status markers, output copy, and long-output folding.",
+    column: true,
+    code: `import { TerminalView } from "@dotrix/ui/components/terminal-view";\n\n<TerminalView entries={commands} onRunCommand={runCmd} />`,
+    render: () => <TerminalViewDemo />,
+  },
+  {
     id: "textarea",
+    section: "components",
     name: "Textarea",
     importPath: "@dotrix/ui/components/textarea",
     summary: "Multi-line auto-sizing text input matching Input border and focus ring tokens.",
@@ -1117,6 +1795,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "toaster",
+    section: "components",
     name: "Toaster (Sonner)",
     importPath: "@dotrix/ui/components/sonner",
     summary: "Theme-aware toast notifications for async feedback and confirmations.",
@@ -1137,6 +1816,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "tooltip",
+    section: "components",
     name: "Tooltip",
     importPath: "@dotrix/ui/components/tooltip",
     summary: "Compact hover/focus hint anchored to icon buttons and metadata.",
@@ -1154,6 +1834,7 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
   },
   {
     id: "trace",
+    section: "ai",
     name: "Trace",
     importPath: "@dotrix/ui/components/trace",
     summary: "Structured agent execution steps with running, pending, error, and collapsible detail states.",
@@ -1189,4 +1870,28 @@ export const COMPONENT_CATALOG: ComponentDoc[] = [
       </Trace>
     ),
   },
+  {
+    id: "turn-plan",
+    section: "workspace",
+    name: "TurnPlan",
+    importPath: "@dotrix/ui/components/turn-plan",
+    summary: "Collapsible Agent execution checklist with live progress across pending, active, completed, and failed steps.",
+    column: true,
+    code: `import { TurnPlan } from "@dotrix/ui/components/turn-plan";\n\n<TurnPlan steps={steps} running />`,
+    render: () => <TurnPlanDemo />,
+  },
+  {
+    id: "workspace-pane-tabs",
+    section: "workspace",
+    name: "WorkspacePaneTabs",
+    importPath: "@dotrix/ui/components/workspace-pane-tabs",
+    summary: "Multi-pane tab bar and + Open a pane chooser uniting Changes, Files, Terminal, Review, and Browser panes.",
+    column: true,
+    code: `import { WorkspacePaneTabs } from "@dotrix/ui/components/workspace-pane-tabs";\n\n<WorkspacePaneTabs items={panes} openIds={open} activeId={active} onSelect={setActive} onClose={close} onAdd={add}>...</WorkspacePaneTabs>`,
+    render: () => <WorkspacePaneTabsDemo />,
+  },
 ];
+
+export const COMPONENT_CATALOG: ComponentDoc[] = [...BASE_CATALOG, ...AI_EXTRA_DOCS, ...WORKSPACE_EXTRA_DOCS, ...APP_EXTRA_DOCS].sort((a, b) =>
+  a.name.localeCompare(b.name),
+);
