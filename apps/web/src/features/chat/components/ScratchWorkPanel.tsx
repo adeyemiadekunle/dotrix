@@ -9,8 +9,10 @@ import { Ic } from "../../../core/icons";
 import { buildTree, fileIcon, parseDiff } from "../../../core/kaiWork";
 import { toast } from "../../../ui/toast";
 import { CODING_VIEWS, CodePaneAside, ChangeList, FileTree, FilesEmpty, PaneTabs, codingPaneType, type CodingPaneId, type CodingView } from "../../coding";
+import { SwarmPanelTab } from "./SwarmPanelTab";
 
 const WORKSPACE_ITEMS = CODING_VIEWS.filter((v) => v.id !== "browser");
+const SWARM_TAB_ITEM: { id: CodingView; label: string; icon: string } = { id: "swarm", label: "Swarm", icon: "users" };
 const narrowPanes = () => typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches;
 
 function WorkspaceLocationBadge({ workspace }: { workspace: ThreadWorkspace | undefined }) {
@@ -360,6 +362,7 @@ export function ScratchWorkPanel({
   threadId,
   active,
   views,
+  swarmEnabled = false,
   onAdd,
   onSelect,
   onClose,
@@ -369,6 +372,7 @@ export function ScratchWorkPanel({
   threadId: string | null;
   active: CodingPaneId | null;
   views: CodingPaneId[];
+  swarmEnabled?: boolean;
   onAdd: (view: CodingView) => void;
   onSelect: (view: CodingPaneId) => void;
   onClose: (view: CodingPaneId) => void;
@@ -398,14 +402,18 @@ export function ScratchWorkPanel({
     return () => document.removeEventListener("keydown", escape);
   }, [expanded]);
 
-  const panelViews = views.filter((v) => codingPaneType(v) !== "browser");
+  const items = swarmEnabled ? [...WORKSPACE_ITEMS, SWARM_TAB_ITEM] : WORKSPACE_ITEMS;
+  const panelViews = views.filter((v) => {
+    const kind = codingPaneType(v);
+    return kind !== "browser" && (kind !== "swarm" || swarmEnabled);
+  });
   const current = panelViews.includes(active as CodingPaneId) ? active : (panelViews.at(-1) ?? null);
   if (!panelViews.length || !current) return null;
 
   return (
     <CodePaneAside column={column} expanded={expanded}>
       <PaneTabs
-        items={WORKSPACE_ITEMS}
+        items={items}
         open={panelViews}
         active={current}
         idPrefix={panelId}
@@ -443,6 +451,8 @@ export function ScratchWorkPanel({
                 <WorkspaceTerminalTab workspace={workspace.data} loading={workspace.isLoading} />
               ) : view === "review" ? (
                 <WorkspaceReviewTab workspace={workspace.data} loading={workspace.isLoading} />
+              ) : view === "swarm" && swarmEnabled ? (
+                <SwarmPanelTab scope={scope} threadId={threadId} active={isActive} />
               ) : (
                 <ScratchChangesTab
                   scope={scope}

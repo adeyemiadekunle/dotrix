@@ -48,6 +48,7 @@ vi.mock("@/lib/agent", () => ({
     isLoading: false,
     isError: mockThreadError,
   }),
+  useThreadSwarm: () => ({ data: null }),
   useThreadUnifiedRuns: () => ({
     data: {
       thread_id: "thread-1",
@@ -68,6 +69,7 @@ vi.mock("../../../core/can", () => ({
 
 vi.mock("../../../core/features", () => ({
   useOneAgentAcp: () => false,
+  useSwarm: () => false,
 }));
 
 vi.mock("../../../core/desktop", () => ({

@@ -5,6 +5,7 @@ import {
   useModels,
   useProjectSuggestions,
   useSendMessage,
+  useThreadSwarm,
   useThreadUnifiedRuns,
   useWorkspaceThreads,
   type AgentId,
@@ -20,7 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { allowed, defaultApproval } from "../../../core/can";
 import { desktopBrowser } from "../../../core/desktop";
-import { useOneAgentAcp } from "../../../core/features";
+import { useOneAgentAcp, useSwarm } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { go, useRoute } from "../../../core/nav";
 import { CODING_AGENT } from "../../../core/team";
@@ -52,7 +53,7 @@ const paneList = (value: string | null, catalog: typeof CODING_VIEWS): CodingPan
   (value ?? "")
     .split(",")
     .map((v) => (v === "coding" ? "changes" : v))
-    .filter((v): v is CodingPaneId => /^(changes|files|terminal|review|browser)$|^(terminal|browser)-[1-9]\d{0,5}$/.test(v))
+    .filter((v): v is CodingPaneId => /^(changes|files|terminal|review|browser|swarm)$|^(terminal|browser)-[1-9]\d{0,5}$/.test(v))
     .filter((v) => catalog.some((item) => item.id === codingPaneType(v)))
     .filter((v, i, all) => all.indexOf(v) === i);
 
@@ -62,6 +63,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   const ws = live.ws?.id;
   const liveMode = isLive();
   const oneAgent = useOneAgentAcp() && liveMode;
+  const swarmEnabled = useSwarm() && oneAgent;
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: p.id } : undefined), [ws, p.id]);
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -104,8 +106,11 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   // Right-side <aside> inspector (Changes, Files, Terminal, Review, Browser) shared with Code.
   const hasDesktopBrowser = Boolean(desktopBrowser());
   const panesCatalog = useMemo(
-    () => (oneAgent ? CODING_VIEWS.filter((view) => view.id !== "browser") : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser)),
-    [hasDesktopBrowser, oneAgent],
+    () =>
+      oneAgent
+        ? [...CODING_VIEWS.filter((view) => view.id !== "browser"), ...(swarmEnabled ? [{ id: "swarm" as const, label: "Swarm", icon: "users" }] : [])]
+        : CODING_VIEWS.filter((view) => view.id !== "browser" || hasDesktopBrowser),
+    [hasDesktopBrowser, oneAgent, swarmEnabled],
   );
   const urlCodingId = search.get("coding");
   const threadSessions = useMemo(
@@ -117,6 +122,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       ["awaiting_approval", "queued", "running", "changes_ready", "recovery_required"].includes(s.status) ||
       (s.status === "pr_opened" && s.pr_state === "open"),
   );
+  const threadSwarm = useThreadSwarm(scope, activeThreadId, Boolean(swarmEnabled && activeThreadId));
   const unifiedRuns = useThreadUnifiedRuns(liveMode ? scope : undefined, activeThreadId, Boolean(liveMode && activeThreadId && !oneAgent), linkedCodingActive);
   const [workingWithKaiId, setWorkingWithKaiId] = useState<string | null>(null);
   const kaiDialogTrigger = useRef<HTMLElement | null>(null);
@@ -292,6 +298,25 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     </Popover>
   );
 
+  const workingSwarmMembers = (threadSwarm.data?.members ?? []).filter((m) => m.state === "working").length;
+  const swarmToggle =
+    swarmEnabled && threadSwarm.data ? (
+      <ActionButton
+        className={`btn btn-xs ${panes.includes("swarm") ? "btn-primary" : "btn-ghost"}`}
+        onClick={() => {
+          if (panes.includes("swarm")) {
+            setActivePane("swarm");
+          } else {
+            setActivePane("swarm");
+            updatePanelUrl(null, [...panes, "swarm"]);
+          }
+        }}
+      >
+        <Ic n="users" s={13} />
+        <span>{workingSwarmMembers > 0 ? `Swarm · ${workingSwarmMembers} active` : `Swarm · ${threadSwarm.data.status}`}</span>
+      </ActionButton>
+    ) : null;
+
   const inspectorOpen = panes.length > 0;
   const inspectToggle = (
     <ActionButton
@@ -384,6 +409,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               setMode={setMode}
               modeOptions={oneAgent ? ONE_AGENT_WORK_MODES : WORK_MODES}
               oneAgent={oneAgent}
+              swarmEnabled={swarmEnabled}
               approval={approval}
               setApproval={setApproval}
               environmentPicker={
@@ -427,6 +453,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         readOnly={!canChat || activeChat?.can_resume === false || (ownThreads.isError && !ownThreads.data)}
         singleProjectThread
         oneAgent={oneAgent}
+        swarmEnabled={swarmEnabled}
         focusRunId={search.get("focusRun") ?? undefined}
         canPickEnvironment={canPickEnvironment}
         onRepositoryLink={onRepositoryLink}
@@ -449,7 +476,16 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
             {newChat}
           </div>
         }
-        headerActions={inspectToggle}
+        headerActions={
+          swarmToggle ? (
+            <>
+              {swarmToggle}
+              {inspectToggle}
+            </>
+          ) : (
+            inspectToggle
+          )
+        }
         participantsControl={oneAgent ? undefined : threadAgents}
         betweenMessagesAndComposer={oneAgent ? undefined : otherCodingSection}
       />
@@ -489,6 +525,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
             threadId={activeThreadId}
             active={activePane}
             views={panes}
+            swarmEnabled={swarmEnabled}
             onAdd={addPane}
             onSelect={setActivePane}
             onClose={closePane}

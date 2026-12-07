@@ -11,6 +11,9 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 
+let mockSwarmEnabled = false;
+let mockSwarmData: Record<string, unknown> | null = null;
+
 const mockRouteState = {
   route: "project",
   params: { id: "ONE", tab: "conversation" } as Record<string, string>,
@@ -197,6 +200,9 @@ vi.mock("@/lib/agent", () => ({
     isError: false,
   }),
   useThreadUnifiedRuns: () => ({ data: { thread_id: "thread-1", runs: [], active_escalations: [] } }),
+  useThreadSwarm: () => ({ data: mockSwarmData, isLoading: false, isError: false, refetch: vi.fn() }),
+  useStopThreadSwarm: () => ({ mutate: vi.fn(), isPending: false }),
+  useKillSwarmMember: () => ({ mutate: vi.fn(), isPending: false, variables: undefined }),
   useWorkspaceApprovals: () => ({
     data: [
       {
@@ -320,6 +326,7 @@ vi.mock("@/components/markdown", () => ({
 vi.mock("../../../core/features", () => ({
   useOneAgentAcp: () => true,
   oneAgentAcp: () => true,
+  useSwarm: () => mockSwarmEnabled,
   useTeams: () => false,
   teams: () => false,
 }));
@@ -615,5 +622,110 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
       );
     });
     expect(el.querySelector('[aria-label="Waiting for you"]')).not.toBeNull();
+  });
+
+  it("gates Swarm tab and /swarm composer option behind useSwarm()", () => {
+    mockRouteState.route = "project";
+    mockRouteState.params = { id: "ONE", tab: "conversation" };
+    mockRouteState.search = new URLSearchParams("thread=thread-1");
+    mockSwarmData = {
+      session_id: "swarm-1",
+      thread_id: "thread-1",
+      title: "Split API and tests",
+      goal: "Split API and tests",
+      status: "active",
+      wakeup_count: 2,
+      max_wakeups: 30,
+      max_active_workers: 5,
+      stall_notice: null,
+      members: [
+        {
+          name: "coordinator",
+          role_kind: "coordinator",
+          model: "openai:gpt-5",
+          brief: "Coordinate",
+          owned_paths: null,
+          state: "working",
+          wakeup_count: 0,
+          last_summary: null,
+          last_error: null,
+          last_active_at: "2026-12-06T12:00:00Z",
+        },
+        {
+          name: "verifier",
+          role_kind: "verifier",
+          model: "openai:gpt-5",
+          brief: "Verify diffs",
+          owned_paths: null,
+          state: "waiting",
+          wakeup_count: 1,
+          last_summary: null,
+          last_error: null,
+          last_active_at: "2026-12-06T12:00:00Z",
+        },
+      ],
+      messages: [
+        {
+          id: "m-1",
+          seq: 1,
+          sender: "coordinator",
+          mentions: ["verifier"],
+          kind: "handoff",
+          body: "@verifier check tests",
+          created_at: "2026-12-06T12:00:00Z",
+        },
+      ],
+      created_at: "2026-12-06T12:00:00Z",
+      updated_at: "2026-12-06T12:00:00Z",
+      finished_at: null,
+    };
+
+    try {
+      mockSwarmEnabled = false;
+      const offPanel = mount(
+        <ScratchWorkPanel
+          scope={{ workspaceId: "ws-1", projectId: "proj-1" }}
+          threadId="thread-1"
+          active="swarm"
+          views={["changes", "swarm"]}
+          swarmEnabled={false}
+          onAdd={vi.fn()}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+          onCloseAll={vi.fn()}
+        />,
+      );
+      expect(offPanel.textContent).not.toContain("Roster");
+
+      mockSwarmEnabled = true;
+      const onConv = mount(<ProjectConversation p={mockProject} />);
+      expect(onConv.textContent).toContain("Swarm · 1 active");
+
+      const plus = onConv.querySelector<HTMLButtonElement>('button[aria-label="Chat options"]');
+      expect(plus).not.toBeNull();
+      act(() => plus!.click());
+      expect(document.body.textContent).toContain("Start swarm (/swarm)");
+
+      const onPanel = mount(
+        <ScratchWorkPanel
+          scope={{ workspaceId: "ws-1", projectId: "proj-1" }}
+          threadId="thread-1"
+          active="swarm"
+          views={["changes", "swarm"]}
+          swarmEnabled={true}
+          onAdd={vi.fn()}
+          onSelect={vi.fn()}
+          onClose={vi.fn()}
+          onCloseAll={vi.fn()}
+        />,
+      );
+      expect(onPanel.textContent).toContain("Split API and tests");
+      expect(onPanel.textContent).toContain("waiting · 0 tokens");
+      expect(onPanel.textContent).toContain("@coordinator");
+      expect(onPanel.textContent).toContain("→ @verifier");
+    } finally {
+      mockSwarmEnabled = false;
+      mockSwarmData = null;
+    }
   });
 });

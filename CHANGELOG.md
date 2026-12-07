@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Added
+- Swarm Web UI: added a **Swarm** tab in Project Chat's work panel (roster with `working` and `waiting · 0 tokens` states, per-worker `Kill` and swarm `Stop` controls, stall notice, and chronological public board timeline) plus a `Start swarm (/swarm)` composer `+` menu action (Slice 2).
 - Swarm backend (`DOTRIX_SWARM_ENABLED`): `/swarm` coordinator turns, disjoint `owned_paths` author admission, read-only `@verifier`, public team board, sleep/wake `fx acp` workers, host stall detection, and owner-scoped Swarm API endpoints (Slice 1).
 - One-Agent `Default` and read-only `Plan` modes in Project Chat (#441).
 - One-Agent ACP Project Chat (`DOTRIX_ONE_AGENT_ACP`): unified single-agent `fx acp` conversations, private scratch and connected-repository workspaces (`Changes`, `Files`, `Terminal`, `Review`), bounded ACP subagents, and legacy specialist retirement controls (#434, #435, #437, #438, #439).

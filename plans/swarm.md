@@ -22,6 +22,6 @@ Swarm turns a Project Chat conversation into a coordinated multi-worker engineer
 
 | Slice | Scope | Status |
 | --- | --- | --- |
-| **Slice 1** | Backend `intelligence/swarm/` domain, `swarm_sessions` / `swarm_members` / `swarm_messages` migration, sleep/wake `FxAcpRuntime` coordinator & worker loop, `/swarm` coordinator tools, REST API, OpenAPI client, unit tests | In progress |
-| **Slice 2** | Web UI: **Swarm** tab inside `ScratchWorkPanel` (roster with `waiting · 0 tokens` / `working` pills, Kill/Stop buttons, live public board timeline) and `/swarm` composer command | Planned |
+| **Slice 1** | Backend `intelligence/swarm/` domain, `swarm_sessions` / `swarm_members` / `swarm_messages` migration, sleep/wake `FxAcpRuntime` coordinator & worker loop, `/swarm` coordinator tools, REST API, OpenAPI client, unit tests | In review (#443) |
+| **Slice 2** | Web UI: **Swarm** tab inside `ScratchWorkPanel` (roster with `waiting · 0 tokens` / `working` pills, Kill/Stop buttons, live public board timeline) and `/swarm` composer command | Implemented |
 | **Slice 3** | Per-worker `SliceWorkspaceSpec` isolated git worktrees/sandboxes + merge-back + optional automation playbook mode | Planned |
