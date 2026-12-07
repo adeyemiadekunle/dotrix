@@ -1,12 +1,14 @@
 import { Button } from "@dotrix/ui/components/button";
 
-/** "Continue with GitHub": a plain link, since the sign-in is a series of full-page redirects
- * (app/api/auth/github). Shown only when the backend has GitHub sign-in set up. */
-export function GitHubSignIn({ next, onClick, disabled }: { next?: string; onClick?: () => void; disabled?: boolean }) {
+type GitHubAuthProps = { next?: string; onClick?: never; disabled?: never }
+  | { next?: never; onClick: () => void; disabled: boolean };
+
+/** Sign-in follows a link; signup posts the accepted terms before navigating. */
+export function GitHubSignIn({ next, onClick, disabled }: GitHubAuthProps) {
   const href = next ? `/api/auth/github?next=${encodeURIComponent(next)}` : "/api/auth/github";
   const label = (
     <>
-      <GitHubMark /> Continue with GitHub
+      <GitHubMark /> {onClick ? "Sign up with GitHub" : "Sign in with GitHub"}
     </>
   );
   return (

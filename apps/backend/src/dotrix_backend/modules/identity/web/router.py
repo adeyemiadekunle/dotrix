@@ -262,7 +262,7 @@ async def web_github_signup(data: GitHubSignupStart, settings: SettingsDep, gith
     accepted_at = int(datetime.now(UTC).timestamp())
     response = JSONResponse({"authorize_url": github.authorize_url(state)})
     _set_github_state(response, settings, {
-        "state": state, "next": data.next or "/onboarding",
+        "state": state, "next": data.next or "/onboarding", "signup": True,
         "terms_accepted_at": accepted_at,
         "terms_proof": _github_terms_proof(state, data.terms_version, accepted_at, settings),
     })
@@ -301,6 +301,7 @@ async def web_github_callback(
     saved = _read_cookie(request, GITHUB_STATE_COOKIE)
     next_path = safe_next_path(saved.get("next"))
     in_app = bool(saved.get("link") or saved.get("install"))
+    signup = saved.get("signup") is True
 
     def finish(response: RedirectResponse) -> RedirectResponse:
         response.delete_cookie(GITHUB_STATE_COOKIE, path=GITHUB_STATE_PATH)
@@ -309,6 +310,10 @@ async def web_github_callback(
     def fail(message: str) -> RedirectResponse:
         if in_app:
             return finish(_redirect(_with_query(next_path, {"github_error": message})))
+        if signup:
+            return finish(_redirect(_with_query("/signup", {
+                "error": message, **({"next": next_path} if next_path != "/" else {}),
+            })))
         return finish(_login_with_error(message, next_path))
 
     if params.get("error"):
@@ -342,7 +347,7 @@ async def web_github_callback(
         accepted_at = saved.get("terms_accepted_at")
         now = int(datetime.now(UTC).timestamp())
         accepted = (
-            type(accepted_at) is int and now - GITHUB_STATE_TTL <= accepted_at <= now
+            signup and type(accepted_at) is int and now - GITHUB_STATE_TTL <= accepted_at <= now
             and isinstance(proof, str) and proof.isascii()
             and hmac.compare_digest(proof, _github_terms_proof(saved["state"], TermsVersion.CURRENT, accepted_at, settings))
         )
@@ -350,10 +355,13 @@ async def web_github_callback(
             await github.profile(code), terms_version=TermsVersion.CURRENT if accepted else None,
             terms_accepted_at=datetime.fromtimestamp(accepted_at, UTC) if accepted else None,
         )
-    except TermsRequired as error:
-        return finish(_redirect(_with_query("/signup", {
-            "error": error.detail, **({"next": next_path} if next_path != "/" else {}),
-        })))
+    except TermsRequired:
+        if signup:
+            return fail("Accept the Terms of Service to create a Dotrix account.")
+        return fail(
+            "No Dotrix account matches this GitHub account. Create an account to sign up with GitHub, "
+            "or use your existing sign-in method and link GitHub in Settings."
+        )
     except DomainError as error:
         return fail(error.detail)
     response = finish(_redirect(next_path))

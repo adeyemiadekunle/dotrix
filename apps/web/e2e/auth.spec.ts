@@ -97,11 +97,21 @@ for (const mode of ["signup", "signin"] as const) {
     await expect(page.getByRole("heading", { name: "Join Return team", exact: true })).toBeVisible();
   });
 }
+test("GitHub sign-in links to the existing-account flow", async ({ page }) => {
+  await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { github: true } }));
+  await page.goto("/login?next=%2Fonboarding");
+  await expect(page.getByRole("link", { name: "Sign in with GitHub" })).toHaveAttribute(
+    "href",
+    "/api/auth/github?next=%2Fonboarding",
+  );
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/signup?next=%2Fonboarding");
+});
+
 test("GitHub signup waits for acceptance and sends the current terms version", async ({ page }) => {
   await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { github: true } }));
   await page.route("**/api/auth/github/signup", (route) => route.fulfill({ json: { authorize_url: "/login" } }));
   await page.goto("/signup?next=%2Finvites%2Faccept%3Ftoken%3Dexample");
-  const github = page.getByRole("button", { name: "Continue with GitHub" });
+  const github = page.getByRole("button", { name: "Sign up with GitHub" });
   const terms = page.getByRole("checkbox", { name: /I accept the Terms of Service/ });
   await expect(terms).not.toBeChecked();
   await expect(github).toBeDisabled();
