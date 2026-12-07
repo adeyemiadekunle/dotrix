@@ -104,7 +104,7 @@ from .repo_executor import (
 from .runtime_sessions import RuntimeIdentity, admit_runtime_run, bind_runtime_session
 from .runtime_tools import RuntimeRunScope, readable_failures, scoped_project_tools
 from .schemas import ArtifactRef, ToolReceipt
-from .skill_snapshots import for_role, pin
+from .skill_snapshots import pin
 from .storage_backend import SessionFactory
 from .unattended import Unattended
 from .usage import TokenBudgetExceeded, TokenUsage
@@ -1760,13 +1760,19 @@ async def run_fx_acp_turn(
             else _connection(selected_model, keys, e2e_models=e2e_models)
         )
         skill_snapshot = await pin(session, run, secrets)
-        role_skills = for_role(skill_snapshot, PM_HANDLE)
         resource_snapshot = {
             name: item.get("resources", {})
             for name, item in (run.skill_snapshot or {}).items()
-            if name in role_skills
+            if name in skill_snapshot
         }
-        rules = await project_rules(session, project.id, [PM_HANDLE], workspace_id, skill_snapshot)
+        rules = await project_rules(
+            session,
+            project.id,
+            [PM_HANDLE],
+            workspace_id,
+            skill_snapshot,
+            include_all_skills=True,
+        )
 
         # Look for this run's binding first, else the latest fx_acp binding in the same private thread.
         prior_binding = await session.scalar(
@@ -1843,7 +1849,7 @@ async def run_fx_acp_turn(
         agent=PM_HANDLE,
         lease_token=token,
         session_id=f"acp-{run_id}",
-        skill_snapshot=role_skills,
+        skill_snapshot=skill_snapshot,
         resource_snapshot=resource_snapshot,
     )
 

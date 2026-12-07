@@ -536,5 +536,145 @@ When: pr, pull request, review, diff, merge, commit, changelog
 5. **Keep PR descriptions scannable**: Summarize what changed, why, and how to test or roll back in a few concise bullets.
 """,
         ),
+        _bundle(
+            id="frontend-design-system-and-reusable-components",
+            name="Design System & Reusable Components",
+            category="frontend",
+            tags=("design-system", "components", "ui", "reusability", "bundle"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-07",
+            content="""# Skill: Design System & Reusable Components
+Description: Extract repeated UI controls, dialogs, and visual states into a shared UI package instead of per-page markup or CSS overrides.
+Category: frontend
+Tags: design-system, components, ui, reusability, bundle
+Agents: coding, architecture, reviewer
+When: component, design system, reusable, button, dialog, modal, input, form, css, override, inconsistency
+
+## Guidance
+1. **Promote at two or more call sites**: When a control, field wrapper, divider, confirmation dialog, or button variant appears in more than one view, extract it into the shared UI package rather than duplicating markup.
+2. **Fix defects at the primitive**: Fix contrast, focus rings, z-index layering, opacity, and sizing inside the shared component so every surface inherits the fix automatically.
+3. **Avoid per-page CSS overrides**: Prefer typed component props (`variant`, `size`, `intent`) and design tokens over page-scoped `!important` rules or one-off wrapper styles that drift over time.
+4. **Keep UI copy concise**: Rely on short labels, placeholders, validation errors, and confirmations—keep usage guides and instructional paragraphs out of dialogs and forms.
+5. **Apply the same rule to backend contracts**: Share request/response schemas, validators, and service helpers across routes when behavior repeats to prevent drift and bloat.
+""",
+        ),
+        _bundle(
+            id="ui-visual-and-ux-audit",
+            name="UI Visual & UX Audit",
+            category="browser",
+            tags=("ui-audit", "ux", "accessibility", "themes", "responsive"),
+            agents=("coding", "reviewer", "product"),
+            required_tools=("browser",),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-07",
+            content="""# Skill: UI Visual & UX Audit
+Description: Run a structured visual and interaction audit across themes, viewports, modals, contrast, scroll behavior, and async states.
+Category: browser
+Tags: ui-audit, ux, accessibility, themes, responsive
+Agents: coding, reviewer, product
+Requires: browser
+When: audit, visual, ux, dark mode, light mode, responsive, viewport, contrast, modal, scrollbar, layout shift
+
+## Checklist
+1. **Dual-theme contrast & surfaces**: Inspect both dark and light themes for readable text contrast, opaque modal/popover surfaces, visible borders, and clear focus rings.
+2. **Responsive viewports**: Check desktop, tablet, and narrow/mobile widths for horizontal overflow, clipped buttons, awkward wrapping, and unnecessary vertical scrollbars on single-screen flows.
+3. **Layering & overlays**: Open dialogs, dropdowns, and toasts over dense content to confirm backdrops dim properly, z-index order prevents bleed-through, and Escape/backdrop dismiss work cleanly.
+4. **Async & edge states**: Verify loading, empty, validation error, and success transitions without layout jumps, stale flashes, or double-submit races.
+5. **Capture evidence & graduate fixes**: Record concrete findings with screenshots and exact selectors, fix shared primitives first, and add automated assertions for regressions.
+""",
+        ),
+        _bundle(
+            id="testing-playwright-e2e",
+            name="Playwright E2E Patterns",
+            category="testing",
+            tags=("playwright", "e2e", "selectors", "accessibility", "flake-free"),
+            agents=("coding", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-07",
+            content="""# Skill: Playwright E2E Patterns
+Description: Write resilient, flake-free Playwright end-to-end tests using exact accessible locators, deterministic state setup, and strict assertions.
+Category: testing
+Tags: playwright, e2e, selectors, accessibility, flake-free
+Agents: coding, reviewer
+When: playwright, e2e, spec, locator, getByLabel, getByRole, strict mode, flaky, browser test
+
+## Guidance
+1. **Use exact accessible locators**: Prefer `getByRole`, `getByLabel("...", { exact: true })`, and `getByTestId` for ambiguous controls; avoid non-exact label matches when adjacent icon buttons share words (e.g. `"Password"` vs `"Show password"`).
+2. **Never use arbitrary sleeps**: Wait on web-first assertions (`expect(locator).toBeVisible()`, `toHaveURL()`, network responses) rather than `waitForTimeout`.
+3. **Seed state via API or fixtures**: Create prerequisite users, workspaces, or records through fast API/fixture helpers instead of clicking through unrelated UI flows in every spec.
+4. **Isolate test data & routes**: Use unique identifiers per test, reset cookies/storage between runs, and mock external third-party redirects deterministically.
+5. **Verify failure diagnostics**: Keep assertions specific to the user-visible outcome so trace viewer and CI failure messages pinpoint the broken step immediately.
+""",
+        ),
+        _bundle(
+            id="product-auth-and-onboarding-flows",
+            name="Auth & Onboarding UX Flows",
+            category="product",
+            tags=("auth", "onboarding", "signup", "oauth", "ux"),
+            agents=("product", "coding", "reviewer", "project-manager"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-07",
+            content="""# Skill: Auth & Onboarding UX Flows
+Description: Design frictionless, unambiguous authentication and onboarding flows with explicit OAuth intent, clean Terms acceptance, and race-free verification.
+Category: product
+Tags: auth, onboarding, signup, oauth, ux
+Agents: product, coding, reviewer, project-manager
+When: login, signup, sign in, sign up, onboarding, magic link, oauth, github auth, verify email, terms
+
+## Guidance
+1. **Separate sign-in and sign-up intent**: Label OAuth actions explicitly (`Sign in with ...` vs `Sign up with ...`) and enforce server-side intent so sign-in does not silently create unintended accounts.
+2. **Minimize upfront signup fields**: Collect only required credentials at signup (email and password); defer profile and workspace details to onboarding.
+3. **Keep Terms acceptance explicit and clean**: Gate signup submission and OAuth signup behind a compact confirmation dialog or explicit unchecked consent rather than cluttered inline legal walls.
+4. **Guard verification & redirect races**: Handle email verification, magic links, and `next` return paths with explicit loading states and idempotent checks so users never see false error flashes.
+5. **Fit onboarding steps cleanly**: Distinguish required profile setup (no Skip) from optional integrations (Skip allowed), and size single-step screens to fit the viewport cleanly.
+""",
+        ),
+        _bundle(
+            id="architecture-swarm-coordination",
+            name="Swarm Parallel Coordination",
+            category="architecture",
+            tags=("swarm", "parallel", "delegation", "ownership", "coordination"),
+            agents=("architecture", "coding", "project-manager"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-07",
+            content="""# Skill: Swarm Parallel Coordination
+Description: Partition multi-part engineering work into independent parallel worker slices with strict file ownership and verified integration.
+Category: architecture
+Tags: swarm, parallel, delegation, ownership, coordination
+Agents: architecture, coding, project-manager
+When: swarm, parallel, workers, split work, coordinate, multi-agent, delegation, slices
+
+## Guidance
+1. **Partition along clean boundaries**: Split work into independent vertical or module slices with non-overlapping file ownership so workers do not collide on the same files.
+2. **Write self-contained briefs**: Give each worker its exact goal, owned files/paths, interface contract, constraints, and the specific verification command that defines done.
+3. **Avoid premature parallelism**: Keep tightly coupled schema or shared-contract changes sequential first, then fan out independent consumers once the contract is stable.
+4. **Integrate and verify centrally**: After workers finish, inspect the combined diff for cross-slice consistency, resolve any shared-file updates once, and run end-to-end checks on the merged result.
+5. **Escalate blockers early**: If a worker discovers a missing contract or conflicting change outside its slice, pause and coordinate rather than silently editing unowned files.
+""",
+        ),
+        _bundle(
+            id="general-dead-code-and-bundle-hygiene",
+            name="Dead Code & Bundle Hygiene",
+            category="general",
+            tags=("dead-code", "bundle-size", "cleanup", "tree-shaking", "hygiene"),
+            agents=("coding", "architecture", "reviewer"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-07",
+            content="""# Skill: Dead Code & Bundle Hygiene
+Description: Safely prune unused code, exports, and styles while keeping frontend and backend artifacts lean and verifiable.
+Category: general
+Tags: dead-code, bundle-size, cleanup, tree-shaking, hygiene
+Agents: coding, architecture, reviewer
+When: dead code, unused, bundle size, knip, tree shaking, prune, bloat, cleanup, duplicate css
+
+## Guidance
+1. **Verify references before deleting**: Search across apps, packages, tests, dynamic imports, and OpenAPI/config files before removing any symbol, file, or CSS class.
+2. **Delete cleanly, never comment out**: Remove obsolete helpers, deprecated props, and unused feature branches outright—git history preserves old code.
+3. **Watch bundle & dependency weight**: Consolidate duplicated components/styles into shared packages, prefer lightweight or native APIs, and lazy-load heavy routes or editors.
+4. **Keep exports narrow**: Avoid barrel re-exports that defeat tree-shaking or expose internal helpers no external package consumes.
+5. **Prove safety with full checks**: Run typecheck, build, lint, and unit/E2E suites after pruning to confirm zero broken imports or runtime regressions.
+""",
+        ),
     )
 }

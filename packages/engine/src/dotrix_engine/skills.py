@@ -293,7 +293,7 @@ For each item, say met, not met, or couldn't check (and why), with the evidence:
 it, the command run and its result, the file and line.
 """ + DEFINITION_OF_DONE.replace("## Definition of done\n", "\n## The list\n"),
     "write-acceptance-criteria": """# Skill: write acceptance criteria
-Description: Write testable acceptance criteria (Given/When/Then) with the non-functional ones Kai and Juno check.
+Description: Write testable acceptance criteria (Given/When/Then) with the non-functional checks required for implementation and review.
 Agents: product, project-manager
 
 ## Steps

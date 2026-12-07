@@ -831,7 +831,8 @@ async def test_acp_slice2_tools_write_approval_receipt_and_steering(
         AsyncMock(return_value=[SimpleNamespace(spec=builtin(PM_HANDLE))]),
     )
     monkeypatch.setattr(acp_host, "run_keys", AsyncMock(return_value=SimpleNamespace(keys={"openai": "sk-test"})))
-    monkeypatch.setattr(acp_host, "project_rules", AsyncMock(return_value={"base": "", PM_HANDLE: ""}))
+    project_rules_mock = AsyncMock(return_value={"base": "", PM_HANDLE: ""})
+    monkeypatch.setattr(acp_host, "project_rules", project_rules_mock)
     monkeypatch.setattr(acp_host, "build_context_pack", AsyncMock(return_value="Project context"))
     monkeypatch.setattr(
         acp_host,
@@ -859,8 +860,11 @@ async def test_acp_slice2_tools_write_approval_receipt_and_steering(
     # Include real write_file + fake code_read/web_search/read_skill through runtime_tools/fx_tools
     orig_scoped = acp_host.scoped_project_tools
 
+    seen_scopes: list[object] = []
+
     def fake_scoped(sess, *, scope, spec, embedder, code_tools=None, web_tools=None):
         assert code_tools and web_tools
+        seen_scopes.append(scope)
         return [
             RuntimeTool("read_skill", "Read skill.", {"type": "object", "properties": {}}, execute_scoped=fake_read_skill, writes=False),
             RuntimeTool("code_read", "Read code.", {"type": "object", "properties": {}}, execute_scoped=lambda a, c: fake_code_read(a.get("path", "")), writes=False),
@@ -904,7 +908,14 @@ async def test_acp_slice2_tools_write_approval_receipt_and_steering(
         id=run1_id, workspace_id=ws_id, project_id=proj_id, thread_id=thread_id,
         kind=RunKind.CHAT, status=RunStatus.RUNNING, message="Write roadmap.md",
         chat_runtime=ChatRuntime.FX_ACP, model="openai:gpt-5", requested_by_id=user_id,
-        work_mode=WorkMode.BUILD, skill_snapshot={}, lease_token=1,
+        work_mode=WorkMode.BUILD,
+        skill_snapshot={
+            "frontend-reusable": {
+                "content": "Description: Reusable UI\nAgents: coding\n",
+                "resources": {"ref.md": {"content": "Guide"}},
+            }
+        },
+        lease_token=1,
         lease_expires_at=now + timedelta(minutes=5), created_at=now, updated_at=now,
     )
     res1 = await acp_host.run_fx_acp_turn(
@@ -913,6 +924,10 @@ async def test_acp_slice2_tools_write_approval_receipt_and_steering(
         code_tools=[fake_code_read], code_context="Repo code context", web_tools=[fake_web_search],
         effective=effective,
     )
+    assert project_rules_mock.await_args is not None
+    assert project_rules_mock.await_args.kwargs.get("include_all_skills") is True
+    assert seen_scopes and "frontend-reusable" in seen_scopes[0].skill_snapshot
+    assert "frontend-reusable" in seen_scopes[0].resource_snapshot
     assert res1.stop_reason == "handoff"
     assert len(state["approvals"]) == 1
     approval = state["approvals"][0]
