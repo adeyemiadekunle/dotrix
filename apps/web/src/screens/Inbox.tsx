@@ -27,11 +27,11 @@ const css = (o: Record<string, string | number>) => o as CSSProperties;
 
 const projOf = (n: Notif) => (n.project ? proj(n.project) : n.task ? proj(task(n.task)?.project) : null);
 
+const DOTRIX_PATH_RE =
+  /(^|[\s("'`])\/dotrix\/((?:agent-rules|architecture|decisions|docs|guides|notes|research|roadmap|specs)\/[^\s)"'`]+|[A-Za-z0-9._-]+\.md\b)/g;
+
 export function cleanNotifText(text: string): string {
-  return text
-    .replace(/\/dotrix\//g, "")
-    .replace(/ {2,}/g, " ")
-    .trim();
+  return text.replace(DOTRIX_PATH_RE, "$1$2").replace(/ {2,}/g, " ").trim();
 }
 
 export function notifActorName(n: Notif, oneAgent: boolean): string | undefined {
@@ -112,6 +112,8 @@ function markRead(n: Notif) {
 
 function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) => void }) {
   const p = projOf(n);
+  const snippetText = n.snippet || (isLive() && staysUnread(n.type) ? n.text : "");
+  const displaySnippet = n.type === "comment" || n.type === "mention" ? snippetText : cleanNotifText(snippetText);
   return (
     <div
       className="row"
@@ -142,7 +144,7 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <NotifText n={n} />
         </div>
         <div className="trunc muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-          <CommentText text={cleanNotifText(n.snippet || (isLive() && staysUnread(n.type) ? n.text : ""))} />
+          <CommentText text={displaySnippet} />
         </div>
         <div className="row" style={{ gap: 6, marginTop: 5, fontSize: 11.5, color: "var(--text-3)" }}>
           <Ic n={TYPE_IC[n.type] ?? "bell"} s={11} />

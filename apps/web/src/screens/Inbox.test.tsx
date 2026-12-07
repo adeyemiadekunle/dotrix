@@ -21,8 +21,11 @@ import type { Notif } from "../data/types";
 import { cleanNotifText, notifActorName } from "./Inbox";
 
 describe("Inbox & project setup Agent cleanup", () => {
-  it("strips /dotrix/ paths and collapses stray double spaces in notification text", () => {
+  it("strips generated /dotrix/ knowledge paths while preserving URLs, filesystem paths, and collapsing stray spaces", () => {
     expect(cleanNotifText("Path: /dotrix/decisions/ADR-001.md")).toBe("Path: decisions/ADR-001.md");
+    expect(cleanNotifText("/dotrix/vision.md")).toBe("vision.md");
+    expect(cleanNotifText("See https://github.com/acme/dotrix/issues/42 for context")).toBe("See https://github.com/acme/dotrix/issues/42 for context");
+    expect(cleanNotifText("Edited /workspace/dotrix/src/main.ts")).toBe("Edited /workspace/dotrix/src/main.ts");
     expect(cleanNotifText("Kai's private draft for no Knowledge  is ready")).toBe("Kai's private draft for no Knowledge is ready");
   });
 
