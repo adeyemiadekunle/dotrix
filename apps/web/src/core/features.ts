@@ -48,6 +48,19 @@ export function useOneAgentSubagents(): boolean {
   return isLive() ? enabled : false;
 }
 
+/** Whether `/swarm` multi-worker coordination is enabled on this server. */
+export function useSwarmEnabled(): boolean {
+  const live = isLive();
+  const query = useQuery({ ...featuresQuery, enabled: live });
+  return live && (query.data?.swarm ?? false);
+}
+
+/** Synchronous check inside a workspace (returns false outside live mode or before features load). */
+export function swarmEnabled(): boolean {
+  if (!isLive()) return false;
+  return queryClient.getQueryData<Features>(featuresQuery.queryKey)?.swarm ?? false;
+}
+
 /** A personal workspace is just its owner's: no members, teams, roles, or invites to show. */
 export const personal = () => D().ws.kind === "personal";
 

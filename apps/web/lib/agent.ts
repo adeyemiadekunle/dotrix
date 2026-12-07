@@ -207,6 +207,7 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
       await queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
       await queryClient.invalidateQueries({ queryKey: agentKeys.scratchProject(scope) });
       await queryClient.invalidateQueries({ queryKey: agentKeys.workspaceProject(scope) });
+      await queryClient.invalidateQueries({ queryKey: ["swarm", scope.workspaceId, scope.projectId] });
       await queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });

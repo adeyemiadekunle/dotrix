@@ -32,6 +32,7 @@ import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { useCrossStream, useCrossThread, useSendCross, useStopCross } from "@/lib/conversations";
 import type { Scope } from "@/lib/issues";
 import { mergeToolActivity, type ToolActivity, type ToolActivityStatus } from "@/lib/runStream";
+import { isSwarmTrigger, stripSwarmTrigger } from "@/lib/swarm";
 import { useConversationTasks, useReviewRuns } from "@/lib/team";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
@@ -478,6 +479,8 @@ export function ConversationComposer({
   draftActions,
   suggestions,
   onRepositoryLink,
+  swarmAvailable = false,
+  onSwarmStart,
 }: {
   placeholder: string;
   onSend: (text: string, agent: string) => unknown;
@@ -506,9 +509,12 @@ export function ConversationComposer({
   draftActions?: ReactNode;
   suggestions?: string[];
   onRepositoryLink?: (name: string) => void;
+  swarmAvailable?: boolean;
+  onSwarmStart?: () => void;
 }) {
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [text, setText] = useState(initial);
+  const [slashDismissed, setSlashDismissed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const atPicker = useAtPicker({
@@ -533,6 +539,14 @@ export function ConversationComposer({
     return "";
   };
   const hasAgentChip = Boolean(agent !== "auto" && a && setAgent);
+  const swarmSelected = swarmAvailable && isSwarmTrigger(text);
+  const slashOpen = swarmAvailable && !disabled && !draftOnly && !slashDismissed && /^\/[a-z]*$/i.test(text) && "/swarm".startsWith(text.toLowerCase());
+  const insertSwarmCommand = () => {
+    setSlashDismissed(true);
+    const rest = /^\/[a-z]*$/i.test(text.trim()) ? "" : stripSwarmTrigger(text);
+    setText(swarmSelected ? text : `/swarm ${rest}`);
+    requestAnimationFrame(() => ref.current?.focus());
+  };
   const repoHint = onRepositoryLink && !disabled && !submitting && !draftOnly ? repositoryLinkHint(text) : null;
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
@@ -543,8 +557,10 @@ export function ConversationComposer({
     setSubmitting(true);
     try {
       await onSend(q, agent);
+      if (swarmAvailable && isSwarmTrigger(q)) onSwarmStart?.();
       setAgent?.("auto");
       setText("");
+      setSlashDismissed(false);
       atPicker.close();
     } catch {
       // The mutation reports the error; keep the person's draft for retry.
@@ -601,7 +617,31 @@ export function ConversationComposer({
               </Fragment>
             );
           })}
-          {choices.length === 0 && <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>}
+          {choices.length === 0 && !swarmAvailable && (
+            <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>
+          )}
+          {swarmAvailable && (
+            <>
+              {choices.length > 0 && <div className="composer-menu-sep" />}
+              <span className="composer-menu-heading">Commands</span>
+              <DesignButton
+                label={
+                  <>
+                    <span>Swarm (/swarm)</span>
+                    {swarmSelected && <Ic n="check" s={14} cls="composer-menu-check" />}
+                  </>
+                }
+                variant="ghost"
+                className="composer-menu-option"
+                icon={<Ic n="users" s={15} />}
+                aria-pressed={swarmSelected}
+                onClick={() => {
+                  insertSwarmCommand();
+                  close();
+                }}
+              />
+            </>
+          )}
           {hasAgentChip && a && setAgent && (
             <>
               <div className="composer-menu-sep" />
@@ -629,6 +669,33 @@ export function ConversationComposer({
           />
         </div>
       )}
+      {slashOpen && (
+        <>
+          <span className="pick-veil" aria-hidden onClick={() => setSlashDismissed(true)} />
+          <div
+            className="pop"
+            role="listbox"
+            aria-label="Commands"
+            style={{ position: "absolute", bottom: "calc(100% + 4px)", left: 0, minWidth: 240, zIndex: 80, textAlign: "left" }}
+          >
+            <button
+              type="button"
+              role="option"
+              aria-selected
+              className="mi hl"
+              style={{ width: "100%" }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={insertSwarmCommand}
+            >
+              <Ic n="users" s={13} />
+              <code className="mono">/swarm</code>
+              <span className="faint" style={{ marginLeft: "auto", fontSize: 11.5 }}>
+                Coordinate workers
+              </span>
+            </button>
+          </div>
+        </>
+      )}
       {atPicker.menu}
       {repoHint && <RepoConnectionHint name={repoHint} onOpen={() => onRepositoryLink?.(repoHint)} />}
       {text.trim() && draftActions}
@@ -644,12 +711,27 @@ export function ConversationComposer({
           <ChatComposerInput
             textareaRef={ref}
             value={text}
-            onChange={(event) => atPicker.onChange(event.currentTarget)}
+            onChange={(event) => {
+              setSlashDismissed(false);
+              atPicker.onChange(event.currentTarget);
+            }}
             placeholder={placeholder}
             label="Message"
             pasteAsToken={false}
             hasHistory={false}
             onKeyDown={(event) => {
+              if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && slashOpen) {
+                if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
+                  event.preventDefault();
+                  insertSwarmCommand();
+                  return;
+                }
+                if (event.key === "Escape") {
+                  event.stopPropagation();
+                  setSlashDismissed(true);
+                  return;
+                }
+              }
               if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && atPicker.onKeyDown(event)) return;
               // Enter sends through Dotrix's own path, which clears only
               // after the server accepts the message, retaining failed drafts.
@@ -712,6 +794,22 @@ export function ConversationComposer({
                   <span>{APPROVAL_MODES.find(([v]) => v === approval)?.[1] ?? approval}</span>
                 </span>
               ))}
+            {swarmSelected && (
+              <button
+                type="button"
+                className="cmp-status-badge accent"
+                aria-label="Swarm mode"
+                data-tip="Clear /swarm"
+                onClick={() => {
+                  setText(stripSwarmTrigger(text));
+                  requestAnimationFrame(() => ref.current?.focus());
+                }}
+              >
+                <Ic n="users" s={12} />
+                <span>Swarm</span>
+                <Ic n="x" s={10} />
+              </button>
+            )}
             {environmentPicker}
           </div>
         }
@@ -755,6 +853,8 @@ export function ConversationView({
   participantsControl,
   betweenMessagesAndComposer,
   onRepositoryLink,
+  swarmAvailable = false,
+  onSwarmStart,
 }: {
   id: string;
   projectId: string | null;
@@ -775,6 +875,8 @@ export function ConversationView({
   participantsControl?: ReactNode;
   betweenMessagesAndComposer?: ReactNode;
   onRepositoryLink?: (name: string) => void;
+  swarmAvailable?: boolean;
+  onSwarmStart?: () => void;
 }) {
   const { items: agents } = useAgents();
   const serverOneAgent = useOneAgentAcp();
@@ -1103,6 +1205,8 @@ export function ConversationView({
                   context={p?.name ?? "General"}
                   onSend={(q) => say(q)}
                   onRepositoryLink={onRepositoryLink}
+                  swarmAvailable={swarmAvailable}
+                  onSwarmStart={onSwarmStart}
                   mode={projectId ? mode : undefined}
                   setMode={projectId ? setMode : undefined}
                   modeOptions={oneAgentMode ? ONE_AGENT_WORK_MODES : WORK_MODES}

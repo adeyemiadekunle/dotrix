@@ -19,9 +19,11 @@ vi.mock("@/lib/agent", () => ({
     ["plan", "Plan", "Read-only planning before any edits"],
   ],
   modelName: (id: string) => id,
+  isActive: () => false,
   useModels: () => ({ data: [] }),
   useProjectSuggestions: () => ({ data: { prompts: [] } }),
   useSendMessage: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useThread: () => ({ data: [] }),
   useWorkspaceThreads: () => ({
     data: mockThreadError
       ? undefined
@@ -61,6 +63,12 @@ vi.mock("@/lib/coding", () => ({
   useCodingSessions: () => ({ data: [] }),
 }));
 
+vi.mock("@/lib/swarm", () => ({
+  useThreadSwarm: () => ({ data: undefined }),
+  isSwarmActive: () => false,
+  isSwarmTrigger: () => false,
+}));
+
 vi.mock("../../../core/can", () => ({
   defaultApproval: () => "manual",
   allowed: () => true,
@@ -68,6 +76,7 @@ vi.mock("../../../core/can", () => ({
 
 vi.mock("../../../core/features", () => ({
   useOneAgentAcp: () => false,
+  useSwarmEnabled: () => false,
 }));
 
 vi.mock("../../../core/desktop", () => ({
@@ -88,6 +97,7 @@ vi.mock("../../../data/live", () => ({
 
 vi.mock("../../coding", () => ({
   CODING_VIEWS: [{ id: "changes" }],
+  SWARM_PANE_ITEM: { id: "swarm", label: "Swarm", icon: "users" },
   CodePaneAside: ({ children }: { children: React.ReactNode }) => <aside>{children}</aside>,
   CodingPanes: () => null,
   EmbeddedCodingRunCard: () => null,
