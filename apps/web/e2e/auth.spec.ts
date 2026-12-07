@@ -15,12 +15,12 @@ test("sign up, then sign in: a wrong password is refused, the right one opens th
   await page.context().clearCookies();
 
   await page.goto("/login");
-  await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill("not-the-password");
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("not-the-password");
   await page.getByRole("button", { name: "Login", exact: true }).click();
   await expect(page.getByText("Invalid email or password")).toBeVisible();
 
-  await page.getByLabel("Password").fill(user.password);
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Login", exact: true }).click();
   // A new account that has not saved or skipped onboarding yet resumes onboarding on sign-in.
   await expect(page).toHaveURL(/\/onboarding$/);
