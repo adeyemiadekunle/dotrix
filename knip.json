@@ -16,6 +16,10 @@
       "project": ["**/*.{ts,tsx,css}"],
       "ignoreDependencies": ["tailwindcss"]
     },
+    "apps/design-system": {
+      "project": ["src/**/*.{ts,tsx,css}"],
+      "ignoreDependencies": ["tailwindcss"]
+    },
     "apps/site": {
       "entry": ["src/entry-server.tsx"],
       "project": ["src/**/*.{ts,tsx,css}"]
