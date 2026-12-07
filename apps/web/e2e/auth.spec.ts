@@ -110,7 +110,7 @@ test("signup omits Name and validates password confirmation", async ({ page }) =
 test("GitHub sign-in links to the existing-account flow", async ({ page }) => {
   await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { github: true } }));
   await page.goto("/login?next=%2Fonboarding");
-  await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "/api/auth/github?next=%2Fonboarding");
+  await expect(page.getByRole("link", { name: "Sign in with GitHub", exact: true })).toHaveAttribute("href", "/api/auth/github?next=%2Fonboarding");
   await expect(page.getByRole("link", { name: "Sign up", exact: true })).toHaveAttribute("href", "/signup?next=%2Fonboarding");
 });
 
@@ -118,7 +118,7 @@ test("GitHub signup prompts terms acceptance dialog and sends the current terms 
   await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { github: true } }));
   await page.route("**/api/auth/github/signup", (route) => route.fulfill({ json: { authorize_url: "/login" } }));
   await page.goto("/signup?next=%2Finvites%2Faccept%3Ftoken%3Dexample");
-  await page.getByRole("button", { name: "GitHub", exact: true }).click();
+  await page.getByRole("button", { name: "Sign up with GitHub", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Accept Terms & Privacy" });
   const terms = dialog.getByRole("checkbox", { name: /I accept the Terms of Service/ });
   const accept = dialog.getByRole("button", { name: "Accept and continue", exact: true });

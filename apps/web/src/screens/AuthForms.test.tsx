@@ -66,7 +66,7 @@ describe("LoginForm", () => {
     expect(el.querySelector('a[href="/forgot-password"]')?.textContent).toBe("Forgot your password?");
     expect(el.querySelector('button[type="submit"]')?.textContent).toBe("Login");
     expect(el.textContent).toContain("Or continue with");
-    expect(el.querySelector('a[href="/api/auth/github?next=%2Fonboarding"]')?.textContent?.trim()).toBe("GitHub");
+    expect(el.querySelector('a[href="/api/auth/github?next=%2Fonboarding"]')?.textContent?.trim()).toBe("Sign in with GitHub");
     expect(el.querySelector('a[href="/signup?next=%2Fonboarding"]')?.textContent).toBe("Sign up");
 
     const pw = el.querySelector<HTMLInputElement>('input[name="password"]')!;
@@ -141,7 +141,7 @@ describe("SignupForm", () => {
     vi.stubGlobal("location", { assign });
 
     const el = render(<SignupForm github next="/invites/accept?token=t1" />);
-    const githubBtn = Array.from(el.querySelectorAll("button")).find((btn) => btn.textContent?.includes("GitHub"))!;
+    const githubBtn = Array.from(el.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Sign up with GitHub"))!;
     await act(async () => {
       githubBtn.click();
     });
