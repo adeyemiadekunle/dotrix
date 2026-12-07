@@ -8,7 +8,7 @@ import { Toaster } from "@dotrix/ui/components/sonner";
 import { Playground } from "./Playground";
 import { COMPONENT_CATALOG } from "./catalog";
 
-type GroupId = "start" | "foundations" | "components";
+type GroupId = "start" | "foundations" | "components" | "ai" | "workspace";
 type BasePageId = "overview" | "all-components" | "brand" | "tokens";
 type PageId = BasePageId | (typeof COMPONENT_CATALOG)[number]["id"];
 
@@ -37,7 +37,11 @@ const STATIC_PAGES: NavPage[] = [
     group: "start",
     groupLabel: "Components",
     label: "All components",
-    toc: [{ id: "directory", label: "Component directory" }],
+    toc: [
+      { id: "core-components", label: "Components" },
+      { id: "ai-components", label: "AI Components" },
+      { id: "workspace-components", label: "Workspace" },
+    ],
   },
   {
     id: "brand",
@@ -61,10 +65,21 @@ const STATIC_PAGES: NavPage[] = [
   },
 ];
 
-const COMPONENT_PAGES: NavPage[] = COMPONENT_CATALOG.map((comp) => ({
+const CORE_COMPONENTS = COMPONENT_CATALOG.filter((c) => c.section === "components");
+const AI_COMPONENTS = COMPONENT_CATALOG.filter((c) => c.section === "ai");
+const WORKSPACE_COMPONENTS = COMPONENT_CATALOG.filter((c) => c.section === "workspace");
+
+const SECTION_LABELS: Record<ComponentDocGroup, string> = {
+  components: "Components",
+  ai: "AI Components",
+  workspace: "Workspace",
+};
+type ComponentDocGroup = (typeof COMPONENT_CATALOG)[number]["section"];
+
+const toNavPage = (comp: (typeof COMPONENT_CATALOG)[number]): NavPage => ({
   id: comp.id,
-  group: "components",
-  groupLabel: "Components",
+  group: comp.section,
+  groupLabel: SECTION_LABELS[comp.section],
   label: comp.name,
   toc: [
     { id: "playground", label: "Live example" },
@@ -76,7 +91,9 @@ const COMPONENT_PAGES: NavPage[] = COMPONENT_CATALOG.map((comp) => ({
         ]
       : []),
   ],
-}));
+});
+
+const COMPONENT_PAGES: NavPage[] = [...CORE_COMPONENTS.map(toNavPage), ...AI_COMPONENTS.map(toNavPage), ...WORKSPACE_COMPONENTS.map(toNavPage)];
 
 const ALL_PAGES: NavPage[] = [...STATIC_PAGES, ...COMPONENT_PAGES];
 
@@ -84,6 +101,8 @@ const TOP_GROUPS: { id: GroupId; label: string; firstPage: PageId }[] = [
   { id: "start", label: "Get started", firstPage: "overview" },
   { id: "foundations", label: "Foundations", firstPage: "tokens" },
   { id: "components", label: "Components", firstPage: "all-components" },
+  { id: "ai", label: "AI Components", firstPage: "chat-thread" },
+  { id: "workspace", label: "Workspace", firstPage: "changes-diff" },
 ];
 
 const TOKENS: { cssVar: string; role: string; pair: string }[] = [
@@ -300,12 +319,40 @@ export function App() {
             <>
               <header className="ds-head">
                 <h1>All components</h1>
-                <p>Every standalone UI primitive, overlay, form control, chat building block, and AI element in @dotrix/ui.</p>
+                <p>
+                  {CORE_COMPONENTS.length} core UI primitives, {AI_COMPONENTS.length} AI &amp; Chat components, and {WORKSPACE_COMPONENTS.length} Agent
+                  Workspace components in <code>@dotrix/ui</code>.
+                </p>
               </header>
 
-              <section id="directory" className="ds-sec">
+              <section id="core-components" className="ds-sec">
+                <h2>Components ({CORE_COMPONENTS.length})</h2>
                 <div className="ds-dir-grid">
-                  {COMPONENT_CATALOG.map((comp) => (
+                  {CORE_COMPONENTS.map((comp) => (
+                    <button key={comp.id} type="button" className="ds-dir-card" onClick={() => setPageId(comp.id)}>
+                      <b>{comp.name}</b>
+                      <span>{comp.summary}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section id="ai-components" className="ds-sec">
+                <h2>AI Components ({AI_COMPONENTS.length})</h2>
+                <div className="ds-dir-grid">
+                  {AI_COMPONENTS.map((comp) => (
+                    <button key={comp.id} type="button" className="ds-dir-card" onClick={() => setPageId(comp.id)}>
+                      <b>{comp.name}</b>
+                      <span>{comp.summary}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section id="workspace-components" className="ds-sec">
+                <h2>Workspace ({WORKSPACE_COMPONENTS.length})</h2>
+                <div className="ds-dir-grid">
+                  {WORKSPACE_COMPONENTS.map((comp) => (
                     <button key={comp.id} type="button" className="ds-dir-card" onClick={() => setPageId(comp.id)}>
                       <b>{comp.name}</b>
                       <span>{comp.summary}</span>

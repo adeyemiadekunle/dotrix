@@ -1,50 +1,24 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
 import { api, unwrap } from "@/lib/api";
 import { ActionButton } from "@dotrix/ui/components/action-button";
-import { PasswordInput } from "@dotrix/ui/components/password-input";
-import { SelectField } from "@dotrix/ui/components/select";
-import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
-import { AGENTS, CODING_AGENT } from "../core/team";
-import { myKeySaved, myModels } from "../data/account";
 import { isLive, live } from "../data/live";
-import { D } from "../data/store";
-import { Face } from "../ui/face";
 
 const NUDGE_DISMISSED_KEY = "dotrix.modelNudge.dismissed";
 
-const KEY_PLACEHOLDERS: Record<string, string> = {
-  openai: "sk-proj-...",
-  anthropic: "sk-ant-...",
-  google_genai: "AIza...",
-  xai: "xai-...",
-  nvidia: "nvapi-...",
-  openrouter: "sk-or-...",
-  deepseek: "sk-...",
-  groq: "gsk_...",
-  mistral: "...",
-};
-
-/** Model setup gates agent sessions while keeping project management and Settings available. */
+/** Non-blocking notification bar reminding the user to add an API key when none is connected yet. */
 export function ModelGate({ children }: { children: ReactNode }) {
-  const oneAgent = useOneAgentAcp();
-  const { route, params, search } = useRoute();
+  const { route } = useRoute();
   const workspace = isLive() ? live.ws?.id : undefined;
-  const qc = useQueryClient();
   const access = useQuery({
     queryKey: ["model-access", workspace],
     enabled: !!workspace,
     queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/model-access", { params: { path: { workspace_id: workspace! } } })),
     refetchOnWindowFocus: true,
   });
-  const providers = useQuery({ queryKey: ["my-models"], queryFn: myModels, enabled: !!workspace && access.data?.ready === false });
-  const [provider, setProvider] = useState("openai");
-  const [key, setKey] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [nudgeHidden, setNudgeHidden] = useState(() => {
     try {
       return sessionStorage.getItem(NUDGE_DISMISSED_KEY) === "1";
@@ -54,161 +28,37 @@ export function ModelGate({ children }: { children: ReactNode }) {
   });
 
   if (!workspace || access.data?.ready || route === "settings") return children;
-  if (route !== "project" || params.tab !== "conversation" || (search.has("thread") && search.get("thread") !== "new")) {
-    const dismissNudge = () => {
-      setNudgeHidden(true);
-      try {
-        sessionStorage.setItem(NUDGE_DISMISSED_KEY, "1");
-      } catch {
-        /* ignore */
-      }
-    };
-    return (
-      <>
-        {access.data?.ready === false && !nudgeHidden && (
-          <div className="model-nudge" role="status">
-            <span className="model-nudge-icon" aria-hidden="true">
-              <Ic n="key-round" s={14} />
-            </span>
-            <span className="model-nudge-copy">
-              <b>No model key connected.</b> Add an API key when you&apos;re ready to use project Chat.
-            </span>
-            <div className="model-nudge-acts">
-              <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-models" })}>
-                Connect a model
-              </ActionButton>
-              <button type="button" className="ibtn ibtn-xs" onClick={dismissNudge} aria-label="Dismiss model setup notice">
-                <Ic n="x" s={13} />
-              </button>
-            </div>
-          </div>
-        )}
-        {children}
-      </>
-    );
-  }
 
-  const d = access.data;
-  const allowed = d?.can_store_keys;
-  const novaColor = AGENTS[0]?.c ?? "#E0A92E";
-  const otherWorkspaces = D().workspaces.filter((w) => w.slug && w.id !== workspace);
-  const selectedLabel = providers.data?.keys.find((p) => p.provider === provider)?.label ?? "Provider";
-
-  const connect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!allowed || busy) return;
-    setBusy(true);
-    setError("");
+  const dismissNudge = () => {
+    setNudgeHidden(true);
     try {
-      await myKeySaved(provider, key.trim());
-      setKey("");
-      await qc.invalidateQueries();
-      await access.refetch();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "The key could not be saved");
-    } finally {
-      setBusy(false);
+      sessionStorage.setItem(NUDGE_DISMISSED_KEY, "1");
+    } catch {
+      /* ignore */
     }
   };
 
   return (
-    <section aria-label="Model setup" className="model-gate">
-      <div className="model-gate-card">
-        <div className="model-gate-top">
-          <div className="model-gate-faces" aria-hidden="true">
-            <Face c={oneAgent ? "#3D8B5C" : novaColor} size={32} />
-            {!oneAgent && <Face c={CODING_AGENT.c} size={32} />}
-          </div>
-          <span className="badge gray">
-            <Ic n="lock" s={11} />
-            Encrypted BYOK
+    <>
+      {access.data?.ready === false && !nudgeHidden && (
+        <div className="model-nudge" role="status">
+          <span className="model-nudge-icon" aria-hidden="true">
+            <Ic n="key-round" s={14} />
           </span>
-        </div>
-
-        <div className="model-gate-head">
-          <h1>{d ? "Connect a model to continue" : "Checking your models…"}</h1>
-          {d && <p>Add your API key to use Chat and Code.</p>}
-        </div>
-
-        {access.error && (
-          <div role="alert" className="alert danger">
-            <Ic n="triangle-alert" s={15} />
-            <div className="grow">{access.error.message}</div>
-            <button className="btn btn-secondary btn-sm" onClick={() => void access.refetch()}>
-              Try again
+          <span className="model-nudge-copy">
+            <b>No model key connected.</b> Add an API key in Settings when you&apos;re ready to use Chat and Code.
+          </span>
+          <div className="model-nudge-acts">
+            <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-models" })}>
+              Connect a model
+            </ActionButton>
+            <button type="button" className="ibtn ibtn-xs" onClick={dismissNudge} aria-label="Dismiss model setup notice">
+              <Ic n="x" s={13} />
             </button>
           </div>
-        )}
-
-        {d && !d.can_store_keys && (
-          <div role="alert" className="alert warn">
-            <Ic n="shield-alert" s={15} />
-            <span>Ask the platform administrator to enable encrypted key storage before adding an API key.</span>
-          </div>
-        )}
-
-        {allowed && (
-          <form className="model-gate-form" onSubmit={(e) => void connect(e)}>
-            <div className="field">
-              <span className="label">Provider</span>
-              <SelectField
-                aria-label="Model provider"
-                className="w-full"
-                value={provider}
-                onValueChange={setProvider}
-                options={(providers.data?.keys ?? []).map((p) => ({ value: p.provider, label: p.label }))}
-              />
-            </div>
-
-            <div className="field">
-              <label className="label" htmlFor="model-gate-api-key">
-                API key
-              </label>
-              <PasswordInput
-                id="model-gate-api-key"
-                className="mono"
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={KEY_PLACEHOLDERS[provider] ?? `Paste your ${selectedLabel} API key`}
-                value={key}
-                minLength={20}
-                maxLength={400}
-                required
-                onChange={(e) => setKey(e.target.value)}
-                aria-label="Model API key"
-              />
-            </div>
-
-            {error && (
-              <div className="alert danger" role="alert">
-                <Ic n="circle-alert" s={15} />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <button className="btn btn-primary model-gate-submit" type="submit" disabled={busy || !providers.data || key.trim().length < 20}>
-              {busy ? "Connecting…" : "Connect and continue"}
-              {!busy && <Ic n="arrow-right" s={14} />}
-            </button>
-          </form>
-        )}
-
-        <div className="model-gate-foot">
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            {d && (
-              <button className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-models" })}>
-                <Ic n="settings-2" s={13} />
-                Model settings
-              </button>
-            )}
-            {otherWorkspaces.map((w) => (
-              <a key={w.id} className="btn btn-secondary btn-sm" href={`/w/${w.slug}`}>
-                {w.name}
-              </a>
-            ))}
-          </div>
         </div>
-      </div>
-    </section>
+      )}
+      {children}
+    </>
   );
 }
