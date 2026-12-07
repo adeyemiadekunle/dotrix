@@ -1,16 +1,7 @@
-/* Dotrix Design System — 2-tier masthead + 3-column docs layout inspired by design.gov.ng. */
+/* Dotrix Design System — 2-tier masthead + 3-column docs layout using @dotrix/ui tokens exclusively. */
 :root {
-  --ds-green: #007345;
-  --ds-green-bright: #008751;
-  --ds-green-soft: color-mix(in srgb, #008751 12%, transparent);
   --ds-sidebar-w: 236px;
   --ds-toc-w: 210px;
-}
-
-.dark {
-  --ds-green: #3d8b5c;
-  --ds-green-bright: #4ca971;
-  --ds-green-soft: color-mix(in srgb, #3d8b5c 18%, transparent);
 }
 
 html,
@@ -162,7 +153,7 @@ body,
   right: 14px;
   bottom: 0;
   height: 2.5px;
-  background: var(--ds-green-bright);
+  background: var(--acc);
   border-radius: 2px 2px 0 0;
 }
 
@@ -227,8 +218,8 @@ body,
 }
 
 .ds-side-btn[aria-current="page"] {
-  background: var(--ds-green-soft);
-  color: var(--ds-green-bright);
+  background: var(--accent-soft);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -274,7 +265,7 @@ body,
 
 .ds-toc a:hover {
   color: var(--text);
-  border-left-color: var(--ds-green-bright);
+  border-left-color: var(--acc);
 }
 
 /* ---------- Page anatomy ---------- */
@@ -379,7 +370,7 @@ body,
   right: 8px;
   bottom: 0;
   height: 2px;
-  background: var(--ds-green-bright);
+  background: var(--acc);
 }
 
 .ds-stage {
@@ -495,7 +486,7 @@ body,
 }
 
 .ds-do {
-  border-top: 3px solid var(--ds-green-bright);
+  border-top: 3px solid var(--green);
 }
 
 .ds-dont {
@@ -525,7 +516,7 @@ body,
   font-size: 24px;
   font-weight: 650;
   letter-spacing: -0.02em;
-  color: var(--ds-green-bright);
+  color: var(--text);
 }
 
 .ds-metric span {
@@ -585,7 +576,7 @@ body,
 }
 
 .ds-pager-btn:hover {
-  border-color: var(--ds-green-bright);
+  border-color: var(--acc);
 }
 
 .ds-pager-btn.next {
@@ -602,7 +593,7 @@ body,
 .ds-pager-btn b {
   font-size: 14px;
   font-weight: 600;
-  color: var(--ds-green-bright);
+  color: var(--text);
 }
 
 @media (max-width: 1080px) {
