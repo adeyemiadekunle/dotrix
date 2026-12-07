@@ -514,6 +514,9 @@ export function Agents() {
           <Face c="var(--acc)" size={26} mood={moodOf("agent:coding-agent")} />
           <div className="grow">
             <b>Kai</b>{" "}
+            <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>
+              Coding
+            </span>{" "}
             <span className="faint mono" style={{ fontSize: 11.5, fontWeight: 400 }}>
               @coding-agent
             </span>
@@ -784,6 +787,11 @@ export function MyModels() {
             aria-label="Your default model"
             options={[{ value: "", label: "Each project's model" }, ...d.models.map((m) => ({ value: m, label: m.split(":")[1] ?? m }))]}
           />
+        </SRow>
+        <SRow t="Personal agent overrides">
+          <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-agents" })}>
+            Manage
+          </ActionButton>
         </SRow>
       </div>
     </>

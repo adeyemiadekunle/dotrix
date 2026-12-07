@@ -134,6 +134,7 @@ let container: HTMLDivElement | null = null;
 
 beforeAll(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  Element.prototype.getAnimations ??= () => [];
 });
 
 afterEach(async () => {
@@ -176,6 +177,13 @@ describe("Settings One-Agent ACP & UI hygiene", () => {
     });
     expect(container.textContent).toContain("ApprovalsView");
     expect(container.textContent).not.toContain("LegacyAgentsView");
+
+    state.sec = "my-agents";
+    act(() => {
+      root!.render(<Settings />);
+    });
+    expect(container.textContent).toContain("MyAgentsView");
+    expect(container.textContent).toContain("Agent preferences");
   });
 
   it("shows Browser in Settings nav on desktop and keeps legacy Agents nav on rollback", () => {
@@ -216,12 +224,25 @@ describe("Settings One-Agent ACP & UI hygiene", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
+    const onSelect = vi.fn();
     act(() => {
       root!.render(
-        <SearchableRepositoryPicker label="Repository" options={[]} selected="" fallbackLabel="acme/demo-repo" disabled={false} onSelect={vi.fn()} />,
+        <SearchableRepositoryPicker label="Repository" options={[]} selected="" fallbackLabel="acme/demo-repo" disabled={false} onSelect={onSelect} />,
       );
     });
     expect(container.textContent).toContain("acme/demo-repo");
     expect(container.textContent).not.toContain("No repository");
+
+    const trigger = container.querySelector("button");
+    expect(trigger).not.toBeNull();
+    act(() => {
+      trigger!.click();
+    });
+    const disconnectBtn = Array.from(document.querySelectorAll("button")).find((b) => b.textContent?.trim() === "No repository");
+    expect(disconnectBtn).toBeDefined();
+    act(() => {
+      disconnectBtn!.click();
+    });
+    expect(onSelect).toHaveBeenCalledWith(null);
   });
 });

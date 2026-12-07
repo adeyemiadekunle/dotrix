@@ -637,7 +637,7 @@ export function Settings() {
   const nav = buildSetNav(oneAgent, isDesktop);
   const asked = params.sec || S.ui.settings || (allowed("workspace:manage") ? "workspace" : "profile");
   let renamed = asked === "devices" ? "sessions" : asked === "models" ? "my-models" : asked === "github" ? "integrations" : asked;
-  if (oneAgent && (renamed === "agents" || renamed === "my-agents")) renamed = "approvals";
+  if (oneAgent && renamed === "agents") renamed = "approvals";
   const admin = allowed("workspace:manage");
   const unavailable = (personal() && TEAM_ONLY.has(renamed)) || (renamed === "permissions" && !admin);
   const defaultSec = admin ? "workspace" : "profile";
@@ -647,7 +647,8 @@ export function Settings() {
   const pageMap = oneAgent ? ONE_AGENT_SEC_PAGE : LEGACY_SEC_PAGE;
   const tabMap = oneAgent ? ONE_AGENT_SEC_TABS : LEGACY_SEC_TABS;
   const page = pageMap[sec] ?? sec;
-  const title = nav.flatMap((g) => g[1]).find((x) => x[0] === page);
+  const title =
+    nav.flatMap((g) => g[1]).find((x) => x[0] === page) ?? (sec === "my-agents" ? ["my-agents", "Agent preferences", "sliders-horizontal"] : undefined);
   const lead = sec === "members" ? `${members.length} ${LEADS.members}` : LEADS[page];
   const groups = nav.filter(([, items, adminOnly]) => (!adminOnly || admin) && items.some(([k]) => shown(k)));
   const openSection = (section: string) => {

@@ -93,7 +93,7 @@ export function SearchableRepositoryPicker({
           allowDisconnect={Boolean(current || fallbackLabel)}
           onSelect={(repo) => {
             setOpen(false);
-            if ((repo ? repoOptionId(repo) : "") !== selected) onSelect(repo);
+            if ((repo ? repoOptionId(repo) : "") !== selected || (!repo && Boolean(fallbackLabel))) onSelect(repo);
           }}
         />
       </PopoverPopup>
