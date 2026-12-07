@@ -18,7 +18,6 @@ import { ActItem, MiniRow } from "../features/tasks";
 import { sortTasks, viewOf } from "../shell/viewEngine";
 import { Av, AvStack, Empty, PStatus, StIcon } from "../ui/helpers";
 import { WorkspaceMemory } from "./WorkspaceMemory";
-import { ProjectReadiness } from "./ProjectReadiness";
 
 function goFilteredList(p: Project, st: string) {
   const v = viewOf("p:" + p.id);
@@ -46,7 +45,6 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
   const hasDesc = Boolean(p.desc?.trim() && p.desc.trim() !== "No description yet.");
   return (
     <div className="page" style={{ maxWidth: 1160, paddingTop: 22 }}>
-      <ProjectReadiness workspaceId={scope?.workspaceId} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} overview />
       <div className="grid2">
         <div className="stack">
           <section className="panel" id="project-purpose">

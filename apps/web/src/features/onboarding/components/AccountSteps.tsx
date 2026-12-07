@@ -180,6 +180,7 @@ export function WorkspaceStep({
                 value={teamName}
                 onChange={(event) => setTeamName(event.target.value)}
                 aria-label="Team name"
+                placeholder="e.g. Acme Engineering"
                 maxLength={100}
                 autoComplete="organization"
                 required
@@ -208,7 +209,7 @@ export function WorkspaceStep({
         </fieldset>
         <div className="onb2-acts">
           <button className="btn btn-primary onb2-btn" type="submit" disabled={busy || !typedName.trim() || (chosenKind === "team" && !teamName.trim())}>
-            Continue
+            {busy ? "Saving…" : "Continue"}
           </button>
         </div>
       </form>

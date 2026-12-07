@@ -37,7 +37,7 @@ describe("Inbox & project setup Agent cleanup", () => {
     expect(notifActorName(personNotif, true)).toBe("Alex");
   });
 
-  it("uses Agent wording in PROJECT_STARTS", () => {
-    expect(PROJECT_STARTS[0].description).toBe("Clarify an idea with Agent. No repository needed.");
+  it("avoids legacy persona wording in PROJECT_STARTS", () => {
+    expect(PROJECT_STARTS[0].description).toBe("Turn a rough idea into a plan and tasks. No repository needed.");
   });
 });

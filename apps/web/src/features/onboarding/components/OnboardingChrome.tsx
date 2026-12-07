@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
-import { PROJECT_STARTS } from "../../../core/projectSetup";
-import { AGENTS, CODING_AGENT } from "../../../core/team";
-import { Face } from "../../../ui/face";
-
 import type { Step } from "../types";
 
 export function Head({ title, sub }: { title: string; sub?: string }) {
@@ -43,21 +40,9 @@ export function Frame({
   );
 }
 
-const TEAM = [...AGENTS.filter((agent) => agent.builtIn).slice(0, 6), { ...CODING_AGENT, role: "Coding" }];
-
 function Preview({ step, projectKey }: { step: Step; projectKey: string }) {
+  const oneAgent = useOneAgentAcp();
   const k = projectKey || "APP";
-  if (step === "start")
-    return (
-      <div className="onb2-pv">
-        {PROJECT_STARTS.map((item) => (
-          <div key={item.id} className="onb2-pv-row">
-            <Ic n={item.icon} s={22} />
-            <span>{item.label}</span>
-          </div>
-        ))}
-      </div>
-    );
   if (step === "project")
     return (
       <div className="onb2-pv">
@@ -84,20 +69,8 @@ function Preview({ step, projectKey }: { step: Step; projectKey: string }) {
         </div>
         <div className="onb2-pv-row">
           <Ic n="check" s={22} />
-          <span>Reviewed by Juno</span>
+          <span>{oneAgent ? "Reviewed by Agent" : "Reviewed by Juno"}</span>
         </div>
-      </div>
-    );
-  if (step === "model" || step === "ready")
-    return (
-      <div className="onb2-pv">
-        {TEAM.map((agent) => (
-          <div key={agent.name} className="onb2-pv-row">
-            <Face c={agent.c} size={30} />
-            <span>{agent.name}</span>
-            <span className="onb2-pv-role">{agent.role}</span>
-          </div>
-        ))}
       </div>
     );
   return (

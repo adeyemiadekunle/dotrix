@@ -55,10 +55,6 @@ vi.mock("../data/store", () => ({
   task: () => undefined,
 }));
 
-vi.mock("./ProjectReadiness", () => ({
-  ProjectReadiness: () => <div>ProjectReadiness</div>,
-}));
-
 vi.mock("./WorkspaceMemory", () => ({
   WorkspaceMemory: () => <div>WorkspaceMemory</div>,
 }));
