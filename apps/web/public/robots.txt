@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /w/
+Disallow: /onboarding
+Disallow: /verify-email
+Disallow: /reset-password
+Disallow: /api/
+Disallow: /v1/

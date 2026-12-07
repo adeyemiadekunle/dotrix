@@ -1,0 +1,16 @@
+{
+  "name": "dotrix",
+  "short_name": "dotrix",
+  "description": "AI workspace for planning, reviewing, and shipping software.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3D8B5C",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

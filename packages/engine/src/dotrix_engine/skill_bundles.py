@@ -676,5 +676,28 @@ When: dead code, unused, bundle size, knip, tree shaking, prune, bloat, cleanup,
 5. **Prove safety with full checks**: Run typecheck, build, lint, and unit/E2E suites after pruning to confirm zero broken imports or runtime regressions.
 """,
         ),
+        _bundle(
+            id="frontend-seo-and-discoverability",
+            name="Technical SEO & Discoverability",
+            category="frontend",
+            tags=("seo", "metadata", "sitemap", "opengraph", "json-ld"),
+            agents=("coding", "architecture", "reviewer", "product"),
+            source_repo="https://github.com/adeyemiadekunle/dotrix",
+            source_revision="curated-2026-12-07",
+            content="""# Skill: Technical SEO & Discoverability
+Description: Implement crawlable HTML, per-route metadata, OpenGraph/Twitter cards, JSON-LD structured data, sitemaps, and robots policies.
+Category: frontend
+Tags: seo, metadata, sitemap, opengraph, json-ld
+Agents: coding, architecture, reviewer, product
+When: seo, meta, opengraph, og, twitter card, sitemap, robots, canonical, json-ld, schema.org, crawl, indexing
+
+## Guidance
+1. **Unique per-route metadata**: Give every public page a distinct `<title>`, `<meta name="description">`, and `<link rel="canonical">` matching its live URL.
+2. **Complete social & rich previews**: Include `og:site_name`, `og:type`, `og:url`, `og:title`, `og:description`, `og:image` (with `width`, `height`, and `alt`), plus matching `twitter:card`, `twitter:title`, `twitter:description`, and `twitter:image`.
+3. **Structured data (`JSON-LD`)**: Add valid `application/ld+json` schemas (`Organization`, `WebSite`, `SoftwareApplication`, or page-specific types) so search engines and answer engines parse product identity cleanly.
+4. **Crawlability & boundaries**: Ship `robots.txt` and an up-to-date `sitemap.xml` for public marketing/docs routes, prerender or SSR indexable pages, and block private/authenticated app routes (`/w/`, `/onboarding`, `/api/`) from indexing.
+5. **Semantic structure & speed**: Use one `<h1>` per page with logical heading hierarchy, descriptive `alt` text on images, and verify built HTML output directly rather than assuming client-side hydration covers crawlers.
+""",
+        ),
     )
 }
