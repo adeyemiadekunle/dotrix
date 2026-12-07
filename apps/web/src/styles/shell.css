@@ -192,6 +192,9 @@
 :root:has(.agents-launcher) .page:not(.flush) {
   padding-bottom: calc(var(--launcher-h, 60px) + var(--notices-h, 0px) + 32px);
 }
+:root:has(.agents-launcher) .set-in {
+  padding-bottom: calc(var(--launcher-h, 60px) + 48px);
+}
 :root:has(.agents-launcher) .tlist {
   padding-bottom: calc(var(--launcher-h, 60px) + 28px);
 }

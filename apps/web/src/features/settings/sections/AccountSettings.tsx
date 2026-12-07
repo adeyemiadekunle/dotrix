@@ -6,6 +6,7 @@ import { type ReactNode, useState } from "react";
 
 import { ApiError, api, unwrap } from "@/lib/api";
 import { copy } from "../../../core/actions";
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { promptDlg } from "../../../core/more";
 import { go } from "../../../core/nav";
@@ -115,15 +116,12 @@ export function Profile() {
         <DesignInput aria-label="What you do" className="input" id="pf-title" value={title} onChange={(e) => setTitle(e.target.value)} />
       </div>
       <div className="field">
-        <label className="label" htmlFor="pf-email">
-          Email
-        </label>
-        <DesignInput aria-label="Email" className="input" id="pf-email" value={me()!.email} disabled />
-        {emailVerified ? (
-          <span className="hint">Verified.</span>
-        ) : (
-          <span className="hint row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <span>Not verified yet. Confirm your email to protect your account.</span>
+        <div className="row" style={{ gap: 8, alignItems: "center" }}>
+          <label className="label" htmlFor="pf-email" style={{ margin: 0 }}>
+            Email
+          </label>
+          <span className={`badge ${emailVerified ? "green" : "amber"}`}>{emailVerified ? "Verified" : "Unverified"}</span>
+          {!emailVerified && (
             <ActionButton
               type="button"
               className="link"
@@ -136,18 +134,14 @@ export function Profile() {
                   .finally(() => setResending(false));
               }}
             >
-              {resending ? "Sending…" : "Resend verification email"}
+              {resending ? "Sending…" : "Resend link"}
             </ActionButton>
-          </span>
-        )}
+          )}
+        </div>
+        <DesignInput aria-label="Email" className="input" id="pf-email" value={me()!.email} disabled />
       </div>
       <div className="sblock" style={{ marginTop: 4 }}>
-        <h2>Sign-in methods</h2>
-        <SRow t="Password" d={!isLive() || methods.data?.password ? "Set" : "Not set"}>
-          <ActionButton type="button" className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "password" })}>
-            {!isLive() || methods.data?.password ? "Change" : "Set one"}
-          </ActionButton>
-        </SRow>
+        <h2>Connected accounts</h2>
         <SRow
           t={
             <span className="row" style={{ gap: 6 }}>
@@ -307,6 +301,7 @@ export function Password() {
 }
 
 export function LiveNotifs({ sec }: { sec: string }) {
+  const oneAgent = useOneAgentAcp();
   const r = useApi(notifSettings);
   const [cur, setCur] = useState<NotifSettings | null>(null);
   if (r.error) return <div className="alert danger">{r.error}</div>;
@@ -325,7 +320,7 @@ export function LiveNotifs({ sec }: { sec: string }) {
   const T = (k: "mention" | "assigned" | "watching" | "finding" | "decided" | "stale" | "coding", label: string) => (
     <Tog on={v[k]} set={(on) => put({ [k]: on })} label={label} />
   );
-  const always = (what: string) => <Tog on set={() => toast(`${what} always come through`, { kind: "info" })} label={what} />;
+  const always = (what: string) => <Tog on disabled set={() => {}} label={what} />;
   switch (sec) {
     case "notif-email":
       return (
@@ -358,11 +353,13 @@ export function LiveNotifs({ sec }: { sec: string }) {
           <SRow t="Changes waiting for approval" d="Always on">
             {always("Approvals")}
           </SRow>
-          <SRow t="Plans to steer">{always("Checkpoints")}</SRow>
+          <SRow t="Plans to steer" d="Always on">
+            {always("Checkpoints")}
+          </SRow>
           <SRow t="Findings">{T("finding", "Findings")}</SRow>
           <SRow t="Decisions on my requests">{T("decided", "Decisions")}</SRow>
-          <SRow t="Kai's turns">{T("coding", "Coding turns")}</SRow>
-          <SRow t="Wiki pages out of date">{T("stale", "Out-of-date pages")}</SRow>
+          <SRow t={oneAgent ? "Agent turns" : "Kai's turns"}>{T("coding", "Coding turns")}</SRow>
+          <SRow t="Stale knowledge pages">{T("stale", "Stale knowledge pages")}</SRow>
         </>
       );
   }
@@ -432,17 +429,6 @@ export function LiveSessions() {
       </div>
       <div className="sblock">
         <h2>Tokens</h2>
-        <p className="muted" style={{ fontSize: 13 }}>
-          Personal access tokens for{" "}
-          <ActionButton
-            className="btn btn-ghost btn-sm mono"
-            style={{ padding: "0 4px", height: "auto" }}
-            onClick={() => void copy("dotrix login", "Command copied")}
-          >
-            dotrix login
-          </ActionButton>{" "}
-          or <span className="mono">DOTRIX_TOKEN</span>. Expire after 90 days.
-        </p>
         {made && (
           <div className="alert ok" style={{ marginBottom: 12 }}>
             <Ic n="key-round" s={15} />

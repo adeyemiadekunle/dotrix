@@ -38,6 +38,8 @@ vi.mock("../../../data/account", () => {
   const catalogFn = vi.fn();
   const modelsFn = vi.fn();
   const myAgentsFn = vi.fn();
+  const rulesFn = vi.fn();
+  const skillsFn = vi.fn();
   return {
     agentCatalog: catalogFn,
     agentDetail: vi.fn(),
@@ -64,9 +66,9 @@ vi.mock("../../../data/account", () => {
     myKeySaved: vi.fn(),
     myModels: vi.fn(),
     ruleSaved: vi.fn(),
-    rules: vi.fn(),
+    rules: rulesFn,
     skillSaved: vi.fn(),
-    skills: vi.fn(),
+    skills: skillsFn,
     unattendedPaused: vi.fn(),
     useApi: (fn: unknown) => {
       if (fn === catalogFn) {
@@ -85,6 +87,16 @@ vi.mock("../../../data/account", () => {
       if (fn === myAgentsFn) {
         return { data: [], error: null, reload: vi.fn() };
       }
+      if (fn === rulesFn) {
+        return { data: [{ handle: "base", content: "- Keep copy short.", version: 1 }], error: null, reload: vi.fn() };
+      }
+      if (fn === skillsFn) {
+        return {
+          data: [{ name: "write-an-adr", description: "Write an ADR", content: "Description: Write an ADR", version: 1 }],
+          error: null,
+          reload: vi.fn(),
+        };
+      }
       return { data: mockAgent, error: null, reload: vi.fn() };
     },
   };
@@ -99,7 +111,7 @@ vi.mock("../../../data/live", () => ({
   reloadAgents: vi.fn(),
 }));
 
-import { LiveAgent, MyAgents } from "./AgentsSettings";
+import { Approvals, Automations, LiveAgent, MyAgents, Rules } from "./AgentsSettings";
 
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
@@ -172,5 +184,31 @@ describe("AgentsSettings retired role read-only behavior", () => {
     expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="How you like Vega to work"]')?.disabled).toBe(false);
     expect(container.textContent).not.toContain("Read-only");
     expect(Array.from(container.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "Save")).toHaveLength(3);
+  });
+
+  it("renders Agent preset copy in Automations, links Skills from Rules, and renders Approvals under One-Agent ACP", () => {
+    state.oneAgentAcp = true;
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    act(() => {
+      root!.render(<Automations />);
+    });
+    expect(container.textContent).toContain("Triage new tasks");
+    expect(container.textContent).not.toContain("Nova");
+    expect(container.textContent).not.toContain("Documentation proposes");
+
+    act(() => {
+      root!.render(<Rules />);
+    });
+    expect(container.textContent).toContain("Open Skills");
+    expect(container.textContent).not.toContain("write-an-adr");
+
+    act(() => {
+      root!.render(<Approvals />);
+    });
+    expect(container.textContent).toContain("Approval policy");
+    expect(container.textContent).toContain("Pause changes without approval");
   });
 });
