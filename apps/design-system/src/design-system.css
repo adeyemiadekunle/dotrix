@@ -1,0 +1,312 @@
+/* Dotrix Design System — editorial documentation layout inspired by design.gov.ng. */
+:root {
+  --ds-accent: #3d8b5c;
+  --ds-sidebar-w: 248px;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans, "Geist Variable", system-ui, sans-serif);
+}
+
+.ds-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+.ds-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 24px;
+  background: var(--bg);
+  border-top: 3px solid var(--ds-accent);
+  border-bottom: 1px solid var(--border);
+}
+
+.ds-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ds-tag {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ds-accent) 40%, var(--border));
+  color: var(--ds-accent);
+  background: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+}
+
+.ds-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ds-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: var(--ds-sidebar-w) minmax(0, 1fr);
+}
+
+.ds-nav {
+  position: sticky;
+  top: 56px;
+  height: calc(100dvh - 56px);
+  overflow-y: auto;
+  padding: 20px 16px 32px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-side, var(--surface));
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ds-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ds-nav-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+  padding: 4px 10px 6px;
+}
+
+.ds-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.ds-nav-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.ds-nav-btn[aria-current="page"] {
+  background: color-mix(in srgb, var(--ds-accent) 12%, transparent);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--ds-accent);
+}
+
+.ds-main {
+  min-width: 0;
+  padding: 40px clamp(20px, 5vw, 64px) 80px;
+  max-width: 980px;
+  width: 100%;
+}
+
+.ds-hero {
+  padding-bottom: 28px;
+  margin-bottom: 32px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ds-eyebrow {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ds-accent);
+}
+
+.ds-hero h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.ds-hero p {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-2);
+  max-width: 66ch;
+}
+
+.ds-section {
+  margin-bottom: 36px;
+}
+
+.ds-section h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.ds-section > p {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.ds-canvas {
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ds-canvas-col {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.ds-code {
+  margin: 10px 0 0;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--mono, "Geist Mono Variable", monospace);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-x: auto;
+}
+
+.ds-principles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.ds-card {
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ds-card b {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.ds-card span {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.ds-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 12px;
+}
+
+.ds-swatch {
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.ds-swatch-chip {
+  height: 52px;
+  border-bottom: 1px solid var(--border);
+}
+
+.ds-swatch-meta {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ds-swatch-meta code {
+  font-size: 12px;
+  font-family: var(--mono, "Geist Mono Variable", monospace);
+  color: var(--text);
+}
+
+.ds-swatch-meta span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.ds-mood-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.ds-mood-cell {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+@media (max-width: 820px) {
+  .ds-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ds-nav {
+    position: static;
+    height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ds-nav-group {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+}
