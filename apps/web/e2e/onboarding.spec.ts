@@ -20,6 +20,9 @@ test("new accounts save a first project, resume setup and connect a personal mod
   await page.getByLabel("Password", { exact: true }).fill(person.password);
   await page.getByLabel("Confirm Password", { exact: true }).fill(person.password);
   await page.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = page.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding/);
   await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toHaveCount(0);
@@ -40,7 +43,7 @@ test("new accounts save a first project, resume setup and connect a personal mod
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Setting up for a team?", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Onboarding progress", exact: true })).toContainText("Step 1 of 6: Profile");
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
   await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
@@ -94,7 +97,7 @@ test("GitHub installation returns to the saved onboarding project", async ({ pag
     route.fulfill({ json: { configured: true, install_url: "https://github.com/apps/test/installations/new", installations: [] } }),
   );
   await page.goto("/onboarding");
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("GitHub project");
@@ -235,6 +238,9 @@ test("new invitees join the intended project without creating a personal project
   await member.getByLabel("Password", { exact: true }).fill(person.password);
   await member.getByLabel("Confirm Password", { exact: true }).fill(person.password);
   await member.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = member.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(member.getByRole("button", { name: "Accept and join", exact: true })).toBeVisible();
   await member.getByRole("button", { name: "Accept and join", exact: true }).click();
   await expect(member).toHaveURL(new URL(destination, page.url()).href);
@@ -290,7 +296,7 @@ test("an idea skips GitHub and a new codebase needs its goal, each with optional
   await page.route("**/github", (route) => route.fulfill({ json: { configured: false, install_url: null, installations: [] } }));
   // An idea: no repository step at all, the model can wait, and it lands on a useful first action.
   await page.goto("/onboarding");
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByRole("radio", { name: "Explore an idea", exact: true }).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const progress = page.getByRole("navigation", { name: "Onboarding progress", exact: true });

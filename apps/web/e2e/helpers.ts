@@ -44,6 +44,9 @@ export async function signUp(page: Page, user = newUser()) {
   await page.getByLabel("Password", { exact: true }).fill(user.password);
   await page.getByLabel("Confirm Password", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = page.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await verifyEmail(page);

@@ -7,7 +7,7 @@ export function GitHubSignIn({ next, onClick, disabled }: GitHubAuthProps) {
   const href = next ? `/api/auth/github?next=${encodeURIComponent(next)}` : "/api/auth/github";
   const label = (
     <>
-      <GitHubMark /> GitHub
+      <GitHubMark /> {onClick ? "Sign up with GitHub" : "Sign in with GitHub"}
     </>
   );
   if (onClick) {

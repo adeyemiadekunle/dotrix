@@ -207,9 +207,6 @@ export function WorkspaceStep({
           )}
         </fieldset>
         <div className="onb2-acts">
-          <button type="button" className="btn btn-ghost onb2-btn" disabled={busy} onClick={() => onChooseWorkspace("personal", false)}>
-            Skip
-          </button>
           <button className="btn btn-primary onb2-btn" type="submit" disabled={busy || !typedName.trim() || (chosenKind === "team" && !teamName.trim())}>
             Continue
           </button>

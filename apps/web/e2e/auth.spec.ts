@@ -25,7 +25,8 @@ test("sign up, then sign in: a wrong password is refused, the right one opens th
   // A new account that has not saved or skipped onboarding yet resumes onboarding on sign-in.
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Skip", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.goto("/");
   await expect(page).toHaveURL(/\/w\/[^/]+$/);
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
@@ -110,15 +111,21 @@ test("signup omits Name and validates password confirmation", async ({ page }) =
 test("GitHub sign-in links to the existing-account flow", async ({ page }) => {
   await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { github: true } }));
   await page.goto("/login?next=%2Fonboarding");
-  await expect(page.getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute("href", "/api/auth/github?next=%2Fonboarding");
+  await expect(page.getByRole("link", { name: "Sign in with GitHub", exact: true })).toHaveAttribute("href", "/api/auth/github?next=%2Fonboarding");
   await expect(page.getByRole("link", { name: "Sign up", exact: true })).toHaveAttribute("href", "/signup?next=%2Fonboarding");
 });
 
-test("GitHub signup sends the current terms version and destination", async ({ page }) => {
+test("GitHub signup prompts terms acceptance dialog and sends the current terms version", async ({ page }) => {
   await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { github: true } }));
   await page.route("**/api/auth/github/signup", (route) => route.fulfill({ json: { authorize_url: "/login" } }));
   await page.goto("/signup?next=%2Finvites%2Faccept%3Ftoken%3Dexample");
-  const github = page.getByRole("button", { name: "GitHub", exact: true });
-  const [request] = await Promise.all([page.waitForRequest("**/api/auth/github/signup"), github.click()]);
+  await page.getByRole("button", { name: "Sign up with GitHub", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  const terms = dialog.getByRole("checkbox", { name: /I accept the Terms of Service/ });
+  const accept = dialog.getByRole("button", { name: "Accept and continue", exact: true });
+  await expect(terms).not.toBeChecked();
+  await expect(accept).toBeDisabled();
+  await terms.check();
+  const [request] = await Promise.all([page.waitForRequest("**/api/auth/github/signup"), accept.click()]);
   expect(request.postDataJSON()).toEqual({ terms_version: "2026-11-26", next: "/invites/accept?token=example" });
 });

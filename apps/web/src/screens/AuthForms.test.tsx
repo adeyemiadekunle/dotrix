@@ -66,7 +66,7 @@ describe("LoginForm", () => {
     expect(el.querySelector('a[href="/forgot-password"]')?.textContent).toBe("Forgot your password?");
     expect(el.querySelector('button[type="submit"]')?.textContent).toBe("Login");
     expect(el.textContent).toContain("Or continue with");
-    expect(el.querySelector('a[href="/api/auth/github?next=%2Fonboarding"]')?.textContent?.trim()).toBe("GitHub");
+    expect(el.querySelector('a[href="/api/auth/github?next=%2Fonboarding"]')?.textContent?.trim()).toBe("Sign in with GitHub");
     expect(el.querySelector('a[href="/signup?next=%2Fonboarding"]')?.textContent).toBe("Sign up");
 
     const pw = el.querySelector<HTMLInputElement>('input[name="password"]')!;
@@ -79,7 +79,7 @@ describe("LoginForm", () => {
 });
 
 describe("SignupForm", () => {
-  it("omits Name, validates password confirmation, and submits email signup without display_name", async () => {
+  it("omits Name, validates password confirmation, and prompts Terms dialog before email signup", async () => {
     apiMocks.authPost.mockResolvedValue({ json: async () => ({}) });
     const assign = vi.fn();
     vi.stubGlobal("location", { assign });
@@ -110,6 +110,21 @@ describe("SignupForm", () => {
     await act(async () => {
       form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
+    expect(apiMocks.authPost).not.toHaveBeenCalled();
+
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    const acceptBtn = Array.from(dialog.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Accept and continue"))!;
+    expect(acceptBtn.disabled).toBe(true);
+    const termsBox = dialog.querySelector<HTMLInputElement>('input[name="accept_terms"]')!;
+    await act(async () => {
+      termsBox.click();
+    });
+    expect(acceptBtn.disabled).toBe(false);
+    await act(async () => {
+      acceptBtn.click();
+    });
+
     expect(apiMocks.authPost).toHaveBeenCalledWith("signup", {
       email: "bola@example.com",
       password: "correct horse battery",
@@ -118,7 +133,7 @@ describe("SignupForm", () => {
     expect(assign).toHaveBeenCalledWith("/invites/accept?token=t1");
   });
 
-  it("starts GitHub signup directly with the current terms version and destination", async () => {
+  it("prompts Terms dialog before starting GitHub signup with current terms version", async () => {
     apiMocks.authPost.mockResolvedValue({
       json: async () => ({ authorize_url: "https://github.com/login/oauth/authorize" }),
     });
@@ -126,10 +141,24 @@ describe("SignupForm", () => {
     vi.stubGlobal("location", { assign });
 
     const el = render(<SignupForm github next="/invites/accept?token=t1" />);
-    const githubBtn = Array.from(el.querySelectorAll("button")).find((btn) => btn.textContent?.includes("GitHub"))!;
+    const githubBtn = Array.from(el.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Sign up with GitHub"))!;
     await act(async () => {
       githubBtn.click();
     });
+    expect(apiMocks.authPost).not.toHaveBeenCalled();
+
+    const dialog = document.body.querySelector('[role="dialog"]')!;
+    expect(dialog).not.toBeNull();
+    const acceptBtn = Array.from(dialog.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Accept and continue"))!;
+    expect(acceptBtn.disabled).toBe(true);
+    const termsBox = dialog.querySelector<HTMLInputElement>('input[name="accept_terms"]')!;
+    await act(async () => {
+      termsBox.click();
+    });
+    await act(async () => {
+      acceptBtn.click();
+    });
+
     expect(apiMocks.authPost).toHaveBeenCalledWith("github/signup", {
       terms_version: "2026-11-26",
       next: "/invites/accept?token=t1",
