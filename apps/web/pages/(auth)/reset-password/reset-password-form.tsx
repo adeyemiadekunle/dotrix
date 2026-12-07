@@ -38,7 +38,14 @@ export function ResetPasswordForm({ token }: { token: string }) {
 
   if (!token) {
     return (
-      <AuthCard title="This link is incomplete" footer={<Link href="/forgot-password">Request a new link</Link>}>
+      <AuthCard
+        title="This link is incomplete"
+        footer={
+          <Link href="/forgot-password" className="auth-switch-link">
+            Request a new link
+          </Link>
+        }
+      >
         <p className="text-muted-foreground text-sm">Open the link from your email again, or request a new one.</p>
       </AuthCard>
     );
@@ -46,7 +53,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   if (done) {
     return (
       <AuthCard title="Password changed" description="You've been signed out on every device. Sign in with your new password.">
-        <Button asChild className="w-full">
+        <Button asChild className="w-full auth-submit">
           <Link href="/login">Sign in</Link>
         </Button>
       </AuthCard>
@@ -67,7 +74,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
           hint="At least 10 characters."
         />
         <Field label="Confirm password" name="confirm" type="password" autoComplete="new-password" required />
-        <SubmitButton pending={pending} className="w-full">
+        <SubmitButton pending={pending} className="w-full auth-submit">
           Change password
         </SubmitButton>
       </form>

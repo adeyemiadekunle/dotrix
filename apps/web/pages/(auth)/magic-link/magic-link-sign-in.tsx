@@ -33,7 +33,7 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
       <AuthCard
         title="This link is incomplete"
         footer={
-          <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+          <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="auth-switch-link">
             Back to sign in
           </Link>
         }
@@ -46,14 +46,14 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
     <AuthCard
       title="Sign in to dotrix"
       footer={
-        <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+        <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="auth-switch-link">
           Sign in another way
         </Link>
       }
     >
       <div className="grid gap-4">
         <FormError message={error ? `${error.replace(/\.$/, "")}. Ask for a new link from the sign-in page.` : null} />
-        <Button className="w-full" disabled={pending} onClick={() => void signIn()}>
+        <Button className="w-full auth-submit" disabled={pending} onClick={() => void signIn()}>
           {pending && <LoaderCircleIcon className="animate-spin" />}
           Sign in
         </Button>

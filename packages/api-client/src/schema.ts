@@ -9229,7 +9229,7 @@ export interface components {
             /** Token */
             token: string;
             /** Display Name */
-            display_name: string;
+            display_name?: string | null;
         };
         /** EnvironmentRead */
         EnvironmentRead: {

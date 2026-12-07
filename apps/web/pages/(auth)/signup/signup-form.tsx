@@ -89,16 +89,25 @@ export function SignupForm({ next, github = false, signupError }: { next?: strin
           minLength={10}
           maxLength={128}
         />
-        <Field label="Confirm Password" name="confirm_password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} />
+        <Field
+          label="Confirm Password"
+          name="confirm_password"
+          type="password"
+          autoComplete="new-password"
+          placeholder="Re-enter your password"
+          required
+          minLength={10}
+          maxLength={128}
+        />
         <SubmitButton pending={pending} className="w-full auth-submit">
           Create Account
         </SubmitButton>
         <div className="or">Or continue with</div>
         <div className="social">
           {github && <GitHubSignIn onClick={() => openTerms({ kind: "github" })} disabled={pending} />}
-          <Button type="button" variant="ghost" className="w-full auth-alt-link" asChild>
+          <Button type="button" variant="outline" className="w-full auth-social-btn" asChild>
             <Link href={`/login?link=1&next=${encodeURIComponent(destination)}`}>
-              <MailIcon /> Sign up with an email link instead
+              <MailIcon /> Sign up with Magic Link
             </Link>
           </Button>
         </div>
@@ -109,7 +118,7 @@ export function SignupForm({ next, github = false, signupError }: { next?: strin
           if (!open && !pending) setConfirming(null);
         }}
       >
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="auth-terms-dialog sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Accept Terms &amp; Privacy</DialogTitle>
             <DialogDescription>Confirm before creating your account.</DialogDescription>
@@ -119,7 +128,7 @@ export function SignupForm({ next, github = false, signupError }: { next?: strin
             <Button type="button" variant="outline" disabled={pending} onClick={() => setConfirming(null)}>
               Cancel
             </Button>
-            <Button type="button" disabled={!accepted || pending} onClick={() => void confirmSignup()}>
+            <Button type="button" className="auth-terms-accept" disabled={!accepted || pending} onClick={() => void confirmSignup()}>
               Accept and continue
             </Button>
           </DialogFooter>

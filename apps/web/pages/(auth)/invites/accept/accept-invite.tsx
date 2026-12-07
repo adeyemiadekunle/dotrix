@@ -33,7 +33,7 @@ export function AcceptInvite({ token, next }: { token: string; next?: string | n
           <p className="text-muted-foreground text-sm">
             {token ? errorMessage(preview.error) : "The link is incomplete."} Ask whoever invited you for a new link.
           </p>
-          <Button asChild variant="outline" className="w-full">
+          <Button asChild variant="outline" className="w-full auth-social-btn">
             <Link href="/">Go to dotrix</Link>
           </Button>
         </div>
@@ -60,16 +60,16 @@ export function AcceptInvite({ token, next }: { token: string; next?: string | n
       <div className="grid gap-4">
         <FormError message={accept.isError ? errorMessage(accept.error) : null} />
         {hasSession() ? (
-          <Button className="w-full" disabled={accept.isPending} onClick={() => accept.mutate()}>
+          <Button className="w-full auth-submit" disabled={accept.isPending} onClick={() => accept.mutate()}>
             {accept.isPending && <LoaderCircleIcon className="animate-spin" />}
             Accept and join
           </Button>
         ) : (
           <>
-            <Button className="w-full" asChild>
+            <Button className="w-full auth-submit" asChild>
               <Link href={`/signup?next=${encodeURIComponent(location.pathname + location.search)}`}>Create an account to join</Link>
             </Button>
-            <Button className="w-full" variant="outline" asChild>
+            <Button className="w-full auth-social-btn" variant="outline" asChild>
               <Link href={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}>Sign in to join</Link>
             </Button>
           </>
