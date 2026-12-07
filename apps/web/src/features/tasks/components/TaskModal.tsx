@@ -144,14 +144,7 @@ export function TaskModal({ m }: { m: Modal }) {
           <label className="sr" htmlFor="f-desc">
             Description
           </label>
-          <textarea
-            className="textarea"
-            id="f-desc"
-            value={f.desc}
-            onChange={(e) => set("desc", e.target.value)}
-            placeholder="Add a description… (optional)"
-            rows={3}
-          />
+          <textarea className="textarea" id="f-desc" value={f.desc} onChange={(e) => set("desc", e.target.value)} placeholder="Add a description…" rows={3} />
         </div>
         <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
           <FormChip pop="project" label="Project">
@@ -223,7 +216,7 @@ export function TaskModal({ m }: { m: Modal }) {
                   }
                 }
               }}
-              placeholder="Add a subtask and press Enter"
+              placeholder="Add a subtask…"
             />
           </div>
         </div>

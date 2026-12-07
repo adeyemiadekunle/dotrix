@@ -116,12 +116,7 @@ export function MyTasks() {
           {!rawTasks.length ? (
             <div style={{ padding: "16px 24px 24px" }}>
               <div className="panel">
-                <Empty icon="list-checks" title="No tasks here" text="Add a task to get things moving.">
-                  <button className="btn btn-primary btn-sm" onClick={() => newTask({ assignee: D().me })}>
-                    <Ic n="plus" s={14} />
-                    New task
-                  </button>
-                </Empty>
+                <Empty icon="list-checks" title="No tasks" text="" cls="sm" />
               </div>
             </div>
           ) : (

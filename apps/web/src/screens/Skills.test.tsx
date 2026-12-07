@@ -174,3 +174,35 @@ it("builds valid skill markdown and duplicates a reviewed bundle into workspace 
   });
   expect(onSave).toHaveBeenCalledWith("frontend-modern-web-guidance-custom", "# Skill: Modern Web Guidance\n", 0);
 });
+
+it("updates category counts when switching origin filter and renders read-only Inspect as non-textarea pre", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  mounted.push(root);
+
+  act(() => {
+    root.render(<SkillsCatalog data={REGISTRY} canManage onSave={async () => {}} />);
+  });
+
+  const workspaceTab = [...container.querySelectorAll('[role="tab"]')].find((b) => b.textContent?.trim() === "Workspace") as HTMLElement;
+  expect(workspaceTab).toBeTruthy();
+  act(() => {
+    workspaceTab.click();
+  });
+
+  expect(container.textContent).toContain("All (1)");
+  expect(container.textContent).toContain("Product & UX (1)");
+  expect(container.textContent).toContain("Frontend (0)");
+
+  const bundleTab = [...container.querySelectorAll('[role="tab"]')].find((b) => b.textContent?.trim() === "Reviewed bundles") as HTMLElement;
+  act(() => {
+    bundleTab.click();
+  });
+  const inspectBtn = container.querySelector('button[aria-label="Inspect Modern Web Guidance"]') as HTMLButtonElement;
+  act(() => {
+    inspectBtn.click();
+  });
+  expect(container.querySelector('pre[aria-label="Modern Web Guidance markdown"]')).not.toBeNull();
+  expect(container.querySelector('textarea[aria-label="Modern Web Guidance markdown"]')).toBeNull();
+});
