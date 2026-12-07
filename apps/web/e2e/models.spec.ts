@@ -49,7 +49,7 @@ test("project agent models can be saved and reset", async ({ page }) => {
   await expect(dialog.getByLabel("Specialist model")).toHaveValue("");
 });
 
-test("a missing provider preserves workspace navigation and requires a key for agents", async ({ page }) => {
+test("a missing provider preserves workspace navigation and shows a non-blocking model notice on Chat", async ({ page }) => {
   let ready = false;
   await page.route("**/model-access", (route) =>
     route.fulfill({
@@ -64,22 +64,25 @@ test("a missing provider preserves workspace navigation and requires a key for a
   const { workspace, key } = await signUpWithProject(page);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
   await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect and continue" })).toBeDisabled();
-  await pickSelect(page, page.getByLabel("Model provider"), "xAI (Grok)");
+  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  await expect(page.getByText("No model key connected.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect a model", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/my-models$/);
+  const xai = page.locator(".srow-wrap").filter({ has: page.getByText("xAI (Grok)", { exact: true }) });
+  await xai.getByRole("button", { name: "Connect", exact: true }).click();
   const fakeKey = "test-provider-key-for-setup-only";
-  await page.getByLabel("Model API key").fill(fakeKey);
+  await xai.getByLabel("xAI (Grok) API key", { exact: true }).fill(fakeKey);
   const saved = page.waitForResponse((r) => r.url().endsWith("/me/model-keys/xai") && r.request().method() === "PUT");
   // Only readiness is simulated: saving and encrypted-key metadata use the real API.
   ready = true;
-  await page.getByRole("button", { name: "Connect and continue" }).click();
+  await xai.getByRole("button", { name: "Save key", exact: true }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toHaveCount(0);
-  await expect(page.getByLabel("Model API key")).toHaveCount(0);
-  await page.goto(`/w/${workspace.slug}/settings/my-models`);
   await expect(page.getByText("xAI (Grok)", { exact: true })).toBeVisible();
   await expect(page.getByText(fakeKey, { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Kai's coding engine")).toHaveCount(0);
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  await expect(page.getByText("No model key connected.", { exact: true })).toHaveCount(0);
 });
 
 test("every user connects a personal key without shared-key controls", async ({ page }) => {
@@ -90,12 +93,14 @@ test("every user connects a personal key without shared-key controls", async ({ 
   );
   const { workspace, key } = await signUpWithProject(page);
   await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
-  await expect(page.getByLabel("Model API key")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect a model", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/my-models$/);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByText("Connect a workspace key for everyone")).toHaveCount(0);
 });
 
-test("saving a personal key in Settings refreshes the mounted setup gate", async ({ page }) => {
+test("saving a personal key in Settings refreshes the mounted model notice", async ({ page }) => {
   let ready = false;
   let accessChecks = 0;
   await page.route("**/model-access", (route) => {
@@ -118,8 +123,8 @@ test("saving a personal key in Settings refreshes the mounted setup gate", async
   const { workspace, key } = await signUpWithProject(page);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
   await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toBeVisible();
-  await page.getByRole("button", { name: "Model settings", exact: true }).click();
+  await expect(page.getByText("No model key connected.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect a model", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/my-models$/);
   const openai = page.locator(".srow-wrap").filter({ has: page.getByText("OpenAI", { exact: true }) });
   await openai.getByRole("button", { name: "Connect", exact: true }).click();
@@ -135,7 +140,7 @@ test("saving a personal key in Settings refreshes the mounted setup gate", async
     .first()
     .click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toHaveCount(0);
+  await expect(page.getByText("No model key connected.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
 });
 
