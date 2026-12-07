@@ -587,11 +587,13 @@ kbd,
   border-color: color-mix(in srgb, var(--border-strong) 60%, var(--text-3));
 }
 .input:focus,
+.input:focus-visible,
 .select:focus,
-.textarea:focus {
+.textarea:focus,
+.textarea:focus-visible {
   border-color: var(--acc);
-  outline: 2px solid var(--accent-line);
-  outline-offset: 1px;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
 }
 .input.is-error {
   border-color: var(--red);

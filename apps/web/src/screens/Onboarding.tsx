@@ -1,26 +1,18 @@
-// Setting up: one decision per screen, with progress dots and Skip wherever a step is optional.
-// Your profile (and, only if you want one, a Team workspace), how you want to start (an idea, a new
-// codebase, or an existing repository), the project, GitHub (not for an idea), your AI provider,
-// and what's ready. GitHub and the AI provider can wait: a project is useful without them.
-// Only server-confirmed workspace and project IDs are kept in the URL across refreshes, sign-in and
-// GitHub's redirect, so setup resumes where it was; keys stay in memory. A save whose response was
-// lost is recovered from what the server saved, never made twice.
+// Streamlined onboarding: Profile (for new accounts) -> Project (intent + details) -> GitHub (code projects only) -> Project.
+// Model setup is handled inline in Project Chat when the user first opens Agent.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, authPost, errorMessage, hasSession, unwrap, type Schemas } from "@/lib/api";
 
 import { useTeams } from "../core/features";
 import { Ic } from "../core/icons";
+import { projectChatHref } from "../core/nav";
 import { PROJECT_STARTS, projectStart, readProjectStart, type ProjectStart } from "../core/projectSetup";
-import { myDefaultModelSaved, myKeySaved, myModels } from "../data/account";
 import {
   Frame,
   GithubStep,
-  ModelStep,
   ProjectStep,
-  ReadyStep,
   SignedOutScreen,
-  StartStep,
   VerifyEmailScreen,
   WorkspaceStep,
   WrongRoleWorkspaceScreen,
@@ -38,21 +30,16 @@ export function Onboarding() {
   const initialWorkspaceFlow = useRef(!addingProject && !query.has("workspace") && !query.has("project")).current;
   const workspaceChoiceState = useRef<"unseen" | "pending" | "reviewed">("unseen");
   const submission = useRef(false);
-  const [selectedStart, setStart] = useState<ProjectStart | null>(readProjectStart(query.get("intent")));
+  const [selectedStart, setStart] = useState<ProjectStart>(readProjectStart(query.get("intent")) ?? "idea");
   const [workspaceId, setWorkspace] = useState(query.get("workspace") ?? "");
   const [projectId, setProject] = useState(query.get("project") ?? "");
+  const initialStep = query.get("step");
   const [step, setStep] = useState<Step>(
-    steps.includes(query.get("step") as Step) || (!addingProject && query.get("step") === "workspace")
-      ? (query.get("step") as Step)
-      : readProjectStart(query.get("intent"))
-        ? "project"
-        : "start",
+    steps.includes(initialStep as Step) || (!addingProject && initialStep === "workspace") ? (initialStep as Step) : "project",
   );
   const [teamName, setTeamName] = useState("");
   const [workspaceKind, setWorkspaceKind] = useState<"personal" | "team">("personal");
   const [teamAsked, setCreatingTeam] = useState(query.get("team") === "1");
-  // Team workspaces may be turned off on this server (personal workspaces launch first): then
-  // every team option here is hidden, and the API refuses one anyway.
   const orgs = useTeams();
   const creatingTeam = orgs && teamAsked;
   const [displayName, setDisplayName] = useState<string | null>(null);
@@ -62,8 +49,6 @@ export function Onboarding() {
   const [accessLevel, setAccessLevel] = useState<"workspace" | "restricted">("workspace");
   const [key, setKey] = useState("");
   const [keyEdited, setKeyEdited] = useState(false);
-  const [provider, setProvider] = useState("openai");
-  const [apiKey, setApiKey] = useState("");
   const [repoId, setRepo] = useState("");
   const [verifyInput, setVerifyInput] = useState("");
   const [verifySent, setVerifySent] = useState(false);
@@ -121,9 +106,8 @@ export function Onboarding() {
     queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/projects", { params: { path } })),
   });
   const project = projects.data?.find((item) => item.id === projectId);
-  const intention = project ? projectStart(project.source) : selectedStart;
-  const projectSteps: Step[] =
-    intention === "idea" && step !== "github" && !project?.repo_url ? ["start", "project", "model", "ready"] : ["start", "project", "github", "model", "ready"];
+  const intention: ProjectStart = project ? projectStart(project.source) : selectedStart;
+  const projectSteps: Step[] = intention === "idea" && step !== "github" && !project?.repo_url ? ["project"] : ["project", "github"];
   const flowSteps: Step[] = addingProject ? projectSteps : ["workspace", ...projectSteps];
   const needsWorkspaceChoice = !addingProject && !query.has("workspace") && !query.has("project") && profile.data?.onboarding_workspace_id == null;
   const github = useQuery({
@@ -136,25 +120,13 @@ export function Onboarding() {
     enabled: !!workspace && step === "github" && github.data?.configured === true,
     queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/github/repos", { params: { path } })),
   });
-  const repositoryReady = useQuery({
-    queryKey: ["repository-readiness", workspaceId, projectId, project?.repo_url],
-    enabled: !!project?.repo_url && step === "github",
-    retry: false,
-    queryFn: () =>
-      unwrap(
-        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/repository/readiness", {
-          params: { path: { workspace_id: workspaceId, project_id: projectId } },
-        }),
-      ),
-  });
-  const models = useQuery({ queryKey: ["my-models"], enabled: signedIn, queryFn: myModels });
   const access = useQuery({
     queryKey: ["model-access", workspaceId],
-    enabled: !!workspace && (step === "model" || step === "ready"),
+    enabled: !!workspace,
     queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/model-access", { params: { path } })),
   });
   const move = useCallback(
-    (next: Step, id = projectId, ws = workspaceId, startingPoint = intention) => {
+    (next: Step, id = projectId, ws = workspaceId, startingPoint: ProjectStart | null = intention) => {
       setError("");
       setStep(next);
       const params = new URLSearchParams({ workspace: ws, step: next });
@@ -165,13 +137,18 @@ export function Onboarding() {
     },
     [addingProject, intention, projectId, workspaceId],
   );
-  const modelReady =
-    !!access.data?.ready &&
-    !!((models.data?.default_model && access.data.models.includes(models.data.default_model)) || (project && access.data.models.includes(project.model)));
-  const skipConnectedModel = step === "model" && !!project && modelReady && !access.isFetching && !models.isFetching;
+  const finishProject = useCallback(
+    (saved = project, ws = workspace) => {
+      if (!saved || !ws) return;
+      const target = access.data?.ready ? projectChatHref(ws.slug, saved.key) : `/w/${ws.slug}/p/${saved.key}/overview`;
+      location.assign(target);
+    },
+    [access.data?.ready, project, workspace],
+  );
+  const current: Step = needsWorkspaceChoice || observedSavedChoice || (step === "workspace" && !addingProject) ? "workspace" : !project ? "project" : step;
   useEffect(() => {
-    if (skipConnectedModel && !busy && profile.data?.email_verified && (workspace?.role === "owner" || workspace?.role === "admin")) move("ready");
-  }, [skipConnectedModel, busy, profile.data?.email_verified, workspace?.role, move]);
+    document.title = `${stepNames[current]} · dotrix`;
+  }, [current]);
   const perform = async (action: () => Promise<void>) => {
     if (submission.current) return;
     submission.current = true;
@@ -188,11 +165,9 @@ export function Onboarding() {
   };
   const create = () =>
     perform(async () => {
-      if (!intention) throw new Error("Choose how you want to start this project.");
       if (intention === "new" && !description.trim()) throw new Error("Describe the goal before setting up the new codebase.");
       if (!name.trim() || !/^[A-Z][A-Z0-9]{1,9}$/.test(key))
         throw new Error("Enter a project name and a key of 2–10 letters or digits, starting with a letter.");
-      // Keep the same key on retries. Refresh after an uncertain response so saved work can be resumed explicitly.
       try {
         const created = await unwrap(
           api.POST("/v1/workspaces/{workspace_id}/projects", {
@@ -207,8 +182,12 @@ export function Onboarding() {
           }),
         );
         setProject(created.id);
-        move(intention === "idea" ? "model" : "github", created.id);
         await projects.refetch();
+        if (intention === "idea") {
+          finishProject(created, workspace);
+        } else {
+          move("github", created.id);
+        }
       } catch (cause) {
         await projects.refetch();
         throw cause;
@@ -226,7 +205,6 @@ export function Onboarding() {
       try {
         chosen = await unwrap(api.POST("/v1/me/onboarding-workspace", { body }));
       } catch (cause) {
-        // The response may have been lost after commit; recover only the same saved choice.
         const saved = await profile.refetch();
         const available = await workspaces.refetch();
         chosen = available.data?.find((item) => item.id === saved.data?.onboarding_workspace_id);
@@ -243,7 +221,7 @@ export function Onboarding() {
       setCreatingTeam(false);
       await workspaces.refetch();
       await profile.refetch();
-      move("start", "", chosen.id);
+      move("project", "", chosen.id);
     });
   const connectRepo = () =>
     perform(async () => {
@@ -256,14 +234,7 @@ export function Onboarding() {
         }),
       );
       await projects.refetch();
-      move("model");
-    });
-  const saveKey = () =>
-    perform(async () => {
-      await myKeySaved(provider, apiKey.trim());
-      setApiKey("");
-      await models.refetch();
-      await access.refetch();
+      finishProject(project, workspace);
     });
   if (!signedIn) return <SignedOutScreen />;
   if (workspaces.isLoading || profile.isLoading)
@@ -328,21 +299,9 @@ export function Onboarding() {
     );
   const duplicateKey = !!projects.data?.some((item) => item.key === key);
   const existingTeam = workspaces.data?.find((item) => item.kind === "team" && item.name.toLowerCase() === teamName.trim().toLowerCase());
-  const current: Step =
-    needsWorkspaceChoice || observedSavedChoice || (step === "workspace" && !addingProject)
-      ? "workspace"
-      : !project
-        ? step === "start" || !intention
-          ? "start"
-          : "project"
-        : step === "start"
-          ? "project"
-          : step;
-  const discussionStart = project?.repo_url ? "existing" : intention;
   const at = flowSteps.indexOf(current);
-  const back = at > 0 && current !== "ready" ? flowSteps[at - 1] : null;
+  const back = at > 0 ? flowSteps[at - 1] : null;
   const typedName = displayName ?? profile.data?.display_name ?? "";
-  // Where to create the project: shown only when there's a choice to make.
   const choosable = workspaces.data?.filter((item) => item.role === "owner" || item.role === "admin") ?? [];
   const dots = (
     <nav aria-label="Onboarding progress" className="onb2-dots">
@@ -389,8 +348,8 @@ export function Onboarding() {
             if (observedSavedChoice) {
               setWorkspace(summary.id);
               setProject("");
-              move("start", "", summary.id);
-            } else move("start");
+              move("project", "", summary.id);
+            } else move("project");
           }}
           onRefresh={() => {
             void profile.refetch();
@@ -398,9 +357,12 @@ export function Onboarding() {
           }}
         />
       )}
-      {current === "start" && (
-        <StartStep
-          busy={busy}
+      {current === "project" && (
+        <ProjectStep
+          project={project}
+          projectId={projectId}
+          projects={projects}
+          addingProject={addingProject}
           intention={intention}
           onSelectIntent={(id) => {
             setStart(id);
@@ -409,15 +371,14 @@ export function Onboarding() {
             history.replaceState(history.state, "", `/onboarding?${params}`);
           }}
           choosableCount={choosable.length}
-          addingProject={addingProject}
-          workspaceId={workspaceId}
           workspace={workspace}
+          workspaceId={workspaceId}
           workspacesSuccess={workspaces.isSuccess}
           workspaceOptions={workspaces.data ?? []}
           onSelectWorkspace={(value) => {
             setWorkspace(value);
             setProject("");
-            move("start", "", value);
+            move("project", "", value);
           }}
           orgs={orgs}
           creatingTeam={creatingTeam}
@@ -429,7 +390,7 @@ export function Onboarding() {
             setWorkspace(team.id);
             setProject("");
             setCreatingTeam(false);
-            move("start", "", team.id);
+            move("project", "", team.id);
           }}
           onCreateTeamWorkspace={() =>
             void perform(async () => {
@@ -437,7 +398,7 @@ export function Onboarding() {
                 const created = await unwrap(api.POST("/v1/workspaces", { body: { name: teamName.trim(), kind: "team" } }));
                 setWorkspace(created.id);
                 setProject("");
-                move("start", "", created.id);
+                move("project", "", created.id);
                 setCreatingTeam(false);
                 await workspaces.refetch();
               } catch (cause) {
@@ -446,18 +407,6 @@ export function Onboarding() {
               }
             })
           }
-          onContinue={() => move("project")}
-        />
-      )}
-      {current === "project" && (
-        <ProjectStep
-          project={project}
-          projectId={projectId}
-          projects={projects}
-          addingProject={addingProject}
-          intention={intention}
-          workspace={workspace}
-          workspaceId={workspaceId}
           busy={busy}
           name={name}
           setName={setName}
@@ -472,6 +421,7 @@ export function Onboarding() {
           setAccessLevel={setAccessLevel}
           onCreate={() => void create()}
           onSelectExisting={setProject}
+          onFinish={(saved) => finishProject(saved ?? project, workspace)}
           move={move}
         />
       )}
@@ -479,6 +429,7 @@ export function Onboarding() {
         <GithubStep
           project={project}
           workspaceId={workspaceId}
+          intention={intention}
           github={github}
           repos={repos}
           repoId={repoId}
@@ -514,43 +465,7 @@ export function Onboarding() {
             })
           }
           onConnectRepo={() => void connectRepo()}
-          move={move}
-        />
-      )}
-      {current === "model" && (access.isPending || models.isPending || skipConnectedModel) && (
-        <p role="status" className="muted">
-          Checking your saved model access…
-        </p>
-      )}
-      {current === "model" && !access.isPending && !models.isPending && !skipConnectedModel && (
-        <ModelStep
-          busy={busy}
-          models={models}
-          access={access}
-          provider={provider}
-          setProvider={setProvider}
-          apiKey={apiKey}
-          setApiKey={setApiKey}
-          modelReady={modelReady}
-          onSaveKey={() => void saveKey()}
-          onSelectDefaultModel={(model) =>
-            void perform(async () => {
-              await myDefaultModelSaved(model);
-              await models.refetch();
-            })
-          }
-          move={move}
-        />
-      )}
-      {current === "ready" && (
-        <ReadyStep
-          project={project}
-          workspace={workspace}
-          discussionStart={discussionStart}
-          intention={intention}
-          repositoryReady={repositoryReady}
-          modelReady={modelReady}
-          busy={busy}
+          onFinish={() => finishProject(project, workspace)}
           move={move}
         />
       )}
@@ -559,7 +474,7 @@ export function Onboarding() {
           {error}
         </p>
       )}
-      {workspace && current !== "ready" && !needsWorkspaceChoice && (
+      {workspace && !needsWorkspaceChoice && (!back || !!project) && (
         <a className="onb2-later" href={`/w/${workspace.slug}`}>
           {project ? "Finish setup later" : "Back to workspace"}
         </a>

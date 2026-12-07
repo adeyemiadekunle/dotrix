@@ -1,10 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 
-import { api, authPost, unwrap } from "@/lib/api";
+import { api, unwrap } from "@/lib/api";
 import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
+import { PasswordInput } from "@dotrix/ui/components/password-input";
 import { SelectField } from "@dotrix/ui/components/select";
+import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
 import { AGENTS, CODING_AGENT } from "../core/team";
@@ -29,6 +30,7 @@ const KEY_PLACEHOLDERS: Record<string, string> = {
 
 /** Model setup gates agent sessions while keeping project management and Settings available. */
 export function ModelGate({ children }: { children: ReactNode }) {
+  const oneAgent = useOneAgentAcp();
   const { route, params, search } = useRoute();
   const workspace = isLive() ? live.ws?.id : undefined;
   const qc = useQueryClient();
@@ -114,8 +116,8 @@ export function ModelGate({ children }: { children: ReactNode }) {
       <div className="model-gate-card">
         <div className="model-gate-top">
           <div className="model-gate-faces" aria-hidden="true">
-            <Face c={novaColor} size={32} />
-            <Face c={CODING_AGENT.c} size={32} />
+            <Face c={oneAgent ? "#3D8B5C" : novaColor} size={32} />
+            {!oneAgent && <Face c={CODING_AGENT.c} size={32} />}
           </div>
           <span className="badge gray">
             <Ic n="lock" s={11} />
@@ -162,10 +164,9 @@ export function ModelGate({ children }: { children: ReactNode }) {
               <label className="label" htmlFor="model-gate-api-key">
                 API key
               </label>
-              <DesignInput
+              <PasswordInput
                 id="model-gate-api-key"
-                className="input mono"
-                type="password"
+                className="mono"
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={KEY_PLACEHOLDERS[provider] ?? `Paste your ${selectedLabel} API key`}
@@ -206,9 +207,6 @@ export function ModelGate({ children }: { children: ReactNode }) {
               </a>
             ))}
           </div>
-          <button className="btn btn-ghost btn-sm" onClick={() => void authPost("logout").then(() => location.assign("/login"))}>
-            Sign out
-          </button>
         </div>
       </div>
     </section>

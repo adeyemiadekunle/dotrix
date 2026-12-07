@@ -107,17 +107,24 @@ export function RepositoryCreate({
     }
   };
   return (
-    <section aria-label="Create repository">
-      <h2>Start a new repository</h2>
-      <p>
-        Organisations only. For personal accounts,{" "}
-        <a href="https://github.com/new" target="_blank" rel="noreferrer">
-          create the repository on GitHub
-        </a>{" "}
-        with a README, grant the GitHub App access, then refresh.
-      </p>
-      {!!organisations.length && (
+    <section aria-label="Create repository" className="onb2-fields">
+      {organisations.length === 0 ? (
+        <p className="onb2-hint">
+          Need a new repository?{" "}
+          <a className="link" href="https://github.com/new" target="_blank" rel="noreferrer">
+            Create one on GitHub
+          </a>{" "}
+          with a README, grant the GitHub App access, then refresh.
+        </p>
+      ) : (
         <>
+          <p className="onb2-hint">
+            Create in a connected GitHub organisation, or{" "}
+            <a className="link" href="https://github.com/new" target="_blank" rel="noreferrer">
+              create a personal repository on GitHub
+            </a>
+            .
+          </p>
           <fieldset disabled={busy || stage !== "edit"} style={{ border: 0, padding: 0, margin: 0 }}>
             <legend>Create in a GitHub organisation</legend>
             <div className="field">

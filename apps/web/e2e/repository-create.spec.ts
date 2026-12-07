@@ -21,7 +21,6 @@ const repo = {
 async function start(page: Page) {
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "New project", exact: true }).click();
   await page.getByRole("radio", { name: "Start a new codebase", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("Booking");
   await page.getByLabel("Project key", { exact: true }).fill("BOOK");
   await page.getByLabel("Project goal", { exact: true }).fill("Help consultants schedule bookings.");
@@ -99,7 +98,7 @@ test("personal accounts use GitHub creation and refresh instead of an unsupporte
   );
   await page.route("**/github/repos", (route) => route.fulfill({ json: [] }));
   await start(page);
-  await expect(page.getByRole("link", { name: "create the repository on GitHub" })).toHaveAttribute("href", "https://github.com/new");
+  await expect(page.getByRole("link", { name: "Create one on GitHub" })).toHaveAttribute("href", "https://github.com/new");
   await expect(page.getByText(/grant the GitHub App access/)).toBeVisible();
   await expect(page.getByLabel("Repository owner", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Refresh repositories", exact: true })).toBeEnabled();

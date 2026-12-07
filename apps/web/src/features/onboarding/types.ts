@@ -1,14 +1,11 @@
-export type Step = "workspace" | "start" | "project" | "github" | "model" | "ready";
+export type Step = "workspace" | "project" | "github";
 
-export const steps: Step[] = ["start", "project", "github", "model", "ready"];
+export const steps: Step[] = ["project", "github"];
 
 export const stepNames: Record<Step, string> = {
   workspace: "Profile",
-  start: "Starting point",
   project: "Project",
   github: "GitHub",
-  model: "AI provider",
-  ready: "Ready",
 };
 
 export function extractVerifyToken(raw: string): string {

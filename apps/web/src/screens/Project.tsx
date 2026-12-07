@@ -22,7 +22,6 @@ import { Board } from "../views/Board";
 import { ProjectActivity, ProjectOverview } from "../views/ProjectOverview";
 import { Knowledge } from "./Knowledge";
 import { GitHubIssueImport } from "../views/GitHubIssueImport";
-import { ProjectReadiness } from "../views/ProjectReadiness";
 import { ProjectRepositoryDialog } from "../features/repositories";
 import { githubRepositoryName } from "../features/repositories/repositoryLink";
 
@@ -73,7 +72,6 @@ function TaskViewBody({ type, k, p }: { type: string; k: string; p: P }) {
   const noTasks = !loading && !base.length;
   const emptyAll = (
     <div className="project-empty-shell">
-      <ProjectReadiness workspaceId={isLive() ? live.ws?.id : undefined} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} compact />
       <div className="panel">
         <Empty icon="list-checks" title="No tasks" text={canAddTasks ? "" : "Tasks will appear here when an Owner or Admin creates them."} />
       </div>

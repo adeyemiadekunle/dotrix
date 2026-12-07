@@ -3,7 +3,13 @@ import type { Schemas } from "@/lib/api";
 import { projectChatHref } from "./nav";
 
 export const PROJECT_STARTS = [
-  { id: "idea", label: "Explore an idea", icon: "sparkles", description: "Clarify an idea with Agent. No repository needed.", source: "docs_only" },
+  {
+    id: "idea",
+    label: "Explore an idea",
+    icon: "sparkles",
+    description: "Turn a rough idea into a plan and tasks. No repository needed.",
+    source: "docs_only",
+  },
   { id: "new", label: "Start a new codebase", icon: "code", description: "Define the goal, then prepare a repository and a first task.", source: "new_repo" },
   {
     id: "existing",

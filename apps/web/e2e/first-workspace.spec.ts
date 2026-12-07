@@ -12,10 +12,10 @@ test("switching back to Personal on the profile step keeps Personal without skip
   await expect(page.getByLabel("Team name", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Just me", exact: true }).click();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "How do you want to start?", exact: true })).toBeVisible();
-  await expect(progress.locator('[aria-current="step"]')).toHaveText(/Starting point/);
+  await expect(page.getByRole("heading", { name: "Create your first project", exact: true })).toBeVisible();
+  await expect(progress.locator('[aria-current="step"]')).toHaveText(/Project/);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "How do you want to start?", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your first project", exact: true })).toBeVisible();
   const state = await page.evaluate(async () => ({ user: await (await fetch("/v1/me")).json(), workspaces: await (await fetch("/v1/workspaces")).json() }));
   expect(state.workspaces).toHaveLength(1);
   expect(state.workspaces[0].kind).toBe("personal");
@@ -35,7 +35,7 @@ test("an organisation save recovers a lost response and the stepper preserves it
     await route.abort("failed");
   });
   await page.getByLabel("Team name", { exact: true }).press("Enter");
-  await expect(page.getByRole("heading", { name: "How do you want to start?", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your first project", exact: true })).toBeVisible();
   const selected = new URL(page.url()).searchParams.get("workspace");
   expect(selected).toBeTruthy();
   const state = await page.evaluate(async () => ({ user: await (await fetch("/v1/me")).json(), workspaces: await (await fetch("/v1/workspaces")).json() }));
@@ -83,7 +83,7 @@ test("a saved organisation choice still allows personal setup after role restric
   await page.goto("/onboarding");
   await expect(page.getByRole("heading", { name: "Open your team workspace", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Set up a project in your own workspace", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "How do you want to start?", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create a project", exact: true })).toBeVisible();
   await expect(page.getByLabel("Workspace", { exact: true })).not.toHaveAttribute("data-value", organisation.id);
 });
 

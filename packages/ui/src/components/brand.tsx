@@ -68,31 +68,20 @@ export function DotrixLogo({ h = 22, color = MARK_GREEN }: { h?: number; color?:
   );
 }
 
-const EYES: Record<AgentMood, string> = {
-  idle: "M10.6 15.4q1.4-1.6 2.8 0M18.6 15.4q1.4-1.6 2.8 0",
-  working: "M10.4 15.2h3.2M18.4 15.2h3.2",
-  thinking: "M10.8 13.8a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0M18.8 13.8a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0-2.4 0",
-  needs: "M10.6 15a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0M18.6 15a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0",
-  blocked: "M10.4 14.4l3 1.2M21.6 14.4l-3 1.2",
-  offline: "M10.6 15.6h2.8M18.6 15.6h2.8",
-};
+const CORNER_DOTS: readonly [number, number][] = [
+  [10.2, 10.2],
+  [21.8, 10.2],
+  [10.2, 21.8],
+  [21.8, 21.8],
+];
 
-const MOUTH: Record<AgentMood, string> = {
-  idle: "M13.6 19.6q2.4 1.8 4.8 0",
-  working: "M14.4 19.8h3.2",
-  thinking: "M14.6 20.2q1.4-.8 2.8 0",
-  needs: "M13.6 19.2h4.8q-.5 2.8-2.4 2.8t-2.4-2.8z",
-  blocked: "M13.6 21q2.4-1.8 4.8 0",
-  offline: "M14.4 20h3.2",
-};
-
-/** Pure SVG agent face shared across Dotrix surfaces. */
-export function AgentFace({ c, size = 20, mood = "idle", label }: { c: string; size?: number; mood?: AgentMood; label?: string }) {
+/** Geometric Dotrix agent mark shared across surfaces (replaces legacy cartoon faces). */
+export function AgentIcon({ c = MARK_GREEN, size = 20, mood = "idle", label }: { c?: string; size?: number; mood?: AgentMood; label?: string }) {
   const off = mood === "offline";
   const base = off ? "#8A867E" : c;
   const disc = "var(--surface-3)";
-  const ring = `color-mix(in srgb, ${base} 55%, var(--surface))`;
-  const ink = `color-mix(in srgb, ${base} 65%, var(--text))`;
+  const ring = `color-mix(in srgb, ${base} 48%, var(--border))`;
+  const ink = `color-mix(in srgb, ${base} 72%, var(--text))`;
   return (
     <svg
       className={`face face-${mood}`}
@@ -104,17 +93,14 @@ export function AgentFace({ c, size = 20, mood = "idle", label }: { c: string; s
       aria-hidden={label ? undefined : true}
     >
       <circle cx="16" cy="16" r="15" fill={disc} />
-      <circle cx="16" cy="16" r="14.5" fill="none" stroke={ring} strokeWidth="1" />
-      <path
-        className="face-eyes"
-        d={EYES[mood]}
-        fill={mood === "needs" || mood === "thinking" ? ink : "none"}
-        stroke={ink}
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        opacity=".85"
-      />
-      <path className="face-mouth" d={MOUTH[mood]} fill={mood === "needs" ? ink : "none"} stroke={ink} strokeWidth="1.4" strokeLinecap="round" opacity=".8" />
+      <circle cx="16" cy="16" r="14.5" fill="none" stroke={ring} strokeWidth="1" strokeDasharray={mood === "thinking" ? "3 2.5" : undefined} />
+      {CORNER_DOTS.map(([cx, cy]) => (
+        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.15" fill={ink} fillOpacity={off ? 0.25 : 0.45} />
+      ))}
+      <path d="M16 7.8L18.15 13.85L24.2 16L18.15 18.15L16 24.2L13.85 18.15L7.8 16L13.85 13.85Z" fill={ink} fillOpacity={off ? 0.45 : 0.92} />
     </svg>
   );
 }
+
+/** Backwards-compatible alias for AgentIcon. */
+export const AgentFace = AgentIcon;
