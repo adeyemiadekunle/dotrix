@@ -62,7 +62,7 @@ function ProjectCard({ p }: { p: Project }) {
         </div>
         <PStatus s={p.status} />
       </div>
-      <div className="desc">{p.desc?.trim() || <span className="faint">No description added yet.</span>}</div>
+      {p.desc?.trim() ? <div className="desc">{p.desc.trim()}</div> : null}
       {locked ? (
         <div className="row faint" style={{ fontSize: 12 }}>
           <Ic n="lock" s={12} />
@@ -81,10 +81,12 @@ function ProjectCard({ p }: { p: Project }) {
           <Ic n="circle-check" s={12} />
           {locked ? "—" : `${ts.length - open}/${ts.length}`}
         </span>
-        <span className="row" style={{ gap: 4 }}>
-          <Ic n="calendar" s={12} />
-          {fmtDate(p.due)}
-        </span>
+        {p.due && (
+          <span className="row" style={{ gap: 4 }}>
+            <Ic n="calendar" s={12} />
+            {fmtDate(p.due)}
+          </span>
+        )}
         <span className="row hide-m" style={{ gap: 4 }}>
           <Ic n="clock" s={12} />
           {ago(minsAgo(p.last))}
@@ -168,9 +170,11 @@ export function Projects() {
                   <b style={{ fontWeight: 500 }}>{p.name}</b>
                   {p.private && <Ic n="lock" s={12} />}
                 </div>
-                <div className="trunc faint" style={{ fontSize: 12 }}>
-                  {p.desc?.trim() || "No description added yet."}
-                </div>
+                {p.desc?.trim() && (
+                  <div className="trunc faint" style={{ fontSize: 12 }}>
+                    {p.desc.trim()}
+                  </div>
+                )}
               </div>
               <span className="hide-m">
                 <PStatus s={p.status} />
@@ -242,10 +246,10 @@ export function Projects() {
                   </td>
                   <td className="num">{count(p.id)}</td>
                   <td style={{ textAlign: "left" }} className="num muted">
-                    {fmtDate(p.start)}
+                    {fmtDate(p.start) || "—"}
                   </td>
                   <td style={{ textAlign: "left" }} className="num muted">
-                    {fmtDate(p.due)}
+                    {fmtDate(p.due) || "—"}
                   </td>
                   <td style={{ textAlign: "left" }} className="muted">
                     {ago(minsAgo(p.last))}

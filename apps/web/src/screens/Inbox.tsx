@@ -6,6 +6,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { continueLimited, decideCoding } from "../core/agents";
 import { ChangeCard, CiSensitiveNote, LimitNotice } from "../shared/conversation";
 import { openTask } from "../core/actions";
+import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
 import { ago, dayBucket } from "../core/utils";
@@ -26,29 +27,46 @@ const css = (o: Record<string, string | number>) => o as CSSProperties;
 
 const projOf = (n: Notif) => (n.project ? proj(n.project) : n.task ? proj(task(n.task)?.project) : null);
 
+const DOTRIX_PATH_RE =
+  /(^|[\s("'`])\/dotrix\/((?:agent-rules|architecture|decisions|docs|guides|notes|research|roadmap|specs)\/[^\s)"'`]+|[A-Za-z0-9._-]+\.md\b)/g;
+
+export function cleanNotifText(text: string): string {
+  return text.replace(DOTRIX_PATH_RE, "$1$2").replace(/ {2,}/g, " ").trim();
+}
+
+export function notifActorName(n: Notif, oneAgent: boolean): string | undefined {
+  if (oneAgent) {
+    const isMember = n.by ? D().members.some((m) => m.id === n.by) : false;
+    if (!isMember && (n.by || n.codingRun || staysUnread(n.type))) return "Agent";
+  }
+  return who(n.by)?.name ?? (n.codingRun ? (oneAgent ? "Agent" : "Kai") : "Agent");
+}
+
 function NotifText({ n }: { n: Notif }) {
+  const oneAgent = useOneAgentAcp();
   const t = n.task ? task(n.task) : null;
   const th = !t && n.thread ? D().threads.find((x) => x.id === n.thread) : null;
   const p = projOf(n);
   if (isLive() && staysUnread(n.type)) {
     return (
       <>
-        <b style={{ fontWeight: 600 }}>{who(n.by)?.name ?? (n.codingRun ? "Kai" : "Agent")}</b>{" "}
+        <b style={{ fontWeight: 600 }}>{notifActorName(n, oneAgent)}</b>{" "}
         <span className="muted">{n.read ? "approval resolved" : n.type === "checkpoint" ? "needs a plan decision" : "needs your approval"}</span>
       </>
     );
   }
-  if (!n.by && p && !t) return <b style={{ fontWeight: 600 }}>{n.text}</b>;
+  if (!n.by && p && !t) return <b style={{ fontWeight: 600 }}>{cleanNotifText(n.text)}</b>;
   if (!n.by && t)
     return (
       <>
-        <b style={{ fontWeight: 600 }}>{t.title}</b> <span className="muted">{n.text}</span>
+        <b style={{ fontWeight: 600 }}>{t.title}</b> <span className="muted">{cleanNotifText(n.text)}</span>
       </>
     );
   const subject = t?.title ?? th?.title;
   return (
     <>
-      <b style={{ fontWeight: 600 }}>{who(n.by)?.name}</b> <span className="muted">{n.text}</span> {subject && <b style={{ fontWeight: 500 }}>{subject}</b>}
+      <b style={{ fontWeight: 600 }}>{notifActorName(n, oneAgent)}</b> <span className="muted">{cleanNotifText(n.text)}</span>{" "}
+      {subject && <b style={{ fontWeight: 500 }}>{subject}</b>}
     </>
   );
 }
@@ -94,6 +112,8 @@ function markRead(n: Notif) {
 
 function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) => void }) {
   const p = projOf(n);
+  const snippetText = n.snippet || (isLive() && staysUnread(n.type) ? n.text : "");
+  const displaySnippet = n.type === "comment" || n.type === "mention" ? snippetText : cleanNotifText(snippetText);
   return (
     <div
       className="row"
@@ -124,7 +144,7 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <NotifText n={n} />
         </div>
         <div className="trunc muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-          <CommentText text={n.snippet || (isLive() && staysUnread(n.type) ? n.text : "")} />
+          <CommentText text={displaySnippet} />
         </div>
         <div className="row" style={{ gap: 6, marginTop: 5, fontSize: 11.5, color: "var(--text-3)" }}>
           <Ic n={TYPE_IC[n.type] ?? "bell"} s={11} />
@@ -206,7 +226,7 @@ function TaskPreview({ n, onBack }: { n: Notif; onBack: () => void }) {
   return (
     <>
       <div className="row" style={{ height: 46, padding: "0 16px", borderBottom: "1px solid var(--border)", gap: 8, flexShrink: 0 }}>
-        <ActionButton className="ibtn ibtn-sm" onClick={onBack} aria-label="Back">
+        <ActionButton className="ibtn ibtn-sm inbox-back" onClick={onBack} aria-label="Back">
           <Ic n="arrow-left" s={15} />
         </ActionButton>
         <span className="pdot" style={css({ "--c": pColor(p!) })} />
@@ -266,7 +286,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   return (
     <>
       <div className="row" style={{ height: 46, padding: "0 16px", borderBottom: "1px solid var(--border)", gap: 8, flexShrink: 0 }}>
-        <ActionButton className="ibtn ibtn-sm" onClick={onBack} aria-label="Back">
+        <ActionButton className="ibtn ibtn-sm inbox-back" onClick={onBack} aria-label="Back">
           <Ic n="arrow-left" s={15} />
         </ActionButton>
         {p && (
@@ -325,7 +345,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
         <div className="faint" style={{ fontSize: 12, marginBottom: 16 }}>
           {ago(n.at)}
           {th && ` · in “${th.title}”`}
-          {isLive() && staysUnread(n.type) && (n.snippet || n.text) && <p className="trunc">{n.snippet || n.text}</p>}
+          {isLive() && staysUnread(n.type) && (n.snippet || n.text) && <p className="trunc">{cleanNotifText(n.snippet || n.text)}</p>}
         </div>
         {n.type === "limit" && (
           <LimitNotice
@@ -429,6 +449,7 @@ function openCodingFromInbox(sessionId: string, projectKey?: string, threadId?: 
 
 /** A turn of Kai's a notification is about, as it is now: approve it to start, or accept its changes. */
 function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string; projectId: string; runId: string }) {
+  const oneAgent = useOneAgentAcp();
   const scope = { workspaceId, projectId };
   const run = useCodingRun(scope, runId);
   const decide = useDecideCoding(scope, run.data?.issue_key ?? "");
@@ -474,7 +495,7 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
             </ActionButton>
             <ActionButton className="btn btn-sm btn-primary" disabled={decide.isPending} onClick={() => decision(true)}>
               <Ic n="check" s={13} />
-              {r.status === "changes_ready" ? "Accept and push" : "Approve and start Kai"}
+              {r.status === "changes_ready" ? "Accept and push" : oneAgent ? "Approve and start Agent" : "Approve and start Kai"}
             </ActionButton>
           </>
         )}
@@ -543,7 +564,7 @@ export function Inbox() {
   return (
     <div className="page flush">
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,440px) minmax(0,1fr)", flex: 1, minHeight: 0 }} className="inbox-grid">
-        <style>{`@media(max-width:900px){.inbox-grid{grid-template-columns:minmax(0,1fr)!important}.inbox-prev{display:${sel ? "flex" : "none"}!important;position:fixed;inset:0;z-index:48;background:var(--surface)}}`}</style>
+        <style>{`@media(min-width:901px){.inbox-back{display:none!important}}@media(max-width:900px){.inbox-grid{grid-template-columns:minmax(0,1fr)!important}.inbox-prev{display:${sel ? "flex" : "none"}!important;position:fixed;inset:0;z-index:48;background:var(--surface)}}`}</style>
         <div style={{ borderRight: "1px solid var(--border)", display: "flex", flexDirection: "column", minHeight: 0 }}>
           <div style={{ padding: "18px var(--gutter) 0" }} className="row">
             <h1 className="row" style={{ fontSize: "var(--fs-xl)", margin: 0, fontWeight: 600, letterSpacing: "-.015em", gap: 10 }}>
@@ -610,7 +631,12 @@ export function Inbox() {
                 </div>
               ))
             ) : (
-              <Empty icon="inbox" title="You're all caught up." text="Mentions, assignments, and agent approvals appear here." cls="sm">
+              <Empty
+                icon="inbox"
+                title={S.ui.inboxUnread ? "No unread notifications" : tab === "needs" ? "No pending decisions" : "All caught up"}
+                text=""
+                cls="sm"
+              >
                 {S.ui.inboxUnread && (
                   <ActionButton className="btn btn-secondary btn-sm" onClick={() => ((S.ui.inboxUnread = false), render())}>
                     Show all

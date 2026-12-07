@@ -75,25 +75,7 @@ function TaskViewBody({ type, k, p }: { type: string; k: string; p: P }) {
     <div className="project-empty-shell">
       <ProjectReadiness workspaceId={isLive() ? live.ws?.id : undefined} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} compact />
       <div className="panel">
-        <Empty
-          icon="list-checks"
-          title="No tasks here"
-          text={canAddTasks ? "Add a task to get things moving." : "Tasks will appear here when an Owner or Admin creates them."}
-        >
-          {canAddTasks && (
-            <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-              <ActionButton className="btn btn-primary btn-sm" onClick={() => newTask({ project: p.id })}>
-                <Ic n="plus" s={14} />
-                Add task
-              </ActionButton>
-              {canImport && (
-                <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("project", { id: p.key, tab: "import" })}>
-                  Import from GitHub
-                </ActionButton>
-              )}
-            </div>
-          )}
-        </Empty>
+        <Empty icon="list-checks" title="No tasks" text={canAddTasks ? "" : "Tasks will appear here when an Owner or Admin creates them."} />
       </div>
     </div>
   );
