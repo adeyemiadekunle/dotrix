@@ -620,7 +620,11 @@ function Files({
               <span className="sp" />
               <span className="mono">{run.base_sha.slice(0, 7)}</span>
             </label>
-            <FileTree nodes={root.children} onOpen={setOpen} expanded={changedOnly} activePath={open} />
+            {root.children.length > 0 ? (
+              <FileTree nodes={root.children} onOpen={setOpen} expanded={changedOnly} activePath={open} />
+            ) : (
+              <p className="faint kp-note">{changedOnly ? "No changed files." : "No files found."}</p>
+            )}
             {tree.data?.truncated && <p className="faint kp-note">Only the first 20,000 files are listed.</p>}
           </>
         )}

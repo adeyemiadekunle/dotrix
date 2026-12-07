@@ -255,10 +255,10 @@ test("the session bar opens tabbed panes beside it, and Juno's findings show on 
 test("a pane expands to the whole column and back", async ({ page, context, baseURL }) => {
   await mockWorkspace(page, context, baseURL!);
   await openPane(page, "Files");
-  await page.getByRole("button", { name: "Expand the panes over Code" }).click();
+  await page.getByRole("button", { name: "Expand panes" }).click();
   await expect(page.getByRole("complementary", { name: "Session panes" })).toHaveClass(/\bwide\b/);
   await expect(paneTab(page, "Changes")).toBeVisible();
-  await page.getByRole("button", { name: "Restore the panes" }).click();
+  await page.getByRole("button", { name: "Restore panes" }).click();
   await expect(page.getByRole("complementary", { name: "Session panes" })).not.toHaveClass(/\bwide\b/);
   await expect(pane(page, "Files")).toBeVisible();
   await expect(page).toHaveURL(/panel=changes%2Cfiles|panel=changes,files/);

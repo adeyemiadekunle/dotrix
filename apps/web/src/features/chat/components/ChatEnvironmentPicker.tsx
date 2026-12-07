@@ -3,6 +3,7 @@ import { useCodingAvailability } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
 
+import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 
 const labels = { auto: "Auto", local: "This computer", cloud: "Cloud" } as const;
@@ -19,6 +20,8 @@ export function ChatEnvironmentPicker({
   onChange: (value: ChatCodingLocation) => void;
   disabled?: boolean;
 }) {
+  const oneAgent = useOneAgentAcp();
+  const envLabel = oneAgent ? "Agent environment" : "Kai environment";
   const { data } = useCodingAvailability(scope);
   const choice = (location: ChatCodingLocation, detail?: string | null, reason?: string | null) => (
     <SelectItem value={location} label={labels[location]} title={reason ?? undefined}>
@@ -32,14 +35,14 @@ export function ChatEnvironmentPicker({
       <SelectTrigger
         size="sm"
         variant="ghost"
-        aria-label={`Kai environment: ${labels[value]}`}
-        title={`Kai environment: ${labels[value]}`}
+        aria-label={`${envLabel}: ${labels[value]}`}
+        title={`${envLabel}: ${labels[value]}`}
         className="cmp-approval-trigger cmp-environment-trigger"
       >
         <Ic n={icons[value]} s={12} />
         <SelectValue />
       </SelectTrigger>
-      <SelectContent aria-label="Kai environment">
+      <SelectContent aria-label={envLabel}>
         {choice("auto")}
         {choice("local", data ? (data.local_available ? data.local_runner : "Unavailable") : null, data?.local_reason)}
         {choice("cloud", data ? (data.available ? data.cloud_environment_name : "Unavailable") : null, data?.reason)}
