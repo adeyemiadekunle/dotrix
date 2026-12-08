@@ -197,6 +197,7 @@ function Conversations({ search }: { search: URLSearchParams }) {
   if (!activeProject) {
     return (
       <div className="page">
+        <h1 className="sr-only">Chat</h1>
         <Empty icon="messages-square" title="Start a project to chat" text="Create a project to plan, discuss, and build with Agent.">
           {allowed("projects:manage") && (
             <ActionButton className="btn btn-primary btn-sm" onClick={newProject}>
@@ -238,6 +239,7 @@ function Conversations({ search }: { search: URLSearchParams }) {
 
   return (
     <div className="page flush">
+      <h1 className="sr-only">Chat</h1>
       {workspaceId && repoDialog?.projectId === activeProject.id && (
         <ProjectRepositoryDialog
           key={activeProject.id}
