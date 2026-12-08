@@ -453,3 +453,31 @@ async def test_fx_acp_live_steering_mid_turn(tmp_path: Path) -> None:
         assert out.turn.usage == {"inputTokens": 8, "outputTokens": 4}
     finally:
         await rt.close()
+
+
+def test_inject_anthropic_cache_control_adds_breakpoints_within_limit() -> None:
+    from dotrix_engine.runtimes.fx_acp import inject_anthropic_cache_control
+
+    payload = {
+        "model": "claude-haiku-5-5",
+        "system": "You are Nova.",
+        "tools": [
+            {"name": "list_issues", "input_schema": {"type": "object"}},
+            {"name": "read_file", "input_schema": {"type": "object"}},
+        ],
+        "messages": [
+            {"role": "user", "content": "First question"},
+            {"role": "assistant", "content": [{"type": "text", "text": "First answer"}]},
+            {"role": "user", "content": "Follow-up"},
+        ],
+    }
+    cached = inject_anthropic_cache_control(payload)
+    # Original dict is not mutated.
+    assert payload["system"] == "You are Nova."
+    assert cached["system"] == [{"type": "text", "text": "You are Nova.", "cache_control": {"type": "ephemeral"}}]
+    assert "cache_control" not in cached["tools"][0]
+    assert cached["tools"][1]["cache_control"] == {"type": "ephemeral"}
+    assert cached["messages"][1]["content"][0]["cache_control"] == {"type": "ephemeral"}
+    # Calling again is idempotent and respects Anthropic's 4-breakpoint cap.
+    again = inject_anthropic_cache_control(cached)
+    assert again == cached
