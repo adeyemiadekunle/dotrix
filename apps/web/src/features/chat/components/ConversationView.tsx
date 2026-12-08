@@ -385,11 +385,10 @@ function RunSteps({
 function PlanCard({ plan, latest, busy, onBuild }: { plan: Plan; latest: boolean; busy: boolean; onBuild: () => void }) {
   const oneAgent = useOneAgentAcp();
   return (
-    <div className="change" role="group" aria-label={`Plan version ${plan.version}`} style={{ margin: "4px 0 12px" }}>
-      <div className="change-h">
-        <Ic n="list-checks" s={14} />
-        <b style={{ fontWeight: 500 }}>{plan.title}</b>
-        <span className="badge">Plan v{plan.version}</span>
+    <div className="agent-plan-inline" role="group" aria-label={`Plan version ${plan.version}`}>
+      <div className="agent-plan-head">
+        <span className="agent-plan-title">{plan.title}</span>
+        <span className="agent-plan-ver mono">v{plan.version}</span>
       </div>
       <div className="agent-plan-body">
         <p style={{ margin: 0 }}>{plan.summary}</p>
@@ -427,7 +426,7 @@ function PlanCard({ plan, latest, busy, onBuild }: { plan: Plan; latest: boolean
         <TraceList title="Open questions" items={plan.open_questions} icon="question" />
       </div>
       {latest && (
-        <div className="change-f">
+        <div className="agent-plan-foot">
           <span className="faint" style={{ fontSize: 12 }}>
             {oneAgent
               ? "Building asks for your approval before anything changes."

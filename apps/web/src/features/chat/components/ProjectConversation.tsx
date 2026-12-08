@@ -17,6 +17,7 @@ import {
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { isSwarmActive, isSwarmTrigger, useThreadSwarm } from "@/lib/swarm";
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { AgentIcon } from "@dotrix/ui/components/brand";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -412,6 +413,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
       <div className="conv new-conversation project-code-chat">
         <div className="ns">
           <div className="ns-mid">
+            <AgentIcon size={42} mood="idle" />
             <h2 className="ns-title">{oneAgent ? p.name : `Brief Nova on ${p.name}`}</h2>
           </div>
           <div className="ns-bottom">

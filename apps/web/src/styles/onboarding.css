@@ -275,8 +275,8 @@ textarea.onb2-input {
   width: 28px;
   background: var(--text);
 }
-/* The preview: full height beside the step. Its rows ease in one after another when the step
-   changes, the group floats slowly, and a soft glow in the accent drifts behind it. */
+/* The preview: full height beside the step. A framed workspace showcase over a subtle dot grid
+   and drifting accent aura, with staggered row entrance and gentle float. */
 .onb2-art {
   position: sticky;
   top: 0;
@@ -284,108 +284,283 @@ textarea.onb2-input {
   max-height: 100%;
   overflow: hidden;
   border-left: 1px solid var(--border);
-  background: var(--bg-side);
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text) 7%, transparent) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--bg-side);
   display: grid;
   place-items: center;
+  padding: 32px;
 }
 .onb2-art::before {
   content: "";
   position: absolute;
-  width: 70%;
+  width: 72%;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--acc) 16%, transparent), transparent 65%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--acc) 18%, transparent), transparent 64%);
   animation: onb2-glow 16s ease-in-out infinite alternate;
 }
 [data-theme="light"] .onb2-art::before {
-  background: radial-gradient(circle, color-mix(in srgb, var(--acc) 6%, transparent), transparent 65%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--acc) 10%, transparent), transparent 64%);
 }
 .onb2-art::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 50%, transparent 35%, var(--bg-side) 80%);
+  background: radial-gradient(ellipse at 50% 50%, transparent 40%, var(--bg-side) 88%);
   pointer-events: none;
 }
-.onb2-pv {
+.onb2-pv-window {
   position: relative;
   z-index: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  min-width: 0;
-  max-width: calc(100% - 48px);
-  padding: 0 24px;
-  color: var(--text-3);
-  font-size: clamp(20px, 2vw, 28px);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  width: min(440px, 100%);
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    0 24px 60px -20px color-mix(in srgb, #000 45%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--text) 4%, transparent) inset;
+  overflow: hidden;
   animation: onb2-float 9s ease-in-out infinite;
 }
-.onb2-pv-row {
+[data-theme="light"] .onb2-pv-window {
+  box-shadow:
+    0 22px 50px -22px color-mix(in srgb, #000 16%, transparent),
+    0 1px 0 color-mix(in srgb, #fff 80%, transparent) inset;
+}
+.onb2-pv-bar {
   display: flex;
   align-items: center;
-  gap: 16px;
-  min-width: 0;
-  white-space: nowrap;
-  opacity: 0;
-  animation: onb2-row 0.7s var(--ease) forwards;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--divider);
+  background: color-mix(in srgb, var(--surface-2) 65%, transparent);
 }
-.onb2-pv-row > span {
+.onb2-pv-lights {
+  display: inline-flex;
+  gap: 6px;
+}
+.onb2-pv-lights i {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.onb2-pv-pill {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.onb2-pv-body {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  min-height: 248px;
+}
+.onb2-pv-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 10px;
+  border-right: 1px solid var(--divider);
+  background: color-mix(in srgb, var(--sunken) 55%, transparent);
+}
+.onb2-pv-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.onb2-pv-nav-item.is-active {
+  color: var(--text);
+  background: var(--surface-2);
+  box-shadow: 0 0 0 1px var(--border) inset;
+}
+.onb2-pv-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 18px 16px 14px;
+  min-width: 0;
+}
+.onb2-pv-hero {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 28px;
+}
+.onb2-pv-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.onb2-pv-hero-text strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.onb2-pv-hero-text span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.onb2-pv-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+}
+.onb2-pv-plus {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 13px;
+  color: var(--text-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  flex: none;
+}
+.onb2-pv-placeholder {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.onb2-pv-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  flex: none;
+}
+.onb2-pv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+}
+.onb2-pv-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+}
+.onb2-pv-card.is-active {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--acc) 40%, var(--border));
+  background: color-mix(in srgb, var(--acc) 8%, var(--surface-2));
+}
+.onb2-pv-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.onb2-pv-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-4);
+}
+.onb2-pv-dot.active {
+  background: var(--acc);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acc) 20%, transparent);
+}
+.onb2-pv-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--green);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--green) 35%, var(--border));
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  flex: none;
+}
+.onb2-pv-add {
+  font-style: normal;
+  color: var(--green);
+}
+.onb2-pv-del {
+  font-style: normal;
+  color: var(--red);
+}
+.onb2-pv-row {
+  opacity: 0;
+  animation: onb2-row 0.55s var(--ease) forwards;
 }
 .onb2-pv-row:nth-child(2) {
-  animation-delay: 0.08s;
+  animation-delay: 0.06s;
 }
 .onb2-pv-row:nth-child(3) {
-  animation-delay: 0.16s;
+  animation-delay: 0.12s;
 }
 .onb2-pv-row:nth-child(4) {
-  animation-delay: 0.24s;
+  animation-delay: 0.18s;
 }
 .onb2-pv-row:nth-child(5) {
-  animation-delay: 0.32s;
-}
-.onb2-pv-row:nth-child(6) {
-  animation-delay: 0.4s;
-}
-.onb2-pv-row:nth-child(7) {
-  animation-delay: 0.48s;
+  animation-delay: 0.24s;
 }
 @keyframes onb2-row {
   from {
     opacity: 0;
-    transform: translateY(14px);
-    filter: blur(6px);
+    transform: translateY(8px);
   }
   to {
-    opacity: 0.6;
+    opacity: 1;
     transform: none;
-    filter: blur(0);
   }
 }
 @keyframes onb2-float {
   50% {
-    transform: translateY(-10px);
+    transform: translateY(-7px);
   }
 }
 @keyframes onb2-glow {
   from {
-    transform: translate(-18%, -12%) scale(0.9);
+    transform: translate(-18%, -12%) scale(0.92);
   }
   to {
-    transform: translate(16%, 14%) scale(1.1);
+    transform: translate(16%, 14%) scale(1.08);
   }
 }
 .onb2-pv-key {
-  font-size: 20px;
-  color: var(--text-4);
-}
-.onb2-pv-role {
-  font-size: 18px;
-  font-weight: 500;
-  color: var(--text-4);
+  font-size: 11.5px;
+  color: var(--text-3);
+  flex: none;
 }
 .onb2 .err {
   margin: 0;
@@ -406,20 +581,20 @@ textarea.onb2-input {
   .onb2-choice {
     transition: none;
   }
-  .onb2-pv,
+  .onb2-pv-window,
   .onb2-art::before {
     animation: none;
   }
   .onb2-pv-row {
     animation: none;
-    opacity: 0.6;
+    opacity: 1;
   }
 }
-[data-motion="reduce"] .onb2-pv,
+[data-motion="reduce"] .onb2-pv-window,
 [data-motion="reduce"] .onb2-art::before {
   animation: none;
 }
 [data-motion="reduce"] .onb2-pv-row {
   animation: none;
-  opacity: 0.6;
+  opacity: 1;
 }

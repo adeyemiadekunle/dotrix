@@ -455,3 +455,141 @@
   align-items: center;
   margin-block: 4px;
 }
+
+/* Settings -> Your models: compact provider grid with clear connection hierarchy */
+.my-models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--divider);
+}
+.my-models-head > h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.my-models-head > .badge.is-active {
+  color: var(--green);
+  border-color: color-mix(in srgb, var(--green) 35%, var(--border));
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+.my-models-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+.my-models-more {
+  margin-top: 18px;
+}
+.my-models-subhead {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.model-key-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition:
+    border-color 0.15s var(--ease),
+    background-color 0.15s var(--ease);
+}
+.model-key-card:hover {
+  border-color: var(--border-strong);
+}
+.model-key-card.is-connected {
+  border-color: color-mix(in srgb, var(--green) 30%, var(--border));
+  background: color-mix(in srgb, var(--green) 4%, var(--surface));
+}
+.model-key-card.is-warn {
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+}
+.model-key-card.is-editing {
+  grid-column: 1 / -1;
+  border-color: var(--border-strong);
+}
+.model-key-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.model-key-meta {
+  min-width: 0;
+  flex: 1;
+}
+.model-key-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.model-key-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-key-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--text-4);
+}
+.model-key-dot.connected {
+  background: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 16%, transparent);
+}
+.model-key-dot.warn {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 18%, transparent);
+}
+.model-key-state {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-key-acts {
+  gap: 6px;
+  flex: none;
+}
+.model-key-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
+}
+.model-key-input {
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .my-models-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .model-key-edit {
+    flex-wrap: wrap;
+  }
+  .model-key-input {
+    flex: 1 1 100%;
+  }
+}

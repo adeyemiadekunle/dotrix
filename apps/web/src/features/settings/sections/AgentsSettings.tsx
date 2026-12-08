@@ -1,5 +1,6 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Input as DesignInput } from "@dotrix/ui/components/input";
+import { PasswordInput } from "@dotrix/ui/components/password-input";
 import { SelectField } from "@dotrix/ui/components/select";
 import { SelectionInput } from "@dotrix/ui/components/selection-input";
 import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
@@ -630,36 +631,44 @@ function KeyRow({ k, canEdit, onSave, onRemove }: { k: KeyLook; canEdit: boolean
       .then(() => (setEditing(false), setValue("")))
       .finally(() => setBusy(false));
   };
+  const statusClass = k.limit_reached_at ? "warn" : k.connected ? "connected" : "idle";
   return (
-    <div className="srow-wrap">
-      <SRow t={k.label} d={state}>
+    <div className={`srow-wrap model-key-card${k.connected ? " is-connected" : ""}${k.limit_reached_at ? " is-warn" : ""}${editing ? " is-editing" : ""}`}>
+      <div className="model-key-top">
+        <div className="model-key-meta">
+          <div className="model-key-title">
+            <span className={`model-key-dot ${statusClass}`} aria-hidden="true" />
+            <span className="model-key-name">{k.label}</span>
+          </div>
+          <div className="model-key-state">{state}</div>
+        </div>
         {canEdit && !editing && (
-          <span className="row" style={{ gap: 6 }}>
+          <span className="row model-key-acts">
             {k.connected && (
               <ActionButton className="btn btn-sm btn-ghost" onClick={onRemove}>
                 Remove
               </ActionButton>
             )}
-            <ActionButton className="btn btn-sm btn-secondary" onClick={() => setEditing(true)}>
+            <ActionButton className="btn btn-sm btn-outline" onClick={() => setEditing(true)}>
               {k.connected ? "Replace" : "Connect"}
             </ActionButton>
           </span>
         )}
-      </SRow>
+      </div>
       {editing && (
-        <div className="row" style={{ gap: 6, marginTop: 6 }}>
-          <DesignInput
-            className="input"
-            type="password"
-            autoComplete="off"
-            placeholder={`${k.label} API key`}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && save()}
-            aria-label={`${k.label} API key`}
-            autoFocus
-            style={{ flex: 1 }}
-          />
+        <div className="model-key-edit">
+          <div className="model-key-input">
+            <PasswordInput
+              className="input"
+              autoComplete="off"
+              placeholder={`${k.label} API key`}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && save()}
+              aria-label={`${k.label} API key`}
+              autoFocus
+            />
+          </div>
           <ActionButton className="btn btn-sm btn-ghost" onClick={() => (setEditing(false), setValue(""))}>
             Cancel
           </ActionButton>
@@ -669,7 +678,7 @@ function KeyRow({ k, canEdit, onSave, onRemove }: { k: KeyLook; canEdit: boolean
         </div>
       )}
       {k.limit_reached_at && (
-        <div className="alert warn" style={{ marginTop: 6 }}>
+        <div className="alert warn" style={{ marginTop: 8 }}>
           <Ic n="triangle-alert" s={15} />
           <div>
             <b>Limit reached {ago(Date.parse(k.limit_reached_at))}.</b> {k.limit_message}
@@ -736,7 +745,10 @@ export function CodeModeSettings() {
   );
 }
 
+const SUPPORTED_PROVIDERS = new Set(["anthropic", "openai", "google_genai", "google", "nvidia"]);
+
 export function MyModels() {
+  const oneAgent = useOneAgentAcp();
   const [demoModel, setDemoModel] = useState<string | null>(null);
   const demo = {
     keys: DEMO_KEYS.map((k) => ({ ...k, connected: false, last4: null, limit_reached_at: null })),
@@ -752,31 +764,45 @@ export function MyModels() {
   if (data.error) return <div className="alert danger">{data.error}</div>;
   if (!data.data) return <div className="faint">Loading…</div>;
   const d = data.data;
+  const byConnected = (a: KeyLook, b: KeyLook) => Number(b.connected) - Number(a.connected);
+  const primaryKeys = d.keys.filter((k) => SUPPORTED_PROVIDERS.has(k.provider)).sort(byConnected);
+  const extraKeys = d.keys.filter((k) => !SUPPORTED_PROVIDERS.has(k.provider)).sort(byConnected);
+  const connectedCount = d.keys.filter((k) => k.connected).length;
+  const noModels = (isLive() && connectedCount === 0) || d.models.length === 0;
   const save = (p: Promise<unknown>, ok: string) =>
     p.then(() => (toast(ok), data.reload())).catch((e: unknown) => toast(errText(e), { kind: "err", ms: 6000 }));
+  const renderKey = (k: KeyLook) => (
+    <KeyRow
+      key={k.provider}
+      k={k}
+      canEdit={isLive()}
+      onSave={(v) => (isLive() ? save(myKeySaved(k.provider, v), `Your ${k.label} key is saved`) : Promise.resolve(toast(`Your ${k.label} key is saved`)))}
+      onRemove={() => (isLive() ? void save(myKeyRemoved(k.provider), `Your ${k.label} key is removed`) : toast(`Your ${k.label} key is removed`))}
+    />
+  );
   return (
     <>
       <div className="sblock" style={{ marginTop: 0 }}>
-        <h2>Your keys</h2>
+        <div className="my-models-head">
+          <h2>Your keys</h2>
+          <span className={`badge${connectedCount > 0 ? " is-active" : ""}`}>{connectedCount} connected</span>
+        </div>
         {!isLive() && <p className="hint">Sample settings · Sign in to connect your own model keys.</p>}
-        {d.keys.map((k) => (
-          <KeyRow
-            key={k.provider}
-            k={k}
-            canEdit={isLive()}
-            onSave={(v) =>
-              isLive() ? save(myKeySaved(k.provider, v), `Your ${k.label} key is saved`) : Promise.resolve(toast(`Your ${k.label} key is saved`))
-            }
-            onRemove={() => (isLive() ? void save(myKeyRemoved(k.provider), `Your ${k.label} key is removed`) : toast(`Your ${k.label} key is removed`))}
-          />
-        ))}
+        <div className="my-models-grid">{primaryKeys.map(renderKey)}</div>
+        {extraKeys.length > 0 && (
+          <div className="my-models-more">
+            <h3 className="my-models-subhead">More providers</h3>
+            <div className="my-models-grid">{extraKeys.map(renderKey)}</div>
+          </div>
+        )}
       </div>
       <div className="sblock">
         <h2>Your default model</h2>
-        <SRow t="New conversations and coding sessions">
+        <SRow t="New conversations and coding sessions" d={noModels ? "Connect a key to choose a default model." : undefined}>
           <SelectField
             style={{ width: "auto", minWidth: 220, maxWidth: "100%" }}
             value={d.default_model ?? ""}
+            disabled={noModels}
             onValueChange={(value) => {
               if (isLive()) void save(myDefaultModelSaved(value || null), "Default model saved");
               else {
@@ -788,8 +814,11 @@ export function MyModels() {
             options={[{ value: "", label: "Each project's model" }, ...d.models.map((m) => ({ value: m, label: m.split(":")[1] ?? m }))]}
           />
         </SRow>
-        <SRow t="Personal agent overrides">
-          <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-agents" })}>
+      </div>
+      <div className="sblock">
+        <h2>{oneAgent ? "Agent preferences" : "Personal agent overrides"}</h2>
+        <SRow t={oneAgent ? "Personal Agent preferences" : "Personal agent overrides"}>
+          <ActionButton className="btn btn-outline btn-sm" onClick={() => go("settings", { sec: "my-agents" })}>
             Manage
           </ActionButton>
         </SRow>
