@@ -12,6 +12,7 @@ test("signed-out root routes to sign in, while /demo opens the isolated demo wor
 
 test("sign up, then sign in: a wrong password is refused, the right one opens the workspace", async ({ page }) => {
   const user = await signUp(page, newUser("Grace Hopper"));
+  await page.goto("about:blank");
   await page.context().clearCookies();
 
   await page.goto("/login");

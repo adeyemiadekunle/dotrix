@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Splitter } from "@dotrix/ui/components/app-primitives";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
 import { languageOf, useHighlight, type HighlightToken } from "@dotrix/ui/hooks/use-highlight";
 
@@ -589,9 +590,10 @@ function Files({
   const tree = useCodingTree(scope, run, enabled, worktree);
   const [open, setOpen] = useState<string | null>(initialPath ?? null);
   const [changedOnly, setChangedOnly] = useState(false);
+  const [treeWidth, setTreeWidth] = useState(240);
   const root = useMemo(() => buildTree((tree.data?.entries ?? []).filter((e) => !changedOnly || e.status !== "unchanged")), [tree.data, changedOnly]);
   return (
-    <div className="kp-files" data-open={Boolean(open)}>
+    <div className="kp-files" data-open={Boolean(open)} style={{ "--kp-tree-w": `${treeWidth}px` } as React.CSSProperties}>
       <div className="kp-files-tree">
         {!run.base_sha ? (
           <p className="muted">The files show once the turn starts on a commit.</p>
@@ -629,6 +631,7 @@ function Files({
           </>
         )}
       </div>
+      <Splitter className="kp-files-splitter" label="Resize file explorer" onResize={(delta) => setTreeWidth((w) => Math.max(160, Math.min(420, w + delta)))} />
       <div className="kp-files-viewer">
         {open ? (
           <FileView

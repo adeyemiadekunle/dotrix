@@ -509,22 +509,27 @@
   margin-top: 4px;
 }
 .agent-trace-subagents {
-  margin: 4px 0 14px;
+  margin: 4px 0 12px;
 }
 .specialist-card {
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--r);
-  background: var(--surface);
+  background: transparent;
 }
 
 .agent-trace-subagents .specialist-card + .specialist-card {
-  margin-top: 4px;
+  margin-top: 2px;
 }
 
 .specialist-card .specialist-card-trigger {
   width: 100%;
   gap: 8px;
-  padding: 7px 9px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  transition: background-color 0.14s var(--ease);
+}
+.specialist-card .specialist-card-trigger:hover {
+  background: var(--surface-2);
 }
 
 .specialist-card-trigger > :first-child {
@@ -532,20 +537,22 @@
 }
 
 .specialist-card-main {
-  display: grid;
+  display: flex;
+  align-items: baseline;
   flex: 1;
   min-width: 0;
-  gap: 1px;
+  gap: 8px;
 }
 
 .specialist-card-name {
   color: var(--text);
   font-weight: 550;
+  flex: none;
 }
 
 .specialist-card-brief {
   overflow: hidden;
-  color: var(--text-2);
+  color: var(--text-3);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -559,8 +566,8 @@
   align-items: center;
   gap: 4px;
   flex: none;
-  color: var(--text-2);
-  font-size: 11px;
+  color: var(--text-3);
+  font-size: 11.5px;
 }
 
 .specialist-card-status svg {
@@ -580,11 +587,42 @@
 .specialist-card .specialist-card-details {
   display: grid;
   gap: 10px;
-  margin: 0;
-  padding: 9px 12px 11px;
+  margin: 2px 0 6px 14px;
+  padding: 6px 0 6px 14px;
   border: 0;
-  border-top: 1px solid var(--divider);
+  border-left: 1px solid var(--border);
   font-size: 12.5px;
+}
+
+/* Inline conversational PlanCard matching @dotrix/ui PlanCard */
+.agent-plan-inline {
+  margin: 6px 0 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agent-plan-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.agent-plan-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.agent-plan-ver {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.agent-plan-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider);
 }
 
 .specialist-card-label {
@@ -1023,18 +1061,23 @@
   font-size: 13px;
   font-weight: 500;
 }
+.kp-files-splitter {
+  display: none;
+}
 @container kp-files (min-width: 720px) {
   .kp-files {
     display: grid;
-    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+    grid-template-columns: var(--kp-tree-w, 240px) auto minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
+  }
+  .kp-files-splitter {
+    display: flex;
   }
   .kp-files[data-open="false"] .kp-files-viewer,
   .kp-files[data-open="true"] .kp-files-tree {
     display: block;
   }
   .kp-files-tree {
-    border-right: 1px solid var(--border);
     background: var(--surface);
     padding: 12px 10px;
   }
