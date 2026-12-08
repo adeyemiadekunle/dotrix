@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 
-from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
+from dotrix_backend.api.deps import SecretsDep, SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.modules.execution.lifecycle import UnifiedConversationRunsRead
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubAppDep
@@ -373,16 +373,19 @@ models_router = APIRouter(prefix="/workspaces/{workspace_id}/models", tags=["age
 
 @models_router.get("")
 async def list_models(
-    member: Annotated[Membership, Depends(require_permission(Permission.VIEW))], settings: SettingsDep,
+    member: Annotated[Membership, Depends(require_permission(Permission.VIEW))],
+    session: SessionDep,
+    settings: SettingsDep,
+    secrets: SecretsDep,
     connected: Connected,
     personal: Personal,
 ) -> list[ModelOption]:
     """Models backed by your own provider keys. The deterministic test model is available only
     in the isolated test environment. No workspace or server key is used."""
-    from dotrix_backend.modules.intelligence.model_keys.service import effort_read
+    from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys, effort_read
 
     models = available_models(settings, connected=connected)
-    efforts = await personal.efforts(member.user_id, models)
+    efforts = await PersonalKeys(session, secrets).efforts(member.user_id, models)
     return [
         ModelOption(
             id=model, provider=model.partition(":")[0], name=model.partition(":")[2],
