@@ -8,12 +8,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 
-from dotrix_backend.api.deps import SecretsDep, SessionDep, SettingsDep, require_permission
+from dotrix_backend.api.deps import SessionDep, SettingsDep, require_permission
 from dotrix_backend.core.openapi import errors
 from dotrix_backend.modules.execution.lifecycle import UnifiedConversationRunsRead
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubAppDep
 from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentRead
 from dotrix_backend.modules.intelligence.model_keys.deps import Connected, Personal
+from dotrix_backend.modules.intelligence.model_keys.router import SecretsDep
 from dotrix_backend.modules.workspace.projects.deps import (
     KnowledgeEditor,
     ProjectAccess,
