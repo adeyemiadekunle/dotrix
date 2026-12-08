@@ -532,7 +532,7 @@ class FxAcpRuntime:
 
             env = {
                 "PATH": os.environ.get("PATH", ""),
-                "HOME": str(fx_home),
+                "HOME": str(root_path),
                 "FX_HOME": str(fx_home),
                 "FX_AUTO_UPGRADE": "0",
                 "FX_PROJECT_CONFIG": "0",
