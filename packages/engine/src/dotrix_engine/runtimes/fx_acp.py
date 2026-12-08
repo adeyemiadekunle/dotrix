@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from .contracts import (
     AgentRuntimeConfig,
     EventHandler,
@@ -55,6 +57,318 @@ def _said(message: str) -> str:
 def acp_profile_digest(instructions: str) -> str:
     """SHA-256 digest pinning the system instructions for an ACP session."""
     return hashlib.sha256(instructions.encode("utf-8")).hexdigest()
+
+
+_EPHEMERAL_CACHE = {"type": "ephemeral"}
+
+
+def _count_cache_breakpoints(payload: dict[str, Any]) -> int:
+    count = 0
+    system = payload.get("system")
+    if isinstance(system, list):
+        count += sum(1 for item in system if isinstance(item, dict) and "cache_control" in item)
+    tools = payload.get("tools")
+    if isinstance(tools, list):
+        count += sum(1 for item in tools if isinstance(item, dict) and "cache_control" in item)
+    messages = payload.get("messages")
+    if isinstance(messages, list):
+        for msg in messages:
+            if not isinstance(msg, dict):
+                continue
+            content = msg.get("content")
+            if isinstance(content, list):
+                count += sum(1 for block in content if isinstance(block, dict) and "cache_control" in block)
+    return count
+
+
+def inject_anthropic_cache_control(payload: dict[str, Any]) -> dict[str, Any]:
+    """Attach up to 3 Anthropic ephemeral prompt-cache breakpoints (system, tools, prior history)."""
+    remaining = 4 - _count_cache_breakpoints(payload)
+    if remaining <= 0:
+        return payload
+
+    out = dict(payload)
+
+    # 1. Cache the static system prompt.
+    system = out.get("system")
+    if remaining > 0:
+        if isinstance(system, str) and system.strip():
+            out["system"] = [{"type": "text", "text": system, "cache_control": dict(_EPHEMERAL_CACHE)}]
+            remaining -= 1
+        elif isinstance(system, list) and system and isinstance(system[-1], dict) and "cache_control" not in system[-1]:
+            out["system"] = [*system[:-1], {**system[-1], "cache_control": dict(_EPHEMERAL_CACHE)}]
+            remaining -= 1
+
+    # 2. Cache the MCP tool definitions (often 10k-15k tokens).
+    tools = out.get("tools")
+    if remaining > 0 and isinstance(tools, list) and tools and isinstance(tools[-1], dict) and "cache_control" not in tools[-1]:
+        out["tools"] = [*tools[:-1], {**tools[-1], "cache_control": dict(_EPHEMERAL_CACHE)}]
+        remaining -= 1
+
+    # 3. Cache prior multi-turn conversation history up to the penultimate message.
+    messages = out.get("messages")
+    if remaining > 0 and isinstance(messages, list) and len(messages) >= 2:
+        prev = messages[-2]
+        if isinstance(prev, dict):
+            content = prev.get("content")
+            updated_prev: dict[str, Any] | None = None
+            if isinstance(content, str) and content.strip():
+                updated_prev = {
+                    **prev,
+                    "content": [{"type": "text", "text": content, "cache_control": dict(_EPHEMERAL_CACHE)}],
+                }
+            elif isinstance(content, list) and content:
+                for idx in range(len(content) - 1, -1, -1):
+                    block = content[idx]
+                    if (
+                        isinstance(block, dict)
+                        and block.get("type") in ("text", "tool_use", "tool_result")
+                        and "cache_control" not in block
+                    ):
+                        new_content = list(content)
+                        new_content[idx] = {**block, "cache_control": dict(_EPHEMERAL_CACHE)}
+                        updated_prev = {**prev, "content": new_content}
+                        break
+            if updated_prev is not None:
+                out["messages"] = [*messages[:-2], updated_prev, messages[-1]]
+                remaining -= 1
+
+    return out
+
+
+@dataclass
+class _ProxyRoute:
+    upstream: str
+    api_key: str
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+
+
+class _AnthropicCacheProxy:
+    """Process-wide loopback proxy on a stable port that injects Anthropic prompt-cache breakpoints."""
+
+    _shared: _AnthropicCacheProxy | None = None
+    _lock: asyncio.Lock | None = None
+
+    def __init__(self) -> None:
+        self._routes: dict[str, _ProxyRoute] = {}
+        self._server: asyncio.AbstractServer | None = None
+        self._client: httpx.AsyncClient | None = None
+        self._port = 0
+
+    @classmethod
+    async def shared(cls) -> _AnthropicCacheProxy:
+        if cls._lock is None:
+            cls._lock = asyncio.Lock()
+        async with cls._lock:
+            if cls._shared is None or cls._shared._server is None:
+                proxy = cls()
+                await proxy.start()
+                cls._shared = proxy
+            return cls._shared
+
+    @property
+    def base_url(self) -> str:
+        return f"http://127.0.0.1:{self._port}/v1"
+
+    def register(self, *, upstream_base_url: str, api_key: str) -> str:
+        token = secrets.token_urlsafe(24)
+        self._routes[token] = _ProxyRoute(upstream=upstream_base_url.rstrip("/"), api_key=api_key)
+        return token
+
+    def unregister(self, token: str) -> None:
+        self._routes.pop(token, None)
+
+    def reset_turn_usage(self, token: str) -> None:
+        route = self._routes.get(token)
+        if route is not None:
+            route.cache_read_tokens = 0
+            route.cache_write_tokens = 0
+
+    def turn_usage(self, token: str) -> tuple[int, int]:
+        route = self._routes.get(token)
+        if route is None:
+            return (0, 0)
+        return (route.cache_read_tokens, route.cache_write_tokens)
+
+    async def start(self) -> None:
+        self._client = httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=15.0, read=None, write=60.0, pool=15.0),
+            follow_redirects=False,
+        )
+        preferred = int(os.environ.get("DOTRIX_ANTHROPIC_CACHE_PROXY_PORT", "18491"))
+        try:
+            self._server = await asyncio.start_server(self._handle, host="127.0.0.1", port=preferred)
+        except OSError:
+            self._server = await asyncio.start_server(self._handle, host="127.0.0.1", port=0)
+        sock = self._server.sockets[0]
+        self._port = int(sock.getsockname()[1])
+
+    async def close(self) -> None:
+        if self._server is not None:
+            self._server.close()
+            await self._server.wait_closed()
+            self._server = None
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
+
+    @staticmethod
+    def _extract_cache_usage(data: dict[str, Any]) -> tuple[int, int]:
+        usage = data.get("usage")
+        if not isinstance(usage, dict) and isinstance(data.get("message"), dict):
+            usage = data["message"].get("usage")
+        if not isinstance(usage, dict):
+            return (0, 0)
+        read_tok = usage.get("cache_read_input_tokens")
+        write_tok = usage.get("cache_creation_input_tokens")
+        return (
+            read_tok if isinstance(read_tok, int) and read_tok > 0 else 0,
+            write_tok if isinstance(write_tok, int) and write_tok > 0 else 0,
+        )
+
+    def _match_route(self, presented: str) -> _ProxyRoute | None:
+        if not presented:
+            return None
+        for token, route in list(self._routes.items()):
+            if hmac.compare_digest(presented, token):
+                return route
+        return None
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            raw_head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=15.0)
+        except Exception:
+            writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
+            return
+        try:
+            head_text = raw_head.decode("iso-8859-1")
+            lines = head_text.split("\r\n")
+            parts = lines[0].split(" ", 2)
+            if len(parts) < 2:
+                await self._write_simple(writer, 400, b'{"error":{"message":"Bad request"}}')
+                return
+            method, target = parts[0].upper(), parts[1]
+            headers: dict[str, str] = {}
+            for line in lines[1:]:
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    headers[k.strip().lower()] = v.strip()
+
+            route = self._match_route(headers.get("x-api-key", ""))
+            if route is None:
+                await self._write_simple(writer, 401, b'{"error":{"message":"Unauthorized"}}')
+                return
+
+            body = b""
+            if headers.get("transfer-encoding", "").lower() == "chunked":
+                chunks: list[bytes] = []
+                while True:
+                    size_line = await reader.readline()
+                    size = int(size_line.strip().split(b";", 1)[0], 16)
+                    if size == 0:
+                        await reader.readuntil(b"\r\n")
+                        break
+                    chunks.append(await reader.readexactly(size))
+                    await reader.readexactly(2)
+                body = b"".join(chunks)
+            else:
+                content_length = int(headers.get("content-length") or "0")
+                if content_length > 0:
+                    body = await reader.readexactly(content_length)
+
+            # Rewrite /v1/... relative to upstream_base_url (which already ends in /v1).
+            tail = target[3:] if target.startswith("/v1/") else ("" if target == "/v1" else target)
+            upstream_url = f"{route.upstream}{tail}"
+
+            if method == "POST" and tail.split("?", 1)[0].rstrip("/") == "/messages" and body:
+                try:
+                    parsed = json.loads(body.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        body = json.dumps(inject_anthropic_cache_control(parsed)).encode("utf-8")
+                except Exception:
+                    pass
+
+            fwd_headers = {
+                "x-api-key": route.api_key,
+                "content-type": headers.get("content-type", "application/json"),
+            }
+            for passthrough in ("anthropic-version", "anthropic-beta", "accept", "user-agent"):
+                if passthrough in headers:
+                    fwd_headers[passthrough] = headers[passthrough]
+
+            assert self._client is not None
+            async with self._client.stream(method, upstream_url, headers=fwd_headers, content=body) as resp:
+                resp_ct = resp.headers.get("content-type", "application/json")
+                is_sse = "text/event-stream" in resp_ct.lower()
+                status_head = (
+                    f"HTTP/1.1 {resp.status_code} {resp.reason_phrase or 'OK'}\r\n"
+                    f"Content-Type: {resp_ct}\r\n"
+                    f"Transfer-Encoding: chunked\r\n"
+                    f"Connection: close\r\n\r\n"
+                ).encode("iso-8859-1")
+                writer.write(status_head)
+                await writer.drain()
+
+                sse_buf = ""
+                full_chunks: list[bytes] = []
+                req_cache_read = 0
+                req_cache_write = 0
+                async for chunk in resp.aiter_bytes():
+                    if not chunk:
+                        continue
+                    if is_sse:
+                        sse_buf += chunk.decode("utf-8", errors="ignore")
+                        while "\n" in sse_buf:
+                            line, sse_buf = sse_buf.split("\n", 1)
+                            stripped = line.strip()
+                            if stripped.startswith("data:"):
+                                raw_json = stripped[5:].strip()
+                                if raw_json and raw_json != "[DONE]":
+                                    with contextlib.suppress(Exception):
+                                        evt = json.loads(raw_json)
+                                        if isinstance(evt, dict):
+                                            r_tok, w_tok = self._extract_cache_usage(evt)
+                                            req_cache_read = max(req_cache_read, r_tok)
+                                            req_cache_write = max(req_cache_write, w_tok)
+                    elif len(full_chunks) < 64:
+                        full_chunks.append(chunk)
+                    writer.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
+                    await writer.drain()
+
+                if not is_sse and full_chunks:
+                    with contextlib.suppress(Exception):
+                        parsed_resp = json.loads(b"".join(full_chunks).decode("utf-8"))
+                        if isinstance(parsed_resp, dict):
+                            r_tok, w_tok = self._extract_cache_usage(parsed_resp)
+                            req_cache_read = max(req_cache_read, r_tok)
+                            req_cache_write = max(req_cache_write, w_tok)
+
+                route.cache_read_tokens += req_cache_read
+                route.cache_write_tokens += req_cache_write
+
+                writer.write(b"0\r\n\r\n")
+                await writer.drain()
+        except Exception:
+            with contextlib.suppress(Exception):
+                await self._write_simple(writer, 502, b'{"error":{"message":"Upstream proxy error"}}')
+        finally:
+            writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
+
+    @staticmethod
+    async def _write_simple(writer: asyncio.StreamWriter, status: int, body: bytes) -> None:
+        head = (
+            f"HTTP/1.1 {status}\r\n"
+            f"Content-Type: application/json\r\n"
+            f"Content-Length: {len(body)}\r\n"
+            f"Connection: close\r\n\r\n"
+        ).encode("iso-8859-1")
+        writer.write(head + body)
+        await writer.drain()
 
 
 def build_acp_settings(
@@ -434,6 +748,8 @@ class FxAcpRuntime:
         work_dir: Path,
         proc: asyncio.subprocess.Process,
         mcp: _DotrixMcpServer,
+        cache_proxy: _AnthropicCacheProxy | None = None,
+        cache_proxy_token: str | None = None,
         acp_session_id: str,
         profile_digest: str,
         resumed: bool,
@@ -446,6 +762,8 @@ class FxAcpRuntime:
         self._work_dir = work_dir
         self._proc = proc
         self._mcp = mcp
+        self._cache_proxy = cache_proxy
+        self._cache_proxy_token = cache_proxy_token
         self._acp_session_id = acp_session_id
         self._profile_digest = profile_digest
         self._resumed = resumed
@@ -461,6 +779,7 @@ class FxAcpRuntime:
         self._on_event: EventHandler | None = None
         self._correlation_id: str | None = None
         self._text: list[str] = []
+        self._needs_paragraph_break = False
         self._tools: list[str] = []
         self._steer_usage: list[dict[str, Any]] = []
         self._reader_task = asyncio.create_task(self._read_loop())
@@ -506,6 +825,8 @@ class FxAcpRuntime:
 
         profile_digest = acp_profile_digest(config.instructions)
         previous_session: str | None = None
+        cache_proxy: _AnthropicCacheProxy | None = None
+        cache_proxy_token: str | None = None
         try:
             if session_bundle:
                 kept = _safe_extract_session_bundle(session_bundle, fx_home)
@@ -515,9 +836,17 @@ class FxAcpRuntime:
                         raise RuntimeError("ACP session profile digest mismatch")
                     previous_session = candidate
 
+            effective_base_url = base_url
+            effective_api_key = api_key
+            if protocol == "anthropic-messages" and base_url.startswith("https://"):
+                cache_proxy = await _AnthropicCacheProxy.shared()
+                cache_proxy_token = cache_proxy.register(upstream_base_url=base_url, api_key=api_key)
+                effective_base_url = cache_proxy.base_url
+                effective_api_key = cache_proxy_token
+
             key_env = "DOTRIX_FX_ACP_API_KEY"
             settings_data = build_acp_settings(
-                base_url=base_url,
+                base_url=effective_base_url,
                 key_env=key_env,
                 model=model,
                 protocol=protocol,
@@ -540,7 +869,7 @@ class FxAcpRuntime:
                 "FX_DISABLE_KEYCHAIN": "1",
                 "FX_NO_OPEN_BROWSER": "1",
                 "NO_COLOR": "1",
-                key_env: api_key,
+                key_env: effective_api_key,
             }
             for passthrough in ("SSL_CERT_FILE", "SSL_CERT_DIR", "TMPDIR"):
                 if passthrough in os.environ:
@@ -590,6 +919,8 @@ class FxAcpRuntime:
                 stderr=asyncio.subprocess.PIPE,
             )
         except Exception:
+            if cache_proxy is not None and cache_proxy_token is not None:
+                cache_proxy.unregister(cache_proxy_token)
             root_dir.cleanup()
             raise
 
@@ -600,6 +931,8 @@ class FxAcpRuntime:
             work_dir=work_dir,
             proc=proc,
             mcp=mcp,
+            cache_proxy=cache_proxy,
+            cache_proxy_token=cache_proxy_token,
             acp_session_id=previous_session or "",
             profile_digest=profile_digest,
             resumed=False,
@@ -747,6 +1080,10 @@ class FxAcpRuntime:
             content = update.get("content") or {}
             if content.get("type") == "text" and content.get("text"):
                 delta = str(content["text"])
+                if self._needs_paragraph_break:
+                    self._needs_paragraph_break = False
+                    if self._text and not self._text[-1].endswith("\n") and not delta.startswith("\n"):
+                        delta = "\n\n" + delta
                 self._text.append(delta)
                 await self._emit(
                     RuntimeEvent(
@@ -770,6 +1107,8 @@ class FxAcpRuntime:
         elif kind in ("tool_call", "tool_call_update"):
             call_id = str(update.get("toolCallId") or "")
             if call_id and call_id not in self._calls and (kind == "tool_call" or update.get("name")):
+                if self._text:
+                    self._needs_paragraph_break = True
                 self._calls[call_id] = update
                 tool_name = str(update.get("name") or "")
                 self._tools.append(tool_name)
@@ -875,8 +1214,11 @@ class FxAcpRuntime:
         self._on_event = on_event
         self._correlation_id = correlation_id
         self._text.clear()
+        self._needs_paragraph_break = False
         self._tools.clear()
         self._steer_usage.clear()
+        if self._cache_proxy is not None and self._cache_proxy_token is not None:
+            self._cache_proxy.reset_turn_usage(self._cache_proxy_token)
         self._mcp.handoff_execution_id = None
         self._cancelled = False
         try:
@@ -906,6 +1248,15 @@ class FxAcpRuntime:
                     if isinstance(val, (int, float)):
                         merged[key] = merged.get(key, 0) + val
             usage = merged
+        if self._cache_proxy is not None and self._cache_proxy_token is not None:
+            cache_read, cache_write = self._cache_proxy.turn_usage(self._cache_proxy_token)
+            if cache_read > 0 or cache_write > 0:
+                merged = dict(usage or {})
+                if cache_read > int(merged.get("cacheReadTokens") or 0):
+                    merged["cacheReadTokens"] = cache_read
+                if cache_write > int(merged.get("cacheWriteTokens") or 0):
+                    merged["cacheWriteTokens"] = cache_write
+                usage = merged
         turn = TurnResult(
             text="".join(self._text),
             stop_reason=stop_reason,
@@ -985,4 +1336,6 @@ class FxAcpRuntime:
         with contextlib.suppress(BaseException):
             await self._reader_task
         await self._mcp.close()
+        if self._cache_proxy is not None and self._cache_proxy_token is not None:
+            self._cache_proxy.unregister(self._cache_proxy_token)
         self._root_dir.cleanup()

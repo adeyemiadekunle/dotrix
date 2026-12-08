@@ -3,7 +3,6 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { useState } from "react";
 
-import { oneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 import { AGENTS, CODING_AGENT } from "../../../core/team";
 import { useAgents } from "../../../data/lists";
@@ -72,7 +71,7 @@ export function ThreadAgentsPanel({
   const lead = roster.find((agent) => agent.handle === "auto" || agent.handle === "project-manager");
   const nameOf = (run: ThreadRun) => {
     if (run.executor_kind === "coding" || run.agent === "kai") return CODING_AGENT.name;
-    if (["nova", "auto", "project-manager", "pm"].includes(run.agent)) return oneAgentAcp() ? "Agent" : (lead?.name ?? "Nova");
+    if (["nova", "auto", "project-manager", "pm"].includes(run.agent)) return lead?.name ?? "Nova";
     return (roster.find((agent) => agent.handle === run.agent) ?? AGENTS.find((agent) => agent.handle === run.agent))?.name ?? "Specialist";
   };
   const renderRows = (title: string, list: ThreadRun[], needs = false) =>

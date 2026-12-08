@@ -27,7 +27,7 @@ export function ChatEnvironmentPicker({
 }) {
   const oneAgent = useOneAgentAcp();
   const isDesktop = isDesktopRuntime();
-  const envLabel = oneAgent ? "Agent environment" : "Kai environment";
+  const envLabel = oneAgent ? "Nova environment" : "Kai environment";
   const { data } = useCodingAvailability(scope);
   const active: ConcreteLocation = isDesktop && value === "local" ? "local" : "cloud";
 

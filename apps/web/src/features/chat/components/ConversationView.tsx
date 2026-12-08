@@ -149,7 +149,7 @@ function RunMessages({
           projectId={projectId}
           codeLayout={codeLayout}
           tag={oneAgent ? (run.work_mode === "plan" ? "Plan" : undefined) : WORK_MODES.find(([v]) => v === run.work_mode)?.[1]}
-          receipt={chatPromptReceipt(run.status, oneAgent ? "Agent" : agentName(handleOf(run.agent)), {
+          receipt={chatPromptReceipt(run.status, oneAgent ? "Nova" : agentName(handleOf(run.agent)), {
             started: Boolean(run.reply || run.model_calls || run.input_tokens || run.approvals?.length),
           })}
         />
@@ -187,7 +187,7 @@ function RunMessages({
               </TraceLine>
             </Trace>
           )}
-          {broke && <RunFailure who={oneAgent ? "Agent" : agentName(handleOf(run.agent))} message={run.error} />}
+          {broke && <RunFailure who={oneAgent ? "Nova" : agentName(handleOf(run.agent))} message={run.error} />}
           {!oneAgent && !codeLayout && publication}
           {projectId && !(oneAgent && dockApprovals) && <RunApprovals run={run} scope={scope} show={dockApprovals ? "decided" : "all"} />}
           {!oneAgent && !codeLayout && projectId && !stream && run.has_trace && <RunSteps scope={scope} run={run} />}
@@ -1473,8 +1473,8 @@ export function ConversationView({
                     singleProjectThread
                       ? oneAgentMode
                         ? p
-                          ? `Ask about ${p.name}`
-                          : "Ask about this project"
+                          ? `Ask Nova about ${p.name}`
+                          : "Ask Nova about this project"
                         : "Ask Nova about this project"
                       : oneAgentMode
                         ? "Ask Agent, or type /compact"

@@ -451,8 +451,8 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     const el = mount(<ConversationView id="thread-1" projectId="proj-1" embeddedInProject singleProjectThread oneAgent />);
 
     expect(el.textContent).not.toContain("Past conversation · read only");
-    expect(el.querySelector(".project-reply-author b")?.textContent).toBe("Agent");
-    expect(el.querySelector("textarea")?.getAttribute("placeholder")).toBe("Ask about One Agent");
+    expect(el.querySelector(".project-reply-author b")?.textContent).toBe("Nova");
+    expect(el.querySelector("textarea")?.getAttribute("placeholder")).toBe("Ask Nova about One Agent");
     expect(el.querySelector("textarea")).not.toBeNull();
 
     // Clean thread: no role badge, no default work-mode tag, no legacy cards, no inline View changes button.
@@ -580,7 +580,7 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     mockRouteState.search = new URLSearchParams("thread=thread-1");
 
     const el = mount(<ProjectConversation p={mockProject} />);
-    expect(el.querySelector('[aria-label^="Agent environment:"]')).not.toBeNull();
+    expect(el.querySelector('[aria-label^="Nova environment:"]')).not.toBeNull();
     expect(el.textContent).not.toContain("Legacy specialist brief");
     expect(el.textContent).not.toContain("Old Plan Card");
     expect(el.textContent).not.toContain("Waiting on specialists");
