@@ -1347,7 +1347,6 @@
 }
 
 .modal.project-kai-dialog {
-  top: max(16px, calc(50dvh - 390px));
   width: min(1100px, calc(100% - 32px));
   max-width: none;
   height: min(780px, calc(100dvh - 32px));
