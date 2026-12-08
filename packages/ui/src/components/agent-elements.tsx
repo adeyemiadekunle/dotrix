@@ -14,7 +14,6 @@ import {
   FlaskConicalIcon,
   GitCommitHorizontalIcon,
   GlobeIcon,
-  HammerIcon,
   ListChecksIcon,
   ListOrderedIcon,
   Loader2Icon,
@@ -22,8 +21,6 @@ import {
   TerminalIcon,
 } from "lucide-react";
 
-import { Badge } from "@dotrix/ui/components/badge";
-import { AgentIcon } from "@dotrix/ui/components/brand";
 import { Button } from "@dotrix/ui/components/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
@@ -58,134 +55,124 @@ export interface PlanCardProps {
   steps: readonly PlanTaskStep[];
   acceptanceCriteria?: readonly string[];
   openQuestions?: readonly string[];
+  followUpQuestion?: string;
   latest?: boolean;
   busy?: boolean;
   onBuild?: () => void;
   className?: string;
 }
 
-/** Versioned Agent plan proposal card with tasks, criteria, open questions, and Build CTA. */
-function PlanCard({ title, version, summary, steps, acceptanceCriteria, openQuestions, latest = false, busy = false, onBuild, className }: PlanCardProps) {
+/** Inline versioned Agent plan with tasks, criteria, open questions, and optional follow-up question. */
+function PlanCard({ title, version, summary, steps, acceptanceCriteria, openQuestions, followUpQuestion, className }: PlanCardProps) {
   return (
     <section
       role="group"
       aria-label={`Plan version ${version}`}
       data-slot="plan-card"
-      className={cn("overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]", className)}
+      className={cn("flex flex-col gap-3 text-sm text-[var(--text)]", className)}
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2.5">
-        <ListChecksIcon className="size-4 text-[var(--acc)]" />
-        <b className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--text)]">{title}</b>
-        <Badge variant="outline">Plan v{version}</Badge>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <b className="min-w-0 text-[15px] font-semibold text-[var(--text)]">{title}</b>
+        <span className="font-mono text-xs text-[var(--text-3)]">v{version}</span>
       </div>
 
-      <div className="flex flex-col gap-3 p-3.5 text-sm text-[var(--text)]">
-        <p className="m-0 leading-relaxed text-[var(--text-2)]">{summary}</p>
+      <p className="m-0 leading-relaxed text-[var(--text-2)]">{summary}</p>
 
-        {steps.length > 0 && (
-          <Trace>
-            <TraceCollapsible defaultOpen>
-              <TraceCollapsibleTrigger>
-                <TraceLine>
-                  <TraceIcon>
-                    <ListChecksIcon />
-                  </TraceIcon>
-                  <TraceTitle>
-                    {steps.length} {steps.length === 1 ? "task" : "tasks"}
-                  </TraceTitle>
-                </TraceLine>
-              </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent>
-                <Trace role="list" aria-label="Plan tasks">
-                  {steps.map((step, i) => {
-                    const row = (
-                      <TraceLine role={step.detail ? undefined : "listitem"}>
-                        <TraceIcon className="font-mono text-xs text-[var(--text-3)]">{i + 1}.</TraceIcon>
-                        <TraceTitle className="whitespace-normal">{step.title}</TraceTitle>
-                        {step.note && <TraceDescription>{step.note}</TraceDescription>}
-                      </TraceLine>
-                    );
-                    return step.detail ? (
-                      <TraceCollapsible key={i} role="listitem">
-                        <TraceCollapsibleTrigger>{row}</TraceCollapsibleTrigger>
-                        <TraceCollapsibleContent className="text-xs">{step.detail}</TraceCollapsibleContent>
-                      </TraceCollapsible>
-                    ) : (
-                      <div key={i}>{row}</div>
-                    );
-                  })}
-                </Trace>
-              </TraceCollapsibleContent>
-            </TraceCollapsible>
-          </Trace>
-        )}
-
-        {acceptanceCriteria && acceptanceCriteria.length > 0 && (
-          <Trace>
-            <TraceCollapsible defaultOpen>
-              <TraceCollapsibleTrigger>
-                <TraceLine>
-                  <TraceIcon>
-                    <CheckCircle2Icon />
-                  </TraceIcon>
-                  <TraceTitle>Acceptance criteria</TraceTitle>
-                  <TraceDescription>{acceptanceCriteria.length}</TraceDescription>
-                </TraceLine>
-              </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent>
-                <Trace role="list" aria-label="Acceptance criteria">
-                  {acceptanceCriteria.map((item, idx) => (
-                    <TraceLine key={idx} role="listitem">
-                      <TraceIcon>
-                        <CircleIcon className="size-3" />
-                      </TraceIcon>
-                      <TraceTitle className="whitespace-normal">{item}</TraceTitle>
+      {steps.length > 0 && (
+        <Trace>
+          <TraceCollapsible defaultOpen>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <ListChecksIcon />
+                </TraceIcon>
+                <TraceTitle>
+                  {steps.length} {steps.length === 1 ? "task" : "tasks"}
+                </TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <Trace role="list" aria-label="Plan tasks">
+                {steps.map((step, i) => {
+                  const row = (
+                    <TraceLine role={step.detail ? undefined : "listitem"}>
+                      <TraceIcon className="font-mono text-xs text-[var(--text-3)]">{i + 1}.</TraceIcon>
+                      <TraceTitle className="whitespace-normal">{step.title}</TraceTitle>
+                      {step.note && <TraceDescription>{step.note}</TraceDescription>}
                     </TraceLine>
-                  ))}
-                </Trace>
-              </TraceCollapsibleContent>
-            </TraceCollapsible>
-          </Trace>
-        )}
-
-        {openQuestions && openQuestions.length > 0 && (
-          <Trace>
-            <TraceCollapsible>
-              <TraceCollapsibleTrigger>
-                <TraceLine>
-                  <TraceIcon>
-                    <AlertCircleIcon />
-                  </TraceIcon>
-                  <TraceTitle>Open questions</TraceTitle>
-                  <TraceDescription>{openQuestions.length}</TraceDescription>
-                </TraceLine>
-              </TraceCollapsibleTrigger>
-              <TraceCollapsibleContent>
-                <Trace role="list" aria-label="Open questions">
-                  {openQuestions.map((q, idx) => (
-                    <TraceLine key={idx} role="listitem">
-                      <TraceIcon>
-                        <CircleIcon className="size-3" />
-                      </TraceIcon>
-                      <TraceTitle className="whitespace-normal">{q}</TraceTitle>
-                    </TraceLine>
-                  ))}
-                </Trace>
-              </TraceCollapsibleContent>
-            </TraceCollapsible>
-          </Trace>
-        )}
-      </div>
-
-      {latest && onBuild && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] bg-[var(--surface-2)] px-3.5 py-2.5">
-          <span className="text-xs text-[var(--text-3)]">Building asks for your approval before anything changes.</span>
-          <Button type="button" size="sm" variant="default" disabled={busy} onClick={onBuild}>
-            <HammerIcon className="size-3.5" />
-            Build this plan
-          </Button>
-        </div>
+                  );
+                  return step.detail ? (
+                    <TraceCollapsible key={i} role="listitem">
+                      <TraceCollapsibleTrigger>{row}</TraceCollapsibleTrigger>
+                      <TraceCollapsibleContent className="text-xs">{step.detail}</TraceCollapsibleContent>
+                    </TraceCollapsible>
+                  ) : (
+                    <div key={i}>{row}</div>
+                  );
+                })}
+              </Trace>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+        </Trace>
       )}
+
+      {acceptanceCriteria && acceptanceCriteria.length > 0 && (
+        <Trace>
+          <TraceCollapsible defaultOpen>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <CheckCircle2Icon />
+                </TraceIcon>
+                <TraceTitle>Acceptance criteria</TraceTitle>
+                <TraceDescription>{acceptanceCriteria.length}</TraceDescription>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <Trace role="list" aria-label="Acceptance criteria">
+                {acceptanceCriteria.map((item, idx) => (
+                  <TraceLine key={idx} role="listitem">
+                    <TraceIcon>
+                      <CircleIcon className="size-3" />
+                    </TraceIcon>
+                    <TraceTitle className="whitespace-normal">{item}</TraceTitle>
+                  </TraceLine>
+                ))}
+              </Trace>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+        </Trace>
+      )}
+
+      {openQuestions && openQuestions.length > 0 && (
+        <Trace>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <AlertCircleIcon />
+                </TraceIcon>
+                <TraceTitle>Open questions</TraceTitle>
+                <TraceDescription>{openQuestions.length}</TraceDescription>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent>
+              <Trace role="list" aria-label="Open questions">
+                {openQuestions.map((q, idx) => (
+                  <TraceLine key={idx} role="listitem">
+                    <TraceIcon>
+                      <CircleIcon className="size-3" />
+                    </TraceIcon>
+                    <TraceTitle className="whitespace-normal">{q}</TraceTitle>
+                  </TraceLine>
+                ))}
+              </Trace>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+        </Trace>
+      )}
+
+      {followUpQuestion && <p className="m-0 pt-1 leading-relaxed text-[var(--text)]">{followUpQuestion}</p>}
     </section>
   );
 }
@@ -298,7 +285,7 @@ function Queue({ entries, onCancel, className }: QueueProps) {
                     <TraceLine status={status} className="min-w-0 flex-1 text-xs">
                       <TraceIcon>
                         {status === "running" ? (
-                          <Loader2Icon className="animate-spin" />
+                          <Loader2Icon className="animate-spin motion-reduce:animate-none" />
                         ) : entry.status === "rejected" ? (
                           <AlertCircleIcon />
                         ) : entry.kind === "steer" ? (
@@ -352,7 +339,7 @@ function Reasoning({ text, live = false, seconds, className }: ReasoningProps) {
 
   const line = (
     <TraceLine status={live ? "running" : undefined}>
-      <TraceIcon>{live ? <Loader2Icon className="animate-spin" /> : <BrainIcon />}</TraceIcon>
+      <TraceIcon>{live ? <Loader2Icon className="animate-spin motion-reduce:animate-none" /> : <BrainIcon />}</TraceIcon>
       <TraceTitle>{live ? "Thinking" : "Thought"}</TraceTitle>
       {seconds !== undefined && <TraceDescription>{seconds}s</TraceDescription>}
     </TraceLine>
@@ -389,7 +376,7 @@ function ChainOfThought({ steps, running = false, thinking, title, defaultOpen =
       <TraceCollapsible defaultOpen={defaultOpen}>
         <TraceCollapsibleTrigger>
           <TraceLine status={running ? "running" : undefined}>
-            <TraceIcon>{running ? <Loader2Icon className="animate-spin" /> : <ListChecksIcon />}</TraceIcon>
+            <TraceIcon>{running ? <Loader2Icon className="animate-spin motion-reduce:animate-none" /> : <ListChecksIcon />}</TraceIcon>
             <TraceTitle>{label}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
@@ -400,7 +387,7 @@ function ChainOfThought({ steps, running = false, thinking, title, defaultOpen =
               const status: TraceStatus | undefined = running && i === steps.length - 1 ? "running" : undefined;
               return (
                 <TraceLine key={i} role="listitem" status={status}>
-                  <TraceIcon>{status === "running" ? <Loader2Icon className="animate-spin" /> : <CheckCircle2Icon />}</TraceIcon>
+                  <TraceIcon>{status === "running" ? <Loader2Icon className="animate-spin motion-reduce:animate-none" /> : <CheckCircle2Icon />}</TraceIcon>
                   <TraceTitle title={step}>{step}</TraceTitle>
                 </TraceLine>
               );
@@ -438,7 +425,7 @@ function ToolCalls({ calls, className }: ToolCallsProps) {
           <TraceLine status={traceStatus}>
             <TraceIcon>
               {traceStatus === "running" ? (
-                <Loader2Icon className="animate-spin" />
+                <Loader2Icon className="animate-spin motion-reduce:animate-none" />
               ) : traceStatus === "error" ? (
                 <AlertCircleIcon />
               ) : call.kind === "test" ? (
@@ -505,7 +492,7 @@ function OutputReading({ tests, stack, onSelectPath, className }: OutputReadingP
     <div data-slot="output-reading" className={cn("flex flex-col gap-2.5", className)}>
       {tests && (
         <Collapsible defaultOpen={tests.failed > 0} className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
-          <CollapsibleTrigger className="flex w-full items-center gap-2 text-left text-xs font-medium text-[var(--text)] [&[data-open]_.or-chev]:rotate-90">
+          <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 text-left text-xs font-medium text-[var(--text)] [&[data-open]_.or-chev]:rotate-90">
             <ChevronRightIcon className="or-chev size-3.5 text-[var(--text-3)] transition-transform" />
             <FlaskConicalIcon className={cn("size-3.5", tests.failed > 0 ? "text-[var(--red)]" : "text-[var(--green)]")} />
             <span>Test results</span>
@@ -538,7 +525,11 @@ function OutputReading({ tests, stack, onSelectPath, className }: OutputReadingP
               <li key={i} className="flex items-center gap-2 text-[var(--text-2)]">
                 <span className="truncate">{frame.label}</span>
                 {frame.path && (
-                  <button type="button" onClick={() => onSelectPath?.(frame.path!, frame.line)} className="shrink-0 text-[var(--acc)] hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => onSelectPath?.(frame.path!, frame.line)}
+                    className="shrink-0 cursor-pointer text-[var(--acc)] hover:underline"
+                  >
                     {frame.path}
                     {frame.line ? `:${frame.line}` : ""}
                   </button>
@@ -633,7 +624,13 @@ function Sources({ sources, className }: SourcesProps) {
         <TraceCollapsibleContent>
           <Trace aria-label="Sources">
             {unique.map((source) => (
-              <a key={source.url} href={source.url} target="_blank" rel="noreferrer noopener" className="no-underline">
+              <a
+                key={source.url}
+                href={source.url}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="inline-flex max-w-full rounded-md px-1.5 py-0.5 no-underline transition-colors outline-none hover:bg-[var(--surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--acc)]"
+              >
                 <TraceLine>
                   <TraceIcon>
                     <GlobeIcon />
@@ -715,7 +712,7 @@ function ContextUsage({ usage, className }: ContextUsageProps) {
     <Popover>
       <PopoverTrigger
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-2)] transition-colors hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
           className,
         )}
         aria-label={`${formatCompactTokens(total)} tokens: details`}
@@ -809,11 +806,19 @@ function RunFailure({ author = "Agent", message, onRetry, className }: RunFailur
 
 export type SubagentStatus = "queued" | "running" | "awaiting_approval" | "completed" | "failed";
 
+export interface SubagentStep {
+  label: string;
+  status?: "done" | "running" | "error";
+  output?: string;
+}
+
 export interface SubagentTask {
   id: string;
   name: string;
   brief: string;
   status: SubagentStatus;
+  duration?: string;
+  steps?: readonly SubagentStep[];
   result?: string;
   sourcesCount?: number;
 }
@@ -824,52 +829,105 @@ export interface SubagentsProps {
   className?: string;
 }
 
-const SUBAGENT_STATE_META: Record<SubagentStatus, { label: string; badgeVariant: "secondary" | "brand" | "warning" | "success" | "danger" }> = {
-  queued: { label: "Waiting to start", badgeVariant: "secondary" },
-  running: { label: "Working", badgeVariant: "brand" },
-  awaiting_approval: { label: "Waiting for approval", badgeVariant: "warning" },
-  completed: { label: "Done", badgeVariant: "success" },
-  failed: { label: "Didn't finish", badgeVariant: "danger" },
-};
+function subagentHeadline(task: SubagentTask): string {
+  switch (task.status) {
+    case "running":
+      return `Running ${task.name}`;
+    case "failed":
+      return `Failed to run ${task.name}`;
+    case "queued":
+      return `Queued ${task.name}`;
+    case "awaiting_approval":
+      return `Waiting to run ${task.name}`;
+    default:
+      return `Ran ${task.name}`;
+  }
+}
 
-/** Collapsible delegated subagent task cards showing brief, mood, status badge, and output summary. */
+/** Lightweight collapsible Trace timeline for delegated subagent runs, nested tool calls, and results. */
 function Subagents({ tasks, onInspectSource, className }: SubagentsProps) {
   if (!tasks.length) return null;
 
   return (
-    <div data-slot="subagents" className={cn("flex flex-col gap-2", className)}>
+    <Trace data-slot="subagents" className={className}>
       {tasks.map((task) => {
-        const meta = SUBAGENT_STATE_META[task.status];
+        const traceStatus: TraceStatus | undefined =
+          task.status === "running"
+            ? "running"
+            : task.status === "failed"
+              ? "error"
+              : task.status === "queued" || task.status === "awaiting_approval"
+                ? "pending"
+                : undefined;
+
         return (
-          <Collapsible
-            key={task.id}
-            defaultOpen={task.status === "awaiting_approval"}
-            className="overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]"
-          >
-            <CollapsibleTrigger className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs hover:bg-[var(--surface-2)] [&[data-open]_.sa-chev]:rotate-90">
-              <ChevronRightIcon className="sa-chev size-3.5 shrink-0 text-[var(--text-3)] transition-transform" />
-              <AgentIcon size={20} mood={task.status === "running" ? "working" : task.status === "failed" ? "blocked" : "idle"} />
-              <span className="font-semibold text-[var(--text)]">{task.name}</span>
-              <span className="min-w-0 flex-1 truncate text-[var(--text-3)]">{task.brief}</span>
-              <Badge variant={meta.badgeVariant}>{meta.label}</Badge>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="border-t border-[var(--border)] bg-[var(--surface-2)] px-3 py-2.5 text-xs">
-              <p className="m-0 text-[var(--text-2)]">{task.result || task.brief}</p>
+          <TraceCollapsible key={task.id} defaultOpen={task.status === "running" || task.status === "awaiting_approval" || Boolean(task.steps?.length)}>
+            <TraceCollapsibleTrigger>
+              <TraceLine status={traceStatus}>
+                <TraceIcon>
+                  {task.status === "running" ? (
+                    <Loader2Icon className="animate-spin motion-reduce:animate-none" />
+                  ) : task.status === "failed" ? (
+                    <AlertCircleIcon />
+                  ) : task.status === "completed" ? (
+                    <CheckCircle2Icon />
+                  ) : (
+                    <CircleIcon />
+                  )}
+                </TraceIcon>
+                <TraceTitle>{subagentHeadline(task)}</TraceTitle>
+                {task.duration && <TraceDescription>{task.duration}</TraceDescription>}
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent className="flex flex-col gap-2.5 text-sm">
+              {task.steps && task.steps.length > 0 && (
+                <Trace>
+                  {task.steps.map((step, idx) => {
+                    const stepStatus: TraceStatus | undefined = step.status === "running" ? "running" : step.status === "error" ? "error" : undefined;
+                    const stepLine = (
+                      <TraceLine status={stepStatus}>
+                        <TraceIcon>
+                          {step.status === "running" ? (
+                            <Loader2Icon className="animate-spin motion-reduce:animate-none" />
+                          ) : step.status === "error" ? (
+                            <AlertCircleIcon />
+                          ) : (
+                            <CheckCircle2Icon />
+                          )}
+                        </TraceIcon>
+                        <TraceTitle title={step.label}>{step.label}</TraceTitle>
+                      </TraceLine>
+                    );
+                    if (!step.output) return <div key={idx}>{stepLine}</div>;
+                    return (
+                      <TraceCollapsible key={idx}>
+                        <TraceCollapsibleTrigger>{stepLine}</TraceCollapsibleTrigger>
+                        <TraceCollapsibleContent>
+                          <pre className="m-0 max-h-48 overflow-auto rounded-md border border-[var(--border)] bg-[var(--sunken)] p-2.5 font-mono text-[11.5px] leading-relaxed text-[var(--text-2)]">
+                            {step.output}
+                          </pre>
+                        </TraceCollapsibleContent>
+                      </TraceCollapsible>
+                    );
+                  })}
+                </Trace>
+              )}
+              <p className="m-0 text-sm leading-relaxed text-[var(--text-3)]">{task.result || task.brief}</p>
               {task.sourcesCount ? (
                 <button
                   type="button"
                   onClick={() => onInspectSource?.(task)}
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--acc)] hover:underline"
+                  className="inline-flex w-fit cursor-pointer items-center gap-1 rounded text-xs font-medium text-[var(--acc)] outline-none hover:underline focus-visible:ring-2 focus-visible:ring-[var(--acc)]"
                 >
                   <ExternalLinkIcon className="size-3" />
                   View {task.sourcesCount} attached outputs
                 </button>
               ) : null}
-            </CollapsibleContent>
-          </Collapsible>
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
         );
       })}
-    </div>
+    </Trace>
   );
 }
 

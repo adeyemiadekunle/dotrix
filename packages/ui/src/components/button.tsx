@@ -16,7 +16,7 @@ const buttonVariants = cva(
         default: "btn-primary",
         contrast: "btn-contrast",
         destructive: "btn-danger",
-        outline: "btn-secondary",
+        outline: "btn-outline",
         secondary: "btn-secondary",
         ghost: "btn-ghost",
         link: "h-auto! px-0! text-primary underline-offset-4 hover:underline",

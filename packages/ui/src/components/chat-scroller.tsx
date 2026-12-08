@@ -36,7 +36,10 @@ function ChatScroller({
 
   const scrollToBottom = React.useCallback((behavior: ScrollBehavior = "auto") => {
     const el = viewport.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior });
+    if (!el) return;
+    const resolvedBehavior =
+      behavior === "smooth" && typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : behavior;
+    el.scrollTo({ top: el.scrollHeight, behavior: resolvedBehavior });
   }, []);
 
   React.useEffect(() => {

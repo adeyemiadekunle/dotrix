@@ -3,6 +3,7 @@
 import * as React from "react";
 import { CheckIcon, ChevronRightIcon, CopyIcon, FileCode2Icon, FileIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 
+import { Splitter } from "@dotrix/ui/components/app-primitives";
 import { Button } from "@dotrix/ui/components/button";
 import { Checkbox } from "@dotrix/ui/components/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
@@ -197,6 +198,7 @@ function FileExplorer({ files, selectedPath, defaultSelectedPath, onSelectPath, 
   const [internalPath, setInternalPath] = React.useState<string | null>(defaultSelectedPath ?? files[0]?.path ?? null);
   const [changedOnly, setChangedOnly] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
+  const [treeWidth, setTreeWidth] = React.useState(240);
 
   const activePath = selectedPath !== undefined ? selectedPath : internalPath;
   const setActivePath = (next: string) => {
@@ -233,15 +235,15 @@ function FileExplorer({ files, selectedPath, defaultSelectedPath, onSelectPath, 
   return (
     <div
       data-slot="file-explorer"
-      className={cn(
-        "grid min-h-[300px] grid-cols-1 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] md:grid-cols-[240px_1fr]",
-        className,
-      )}
+      className={cn("flex min-h-[300px] flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] md:flex-row", className)}
     >
-      <div className="flex flex-col border-b border-[var(--border)] bg-[var(--surface-2)] p-2 md:border-r md:border-b-0">
+      <div
+        style={{ "--tree-w": `${treeWidth}px` } as React.CSSProperties}
+        className="flex w-full shrink-0 flex-col border-b border-[var(--border)] bg-[var(--surface-2)] p-2 md:w-[var(--tree-w)] md:border-b-0"
+      >
         <div className="mb-2 flex items-center justify-between gap-2 px-1 text-xs text-[var(--text-3)]">
           <label className="flex cursor-pointer items-center gap-1.5 select-none">
-            <Checkbox checked={changedOnly} onCheckedChange={(val) => setChangedOnly(Boolean(val))} />
+            <Checkbox aria-label={`Changed (${totalChanged})`} checked={changedOnly} onCheckedChange={(val) => setChangedOnly(Boolean(val))} />
             <span>Changed ({totalChanged})</span>
           </label>
           {refLabel && <span className="truncate font-mono text-[11px]">{refLabel}</span>}
@@ -253,7 +255,14 @@ function FileExplorer({ files, selectedPath, defaultSelectedPath, onSelectPath, 
         )}
       </div>
 
-      <div className="flex min-w-0 flex-col bg-[var(--surface)]">
+      <Splitter
+        orientation="vertical"
+        label="Resize file tree"
+        onResize={(delta) => setTreeWidth((w) => Math.max(160, Math.min(420, w + delta)))}
+        className="hidden md:flex"
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col bg-[var(--surface)]">
         {!activeFile ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-[var(--text-3)]">
             <FileCode2Icon className="size-6" />
@@ -263,13 +272,23 @@ function FileExplorer({ files, selectedPath, defaultSelectedPath, onSelectPath, 
           <>
             <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5 text-xs">
               <FileIcon className="size-3.5 shrink-0 text-[var(--text-3)]" />
-              <nav aria-label="File path" className="min-w-0 flex-1 truncate font-mono text-[var(--text-2)]">
-                {activeFile.path.split("/").map((part, i, arr) => (
-                  <React.Fragment key={`${part}-${i}`}>
-                    {i > 0 && <span className="mx-1 text-[var(--text-4)]">/</span>}
-                    <span className={i === arr.length - 1 ? "font-medium text-[var(--text)]" : undefined}>{part}</span>
-                  </React.Fragment>
-                ))}
+              <nav aria-label="File path" className="flex min-w-0 flex-1 items-center overflow-hidden font-mono text-[var(--text-2)]">
+                {(() => {
+                  const parts = activeFile.path.split("/");
+                  const fileName = parts.pop() ?? activeFile.path;
+                  const dirPrefix = parts.join(" / ");
+                  return (
+                    <>
+                      {dirPrefix && (
+                        <>
+                          <span className="min-w-0 truncate">{dirPrefix}</span>
+                          <span className="mx-1 shrink-0 text-[var(--text-4)]">/</span>
+                        </>
+                      )}
+                      <span className="shrink-0 font-medium text-[var(--text)]">{fileName}</span>
+                    </>
+                  );
+                })()}
               </nav>
               {activeFile.status !== "unchanged" && (
                 <span className={cn("font-mono font-semibold", STATUS_BADGE[activeFile.status].colorClass)}>{STATUS_BADGE[activeFile.status].letter}</span>

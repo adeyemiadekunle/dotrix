@@ -87,7 +87,7 @@ function WorkspacePaneTabs({
       className={cn("flex min-h-[280px] flex-col overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)]", className)}
     >
       <div className="flex items-center gap-1 border-b border-[var(--border)] bg-[var(--bg-side)] px-2 py-1">
-        <div ref={stripRef} role="tablist" aria-label="Workspace panes" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        <div ref={stripRef} role="tablist" aria-label="Workspace panes" className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
           {openIds.map((id) => {
             const meta = findItem(id);
             const selected = !adding && id === activeId;
@@ -101,7 +101,7 @@ function WorkspacePaneTabs({
                   }
                 }}
                 className={cn(
-                  "flex items-center rounded-md text-xs transition-colors",
+                  "flex min-w-0 shrink items-center rounded-md text-xs transition-colors",
                   selected ? "bg-[var(--surface)] text-[var(--text)] shadow-xs" : "text-[var(--text-3)] hover:text-[var(--text)]",
                 )}
               >
@@ -117,16 +117,16 @@ function WorkspacePaneTabs({
                     onSelect(id);
                   }}
                   onKeyDown={(e) => handleKeyDown(e, id)}
-                  className="inline-flex h-7 items-center gap-1.5 px-2.5 whitespace-nowrap"
+                  className="inline-flex h-7 min-w-0 cursor-pointer items-center gap-1.5 px-2.5 whitespace-nowrap"
                 >
-                  {meta?.icon}
-                  <span>{meta?.label ?? id}</span>
+                  <span className="shrink-0">{meta?.icon}</span>
+                  <span className="truncate">{meta?.label ?? id}</span>
                 </button>
                 <button
                   type="button"
                   aria-label={`Close ${meta?.label ?? id}`}
                   onClick={() => onClose(id)}
-                  className="mr-1 inline-flex size-4 items-center justify-center rounded text-[var(--text-3)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
+                  className="mr-1 inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-3)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
                 >
                   <XIcon className="size-3" />
                 </button>

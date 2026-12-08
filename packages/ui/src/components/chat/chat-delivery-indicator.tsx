@@ -20,7 +20,7 @@ export function ChatDeliveryIndicator({ status, label }: ChatDeliveryIndicatorPr
 
   return (
     <span role="img" aria-label={label} title={label} data-slot="chat-delivery-indicator">
-      <Icon aria-hidden="true" className={cn("size-3", status === "read" && "text-sky-600 dark:text-sky-400", status === "failed" && "text-destructive")} />
+      <Icon aria-hidden="true" className={cn("size-3", status === "read" && "text-[var(--blue)]", status === "failed" && "text-destructive")} />
     </span>
   );
 }

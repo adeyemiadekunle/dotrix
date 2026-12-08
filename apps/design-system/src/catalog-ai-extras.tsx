@@ -194,9 +194,9 @@ export const AI_EXTRA_DOCS: ComponentDoc[] = [
     section: "ai",
     name: "PlanCard",
     importPath: "@dotrix/ui/components/agent-elements",
-    summary: "Versioned Agent plan card with summary, numbered tasks, acceptance criteria, open questions, and Build action.",
+    summary: "Inline versioned Agent plan with summary, numbered tasks, acceptance criteria, open questions, and follow-up question.",
     column: true,
-    code: `import { PlanCard } from "@dotrix/ui/components/agent-elements";\n\n<PlanCard title="Modularize workspace UI" version={2} summary="..." steps={steps} latest onBuild={build} />`,
+    code: `import { PlanCard } from "@dotrix/ui/components/agent-elements";\n\n<PlanCard title="Modularize workspace UI" version={2} summary="..." steps={steps} followUpQuestion="Should I start with Step 1?" />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 560, margin: "0 auto" }}>
         <PlanCard
@@ -209,8 +209,7 @@ export const AI_EXTRA_DOCS: ComponentDoc[] = [
           ]}
           acceptanceCriteria={["Zero knip unused dependency warnings", "Zero boundary violations across apps"]}
           openQuestions={["Merge directly to staging once CI checks pass?"]}
-          latest
-          onBuild={() => toast.success("Started build from Plan v2")}
+          followUpQuestion="Should I start with Step 1, or would you like to adjust the scope first?"
         />
       </div>
     ),
@@ -283,7 +282,7 @@ export const AI_EXTRA_DOCS: ComponentDoc[] = [
     section: "ai",
     name: "Subagents",
     importPath: "@dotrix/ui/components/agent-elements",
-    summary: "Collapsible delegated subagent task cards with live mood, status pills, and brief summaries.",
+    summary: "Lightweight collapsible Trace timeline for delegated subagent runs, nested tool calls, and results.",
     column: true,
     code: `import { Subagents } from "@dotrix/ui/components/agent-elements";\n\n<Subagents tasks={tasks} />`,
     render: () => (
@@ -292,16 +291,25 @@ export const AI_EXTRA_DOCS: ComponentDoc[] = [
           tasks={[
             {
               id: "sa-1",
-              name: "Codebase Researcher",
+              name: "the research subagent",
               brief: "Audit @dotrix/ui exports against knip entry rules",
               status: "completed",
-              result: "All 32 component modules resolve via @dotrix/ui/components/* cleanly.",
+              duration: "14s",
+              steps: [
+                {
+                  label: "Ran grep -rn @dotrix/ui packages/ui/src",
+                  status: "done",
+                  output: "packages/ui/src/components/agent-elements.tsx:876\npackages/ui/src/components/trace.tsx:106",
+                },
+                { label: "Ran pnpm knip --include files,dependencies", status: "done" },
+              ],
+              result: "All 32 component modules resolve via @dotrix/ui/components/* with zero unused dependencies.",
               sourcesCount: 4,
             },
             {
               id: "sa-2",
-              name: "Accessibility Verifier",
-              brief: "Check keyboard navigation on WorkspacePaneTabs",
+              name: "the accessibility verifier",
+              brief: "Checking keyboard focus order on WorkspacePaneTabs…",
               status: "running",
             },
           ]}

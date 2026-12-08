@@ -13,6 +13,7 @@ import {
   SessionTabs,
   SwarmPane,
   type ApprovalPolicy,
+  type BackgroundTaskItem,
   type WorkMode,
 } from "@dotrix/ui/components/workspace-cards";
 
@@ -24,6 +25,47 @@ function ApprovalPickerDemo() {
   return (
     <div style={{ width: "100%", maxWidth: 560, margin: "0 auto" }}>
       <ApprovalPicker workMode={mode} onWorkModeChange={setMode} approval={policy} onApprovalChange={setPolicy} />
+    </div>
+  );
+}
+
+function BackgroundTasksDemo() {
+  const [tasks, setTasks] = useState<BackgroundTaskItem[]>([
+    {
+      key: "ui-primitives",
+      status: "completed",
+      ownedPaths: ["packages/ui/src/components/changes-diff.tsx"],
+      command: "pnpm --filter @dotrix/ui typecheck",
+      output: "Scope: @dotrix/ui\nDone in 640ms (0 errors)",
+    },
+    {
+      key: "knip-audit",
+      status: "running",
+      ownedPaths: ["knip.json"],
+      command: "pnpm knip --include files,dependencies",
+      output: "Analyzing workspace (packages/ui, apps/web, apps/design-system)…\nWaiting for confirmation to prune unused entry (y/n):",
+    },
+  ]);
+
+  return (
+    <div style={{ width: "100%", maxWidth: 560, margin: "0 auto" }}>
+      <BackgroundTasks
+        defaultOpen
+        tasks={tasks}
+        onSendInput={(taskKey, input) => {
+          setTasks((prev) =>
+            prev.map((t) =>
+              t.key === taskKey
+                ? {
+                    ...t,
+                    status: input.toLowerCase() === "y" ? "completed" : t.status,
+                    output: `${t.output ?? ""}\n> ${input}\n${input.toLowerCase() === "y" ? "✓ Knip found no issues." : `Sent "${input}" to ${taskKey}.`}`,
+                  }
+                : t,
+            ),
+          );
+        }}
+      />
     </div>
   );
 }
@@ -159,28 +201,10 @@ export const WORKSPACE_EXTRA_DOCS: ComponentDoc[] = [
     section: "workspace",
     name: "BackgroundTasks",
     importPath: "@dotrix/ui/components/workspace-cards",
-    summary: "Collapsible turn background jobs card listing owned file paths and verification check results.",
+    summary: "Collapsible turn background jobs card displaying command run, live output result, and process input.",
     column: true,
-    code: `import { BackgroundTasks } from "@dotrix/ui/components/workspace-cards";\n\n<BackgroundTasks tasks={tasks} />`,
-    render: () => (
-      <div style={{ width: "100%", maxWidth: 560, margin: "0 auto" }}>
-        <BackgroundTasks
-          tasks={[
-            {
-              key: "ui-primitives",
-              status: "completed",
-              ownedPaths: ["packages/ui/src/components/changes-diff.tsx"],
-              checks: [{ command: "pnpm --filter @dotrix/ui typecheck", exitCode: 0, output: "0 errors" }],
-            },
-            {
-              key: "knip-audit",
-              status: "running",
-              ownedPaths: ["knip.json"],
-            },
-          ]}
-        />
-      </div>
-    ),
+    code: `import { BackgroundTasks } from "@dotrix/ui/components/workspace-cards";\n\n<BackgroundTasks defaultOpen tasks={tasks} onSendInput={sendInput} />`,
+    render: () => <BackgroundTasksDemo />,
   },
   {
     id: "change-card",
