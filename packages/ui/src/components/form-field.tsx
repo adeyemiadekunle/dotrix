@@ -16,8 +16,9 @@ type FormFieldProps = React.ComponentProps<typeof Input> & {
 };
 
 /** Labeled input field with optional right-aligned action link, password visibility toggle, and hint. */
-function FormField({ label, hint, action, className, type, ...input }: FormFieldProps) {
-  const id = React.useId();
+function FormField({ label, hint, action, className, type, id: providedId, ...input }: FormFieldProps) {
+  const generatedId = React.useId();
+  const id = providedId ?? generatedId;
   const resolvedClass = cn("input-lg", className);
 
   return (
@@ -42,8 +43,8 @@ function FormField({ label, hint, action, className, type, ...input }: FormField
 /** Submit button that shows a spinner and disables itself while pending. */
 function SubmitButton({ pending, children, disabled, ...props }: React.ComponentProps<typeof Button> & { pending: boolean }) {
   return (
-    <Button type="submit" disabled={pending || disabled} {...props}>
-      {pending && <LoaderCircleIcon className="animate-spin" />}
+    <Button type="submit" disabled={pending || disabled} aria-busy={pending || undefined} {...props}>
+      {pending && <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" />}
       {children}
     </Button>
   );
@@ -54,7 +55,7 @@ function FormAlert({ message, className }: { message?: string | null; className?
   if (!message) return null;
   return (
     <div className={cn("alert danger", className)} role="alert">
-      <CircleAlertIcon size={15} />
+      <CircleAlertIcon size={15} className="shrink-0" />
       <span>{message}</span>
     </div>
   );

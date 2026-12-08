@@ -25,9 +25,9 @@ function LightboxDemo() {
         Open Lightbox preview
       </Button>
       <Lightbox open={open} onOpenChange={setOpen} title="design-system-preview.png">
-        <div style={{ padding: 32, minWidth: 340, textAlign: "center", color: "var(--text-2)" }}>
+        <div style={{ padding: "40px 32px", width: "100%", minWidth: 340, textAlign: "center", color: "var(--text-2)" }}>
           <strong style={{ display: "block", marginBottom: 8, color: "var(--text)" }}>Dotrix Lightbox Viewport</strong>
-          Press Escape or click outside to close cleanly.
+          Toggle 100% / Fit above or press Escape to dismiss.
         </div>
       </Lightbox>
     </>
@@ -49,7 +49,9 @@ function SplitterDemo() {
         margin: "0 auto",
       }}
     >
-      <div style={{ width, padding: 12, fontSize: 12.5, background: "var(--surface-2)", color: "var(--text-2)" }}>Sidebar ({Math.round(width)}px)</div>
+      <div style={{ width, flexShrink: 0, padding: 12, fontSize: 12.5, background: "var(--surface-2)", color: "var(--text-2)" }}>
+        Sidebar ({Math.round(width)}px)
+      </div>
       <Splitter onResize={(delta) => setWidth((w) => Math.max(100, Math.min(320, w + delta)))} />
       <div style={{ flex: 1, padding: 12, fontSize: 12.5, background: "var(--surface)", color: "var(--text-2)" }}>Drag handle or use Arrow keys</div>
     </div>
@@ -152,7 +154,6 @@ export const APP_EXTRA_DOCS: ComponentDoc[] = [
     name: "OnboardingStepper",
     importPath: "@dotrix/ui/components/app-primitives",
     summary: "Labelled horizontal onboarding step indicator displaying done, active, and upcoming stages.",
-    column: true,
     code: `import { OnboardingStepper } from "@dotrix/ui/components/app-primitives";\n\n<OnboardingStepper steps={[{ id: "profile", label: "Profile", status: "done" }, { id: "project", label: "Project", status: "active" }]} />`,
     render: () => (
       <OnboardingStepper

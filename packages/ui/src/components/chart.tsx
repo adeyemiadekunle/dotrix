@@ -285,6 +285,6 @@ function getPayloadConfigFromPayload(config: ChartConfig, payload: unknown, key:
   return configLabelKey in config ? config[configLabelKey] : config[key];
 }
 
-const { Bar, BarChart, CartesianGrid, XAxis } = RechartsPrimitive;
+const { Bar, BarChart, CartesianGrid, XAxis, YAxis } = RechartsPrimitive;
 
-export { Bar, BarChart, CartesianGrid, XAxis, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, ChartStyle };
+export { Bar, BarChart, CartesianGrid, XAxis, YAxis, ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent, ChartStyle };

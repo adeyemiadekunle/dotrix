@@ -170,18 +170,27 @@ export interface BackgroundTaskItem {
   key: string;
   status: "running" | "verifying" | "completed" | "failed";
   ownedPaths: readonly string[];
+  /** Command being executed by this background process (e.g. `pnpm vitest run`). */
+  command?: string;
+  /** Captured stdout/stderr result of the background process. */
+  output?: string;
   attempt?: number;
   checks?: readonly BackgroundTaskCheck[];
 }
 
 export interface BackgroundTasksProps {
   tasks: readonly BackgroundTaskItem[];
+  /** Start with the background tasks drawer expanded. */
+  defaultOpen?: boolean;
+  /** Optional handler to send stdin input to an active running background task. */
+  onSendInput?: (taskKey: string, input: string) => void;
   className?: string;
 }
 
-/** Collapsible Agent background task tracker displaying shard status and verification check results. */
-function BackgroundTasks({ tasks, className }: BackgroundTasksProps) {
-  const [open, setOpen] = React.useState(false);
+/** Collapsible Agent background task tracker displaying command, live output, stdin input, and check results. */
+function BackgroundTasks({ tasks, defaultOpen = false, onSendInput, className }: BackgroundTasksProps) {
+  const [open, setOpen] = React.useState(defaultOpen);
+  const [inputs, setInputs] = React.useState<Record<string, string>>({});
   if (!tasks.length) return null;
 
   const working = tasks.filter((t) => t.status === "running" || t.status === "verifying").length;
@@ -197,10 +206,14 @@ function BackgroundTasks({ tasks, className }: BackgroundTasksProps) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-2 bg-[var(--surface-2)] px-3 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--surface-3)]"
+        className="flex w-full cursor-pointer items-center gap-2 bg-[var(--surface-2)] px-3 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--surface-3)]"
       >
         {open ? <ChevronDownIcon className="size-3.5 text-[var(--text-3)]" /> : <ChevronRightIcon className="size-3.5 text-[var(--text-3)]" />}
-        {working > 0 ? <Loader2Icon className="size-3.5 animate-spin text-[var(--acc)]" /> : <WorkflowIcon className="size-3.5 text-[var(--text-2)]" />}
+        {working > 0 ? (
+          <Loader2Icon className="size-3.5 animate-spin text-[var(--acc)] motion-reduce:animate-none" />
+        ) : (
+          <WorkflowIcon className="size-3.5 text-[var(--text-2)]" />
+        )}
         <b className="font-semibold">Background tasks</b>
         <span className="text-[var(--text-3)]">
           {completed}/{tasks.length} completed{working > 0 ? ` · ${working} working` : ""}
@@ -211,11 +224,12 @@ function BackgroundTasks({ tasks, className }: BackgroundTasksProps) {
         <div className="flex flex-col divide-y divide-[var(--border)] border-t border-[var(--border)]">
           {tasks.map((task) => {
             const isWorking = task.status === "running" || task.status === "verifying";
+            const draft = inputs[task.key] ?? "";
             return (
-              <Collapsible key={task.key} defaultOpen={isWorking}>
-                <CollapsibleTrigger className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--surface-2)] [&[data-open]_.bt-chev]:rotate-90">
+              <Collapsible key={task.key} defaultOpen={isWorking || Boolean(task.command || task.output)}>
+                <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-xs hover:bg-[var(--surface-2)] [&[data-open]_.bt-chev]:rotate-90">
                   {isWorking ? (
-                    <Loader2Icon className="size-3.5 animate-spin text-[var(--acc)]" />
+                    <Loader2Icon className="size-3.5 animate-spin text-[var(--acc)] motion-reduce:animate-none" />
                   ) : task.status === "completed" ? (
                     <CheckCircle2Icon className="size-3.5 text-[var(--green)]" />
                   ) : (
@@ -225,7 +239,7 @@ function BackgroundTasks({ tasks, className }: BackgroundTasksProps) {
                   <span className="flex-1 text-[var(--text-3)] capitalize">{task.status}</span>
                   <ChevronRightIcon className="bt-chev size-3.5 text-[var(--text-3)] transition-transform" />
                 </CollapsibleTrigger>
-                <CollapsibleContent className="flex flex-col gap-2 bg-[var(--surface-2)] px-3 py-2.5 text-xs">
+                <CollapsibleContent className="flex flex-col gap-2 bg-[var(--surface-2)] px-3 py-2.5 text-left text-xs">
                   {task.ownedPaths.length > 0 && (
                     <div className="flex flex-wrap gap-1">
                       {task.ownedPaths.map((p) => (
@@ -238,17 +252,55 @@ function BackgroundTasks({ tasks, className }: BackgroundTasksProps) {
                       ))}
                     </div>
                   )}
+                  {(task.command || task.output) && (
+                    <div className="flex flex-col gap-1.5 rounded border border-[var(--border)] bg-[var(--sunken)] p-2.5 font-mono text-[11.5px]">
+                      {task.command && (
+                        <div className="flex items-center gap-1.5 text-[var(--text)]">
+                          <span className="select-none text-[var(--acc)]">$</span>
+                          <span className="min-w-0 flex-1 break-words font-medium">{task.command}</span>
+                        </div>
+                      )}
+                      {task.output && (
+                        <pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words p-0 text-left font-mono text-[11.5px] leading-relaxed text-[var(--text-2)]">
+                          {task.output}
+                        </pre>
+                      )}
+                    </div>
+                  )}
                   {task.checks?.map((chk, idx) => (
-                    <div key={idx} className="rounded border border-[var(--border)] bg-[var(--sunken)] p-2 font-mono text-[11.5px]">
+                    <div key={idx} className="rounded border border-[var(--border)] bg-[var(--sunken)] p-2.5 font-mono text-[11.5px]">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[var(--text)]">$ {chk.command}</span>
                         <span className={chk.exitCode === 0 ? "text-[var(--green)]" : chk.exitCode == null ? "text-[var(--text-3)]" : "text-[var(--red)]"}>
                           {chk.exitCode === 0 ? "Passed" : chk.exitCode == null ? "Unconfirmed" : `Failed (exit ${chk.exitCode})`}
                         </span>
                       </div>
-                      {chk.output && <pre className="m-0 mt-1 overflow-x-auto text-[var(--text-3)]">{chk.output}</pre>}
+                      {chk.output && <pre className="m-0 mt-1 overflow-x-auto whitespace-pre-wrap p-0 text-left text-[var(--text-3)]">{chk.output}</pre>}
                     </div>
                   ))}
+                  {isWorking && onSendInput && (
+                    <form
+                      className="flex items-center gap-1.5"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const text = draft.trim();
+                        if (!text) return;
+                        onSendInput(task.key, text);
+                        setInputs((prev) => ({ ...prev, [task.key]: "" }));
+                      }}
+                    >
+                      <Input
+                        value={draft}
+                        onChange={(e) => setInputs((prev) => ({ ...prev, [task.key]: e.target.value }))}
+                        placeholder="Send input to process…"
+                        aria-label={`Send input to ${task.key}`}
+                        className="h-7 flex-1 font-mono text-xs"
+                      />
+                      <Button type="submit" size="sm" variant="secondary" className="h-7 px-2.5 text-xs" disabled={!draft.trim()}>
+                        Send
+                      </Button>
+                    </form>
+                  )}
                 </CollapsibleContent>
               </Collapsible>
             );
@@ -580,7 +632,7 @@ function SessionTabs({ area, tabs, activeId, onSelect, onNew, onCopyLink, classN
 
   return (
     <div data-slot="session-tabs" className={cn("flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg-side)] px-2 py-1", className)}>
-      <div role="navigation" aria-label={area === "chat" ? "Chat tabs" : "Code tabs"} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+      <div role="navigation" aria-label={area === "chat" ? "Chat tabs" : "Code tabs"} className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
         {tabs.slice(0, 5).map((tab) => {
           const isCurrent = tab.id === activeId;
           return (
@@ -590,7 +642,7 @@ function SessionTabs({ area, tabs, activeId, onSelect, onNew, onCopyLink, classN
               aria-current={isCurrent ? "page" : undefined}
               onClick={() => onSelect(tab.id)}
               className={cn(
-                "inline-flex h-7 max-w-[170px] items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors",
+                "inline-flex h-7 min-w-0 max-w-[170px] shrink cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs transition-colors",
                 isCurrent ? "bg-[var(--surface)] font-medium text-[var(--text)] shadow-xs" : "text-[var(--text-3)] hover:text-[var(--text)]",
               )}
             >
@@ -611,7 +663,7 @@ function SessionTabs({ area, tabs, activeId, onSelect, onNew, onCopyLink, classN
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           aria-label={area === "chat" ? "Browse conversations" : "Browse sessions"}
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-[var(--text-3)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
+          className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[var(--text-3)] hover:bg-[var(--surface-3)] hover:text-[var(--text)]"
         >
           <ChevronDownIcon className="size-3.5" />
         </PopoverTrigger>
@@ -632,7 +684,7 @@ function SessionTabs({ area, tabs, activeId, onSelect, onNew, onCopyLink, classN
                   setOpen(false);
                 }}
                 className={cn(
-                  "flex items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-[var(--surface-2)]",
+                  "flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left text-xs hover:bg-[var(--surface-2)]",
                   tab.id === activeId && "bg-[var(--accent-soft)] font-medium text-[var(--text)]",
                 )}
               >

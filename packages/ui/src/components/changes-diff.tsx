@@ -211,7 +211,7 @@ function ChangesDiff({ files, findings, onFindingClick, defaultWrap = false, emp
 
       {files.map((file) => {
         const isViewed = viewed.has(file.path);
-        const isOpen = !closed.has(file.path) && !isViewed;
+        const isOpen = !closed.has(file.path);
         const meta = STATUS_STYLE[file.status];
         const fileFindings = findings?.[file.path] ?? [];
 
@@ -222,7 +222,7 @@ function ChangesDiff({ files, findings, onFindingClick, defaultWrap = false, emp
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => setClosed((prev) => toggleSet(prev, file.path))}
-                className="flex min-w-0 flex-1 items-center gap-2 px-2.5 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--surface-3)]"
+                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 px-2.5 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--surface-3)]"
               >
                 {isOpen ? (
                   <ChevronDownIcon className="size-3.5 shrink-0 text-[var(--text-3)]" />
@@ -245,9 +245,18 @@ function ChangesDiff({ files, findings, onFindingClick, defaultWrap = false, emp
                 aria-pressed={isViewed}
                 aria-label={isViewed ? `Mark ${file.path} as not viewed` : `Mark ${file.path} as viewed`}
                 title={isViewed ? "Viewed" : "Mark as viewed"}
-                onClick={() => setViewed((prev) => toggleSet(prev, file.path))}
+                onClick={() => {
+                  const nextViewed = !isViewed;
+                  setViewed((prev) => toggleSet(prev, file.path));
+                  setClosed((prev) => {
+                    const next = new Set(prev);
+                    if (nextViewed) next.add(file.path);
+                    else next.delete(file.path);
+                    return next;
+                  });
+                }}
                 className={cn(
-                  "inline-flex size-6 shrink-0 items-center justify-center rounded text-[var(--text-3)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]",
+                  "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-3)] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)]",
                   isViewed && "text-[var(--green)]",
                 )}
               >

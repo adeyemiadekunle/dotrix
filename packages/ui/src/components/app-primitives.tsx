@@ -61,8 +61,8 @@ function SwitchToggle({ checked, onCheckedChange, label, disabled = false, class
     >
       <span
         className={cn(
-          "pointer-events-none block size-3.5 rounded-full bg-[var(--surface)] shadow-xs transition-transform",
-          checked ? "translate-x-[18px]" : "translate-x-[2px]",
+          "pointer-events-none block size-3.5 rounded-full shadow-xs transition-transform",
+          checked ? "translate-x-[18px] bg-[var(--on-accent)]" : "translate-x-[2px] bg-[var(--surface)] dark:bg-[var(--text)]",
         )}
       />
     </button>
@@ -86,14 +86,38 @@ export interface SegmentedControlProps<V extends string = string> {
 
 /** Compact multi-option segmented toggle group for layout, density, or view modes. */
 function SegmentedControl<V extends string = string>({ options, value, onValueChange, ariaLabel, className }: SegmentedControlProps<V>) {
+  const groupRef = React.useRef<HTMLDivElement>(null);
+
+  const handleKeyDown = (event: React.KeyboardEvent, idx: number) => {
+    const nextIdx =
+      event.key === "ArrowRight"
+        ? (idx + 1) % options.length
+        : event.key === "ArrowLeft"
+          ? (idx - 1 + options.length) % options.length
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? options.length - 1
+              : -1;
+    if (nextIdx === -1) return;
+    event.preventDefault();
+    const nextOption = options[nextIdx];
+    if (!nextOption) return;
+    onValueChange(nextOption.value);
+    requestAnimationFrame(() => {
+      groupRef.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextIdx]?.focus();
+    });
+  };
+
   return (
     <div
+      ref={groupRef}
       role="radiogroup"
       aria-label={ariaLabel}
       data-slot="segmented-control"
-      className={cn("inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-0.5", className)}
+      className={cn("inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--sunken)] p-0.5", className)}
     >
-      {options.map((option) => {
+      {options.map((option, idx) => {
         const selected = option.value === value;
         return (
           <button
@@ -101,10 +125,14 @@ function SegmentedControl<V extends string = string>({ options, value, onValueCh
             type="button"
             role="radio"
             aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
             onClick={() => onValueChange(option.value)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
             className={cn(
-              "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-              selected ? "bg-[var(--surface)] text-[var(--text)] shadow-xs" : "text-[var(--text-3)] hover:text-[var(--text)]",
+              "rounded-md border px-2.5 py-1 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-[var(--acc)]",
+              selected
+                ? "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] shadow-xs dark:bg-[var(--surface-3)]"
+                : "border-transparent text-[var(--text-3)] hover:text-[var(--text)]",
             )}
           >
             {option.label}
@@ -135,18 +163,19 @@ function evaluatePasswordStrength(pw: string): number {
 function StrengthMeter({ password, className }: StrengthMeterProps) {
   if (!password) return null;
   const score = evaluatePasswordStrength(password);
+  const filledSegments = Math.max(1, score);
   const label = ["Too short", "Weak", "Fair", "Good", "Strong"][score] ?? "Weak";
   const barColor = score <= 1 ? "bg-[var(--red)]" : score === 2 ? "bg-[var(--amber)]" : "bg-[var(--green)]";
   const textColor = score <= 1 ? "text-[var(--red)]" : score === 2 ? "text-[var(--amber)]" : "text-[var(--green)]";
 
   return (
-    <div data-slot="strength-meter" className={cn("flex items-center gap-2.5", className)}>
+    <div role="status" aria-live="polite" data-slot="strength-meter" className={cn("flex items-center gap-2.5", className)}>
       <div className="grid flex-1 grid-cols-4 gap-1" aria-hidden="true">
         {[0, 1, 2, 3].map((idx) => (
-          <span key={idx} className={cn("h-1 rounded-full transition-colors", idx < score ? barColor : "bg-[var(--surface-3)]")} />
+          <span key={idx} className={cn("h-1 rounded-full transition-colors", idx < filledSegments ? barColor : "bg-[var(--surface-3)]")} />
         ))}
       </div>
-      <span className={cn("w-16 text-right text-xs font-medium", textColor)}>{label}</span>
+      <span className={cn("min-w-16 shrink-0 whitespace-nowrap text-right text-xs font-medium", textColor)}>{label}</span>
     </div>
   );
 }
@@ -210,6 +239,13 @@ export interface SplitterProps {
 function Splitter({ orientation = "vertical", label = "Resize panel", onResize, className }: SplitterProps) {
   const dragging = React.useRef(false);
   const lastPos = React.useRef(0);
+  const [isDragging, setIsDragging] = React.useState(false);
+
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragging.current = false;
+    setIsDragging(false);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+  };
 
   return (
     <div
@@ -220,6 +256,7 @@ function Splitter({ orientation = "vertical", label = "Resize panel", onResize, 
       data-slot="splitter"
       onPointerDown={(e) => {
         dragging.current = true;
+        setIsDragging(true);
         lastPos.current = orientation === "vertical" ? e.clientX : e.clientY;
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -232,10 +269,8 @@ function Splitter({ orientation = "vertical", label = "Resize panel", onResize, 
           onResize(delta);
         }
       }}
-      onPointerUp={(e) => {
-        dragging.current = false;
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
-      }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 24 : 8;
         if (orientation === "vertical" && e.key === "ArrowLeft") {
@@ -253,13 +288,12 @@ function Splitter({ orientation = "vertical", label = "Resize panel", onResize, 
         }
       }}
       className={cn(
-        "flex shrink-0 items-center justify-center transition-colors outline-none hover:bg-[var(--accent-soft)] focus-visible:bg-[var(--acc)]",
-        orientation === "vertical" ? "w-1.5 cursor-col-resize" : "h-1.5 cursor-row-resize",
+        "relative flex shrink-0 select-none touch-none items-center justify-center bg-[var(--border)] transition-colors outline-none after:absolute after:content-[''] hover:bg-[var(--acc)] focus-visible:bg-[var(--acc)]",
+        isDragging && "bg-[var(--acc)]",
+        orientation === "vertical" ? "w-px cursor-col-resize after:inset-y-0 after:-inset-x-1.5" : "h-px cursor-row-resize after:inset-x-0 after:-inset-y-1.5",
         className,
       )}
-    >
-      <span className={cn("rounded-full bg-[var(--border-strong)]", orientation === "vertical" ? "h-6 w-0.5" : "h-0.5 w-6")} />
-    </div>
+    />
   );
 }
 
@@ -306,7 +340,7 @@ function TaskCard({ issueKey, title, status, priority, assignee, subtasksDone, s
       onClick={onClick}
       data-slot="task-card"
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-2)]",
+        "flex w-full cursor-pointer items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2.5 text-left transition-colors outline-none hover:bg-[var(--surface-2)] focus-visible:ring-2 focus-visible:ring-[var(--acc)]",
         className,
       )}
     >
@@ -386,7 +420,9 @@ function RepositorySearch({ repositories, selectedId, onSelect, placeholder = "S
                 <Badge variant="outline" className="font-mono">
                   {repo.defaultBranch}
                 </Badge>
-                {selected && <CheckIcon className="size-3.5 shrink-0 text-[var(--acc)]" />}
+                <span className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden="true">
+                  {selected && <CheckIcon className="size-3.5 text-[var(--acc)]" />}
+                </span>
               </button>
             );
           })
@@ -412,7 +448,10 @@ function Lightbox({ open, onOpenChange, title = "Attachment preview", src, alt =
   const [zoomed, setZoomed] = React.useState(false);
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setZoomed(false);
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onOpenChange(false);
     };
@@ -428,7 +467,7 @@ function Lightbox({ open, onOpenChange, title = "Attachment preview", src, alt =
       aria-modal="true"
       aria-label={title}
       data-slot="lightbox"
-      className="fixed inset-0 z-50 flex flex-col bg-[var(--overlay)] backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex flex-col bg-[var(--overlay)] backdrop-blur-xs"
       onClick={() => onOpenChange(false)}
     >
       <div
@@ -447,9 +486,15 @@ function Lightbox({ open, onOpenChange, title = "Attachment preview", src, alt =
         </div>
       </div>
 
-      <div className="flex flex-1 items-center justify-center overflow-auto p-6" onClick={(e) => e.stopPropagation()}>
-        <div className={cn("overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-xl", zoomed ? "max-w-none" : "max-w-3xl")}>
-          {src ? <img src={src} alt={alt} className="block max-h-[80vh] w-auto object-contain" /> : children}
+      <div className="flex flex-1 items-center justify-center overflow-auto p-6">
+        <div
+          className={cn(
+            "overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-xl transition-all",
+            zoomed ? "max-w-none min-w-[640px]" : "max-w-3xl",
+          )}
+          onClick={(e) => e.stopPropagation()}
+        >
+          {src ? <img src={src} alt={alt} className={zoomed ? "block h-auto w-auto max-w-none" : "block max-h-[80vh] w-auto object-contain"} /> : children}
         </div>
       </div>
     </div>

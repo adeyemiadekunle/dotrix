@@ -1,4 +1,6 @@
-/** Shared Dotrix brand mark, wordmark, loading indicator, and agent faces. */
+import { useId } from "react";
+
+/** Shared Dotrix brand mark, wordmark, loading indicator, and 3D animated agent icon. */
 export type AgentMood = "idle" | "working" | "thinking" | "needs" | "blocked" | "offline";
 
 const MARK_GREEN = "#3D8B5C";
@@ -68,23 +70,31 @@ export function DotrixLogo({ h = 22, color = MARK_GREEN }: { h?: number; color?:
   );
 }
 
-const CORNER_DOTS: readonly [number, number][] = [
-  [10.2, 10.2],
-  [21.8, 10.2],
-  [10.2, 21.8],
-  [21.8, 21.8],
+const AGENT_OUTER_DOTS: readonly [number, number, number][] = [
+  [10.2, 10.2, 0],
+  [16, 9.2, 1],
+  [21.8, 10.2, 2],
+  [22.8, 16, 3],
+  [21.8, 21.8, 4],
+  [16, 22.8, 5],
+  [10.2, 21.8, 6],
+  [9.2, 16, 7],
 ];
 
-/** Geometric Dotrix agent mark shared across surfaces (replaces legacy cartoon faces). */
+/** Dimensional 3D Dotrix agent orb with layered lighting, glass sheen, and living mood animations. */
 export function AgentIcon({ c = MARK_GREEN, size = 20, mood = "idle", label }: { c?: string; size?: number; mood?: AgentMood; label?: string }) {
+  const uid = useId().replace(/:/g, "");
   const off = mood === "offline";
-  const base = off ? "#8A867E" : c;
-  const disc = "var(--surface-3)";
-  const ring = `color-mix(in srgb, ${base} 48%, var(--border))`;
-  const ink = `color-mix(in srgb, ${base} 72%, var(--text))`;
+  const base = off ? "#78756e" : mood === "blocked" ? "var(--red)" : mood === "needs" ? "var(--amber)" : c;
+
+  const bodyId = `${uid}-body`;
+  const sheenId = `${uid}-sheen`;
+  const rimId = `${uid}-rim`;
+  const coreId = `${uid}-core`;
+
   return (
     <svg
-      className={`face face-${mood}`}
+      className={`face face-${mood} shrink-0`}
       width={size}
       height={size}
       viewBox="0 0 32 32"
@@ -92,12 +102,62 @@ export function AgentIcon({ c = MARK_GREEN, size = 20, mood = "idle", label }: {
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      <circle cx="16" cy="16" r="15" fill={disc} />
-      <circle cx="16" cy="16" r="14.5" fill="none" stroke={ring} strokeWidth="1" strokeDasharray={mood === "thinking" ? "3 2.5" : undefined} />
-      {CORNER_DOTS.map(([cx, cy]) => (
-        <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.15" fill={ink} fillOpacity={off ? 0.25 : 0.45} />
-      ))}
-      <path d="M16 7.8L18.15 13.85L24.2 16L18.15 18.15L16 24.2L13.85 18.15L7.8 16L13.85 13.85Z" fill={ink} fillOpacity={off ? 0.45 : 0.92} />
+      <defs>
+        <radialGradient id={bodyId} cx="32%" cy="24%" r="78%">
+          <stop offset="0%" stopColor={`color-mix(in srgb, ${base} 52%, #ffffff)`} />
+          <stop offset="48%" stopColor={base} />
+          <stop offset="100%" stopColor={`color-mix(in srgb, ${base} 54%, #090b0a)`} />
+        </radialGradient>
+        <linearGradient id={sheenId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={off ? 0.22 : 0.56} />
+          <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id={rimId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#ffffff" stopOpacity={off ? 0.25 : 0.55} />
+          <stop offset="55%" stopColor="#ffffff" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.32" />
+        </linearGradient>
+        <radialGradient id={coreId} cx="35%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor={`color-mix(in srgb, ${base} 22%, #ffffff)`} />
+        </radialGradient>
+      </defs>
+
+      <g className="face-orb">
+        {/* 3D sculpted squircle body */}
+        <rect x="1.5" y="1.5" width="29" height="29" rx="9.5" fill={`url(#${bodyId})`} />
+
+        {/* Subtle bottom-inner ambient bounce light */}
+        <ellipse cx="16" cy="26.2" rx="8.5" ry="2.2" fill="#ffffff" fillOpacity={off ? 0.06 : 0.16} />
+
+        {/* Upper-left glass specular crescent */}
+        <ellipse className="face-sheen" cx="14.2" cy="7.4" rx="8.8" ry="4.1" fill={`url(#${sheenId})`} />
+
+        {/* Crisp 3D rim light */}
+        <rect x="2" y="2" width="28" height="28" rx="9" fill="none" stroke={`url(#${rimId})`} strokeWidth="1" />
+
+        {/* Soft recessed shadow beneath the floating dot matrix */}
+        <circle cx="16" cy="17.2" r="7.2" fill="#000000" fillOpacity={off ? 0.08 : 0.18} />
+
+        {/* Orbiting 8 satellite dots */}
+        <g className="face-orbit">
+          {AGENT_OUTER_DOTS.map(([cx, cy, idx]) => (
+            <circle
+              key={idx}
+              className="face-dot"
+              style={{ animationDelay: `${idx * 110}ms` }}
+              cx={cx}
+              cy={cy}
+              r="1.45"
+              fill="#ffffff"
+              fillOpacity={off ? 0.45 : 0.78}
+            />
+          ))}
+        </g>
+
+        {/* Sculpted glowing center core */}
+        <circle className="face-core" cx="16" cy="16" r="3.45" fill={`url(#${coreId})`} fillOpacity={off ? 0.65 : 1} />
+      </g>
     </svg>
   );
 }

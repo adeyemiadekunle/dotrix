@@ -3,13 +3,17 @@ import {
   CheckIcon,
   ChevronRightIcon,
   FolderGit2Icon,
+  FolderIcon,
   FolderTreeIcon,
+  GitBranchIcon,
   GitCompareIcon,
   GlobeIcon,
   InfoIcon,
   MessageSquareIcon,
+  PlusIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   SquareTerminalIcon,
   TerminalIcon,
   XIcon,
@@ -24,7 +28,19 @@ import { AgentIcon } from "@dotrix/ui/components/brand";
 import { BrowserPreview, type BrowserTabItem } from "@dotrix/ui/components/browser-preview";
 import { Button } from "@dotrix/ui/components/button";
 import { ChangesDiff, type DiffFile } from "@dotrix/ui/components/changes-diff";
-import { Bar, BarChart, CartesianGrid, ChartContainer, ChartTooltip, ChartTooltipContent, XAxis, type ChartConfig } from "@dotrix/ui/components/chart";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  XAxis,
+  YAxis,
+  type ChartConfig,
+} from "@dotrix/ui/components/chart";
 import { ChatScroller } from "@dotrix/ui/components/chat-scroller";
 import { ChatBubble, ChatBubbleReactions } from "@dotrix/ui/components/chat/chat-bubble";
 import { ChatCollapsibleMessage } from "@dotrix/ui/components/chat/chat-collapsible-message";
@@ -46,7 +62,7 @@ import { Checkbox } from "@dotrix/ui/components/checkbox";
 import { CodeBlock } from "@dotrix/ui/components/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
 import { ConfirmDialog } from "@dotrix/ui/components/confirm-dialog";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@dotrix/ui/components/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@dotrix/ui/components/dialog";
 import { Divider } from "@dotrix/ui/components/divider";
 import { FileExplorer, type FileEntry } from "@dotrix/ui/components/file-explorer";
 import { FormAlert, FormField, SubmitButton } from "@dotrix/ui/components/form-field";
@@ -256,6 +272,21 @@ function ChatReactionPickerDemo() {
   );
 }
 
+function ChatBubbleDemo() {
+  const [liked, setLiked] = useState(true);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 460, margin: "0 auto" }}>
+      <ChatBubble align="start">Reviewed PR #460 and verified bundle savings.</ChatBubble>
+      <ChatBubbleReactions>
+        <ChatReactionChip emoji="👍" count={liked ? 2 : 1} selected={liked} label="Thumbs up" onClick={() => setLiked((v) => !v)} />
+      </ChatBubbleReactions>
+      <ChatBubble align="end" variant="muted">
+        Nice — merge into staging when green.
+      </ChatBubble>
+    </div>
+  );
+}
+
 function CheckboxDemo() {
   const [checked, setChecked] = useState(true);
   return (
@@ -293,19 +324,39 @@ function CollapsibleDemo() {
 
 function ConfirmDialogDemo() {
   const [open, setOpen] = useState(false);
+  const [accepted, setAccepted] = useState(false);
   return (
     <>
-      <Button variant="contrast" onClick={() => setOpen(true)}>
+      <Button
+        variant="contrast"
+        onClick={() => {
+          setAccepted(false);
+          setOpen(true);
+        }}
+      >
         Open ConfirmDialog
       </Button>
       <ConfirmDialog
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={(next) => {
+          if (!next) setAccepted(false);
+          setOpen(next);
+        }}
         title="Accept Terms & Privacy"
         description="Confirm before creating your Dotrix account."
         confirmLabel="Accept and continue"
-        onConfirm={() => setOpen(false)}
-      />
+        confirmDisabled={!accepted}
+        onConfirm={() => {
+          setAccepted(false);
+          setOpen(false);
+          toast.success("Confirmed");
+        }}
+      >
+        <label className="row" style={{ gap: 8, fontSize: 13, color: "var(--text-2)", cursor: "pointer" }}>
+          <Checkbox checked={accepted} onCheckedChange={(v) => setAccepted(Boolean(v))} />
+          <span>I accept the Terms of Service and Privacy Policy</span>
+        </label>
+      </ConfirmDialog>
     </>
   );
 }
@@ -447,6 +498,9 @@ function ChatComposerDemo() {
   const [mode, setMode] = useState<"discuss" | "plan" | "build">("plan");
   const [model, setModel] = useState("claude-sonnet");
   const [status, setStatus] = useState<PromptStatus>("ready");
+  const contextPct = 42;
+  const ringCircumference = 2 * Math.PI * 5;
+  const ringOffset = ringCircumference * (1 - contextPct / 100);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 560, margin: "0 auto" }}>
@@ -454,8 +508,33 @@ function ChatComposerDemo() {
         value={value}
         onValueChange={setValue}
         status={status}
-        placeholder="Ask Agent to inspect, plan, or ship changes…"
+        placeholder="Ask Agent anything…"
         above={<Suggestions items={["Audit onboarding", "Plan database index", "Run checks"]} onSelect={(prompt) => setValue(prompt)} />}
+        start={
+          <Button
+            type="button"
+            size="icon"
+            variant="secondary"
+            className="size-9 rounded-full"
+            aria-label="Add context"
+            onClick={() => toast.info("Attach file or context")}
+          >
+            <PlusIcon size={16} />
+          </Button>
+        }
+        end={
+          <SelectField
+            aria-label="Model"
+            variant="ghost"
+            size="sm"
+            value={model}
+            onValueChange={setModel}
+            options={[
+              { value: "claude-sonnet", label: "Claude Sonnet" },
+              { value: "gpt-5", label: "GPT-5" },
+            ]}
+          />
+        }
         onSubmit={(text) => {
           toast.success(`[${mode} · ${model}] ${text}`);
           setStatus("working");
@@ -464,28 +543,56 @@ function ChatComposerDemo() {
         }}
         onStop={() => setStatus("ready")}
         footer={
-          <div className="row" style={{ width: "100%", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-            <div className="row" style={{ gap: 4 }}>
-              {(["discuss", "plan", "build"] as const).map((m) => (
-                <Button key={m} size="sm" variant={mode === m ? "contrast" : "ghost"} onClick={() => setMode(m)}>
-                  {m[0]!.toUpperCase() + m.slice(1)}
-                </Button>
-              ))}
+          <>
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="inline-flex items-center gap-1.5 text-[var(--text-2)]">
+                <GitBranchIcon size={13} className="shrink-0 text-[var(--text-3)]" />
+                <span>staging</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-[var(--text-2)]">
+                <FolderIcon size={13} className="shrink-0 text-[var(--text-3)]" />
+                <span>dotrix</span>
+              </span>
             </div>
-            <div style={{ width: 170 }}>
-              <SelectField
-                aria-label="Model"
-                value={model}
-                onValueChange={setModel}
-                options={[
-                  { value: "claude-sonnet", label: "Claude Sonnet" },
-                  { value: "gpt-5", label: "GPT-5" },
-                ]}
-              />
+            <div className="flex shrink-0 items-center gap-2.5">
+              <div className="inline-flex items-center gap-1 text-[var(--text-2)]">
+                <SparklesIcon size={13} className="shrink-0 text-[var(--text-3)]" />
+                <SelectField
+                  aria-label="Mode"
+                  variant="ghost"
+                  size="sm"
+                  value={mode}
+                  onValueChange={(next) => setMode(next as "discuss" | "plan" | "build")}
+                  options={[
+                    { value: "discuss", label: "Discuss" },
+                    { value: "plan", label: "Plan" },
+                    { value: "build", label: "Build" },
+                  ]}
+                />
+              </div>
+              <span
+                className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--text-2)]"
+                title="Context window used"
+              >
+                <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true" className="-rotate-90">
+                  <circle cx="7" cy="7" r="5" fill="none" stroke="var(--border-strong)" strokeWidth="2" />
+                  <circle
+                    cx="7"
+                    cy="7"
+                    r="5"
+                    fill="none"
+                    stroke="var(--text-2)"
+                    strokeWidth="2"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                    strokeLinecap="round"
+                  />
+                </svg>
+                {contextPct}%
+              </span>
             </div>
-          </div>
+          </>
         }
-        hint="Composed from Suggestions + PromptInput + mode & model footer."
       />
     </div>
   );
@@ -705,36 +812,23 @@ function FileExplorerDemo() {
   );
 }
 
-const SAMPLE_LONG_OUTPUT = Array.from({ length: 28 }, (_, i) => `PASS  src/components/suite-${String(i + 1).padStart(2, "0")}.test.ts`).join("\n");
-
 function TerminalViewDemo() {
   const [entries, setEntries] = useState<TerminalCommandEntry[]>([
     {
       id: "1",
-      command: "pnpm --filter @dotrix/ui typecheck",
-      output: "Scope: @dotrix/ui\nDone in 640ms (0 errors)",
+      command: "git status -sb",
+      output: "## staging...origin/staging\nM  packages/ui/src/components/terminal-view.tsx",
       exitCode: 0,
-    },
-    {
-      id: "2",
-      command: "pnpm vitest run",
-      output: SAMPLE_LONG_OUTPUT,
-      exitCode: 0,
-    },
-    {
-      id: "3",
-      command: "pnpm lint --strict",
-      output: "apps/web/src/demo.ts:14:7 error Unexpected unused token",
-      exitCode: 1,
-      failed: true,
     },
   ]);
 
   return (
     <div style={{ width: "100%", maxWidth: 680, margin: "0 auto" }}>
       <TerminalView
-        targetLabel="Local worktree"
+        cwd="~/dotrix"
+        branch="staging"
         entries={entries}
+        onClear={() => setEntries([])}
         onRunCommand={(cmd) => {
           setEntries((prev) => [
             ...prev,
@@ -743,10 +837,14 @@ function TerminalViewDemo() {
               command: cmd,
               output:
                 cmd === "git status"
-                  ? "On branch feat/perf-trim-and-design-system\nnothing to commit, working tree clean"
-                  : cmd === "ls"
-                    ? "apps/  packages/  docs/  scripts/  package.json"
-                    : `Executed "${cmd}" cleanly in workspace sandbox.`,
+                  ? "On branch staging\nChanges not staged for commit:\nmodified: packages/ui/src/components/terminal-view.tsx"
+                  : cmd === "git diff --stat"
+                    ? "packages/ui/src/components/terminal-view.tsx | 42 ++++++++++---\n1 file changed, 31 insertions(+), 11 deletions(-)"
+                    : cmd === "ls"
+                      ? "apps/  packages/  docs/  scripts/  package.json"
+                      : cmd === "pwd"
+                        ? "/workspace/dotrix"
+                        : `Executed "${cmd}" in ~/dotrix.`,
               exitCode: 0,
             },
           ]);
@@ -956,7 +1054,18 @@ const BASE_CATALOG: ComponentDoc[] = [
     summary: "Centered authentication card with brand mark, heading, subtitle, and switcher footer.",
     code: `import { AuthCard } from "@dotrix/ui/components/auth-card";\n\n<AuthCard title="Sign in" description="Welcome back to Dotrix">\n  <form>...</form>\n</AuthCard>`,
     render: () => (
-      <AuthCard title="Sign in" description="Welcome back to Dotrix" footer="New here? Create an account">
+      <AuthCard
+        title="Sign in"
+        description="Welcome back to Dotrix"
+        footer={
+          <>
+            New here?{" "}
+            <a href="#signup" onClick={(e) => e.preventDefault()}>
+              Create an account
+            </a>
+          </>
+        }
+      >
         <form className="auth-form" onSubmit={(e) => e.preventDefault()}>
           <FormField label="Email" type="email" placeholder="you@company.com" />
           <FormField label="Password" type="password" placeholder="••••••••••" />
@@ -984,7 +1093,11 @@ const BASE_CATALOG: ComponentDoc[] = [
         <Badge>Default</Badge>
         <Badge variant="secondary">Secondary</Badge>
         <Badge variant="outline">Outline</Badge>
+        <Badge variant="success">Success</Badge>
+        <Badge variant="warning">Warning</Badge>
         <Badge variant="destructive">Destructive</Badge>
+        <Badge variant="ghost">Ghost</Badge>
+        <Badge variant="link">Link</Badge>
       </div>
     ),
   },
@@ -1064,13 +1177,15 @@ const BASE_CATALOG: ComponentDoc[] = [
     importPath: "@dotrix/ui/components/chart",
     summary: "Themed Recharts container with token-aware tooltip and legend support.",
     column: true,
-    code: `import { Bar, BarChart, ChartContainer, XAxis } from "@dotrix/ui/components/chart";\n\n<ChartContainer config={config} className="h-52 w-full">\n  <BarChart data={data}>...</BarChart>\n</ChartContainer>`,
+    code: `import { Bar, BarChart, ChartContainer, ChartLegend, ChartLegendContent, XAxis, YAxis } from "@dotrix/ui/components/chart";\n\n<ChartContainer config={config} className="h-60 w-full">\n  <BarChart data={data}>...</BarChart>\n</ChartContainer>`,
     render: () => (
-      <ChartContainer config={CHART_CONFIG} style={{ width: "100%", maxWidth: 480, height: 220 }}>
+      <ChartContainer config={CHART_CONFIG} style={{ width: "100%", maxWidth: 560, height: 240, margin: "0 auto" }}>
         <BarChart data={CHART_DATA}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="day" tickLine={false} axisLine={false} />
+          <YAxis tickLine={false} axisLine={false} width={30} />
           <ChartTooltip content={<ChartTooltipContent />} />
+          <ChartLegend content={<ChartLegendContent />} />
           <Bar dataKey="runs" fill="var(--color-runs)" radius={4} />
         </BarChart>
       </ChartContainer>
@@ -1084,17 +1199,7 @@ const BASE_CATALOG: ComponentDoc[] = [
     summary: "Aligned conversation bubble primitive supporting grouped messages and reactions.",
     column: true,
     code: `import { ChatBubble, ChatBubbleReactions } from "@dotrix/ui/components/chat/chat-bubble";\n\n<ChatBubble align="start">Hello from Agent</ChatBubble>`,
-    render: () => (
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 460, margin: "0 auto" }}>
-        <ChatBubble align="start">Reviewed PR #460 and verified bundle savings.</ChatBubble>
-        <ChatBubble align="end" variant="muted">
-          Nice — merge into staging when green.
-        </ChatBubble>
-        <ChatBubbleReactions>
-          <ChatReactionChip emoji="👍" count={2} selected label="Thumbs up" onClick={() => undefined} />
-        </ChatBubbleReactions>
-      </div>
-    ),
+    render: () => <ChatBubbleDemo />,
   },
   {
     id: "chat-collapsible-message",
@@ -1121,9 +1226,9 @@ const BASE_CATALOG: ComponentDoc[] = [
     section: "ai",
     name: "ChatComposer",
     importPath: "@dotrix/ui/components/prompt-input",
-    summary: "Full chat composer combining quick suggestions, expanding PromptInput, mode switcher, and model picker.",
+    summary: "Floating capsule composer with inline + action, model picker, circular send/stop control, and quiet status bar.",
     column: true,
-    code: `import { PromptInput } from "@dotrix/ui/components/prompt-input";\nimport { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";\n\n<PromptInput value={value} onValueChange={setValue} above={<Suggestions ... />} footer={<ModeAndModelBar />} onSubmit={send} />`,
+    code: `import { PromptInput } from "@dotrix/ui/components/prompt-input";\nimport { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";\n\n<PromptInput value={value} onValueChange={setValue} above={<Suggestions ... />} start={<AddButton />} end={<ModelPicker />} footer={<StatusBar />} onSubmit={send} />`,
     render: () => <ChatComposerDemo />,
   },
   {
@@ -1271,12 +1376,20 @@ const BASE_CATALOG: ComponentDoc[] = [
     column: true,
     code: `import { ChatScroller } from "@dotrix/ui/components/chat-scroller";\n\n<ChatScroller className="h-44">{messages}</ChatScroller>`,
     render: () => (
-      <ChatScroller className="h-40 w-full max-w-md rounded-md border p-3" contentClassName="flex flex-col gap-2 text-sm text-muted-foreground">
+      <ChatScroller
+        className="mx-auto h-40 w-full max-w-md flex-none rounded-md border p-3"
+        contentClassName="flex flex-col gap-2 text-sm text-muted-foreground"
+      >
         <div>01 · Initialized workspace package @dotrix/ui</div>
         <div>02 · Built design tokens and FormField primitives</div>
         <div>03 · Trimmed Shiki highlighter from 33 to 14 grammars</div>
         <div>04 · Lazy-loaded Studio workspace shell</div>
         <div>05 · Verified 42 Vitest suites passed</div>
+        <div>06 · Extracted workspace Diff, Files, and Terminal panes</div>
+        <div>07 · Synced Toaster theme with document dark mode</div>
+        <div>08 · Upgraded PromptInput capsule and quiet status bar</div>
+        <div>09 · Checked knip and workspace boundaries cleanly</div>
+        <div>10 · Ready for human review and merge</div>
       </ChatScroller>
     ),
   },
@@ -1437,7 +1550,9 @@ const BASE_CATALOG: ComponentDoc[] = [
             <DialogDescription>Dialog surfaces remain opaque over dense workspace content.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="contrast">Done</Button>
+            <DialogClose asChild>
+              <Button variant="contrast">Done</Button>
+            </DialogClose>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1507,7 +1622,7 @@ const BASE_CATALOG: ComponentDoc[] = [
     render: () => (
       <HoverCard>
         <HoverCardTrigger asChild>
-          <Button variant="ghost">@dotrix/ui</Button>
+          <Button variant="link">@dotrix/ui</Button>
         </HoverCardTrigger>
         <HoverCardContent>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -1774,9 +1889,9 @@ const BASE_CATALOG: ComponentDoc[] = [
     section: "workspace",
     name: "TerminalView",
     importPath: "@dotrix/ui/components/terminal-view",
-    summary: "Interactive shell bar with command presets, Up/Down history, status markers, output copy, and long-output folding.",
+    summary: "Interactive workspace directory shell for running code and git commands directly with inline prompt and history.",
     column: true,
-    code: `import { TerminalView } from "@dotrix/ui/components/terminal-view";\n\n<TerminalView entries={commands} onRunCommand={runCmd} />`,
+    code: `import { TerminalView } from "@dotrix/ui/components/terminal-view";\n\n<TerminalView cwd="~/dotrix" branch="staging" entries={commands} onRunCommand={runCmd} onClear={clear} />`,
     render: () => <TerminalViewDemo />,
   },
   {

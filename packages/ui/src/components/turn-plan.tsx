@@ -45,7 +45,7 @@ function TurnPlan({ steps, running = false, ariaLabel = "Agent task plan", class
         type="button"
         aria-expanded={open}
         onClick={() => setToggled(!open)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--surface-3)]"
+        className="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-xs text-[var(--text)] hover:bg-[var(--surface-3)]"
       >
         {open ? (
           <ChevronDownIcon className="size-3.5 shrink-0 text-[var(--text-3)]" />
@@ -53,7 +53,7 @@ function TurnPlan({ steps, running = false, ariaLabel = "Agent task plan", class
           <ChevronRightIcon className="size-3.5 shrink-0 text-[var(--text-3)]" />
         )}
         {working ? (
-          <Loader2Icon className="size-3.5 shrink-0 animate-spin text-[var(--acc)]" />
+          <Loader2Icon className="size-3.5 shrink-0 animate-spin text-[var(--acc)] motion-reduce:animate-none" />
         ) : (
           <ListChecksIcon className="size-3.5 shrink-0 text-[var(--text-2)]" />
         )}
@@ -87,7 +87,7 @@ function TurnPlan({ steps, running = false, ariaLabel = "Agent task plan", class
                     <AlertCircleIcon className="size-3.5 text-[var(--red)]" />
                   ) : isActive ? (
                     running ? (
-                      <Loader2Icon className="size-3.5 animate-spin text-[var(--acc)]" />
+                      <Loader2Icon className="size-3.5 animate-spin text-[var(--acc)] motion-reduce:animate-none" />
                     ) : (
                       <ClockIcon className="size-3.5 text-[var(--amber)]" />
                     )

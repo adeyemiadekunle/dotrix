@@ -1,3 +1,4 @@
+import { StrengthMeter as UiStrengthMeter } from "@dotrix/ui/components/app-primitives";
 import { SelectField } from "@dotrix/ui/components/select";
 import { type CSSProperties, type ReactNode } from "react";
 
@@ -152,18 +153,5 @@ export function strength(pw: string) {
   return s;
 }
 export function StrengthMeter({ pw }: { pw: string }) {
-  if (!pw) return null;
-  const s = strength(pw);
-  const c = ["var(--red)", "var(--red)", "var(--amber)", "var(--green)", "var(--green)"][s]!;
-  const n = ["Too short", "Weak", "Fair", "Good", "Strong"][s];
-  return (
-    <div className="row" style={{ gap: 8 }}>
-      <div className="strength grow" aria-hidden>
-        {[0, 1, 2, 3].map((i) => (
-          <i key={i} className={i < s ? "on" : ""} style={css({ "--c": c })} />
-        ))}
-      </div>
-      <span style={{ fontSize: 11.5, color: c, width: 60, textAlign: "right" }}>{n}</span>
-    </div>
-  );
+  return <UiStrengthMeter password={pw} />;
 }
