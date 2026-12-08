@@ -731,7 +731,14 @@ class AgentRunner:
                 if turn.usage:
                     in_tok = int(turn.usage.get("inputTokens") or turn.usage.get("input_tokens") or 0)
                     out_tok = int(turn.usage.get("outputTokens") or turn.usage.get("output_tokens") or 0)
-                    cached_tok = int(turn.usage.get("cachedInputTokens") or turn.usage.get("cached_input_tokens") or 0)
+                    cached_keys = (
+                        "cacheReadTokens",
+                        "cachedReadTokens",
+                        "cache_read_tokens",
+                        "cachedInputTokens",
+                        "cached_input_tokens",
+                    )
+                    cached_tok = int(next((turn.usage[k] for k in cached_keys if turn.usage.get(k) is not None), 0))
                     usage.input_tokens += in_tok
                     usage.output_tokens += out_tok
                     usage.cached_input_tokens += cached_tok
@@ -744,7 +751,7 @@ class AgentRunner:
                         usage.reported_fields.add("input_tokens")
                     if "outputTokens" in turn.usage or "output_tokens" in turn.usage:
                         usage.reported_fields.add("output_tokens")
-                    if "cachedInputTokens" in turn.usage or "cached_input_tokens" in turn.usage:
+                    if any(k in turn.usage for k in cached_keys):
                         usage.reported_fields.add("cached_input_tokens")
                 await recording.flush()
                 if usage.budget is not None and usage.used > usage.budget:

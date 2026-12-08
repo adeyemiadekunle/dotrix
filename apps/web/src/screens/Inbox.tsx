@@ -39,7 +39,7 @@ export function notifActorName(n: Notif, oneAgent: boolean): string | undefined 
     const isMember = n.by ? D().members.some((m) => m.id === n.by) : false;
     if (!isMember && (n.by || n.codingRun || staysUnread(n.type))) return "Agent";
   }
-  return who(n.by)?.name ?? (n.codingRun ? (oneAgent ? "Agent" : "Kai") : "Agent");
+  return who(n.by)?.name ?? (n.codingRun ? (oneAgent ? "Nova" : "Kai") : "Nova");
 }
 
 function NotifText({ n }: { n: Notif }) {

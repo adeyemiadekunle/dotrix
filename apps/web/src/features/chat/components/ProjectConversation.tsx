@@ -444,7 +444,7 @@ export function ProjectConversation({
             <ConversationComposer
               codeLayout
               scope={scope}
-              placeholder={oneAgent ? `Ask about ${p.name}` : `Ask Nova about ${p.name}`}
+              placeholder={`Ask Nova about ${p.name}`}
               agent="auto"
               model={model}
               setModel={setModel}

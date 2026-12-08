@@ -146,7 +146,7 @@ export function Message({
         {children}
       </>
     );
-  const displayName = oneAgent ? "Agent" : (agent?.name ?? agentName(m.by));
+  const displayName = oneAgent ? "Nova" : (agent?.name ?? agentName(m.by));
   const displayColor = oneAgent ? undefined : agent?.c;
   return (
     <ChatTranscriptReply
