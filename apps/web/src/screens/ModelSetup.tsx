@@ -7,8 +7,6 @@ import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
 import { isLive, live } from "../data/live";
 
-const NUDGE_DISMISSED_KEY = "dotrix.modelNudge.dismissed";
-
 /** Non-blocking notification bar reminding the user to add an API key when none is connected yet. */
 export function ModelGate({ children }: { children: ReactNode }) {
   const { route } = useRoute();
@@ -19,24 +17,9 @@ export function ModelGate({ children }: { children: ReactNode }) {
     queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/model-access", { params: { path: { workspace_id: workspace! } } })),
     refetchOnWindowFocus: true,
   });
-  const [nudgeHidden, setNudgeHidden] = useState(() => {
-    try {
-      return sessionStorage.getItem(NUDGE_DISMISSED_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [nudgeHidden, setNudgeHidden] = useState(false);
 
   if (!workspace || access.data?.ready || route === "settings") return children;
-
-  const dismissNudge = () => {
-    setNudgeHidden(true);
-    try {
-      sessionStorage.setItem(NUDGE_DISMISSED_KEY, "1");
-    } catch {
-      /* ignore */
-    }
-  };
 
   return (
     <>
@@ -52,7 +35,7 @@ export function ModelGate({ children }: { children: ReactNode }) {
             <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("settings", { sec: "my-models" })}>
               Connect a model
             </ActionButton>
-            <button type="button" className="ibtn ibtn-xs" onClick={dismissNudge} aria-label="Dismiss model setup notice">
+            <button type="button" className="ibtn ibtn-xs" onClick={() => setNudgeHidden(true)} aria-label="Dismiss model setup notice">
               <Ic n="x" s={13} />
             </button>
           </div>
