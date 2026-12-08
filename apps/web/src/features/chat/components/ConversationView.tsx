@@ -20,6 +20,7 @@ import {
   useSubmitChatInput,
   useThread,
   useThreadPlans,
+  useWorkspaceSkills,
   wasStopped,
   type ApprovalMode,
   type ChatCodingLocation,
@@ -30,7 +31,8 @@ import {
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { useCrossStream, useCrossThread, useSendCross, useStopCross } from "@/lib/conversations";
-import type { Scope } from "@/lib/issues";
+import { useAllIssues, type Scope } from "@/lib/issues";
+import { useKnowledge } from "@/lib/knowledge";
 import { mergeToolActivity, type ToolActivity, type ToolActivityStatus } from "@/lib/runStream";
 import { isSwarmTrigger, stripSwarmTrigger } from "@/lib/swarm";
 import { useConversationTasks, useReviewRuns } from "@/lib/team";
@@ -48,7 +50,7 @@ import { Ic } from "../../../core/icons";
 import { go } from "../../../core/nav";
 import { moodOf } from "../../../core/presence";
 import { CODING_AGENT, CODING_TOOLS } from "../../../core/team";
-import { useAgents } from "../../../data/lists";
+import { useAgents, useProjects } from "../../../data/lists";
 import { live } from "../../../data/live";
 import { D, S, proj } from "../../../data/store";
 import {
@@ -82,7 +84,7 @@ import {
 import { Face } from "../../../ui/face";
 import { PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
-import { ComposerModel, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView } from "../../coding";
+import { ComposerModel, EffortPick, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView, type ModelEffort } from "../../coding";
 import { ChatEnvironmentPicker } from "./ChatEnvironmentPicker";
 import { PublishChatOutcome } from "./PublishChatOutcome";
 import { RunApprovals } from "./RunApprovals";
@@ -462,6 +464,9 @@ export function ConversationComposer({
   model,
   setModel,
   models,
+  effort,
+  effortLevels,
+  setEffort,
   autoFocus,
   initial = "",
   context,
@@ -484,6 +489,8 @@ export function ConversationComposer({
   onRepositoryLink,
   swarmAvailable = false,
   onSwarmStart,
+  scope,
+  canCompact = false,
 }: {
   placeholder: string;
   onSend: (text: string, agent: string) => unknown;
@@ -492,6 +499,9 @@ export function ConversationComposer({
   model?: string;
   setModel?: (m: string) => void;
   models?: [string, string][];
+  effort?: string | null;
+  effortLevels?: ModelEffort | null;
+  setEffort?: (value: string | null) => void;
   autoFocus?: boolean;
   initial?: string;
   context?: string;
@@ -514,10 +524,15 @@ export function ConversationComposer({
   onRepositoryLink?: (name: string) => void;
   swarmAvailable?: boolean;
   onSwarmStart?: () => void;
+  scope?: Scope;
+  canCompact?: boolean;
 }) {
   const approvals = APPROVAL_MODES.filter(([v]) => approvalModes().includes(v));
   const [text, setText] = useState(initial);
   const [slashDismissed, setSlashDismissed] = useState(false);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [contextKind, setContextKind] = useState<"issue" | "project" | "file" | "folder" | null>(null);
+  const [contextQuery, setContextQuery] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const atPicker = useAtPicker({
@@ -532,7 +547,20 @@ export function ConversationComposer({
     onMode: setMode,
   });
   const a = useAgents().items.find((x) => x.handle === agent);
-  // "+" offers the work modes (projects already live in the context card and @-mentions); Nova always answers.
+  const { items: allProjects } = useProjects();
+  const projectIssues = useAllIssues(contextKind === "issue" ? scope : undefined).data ?? [];
+  const projectKnowledge = useKnowledge(contextKind === "file" || contextKind === "folder" ? scope : undefined).data;
+  const workspaceSkills = useWorkspaceSkills(scope?.workspaceId ?? wsId()).data ?? [];
+
+  const appendReference = (token: string) => {
+    setText((prev) => {
+      if (!prev) return `${token} `;
+      return /\s$/.test(prev) ? `${prev}${token} ` : `${prev} ${token} `;
+    });
+    requestAnimationFrame(() => ref.current?.focus());
+  };
+
+  // "+" offers context attachments (Issues, Project, File, Folder) and work modes; Swarm lives in "/" commands.
   const choices = useMemo(
     () => (setMode ? modeOptions.map(([id, label]) => ({ id: `mode:${id}`, label, auxiliaryData: { group: "Modes" } })) : []),
     [setMode, modeOptions],
@@ -543,13 +571,133 @@ export function ConversationComposer({
   };
   const hasAgentChip = Boolean(agent !== "auto" && a && setAgent);
   const swarmSelected = swarmAvailable && isSwarmTrigger(text);
-  const slashOpen = swarmAvailable && !disabled && !draftOnly && !slashDismissed && /^\/[a-z]*$/i.test(text) && "/swarm".startsWith(text.toLowerCase());
   const insertSwarmCommand = () => {
     setSlashDismissed(true);
-    const rest = /^\/[a-z]*$/i.test(text.trim()) ? "" : stripSwarmTrigger(text);
+    const rest = /^\/[a-z0-9_-]*$/i.test(text.trim()) ? "" : stripSwarmTrigger(text);
     setText(swarmSelected ? text : `/swarm ${rest}`);
     requestAnimationFrame(() => ref.current?.focus());
   };
+
+  type SlashItem = {
+    id: string;
+    command: string;
+    description: string;
+    icon: string;
+    group: "Commands" | "Skills";
+    run: () => void;
+  };
+  const slashMatch = !disabled && !draftOnly && !slashDismissed ? text.match(/^\/([a-z0-9_-]*)$/i) : null;
+  const slashQuery = slashMatch ? slashMatch[1]!.toLowerCase() : null;
+  const slashItems = useMemo<SlashItem[]>(() => {
+    if (slashQuery === null) return [];
+    const builtIn: SlashItem[] = [
+      ...(swarmAvailable
+        ? [
+            {
+              id: "cmd:swarm",
+              command: "/swarm",
+              description: "Coordinate workers",
+              icon: "users",
+              group: "Commands" as const,
+              run: insertSwarmCommand,
+            },
+          ]
+        : []),
+      ...(setMode
+        ? [
+            {
+              id: "cmd:plan",
+              command: "/plan",
+              description: "Draft a plan first",
+              icon: MODE_ICONS.plan,
+              group: "Commands" as const,
+              run: () => {
+                setMode("plan");
+                setText("");
+                setSlashDismissed(false);
+                requestAnimationFrame(() => ref.current?.focus());
+              },
+            },
+            {
+              id: "cmd:build",
+              command: "/build",
+              description: "Build and edit code",
+              icon: MODE_ICONS.build,
+              group: "Commands" as const,
+              run: () => {
+                setMode("build");
+                setText("");
+                setSlashDismissed(false);
+                requestAnimationFrame(() => ref.current?.focus());
+              },
+            },
+            ...(!oneAgent
+              ? [
+                  {
+                    id: "cmd:review",
+                    command: "/review",
+                    description: "Review changes",
+                    icon: MODE_ICONS.review,
+                    group: "Commands" as const,
+                    run: () => {
+                      setMode("review");
+                      setText("");
+                      setSlashDismissed(false);
+                      requestAnimationFrame(() => ref.current?.focus());
+                    },
+                  },
+                ]
+              : []),
+          ]
+        : []),
+      ...(canCompact
+        ? [
+            {
+              id: "cmd:compact",
+              command: "/compact",
+              description: "Compact conversation",
+              icon: "minimize-2",
+              group: "Commands" as const,
+              run: () => {
+                setSlashDismissed(true);
+                setText("/compact ");
+                requestAnimationFrame(() => ref.current?.focus());
+              },
+            },
+          ]
+        : []),
+    ];
+    const skillItems: SlashItem[] = workspaceSkills.map((skill) => ({
+      id: `skill:${skill.name}`,
+      command: `/${skill.name}`,
+      description: skill.description || "Workspace skill",
+      icon: "sparkles",
+      group: "Skills" as const,
+      run: () => {
+        setSlashDismissed(true);
+        setText(`/${skill.name} `);
+        requestAnimationFrame(() => ref.current?.focus());
+      },
+    }));
+    const all = [...builtIn, ...skillItems];
+    if (!slashQuery) return all;
+    return all.filter((item) => item.command.slice(1).toLowerCase().includes(slashQuery) || item.description.toLowerCase().includes(slashQuery));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slashQuery, swarmAvailable, setMode, oneAgent, canCompact, workspaceSkills, text, swarmSelected]);
+  const slashOpen = slashQuery !== null && slashItems.length > 0;
+  const activeSlashIndex = slashItems.length ? Math.min(slashIndex, slashItems.length - 1) : 0;
+
+  const knowledgeFiles = useMemo(() => (projectKnowledge?.files ?? []).map((f) => f.path), [projectKnowledge]);
+  const knowledgeFolders = useMemo(() => {
+    const dirs = new Set<string>();
+    for (const filePath of knowledgeFiles) {
+      const parts = filePath.split("/");
+      for (let i = 1; i < parts.length; i += 1) {
+        dirs.add(parts.slice(0, i).join("/"));
+      }
+    }
+    return [...dirs].sort();
+  }, [knowledgeFiles]);
   const repoHint = onRepositoryLink && !disabled && !submitting && !draftOnly ? repositoryLinkHint(text) : null;
   useEffect(() => {
     if (autoFocus) ref.current?.focus();
@@ -571,6 +719,12 @@ export function ConversationComposer({
       setSubmitting(false);
     }
   };
+  const closeContextMenu = (close: () => void) => {
+    setContextKind(null);
+    setContextQuery("");
+    close();
+  };
+  const contextFilter = contextQuery.trim().toLowerCase();
   const options = (
     <ComplexSelector
       label="Chat options"
@@ -593,64 +747,196 @@ export function ConversationComposer({
     >
       {(_value, _change, close) => (
         <div className="composer-options-menu">
-          {choices.map((choice, index) => {
-            const selected = choice.id === `mode:${mode}`;
-            const groupChanged = index === 0 || choices[index - 1]?.auxiliaryData.group !== choice.auxiliaryData.group;
-            return (
-              <Fragment key={choice.id}>
-                {groupChanged && index > 0 && <div className="composer-menu-sep" />}
-                {groupChanged && <span className="composer-menu-heading">{choice.auxiliaryData.group}</span>}
+          {contextKind ? (
+            <>
+              <div className="composer-menu-subhead">
                 <DesignButton
+                  label="Back"
+                  variant="ghost"
+                  size="sm"
+                  isIconOnly
+                  icon={<Ic n="arrow-left" s={14} />}
+                  onClick={() => {
+                    setContextKind(null);
+                    setContextQuery("");
+                  }}
+                />
+                <span className="composer-menu-subhead-title">
+                  {contextKind === "issue" ? "Issues" : contextKind === "project" ? "Projects" : contextKind === "file" ? "Files" : "Folders"}
+                </span>
+              </div>
+              <input
+                type="search"
+                className="composer-menu-search"
+                placeholder={`Filter ${contextKind}s…`}
+                aria-label={`Filter ${contextKind}s`}
+                value={contextQuery}
+                onChange={(e) => setContextQuery(e.target.value)}
+                autoFocus
+              />
+              {contextKind === "issue" &&
+                (() => {
+                  const list = projectIssues.filter(
+                    (it) => !contextFilter || it.key.toLowerCase().includes(contextFilter) || it.title.toLowerCase().includes(contextFilter),
+                  );
+                  return list.length ? (
+                    list.slice(0, 20).map((it) => (
+                      <DesignButton
+                        key={it.key}
+                        label={
+                          <>
+                            <span className="trunc">{it.title}</span>
+                            <span className="composer-menu-option-meta mono">{it.key}</span>
+                          </>
+                        }
+                        variant="ghost"
+                        className="composer-menu-option"
+                        icon={<Ic n="circle-dot" s={14} />}
+                        onClick={() => {
+                          appendReference(`#${it.key}`);
+                          closeContextMenu(close);
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <span className="composer-menu-note">{scope ? "No issues in this project" : "Select a project first"}</span>
+                  );
+                })()}
+              {contextKind === "project" &&
+                (() => {
+                  const list = allProjects.filter(
+                    (pr) => !contextFilter || pr.name.toLowerCase().includes(contextFilter) || pr.key.toLowerCase().includes(contextFilter),
+                  );
+                  return list.length ? (
+                    list.slice(0, 20).map((pr) => (
+                      <DesignButton
+                        key={pr.id}
+                        label={
+                          <>
+                            <span className="trunc">{pr.name}</span>
+                            <span className="composer-menu-option-meta mono">{pr.key}</span>
+                          </>
+                        }
+                        variant="ghost"
+                        className="composer-menu-option"
+                        icon={<Ic n="layers" s={14} />}
+                        onClick={() => {
+                          if (setContext) setContext(pr.id);
+                          else appendReference(`@${pr.key}`);
+                          closeContextMenu(close);
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <span className="composer-menu-note">No projects yet</span>
+                  );
+                })()}
+              {contextKind === "file" &&
+                (() => {
+                  const list = knowledgeFiles.filter((fp) => !contextFilter || fp.toLowerCase().includes(contextFilter));
+                  return list.length ? (
+                    list.slice(0, 25).map((fp) => (
+                      <DesignButton
+                        key={fp}
+                        label={<span className="trunc">{fp}</span>}
+                        variant="ghost"
+                        className="composer-menu-option"
+                        icon={<Ic n="file-text" s={14} />}
+                        onClick={() => {
+                          appendReference(`\`${fp}\``);
+                          closeContextMenu(close);
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <span className="composer-menu-note">{scope ? "No project files yet" : "Select a project first"}</span>
+                  );
+                })()}
+              {contextKind === "folder" &&
+                (() => {
+                  const list = knowledgeFolders.filter((dir) => !contextFilter || dir.toLowerCase().includes(contextFilter));
+                  return list.length ? (
+                    list.slice(0, 25).map((dir) => (
+                      <DesignButton
+                        key={dir}
+                        label={<span className="trunc">{dir}/</span>}
+                        variant="ghost"
+                        className="composer-menu-option"
+                        icon={<Ic n="folder" s={14} />}
+                        onClick={() => {
+                          appendReference(`\`${dir}/\``);
+                          closeContextMenu(close);
+                        }}
+                      />
+                    ))
+                  ) : (
+                    <span className="composer-menu-note">{scope ? "No project folders yet" : "Select a project first"}</span>
+                  );
+                })()}
+            </>
+          ) : (
+            <>
+              <span className="composer-menu-heading">Add context</span>
+              {(
+                [
+                  ["issue", "Issues", "circle-dot"],
+                  ["project", "Project", "layers"],
+                  ["file", "File", "file-text"],
+                  ["folder", "Folder", "folder"],
+                ] as const
+              ).map(([kind, label, icon]) => (
+                <DesignButton
+                  key={kind}
                   label={
                     <>
-                      <span>{choice.label}</span>
-                      {selected && <Ic n="check" s={14} cls="composer-menu-check" />}
+                      <span>{label}</span>
+                      <Ic n="chevron-right" s={13} cls="composer-menu-chevron" />
                     </>
                   }
                   variant="ghost"
                   className="composer-menu-option"
-                  icon={<Ic n={MODE_ICONS[choice.id.slice(5) as WorkMode]} s={15} />}
-                  aria-pressed={selected}
+                  icon={<Ic n={icon} s={15} />}
                   onClick={() => {
-                    choose(choice.id);
-                    close();
-                    ref.current?.focus();
+                    setContextKind(kind);
+                    setContextQuery("");
                   }}
                 />
-              </Fragment>
-            );
-          })}
-          {choices.length === 0 && !swarmAvailable && (
-            <span className="composer-menu-note">{contexts ? "Choose a project above to pick a work mode" : "General chat"}</span>
-          )}
-          {swarmAvailable && (
-            <>
-              {choices.length > 0 && <div className="composer-menu-sep" />}
-              <span className="composer-menu-heading">Commands</span>
-              <DesignButton
-                label={
-                  <>
-                    <span>Swarm (/swarm)</span>
-                    {swarmSelected && <Ic n="check" s={14} cls="composer-menu-check" />}
-                  </>
-                }
-                variant="ghost"
-                className="composer-menu-option"
-                icon={<Ic n="users" s={15} />}
-                aria-pressed={swarmSelected}
-                onClick={() => {
-                  insertSwarmCommand();
-                  close();
-                }}
-              />
-            </>
-          )}
-          {hasAgentChip && a && setAgent && (
-            <>
-              <div className="composer-menu-sep" />
-              <button className="cmp-chip" onClick={() => setAgent("auto")} aria-label={`Remove request to involve ${a.name}`}>
-                Involve {a.name} <Ic n="x" s={10} />
-              </button>
+              ))}
+              {choices.map((choice, index) => {
+                const selected = choice.id === `mode:${mode}`;
+                const groupChanged = index === 0 || choices[index - 1]?.auxiliaryData.group !== choice.auxiliaryData.group;
+                return (
+                  <Fragment key={choice.id}>
+                    {groupChanged && <div className="composer-menu-sep" />}
+                    {groupChanged && <span className="composer-menu-heading">{choice.auxiliaryData.group}</span>}
+                    <DesignButton
+                      label={
+                        <>
+                          <span>{choice.label}</span>
+                          {selected && <Ic n="check" s={14} cls="composer-menu-check" />}
+                        </>
+                      }
+                      variant="ghost"
+                      className="composer-menu-option"
+                      icon={<Ic n={MODE_ICONS[choice.id.slice(5) as WorkMode]} s={15} />}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        choose(choice.id);
+                        closeContextMenu(close);
+                        ref.current?.focus();
+                      }}
+                    />
+                  </Fragment>
+                );
+              })}
+              {hasAgentChip && a && setAgent && (
+                <>
+                  <div className="composer-menu-sep" />
+                  <button className="cmp-chip" onClick={() => setAgent("auto")} aria-label={`Remove request to involve ${a.name}`}>
+                    Involve {a.name} <Ic n="x" s={10} />
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
@@ -675,27 +961,35 @@ export function ConversationComposer({
       {slashOpen && (
         <>
           <span className="pick-veil" aria-hidden onClick={() => setSlashDismissed(true)} />
-          <div
-            className="pop"
-            role="listbox"
-            aria-label="Commands"
-            style={{ position: "absolute", bottom: "calc(100% + 4px)", left: 0, minWidth: 240, zIndex: 80, textAlign: "left" }}
-          >
-            <button
-              type="button"
-              role="option"
-              aria-selected
-              className="mi hl"
-              style={{ width: "100%" }}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={insertSwarmCommand}
-            >
-              <Ic n="users" s={13} />
-              <code className="mono">/swarm</code>
-              <span className="faint" style={{ marginLeft: "auto", fontSize: 11.5 }}>
-                Coordinate workers
-              </span>
-            </button>
+          <div className="pop composer-slash-pop" role="listbox" aria-label="Commands">
+            {slashItems.map((item, index) => {
+              const groupChanged = index === 0 || slashItems[index - 1]!.group !== item.group;
+              return (
+                <Fragment key={item.id}>
+                  {groupChanged && (
+                    <div className="faint" style={{ fontSize: 11, padding: "6px 10px 2px", fontWeight: 500 }}>
+                      {item.group}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeSlashIndex}
+                    className={`mi ${index === activeSlashIndex ? "hl" : ""}`}
+                    style={{ width: "100%" }}
+                    onMouseEnter={() => setSlashIndex(index)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={item.run}
+                  >
+                    <Ic n={item.icon} s={13} />
+                    <code className="mono">{item.command}</code>
+                    <span className="faint trunc" style={{ marginLeft: "auto", fontSize: 11.5, maxWidth: 180 }}>
+                      {item.description}
+                    </span>
+                  </button>
+                </Fragment>
+              );
+            })}
           </div>
         </>
       )}
@@ -716,6 +1010,7 @@ export function ConversationComposer({
             value={text}
             onChange={(event) => {
               setSlashDismissed(false);
+              setSlashIndex(0);
               atPicker.onChange(event.currentTarget);
             }}
             placeholder={placeholder}
@@ -724,9 +1019,14 @@ export function ConversationComposer({
             hasHistory={false}
             onKeyDown={(event) => {
               if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && slashOpen) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setSlashIndex((prev) => (prev + (event.key === "ArrowDown" ? 1 : slashItems.length - 1)) % slashItems.length);
+                  return;
+                }
                 if ((event.key === "Enter" && !event.shiftKey) || event.key === "Tab") {
                   event.preventDefault();
-                  insertSwarmCommand();
+                  slashItems[activeSlashIndex]?.run();
                   return;
                 }
                 if (event.key === "Escape") {
@@ -816,7 +1116,12 @@ export function ConversationComposer({
             {environmentPicker}
           </div>
         }
-        sendActions={<ComposerModel model={model} models={models} onChange={setModel} empty={setModel ? "No models connected" : "Model not recorded"} />}
+        sendActions={
+          <>
+            <EffortPick value={effort ?? null} effort={effortLevels} onChange={setEffort} />
+            <ComposerModel model={model} models={models} onChange={setModel} empty={setModel ? "No models connected" : "Model not recorded"} />
+          </>
+        }
         sendButton={
           <>
             {(!onStop || text.trim()) && (
@@ -973,9 +1278,8 @@ export function ConversationView({
   const lastApproval = lastUser?.approval_mode && approvalModes().includes(lastUser.approval_mode) ? lastUser.approval_mode : null;
   const approval = pickedApproval ?? lastApproval ?? defaultApproval();
   const [pickedEnvironment, setEnvironment] = useState<ChatCodingLocation | null>(null);
-  const codingLocation = canPickEnvironment
-    ? (pickedEnvironment ?? runs.findLast((run) => run.source === "user" && run.requested_by_id === D().me && run.coding_location)?.coding_location ?? "auto")
-    : undefined;
+  const lastLocation = runs.findLast((run) => run.source === "user" && run.requested_by_id === D().me && run.coding_location)?.coding_location;
+  const codingLocation = canPickEnvironment ? (pickedEnvironment ?? (lastLocation === "local" ? "local" : "cloud")) : undefined;
   const steering = inputBusy && !awaitingApproval && inputKind === "steer";
   const plans = useThreadPlans(scope, projectId ? id : null, runs.filter((r) => !isActive(r)).length).data ?? [];
   // Kai's sessions started from this conversation, each after the message that started it.
@@ -984,6 +1288,7 @@ export function ConversationView({
   const latestPlan = plans.at(-1);
   const currentModel = lastUser?.conversation_model ?? lastUser?.model ?? last?.conversation_model ?? undefined;
   const [nextModel, setNextModel] = useState<string | null>(null);
+  const [nextEffort, setNextEffort] = useState<string | null>(null);
   const canSelectModel = Boolean(projectId && singleProjectThread && !readOnly && !inputBusy);
   const chosenModel = canSelectModel ? (nextModel ?? currentModel) : currentModel;
   const runCompact = async (opts?: { model?: string; instructions?: string }) => {
@@ -1200,6 +1505,9 @@ export function ConversationView({
                   codeLayout={singleProjectThread}
                   model={chosenModel}
                   models={projectId ? models.map((m) => [m.id, modelName(m.id, m.name)] as [string, string]) : undefined}
+                  effort={nextEffort && models.find((m) => m.id === chosenModel)?.effort?.levels.some((l) => l.name === nextEffort) ? nextEffort : null}
+                  effortLevels={projectId ? models.find((m) => m.id === chosenModel)?.effort : undefined}
+                  setEffort={canSelectModel ? setNextEffort : undefined}
                   setModel={
                     canSelectModel
                       ? setNextModel
@@ -1210,6 +1518,8 @@ export function ConversationView({
                         : undefined
                   }
                   context={p?.name ?? "General"}
+                  scope={scope}
+                  canCompact={Boolean(projectId && !singleProjectThread && !readOnly && !active && !awaitingApproval)}
                   onSend={(q) => say(q)}
                   onRepositoryLink={onRepositoryLink}
                   swarmAvailable={swarmAvailable}

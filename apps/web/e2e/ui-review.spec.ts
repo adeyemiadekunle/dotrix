@@ -54,17 +54,12 @@ test("mobile Home keeps decisions and notices visible, and keyboard navigation w
   await page.getByRole("region", { name: "Waiting for you" }).getByRole("button", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/inbox\?n=na1/);
   await page.goto("/w/dotrix/chat");
-  await expect(page.getByText("Past conversations. Open a project to brief Nova.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "New chat", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Browse conversations" }).click();
-  await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
-  await page.getByRole("textbox", { name: "Find a conversation" }).fill("Offline sync");
-  await page
-    .getByRole("navigation", { name: "Conversations" })
-    .getByRole("button", { name: /Offline sync/ })
-    .click();
-  await expect(page).toHaveURL(/\/p\/[^/]+\/chat\?thread=/);
-  await expect(page.getByRole("heading", { name: "Mobile App", exact: true })).toBeVisible();
+  await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
+  const projectSelect = page.getByRole("combobox", { name: "Project", exact: true });
+  await expect(projectSelect).toBeVisible();
+  await projectSelect.click();
+  await page.getByRole("option", { name: "Mobile App", exact: true }).click();
+  await expect(page).toHaveURL(/\/w\/dotrix\/chat\?project=MOB/);
   await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
 });
 

@@ -14,6 +14,7 @@ from dotrix_backend.modules.execution.lifecycle import UnifiedConversationRunsRe
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubAppDep
 from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentRead
 from dotrix_backend.modules.intelligence.model_keys.deps import Connected, Personal
+from dotrix_backend.modules.intelligence.model_keys.router import SecretsDep
 from dotrix_backend.modules.workspace.projects.deps import (
     KnowledgeEditor,
     ProjectAccess,
@@ -373,18 +374,26 @@ models_router = APIRouter(prefix="/workspaces/{workspace_id}/models", tags=["age
 
 @models_router.get("")
 async def list_models(
-    member: Annotated[Membership, Depends(require_permission(Permission.VIEW))], settings: SettingsDep,
+    member: Annotated[Membership, Depends(require_permission(Permission.VIEW))],
+    session: SessionDep,
+    settings: SettingsDep,
+    secrets: SecretsDep,
     connected: Connected,
     personal: Personal,
 ) -> list[ModelOption]:
     """Models backed by your own provider keys. The deterministic test model is available only
     in the isolated test environment. No workspace or server key is used."""
+    from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys, effort_read
+
+    models = available_models(settings, connected=connected)
+    efforts = await PersonalKeys(session, secrets).efforts(member.user_id, models)
     return [
         ModelOption(
             id=model, provider=model.partition(":")[0], name=model.partition(":")[2],
             source="test" if model.startswith("e2e:") else "personal",
+            effort=effort_read(efforts[model]) if model in efforts else None,
         )
-        for model in available_models(settings, connected=connected)
+        for model in models
     ]
 
 

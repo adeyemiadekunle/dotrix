@@ -364,8 +364,7 @@ test("old workspace Chat and Code routes offer history but no way to start work"
   await signUp(page);
   const slug = slugOf(page);
   await page.goto(`/w/${slug}/chat`);
-  await expect(page.getByText("Past conversations. Open a project to brief Nova.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "New chat", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Start a project to chat")).toBeVisible();
   await page.goto(`/w/${slug}/codes?new=1`);
   await expect(page.getByText("Past coding sessions. Open a project and ask Nova to start new work.")).toBeVisible();
   await expect(page.getByRole("button", { name: "New session", exact: true })).toHaveCount(0);

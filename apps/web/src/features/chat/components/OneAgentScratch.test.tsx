@@ -276,6 +276,7 @@ vi.mock("@/lib/agent", () => ({
     isError: false,
     refetch: vi.fn(),
   }),
+  useWorkspaceSkills: () => ({ data: [] }),
 }));
 
 vi.mock("@/lib/coding", () => ({
@@ -335,6 +336,7 @@ vi.mock("../../../core/can", () => ({
 
 vi.mock("../../../core/desktop", () => ({
   desktop: () => null,
+  desktopApp: () => null,
   desktopBrowser: () => null,
   desktopNotify: () => null,
   useDesktopRunners: () => [],

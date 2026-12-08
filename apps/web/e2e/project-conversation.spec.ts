@@ -55,7 +55,7 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await expect(chatTab.locator("svg path")).toHaveCount(2); // Two overlapping Lucide chat bubbles.
   await expect(mainNav.getByRole("button", { name: /^(Expand|Collapse) sidebar$/ }).locator("svg path")).toHaveAttribute("d", "M7 16V8");
   await expect(page.getByRole("button", { name: "Show work panel" }).locator("svg path")).toHaveAttribute("d", "M17 16V8");
-  await expect(mainNav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
+  await expect(mainNav.getByRole("button", { name: /^Code$/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(New brief|Start Kai run|Compact conversation)$/ })).toHaveCount(0);
   // The copy tooltip sits at the right edge of the chat header. Hovering it
   // must not widen any ancestor scroller and put a horizontal bar below the composer.
@@ -113,13 +113,14 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await page.keyboard.press("Escape");
 
   await expect(composer).toBeVisible();
-  const historyLink = `/w/${workspace.slug}/chat?thread=${past.thread_id}&project=${key}`;
+  const sidebarChat = `/w/${workspace.slug}/chat`;
+  const historyLink = `${sidebarChat}?thread=${past.thread_id}&project=${key}`;
   await page.goto(historyLink);
-  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id);
+  await expect(page).toHaveURL((url) => url.pathname === sidebarChat && url.searchParams.get("thread") === past.thread_id);
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await page.getByRole("button", { name: "Chat history", exact: true }).click();
   await page.getByRole("button", { name: /^What is our launch checklist(?: |$)/ }).click();
-  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === primary.thread_id);
+  await expect(page).toHaveURL((url) => url.pathname === sidebarChat && url.searchParams.get("thread") === primary.thread_id);
   await page.reload();
   await expect(reply("Add the launch owner to our checklist")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("one-project-conversation.png"), animations: "disabled" });
@@ -405,6 +406,9 @@ test("project chrome is compact and the project title scales down on phones", as
 });
 
 test("Project Chat saves the Kai environment without starting a coding session", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as { dotrixDesktop?: { platform: string } }).dotrixDesktop = { platform: "darwin" };
+  });
   const { workspace, key, project } = await signUpWithProject(page, "Environment picker", "ENV");
   const projectUrl = `/v1/workspaces/${workspace.id}/projects/${project.id}`;
   await switchOn(page, projectUrl);
@@ -417,10 +421,10 @@ test("Project Chat saves the Kai environment without starting a coding session",
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
   const env = (choice: string) => page.getByRole("combobox", { name: `Kai environment: ${choice}`, exact: true });
-  await env("Auto").click();
+  await env("Cloud").click();
   const environments = page.getByRole("listbox", { name: "Kai environment" });
   await expect(environments.getByRole("option", { name: "Cloud" })).toContainText("Preview Linux");
-  const computer = environments.getByRole("option", { name: "This computer" });
+  const computer = environments.getByRole("option", { name: "Computer" });
   await expect(computer).toContainText("Studio Mac");
   await computer.click();
   const composer = page.getByLabel("Message", { exact: true });
@@ -429,9 +433,9 @@ test("Project Chat saves the Kai environment without starting a coding session",
   await composer.press("Enter");
   expect((await (await sent).json()).coding_location).toBe("local");
   await expect(page.getByText("Test model reply: What is the release checklist?", { exact: true })).toBeVisible();
-  await expect(env("This computer")).toBeVisible();
+  await expect(env("Computer")).toBeVisible();
   await page.reload();
-  await expect(env("This computer")).toBeVisible();
+  await expect(env("Computer")).toBeVisible();
   expect(await (await page.request.get(`${projectUrl}/coding/runs`)).json()).toEqual([]);
   const geometry = await page.locator(".project-code-composer").evaluate((el) => ({
     width: el.clientWidth,
@@ -441,7 +445,7 @@ test("Project Chat saves the Kai environment without starting a coding session",
   expect(geometry.scroll).toBeLessThanOrEqual(geometry.width + 1);
   expect(geometry.bottom).toBeLessThan(844);
   await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await expect(env("Auto")).toBeVisible();
+  await expect(env("Cloud")).toBeVisible();
 });
 
 test("switching Nova's model on idle Chat applies to the next message in the same thread", async ({ page }) => {

@@ -9,9 +9,6 @@ test("sample Chat and Codes use the shared lists and message presentation withou
     if (new URL(request.url()).pathname.startsWith("/v1/")) apiCalls.push(request.url());
   });
   await page.goto("/w/dotrix/chat");
-  await expect(page.getByText("Past conversations. Open a project to brief Nova.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message" })).toHaveCount(0);
-  await page.getByRole("navigation", { name: "Chat tabs" }).getByRole("button").first().click();
   await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Work mode: Discuss", exact: true })).toHaveCount(0);
   const modeBadge = page.getByLabel("Work mode: Discuss", { exact: true });
@@ -173,10 +170,9 @@ test("a live account hides legacy navigation and does not inherit sample session
   await signUp(page);
   const slug = new URL(page.url()).pathname.split("/")[2]!;
   const nav = page.getByRole("navigation", { name: "Main", exact: true });
-  await expect(nav.getByRole("button", { name: /^(Chat|Code)$/ })).toHaveCount(0);
+  await expect(nav.getByRole("button", { name: /^Code$/ })).toHaveCount(0);
   await page.goto(`/w/${slug}/chat`);
-  await expect(page.getByText("Past conversations. Open a project to brief Nova.")).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Chat tabs" }).getByRole("button")).toHaveCount(0);
+  await expect(page.getByText("Start a project to chat")).toBeVisible();
   await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toHaveCount(0);
   await page.goto(`/w/${slug}/codes`);
   await expect(page.getByRole("heading", { name: "Code", exact: true })).toBeVisible();

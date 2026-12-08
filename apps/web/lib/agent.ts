@@ -62,6 +62,18 @@ export function useModels(workspaceId: string | undefined) {
   });
 }
 
+export type WorkspaceSkill = Schemas["WorkspaceSkillRead"];
+
+/** Workspace skills available to invoke via `/` commands in chat. */
+export function useWorkspaceSkills(workspaceId: string | undefined) {
+  return useQuery({
+    queryKey: ["skills", workspaceId],
+    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/skills", { params: { path: { workspace_id: workspaceId! } } })),
+    enabled: Boolean(workspaceId),
+    staleTime: 5 * 60_000,
+  });
+}
+
 /** "gemini-3.8-flash" from "google_genai:gemini-3.8-flash". */
 /** A model as people read it: "anthropic:claude-opus-5-5" → "Opus 5.5", "openai:gpt-5.4-mini" → "GPT-5.4 mini",
  *  "google_genai:gemini-3.8-flash" → "Gemini 3.8 Flash". Anything else: its `name` when given (the API's), else its id
@@ -72,7 +84,7 @@ export const modelName = (model: string | null | undefined, name?: string): stri
   if (claude) return `${claude[1]![0]!.toUpperCase()}${claude[1]!.slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
   const gpt = /^gpt-([\d.]+)(?:-(.+))?$/.exec(id);
   if (gpt) return `GPT-${gpt[1]}${gpt[2] ? ` ${gpt[2].replaceAll("-", " ")}` : ""}`;
-  const gemini = /^gemini-([\d.]+)-(.+)$/.exec(id);
+  const gemini = /^gemini-([\d.]+)-(.+?)(?:-preview)?$/.exec(id);
   if (gemini)
     return `Gemini ${gemini[1]} ${gemini[2]!
       .split("-")

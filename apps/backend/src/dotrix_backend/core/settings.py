@@ -295,8 +295,14 @@ class Settings(DatabaseSettings):
     default_model: str = "anthropic:claude-sonnet-5"
     # Models a conversation can be started on; only those whose provider has a key are offered.
     models: list[str] = [
+        "google_genai:gemini-4-carbon",
+        "google_genai:gemini-4-neon",
+        "google_genai:gemini-4-hydrogen",
         "google_genai:gemini-3.8-flash",
+        "google_genai:gemini-3.1-pro-preview",
+        "anthropic:claude-fable-5-2",
         "anthropic:claude-opus-5-5",
+        "anthropic:claude-sonnet-5-5",
         "anthropic:claude-sonnet-5",
         "anthropic:claude-haiku-5-5",
         "anthropic:claude-haiku-4-5-20251001",

@@ -41,6 +41,9 @@ vi.mock("@/lib/agent", async () => {
     useScratchFile: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
     useThreadWorkspace: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
     useThreadWorkspaceFile: () => ({ data: undefined, isLoading: false, isError: false, refetch: vi.fn() }),
+    useWorkspaceSkills: () => ({
+      data: [{ name: "deploy-check", description: "Verify release readiness", content: "", version: 1, updated_by_id: null, updated_at: "" }],
+    }),
   };
 });
 
@@ -67,6 +70,10 @@ vi.mock("../../../core/can", () => ({
 vi.mock("../../../data/lists", () => ({
   useAgents: () => ({
     items: [{ handle: "auto", name: "Dotrix", role: "Assistant", c: "#E0A92E", builtIn: true }],
+    loading: false,
+  }),
+  useProjects: () => ({
+    items: [{ id: "proj-1", key: "PRJ", name: "Preview Project", status: "active" }],
     loading: false,
   }),
 }));
@@ -302,5 +309,34 @@ describe("Swarm Slice 2 web UI", () => {
 
     expect(onSend).toHaveBeenCalledWith("/swarm Ship auth", "auto");
     expect(onSwarmStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Issues, Project, File, and Folder in + without Swarm, and surfaces tools and workspace skills in / commands", () => {
+    const setMode = vi.fn();
+    const el = mount(
+      <ConversationComposer codeLayout oneAgent swarmAvailable mode="build" setMode={setMode} placeholder="Ask" agent="auto" onSend={vi.fn()} />,
+    );
+    const plus = el.querySelector<HTMLButtonElement>('button[aria-label="Chat options"]');
+    expect(plus).not.toBeNull();
+    act(() => {
+      plus!.click();
+    });
+    const menuText = document.body.textContent ?? "";
+    expect(menuText).toContain("Issues");
+    expect(menuText).toContain("Project");
+    expect(menuText).toContain("File");
+    expect(menuText).toContain("Folder");
+    expect(menuText).not.toContain("Swarm (/swarm)");
+
+    const textarea = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
+    expect(textarea).not.toBeNull();
+    act(() => {
+      setTextareaValue(textarea!, "/");
+    });
+    const commandList = el.querySelector('[role="listbox"][aria-label="Commands"]');
+    expect(commandList?.textContent).toContain("/swarm");
+    expect(commandList?.textContent).toContain("/plan");
+    expect(commandList?.textContent).toContain("/build");
+    expect(commandList?.textContent).toContain("/deploy-check");
   });
 });

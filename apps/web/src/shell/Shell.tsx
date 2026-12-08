@@ -312,6 +312,7 @@ function Sidebar() {
       <div className="side-scroll">
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
+        <SItem route="chat" label="Chat" icon="messages-square" />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
         {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
         <SItem route="activity" label="Activity" icon="activity" />
