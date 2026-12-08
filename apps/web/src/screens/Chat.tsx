@@ -1,17 +1,24 @@
-// Legacy Chat links: project threads open in project Chat, while general threads remain readable.
-import { useEffect } from "react";
+// Primary workspace Chat screen: supports project-scoped conversations with a project selector
+// and docked work panel, while keeping legacy cross-project conversations readable.
+import { useEffect, useState } from "react";
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { SelectField } from "@dotrix/ui/components/select";
 
 import { useWorkspaceThreads } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { useCrossConversations } from "@/lib/conversations";
-import { useOneAgentAcp } from "../core/features";
+import { allowed } from "../core/can";
+import { Ic } from "../core/icons";
+import { newProject } from "../core/more";
 import { go, useRoute } from "../core/nav";
 import { ago } from "../core/utils";
+import { useProjects } from "../data/lists";
 import { isLive, live } from "../data/live";
 import { D, S, proj, projByKey, render } from "../data/store";
-import { ConversationView, DemoConversation } from "../features/chat";
+import { ConversationView, DemoConversation, ProjectConversation } from "../features/chat";
+import { ProjectRepositoryDialog } from "../features/repositories";
 import { Pending, SessionTabs, copyText } from "../shared/conversation";
+import { Empty } from "../ui/helpers";
 
 const WAITING: CodingSession["status"][] = ["awaiting_approval", "changes_ready"];
 const MISSING_THREAD = "This conversation isn't here: it was deleted, or isn't one you can see.";
@@ -123,7 +130,10 @@ export function Chat() {
 
 function Conversations({ search }: { search: URLSearchParams }) {
   const ws = wsId();
-  const oneAgent = useOneAgentAcp();
+  const { items: allProjects } = useProjects();
+  const activeProjects = allProjects.filter((p) => p.status !== "complete");
+  const projects = activeProjects.length ? activeProjects : allProjects;
+  const [repoDialog, setRepoDialog] = useState<{ projectId: string; workspaceId: string; hint: string } | null>(null);
   const projectKey = search.get("project");
   const across = search.get("across") === "1";
   const threadId = search.get("thread");
@@ -131,64 +141,110 @@ function Conversations({ search }: { search: URLSearchParams }) {
   const { rows, loaded, failed, retry } = useRows(ws);
   const allSessions = useCodingSessions(ws).data ?? [];
   const row = rows.find((r) => r.id === threadId);
-  const projectTarget = row?.projectKey ?? (projectKey && projByKey(projectKey)?.key) ?? null;
-  const projectQuery = new URLSearchParams(search);
-  projectQuery.delete("project");
-  projectQuery.delete("new");
-  projectQuery.delete("across");
-  const targetSearch = projectQuery.toString();
-  useEffect(() => {
-    if (projectTarget) go("project", { id: projectTarget }, { search: targetSearch, replace: true });
-  }, [projectTarget, targetSearch]);
-  if (projectTarget) return null;
 
-  // A conversation just started isn't listed yet: its address says where it is.
-  const thread =
-    threadId && (row || across || projectKey)
-      ? { id: threadId, projectId: row ? row.projectId : across ? null : (projByKey(projectKey!)?.id ?? null), title: row?.title ?? "" }
-      : null;
-  // Conversations waiting on a decision, Kai's in them included.
-  const waitingIn = new Set(allSessions.filter((c) => c.thread_id && WAITING.includes(c.status)).map((c) => c.thread_id));
-  const threads = rows.map((r) => (waitingIn.has(r.id) ? { ...r, waiting: true } : r)).sort((a, b) => b.at - a.at);
-  const matches = threads.filter((r) => !q || r.title.toLowerCase().includes(q));
-  return (
-    <div className="page flush session-page">
-      <SessionTabs
-        area="chat"
-        activeId={threadId}
-        tabs={threads.map((r) => ({ id: r.id, title: r.title, waiting: r.waiting, onSelect: () => open(threadSearch(r)) }))}
-        copyLink={() => copyText(location.href)}
-        query={S.ui.chatQ}
-        setQuery={(next) => ((S.ui.chatQ = next), render())}
-      >
-        {(close) => (
-          <nav className="chat-list" aria-label="Conversations">
-            {matches.length ? (
-              matches.map((t) => <ThreadRow key={t.id} row={t} on={threadId === t.id} onPick={close} />)
-            ) : (
-              <p className="session-list-empty">{q ? "No conversation matches." : loaded ? "No conversations yet" : "Loading…"}</p>
-            )}
-          </nav>
-        )}
-      </SessionTabs>
-      <section className="chat-main">
-        {!isLive() && threadId ? (
-          <DemoConversation key={threadId} id={threadId} />
-        ) : threadId ? (
-          thread ? (
+  // Legacy cross-project / workspace-wide threads stay readable in their SessionTabs view.
+  if (across && threadId) {
+    const thread = row || across ? { id: threadId, projectId: row ? row.projectId : null, title: row?.title ?? "" } : null;
+    const waitingIn = new Set(allSessions.filter((c) => c.thread_id && WAITING.includes(c.status)).map((c) => c.thread_id));
+    const threads = rows.map((r) => (waitingIn.has(r.id) ? { ...r, waiting: true } : r)).sort((a, b) => b.at - a.at);
+    const matches = threads.filter((r) => !q || r.title.toLowerCase().includes(q));
+    return (
+      <div className="page flush session-page">
+        <SessionTabs
+          area="chat"
+          activeId={threadId}
+          tabs={threads.map((r) => ({ id: r.id, title: r.title, waiting: r.waiting, onSelect: () => open(threadSearch(r)) }))}
+          copyLink={() => copyText(location.href)}
+          query={S.ui.chatQ}
+          setQuery={(next) => ((S.ui.chatQ = next), render())}
+        >
+          {(close) => (
+            <nav className="chat-list" aria-label="Conversations">
+              {matches.length ? (
+                matches.map((t) => <ThreadRow key={t.id} row={t} on={threadId === t.id} onPick={close} />)
+              ) : (
+                <p className="session-list-empty">{q ? "No conversation matches." : loaded ? "No conversations yet" : "Loading…"}</p>
+              )}
+            </nav>
+          )}
+        </SessionTabs>
+        <section className="chat-main">
+          {!isLive() ? (
+            <DemoConversation key={threadId} id={threadId} />
+          ) : thread ? (
             <ConversationView key={thread.id} id={thread.id} projectId={thread.projectId} readOnly />
           ) : failed ? (
             <Pending text="The conversation couldn't be loaded." onRetry={retry} />
           ) : (
             <Pending text={loaded ? MISSING_THREAD : "Loading the conversation…"} loading={!loaded} />
-          )
-        ) : (
-          <Pending
-            text={oneAgent ? "Past conversations. Open a project to start a chat." : "Past conversations. Open a project to brief Nova."}
-            back={["Open projects", () => go("projects")]}
-          />
-        )}
-      </section>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  const targetKey = projectKey ?? row?.projectKey ?? null;
+  const activeProject = (targetKey ? (projByKey(targetKey) ?? projects.find((p) => p.key === targetKey || p.id === targetKey)) : undefined) ?? projects[0];
+
+  if (!activeProject) {
+    return (
+      <div className="page">
+        <Empty icon="messages-square" title="Start a project to chat" text="Create a project to plan, discuss, and build with Agent.">
+          {allowed("projects:manage") && (
+            <ActionButton className="btn btn-primary btn-sm" onClick={newProject}>
+              <Ic n="plus" s={14} />
+              New project
+            </ActionButton>
+          )}
+        </Empty>
+      </div>
+    );
+  }
+
+  const workspaceId = isLive() && allowed("projects:manage") ? live.ws?.id : undefined;
+  const openRepository = workspaceId ? (hint = "") => setRepoDialog({ projectId: activeProject.id, workspaceId, hint }) : undefined;
+  const projectPicker = (
+    <div className="row" style={{ gap: 4 }}>
+      <SelectField
+        aria-label="Project"
+        size="sm"
+        style={{ width: "auto", minWidth: 140, maxWidth: 220 }}
+        value={activeProject.key}
+        onValueChange={(nextKey) => {
+          if (nextKey && nextKey !== activeProject.key) {
+            go("chat", {}, { search: `project=${encodeURIComponent(nextKey)}` });
+          }
+        }}
+        options={projects.map((p) => ({ value: p.key, label: p.name }))}
+      />
+      <ActionButton
+        className="ibtn ibtn-sm"
+        onClick={() => go("project", { id: activeProject.key, tab: "overview" })}
+        data-tip={`Open ${activeProject.name}`}
+        aria-label={`Open ${activeProject.name}`}
+      >
+        <Ic n="arrow-up-right" s={14} />
+      </ActionButton>
+    </div>
+  );
+
+  return (
+    <div className="page flush">
+      {workspaceId && repoDialog?.projectId === activeProject.id && (
+        <ProjectRepositoryDialog
+          key={activeProject.id}
+          project={activeProject}
+          workspaceId={workspaceId}
+          hint={repoDialog.hint}
+          onClose={() => setRepoDialog(null)}
+        />
+      )}
+      <ProjectConversation
+        key={activeProject.id}
+        p={activeProject}
+        projectPicker={projectPicker}
+        onRepositoryLink={!activeProject.repo ? openRepository : undefined}
+      />
     </div>
   );
 }

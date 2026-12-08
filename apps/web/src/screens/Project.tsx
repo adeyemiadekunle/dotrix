@@ -2,7 +2,7 @@ import { allowed, canManageIssues } from "../core/can";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 // Project page: header and a tab per view, saved views as
 // extra tabs. dotrix adds Knowledge (the project's documents the agents read and keep current).
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 import { Ic } from "../core/icons";
 import { personal } from "../core/features";
@@ -14,7 +14,6 @@ import { D, canSee, projByKey } from "../data/store";
 import { isLive, live } from "../data/live";
 import { useProjectTasks } from "../data/tasks";
 import type { Project as P } from "../data/types";
-import { ProjectConversation } from "../features/chat";
 import { LCOLS, ListView } from "../features/tasks";
 import { applyView, groupTasks, viewOf, ViewToolbar } from "../shell/viewEngine";
 import { AvStack, Empty, PIcon } from "../ui/helpers";
@@ -101,10 +100,20 @@ export function Project() {
   const { params, search } = useRoute();
   const p = projByKey(params.id);
   const [repoDialog, setRepoDialog] = useState<{ projectId: string; workspaceId: string; hint: string } | null>(null);
+  // Files moved into Knowledge: old Files links open there. Chat moved to sidebar (/chat?project=KEY).
+  const tab = params.tab === "files" ? "knowledge" : params.tab || "overview";
+  const redirectChatSearch = (() => {
+    if (!p || !canSee(p) || tab !== "conversation") return null;
+    const next = new URLSearchParams(search);
+    next.set("project", p.key);
+    return next.toString();
+  })();
+  useEffect(() => {
+    if (redirectChatSearch !== null) go("chat", {}, { search: redirectChatSearch, replace: true });
+  }, [redirectChatSearch]);
   if (!p) return <Empty icon="file-question" title="Page not found" text="That project doesn't exist or was deleted." />;
   if (!canSee(p)) return <Denied p={p} />;
-  // Files moved into Knowledge: old Files links open there.
-  const tab = params.tab === "files" ? "knowledge" : params.tab || "conversation";
+  if (tab === "conversation") return null;
   const views = D().savedViews.filter((v) => v.project === p.id);
   const key = "p:" + p.id;
   const workspaceId = isLive() && allowed("projects:manage") ? live.ws?.id : undefined;
@@ -139,7 +148,6 @@ export function Project() {
       ) : (
         <GitHubIssueImport scope={isLive() && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined} projectKey={p.key} />
       );
-  else if (tab === "conversation") body = <ProjectConversation key={p.id} p={p} onRepositoryLink={!p.repo ? openRepository : undefined} />;
   else if (tab === "overview") body = <ProjectOverview p={p} onRepository={openRepository} />;
   else if (tab === "knowledge")
     body = (
@@ -192,6 +200,14 @@ export function Project() {
                 </ActionButton>
               </>
             )}
+            <ActionButton
+              className="btn btn-secondary btn-sm"
+              onClick={() => go("chat", {}, { search: `project=${encodeURIComponent(p.key)}` })}
+              data-tip="Open project in Chat"
+            >
+              <Ic n="messages-square" s={14} />
+              <span>Chat</span>
+            </ActionButton>
             {openRepository && (
               <ActionButton
                 className="btn btn-secondary btn-sm project-repo-button"
@@ -214,7 +230,7 @@ export function Project() {
           </div>
         </div>
         <nav className="tabs" aria-label="Project views">
-          {([["conversation", "Chat", "messages-square"], ...PTABS] as [string, string, string][]).map(([k, n, i]) => (
+          {PTABS.map(([k, n, i]) => (
             <button
               key={k}
               aria-current={tab === k ? "page" : undefined}

@@ -10514,6 +10514,8 @@ export interface components {
              * @enum {string}
              */
             source: "personal" | "test";
+            /** @description Thinking/reasoning effort levels supported by this model, lowest first */
+            effort?: components["schemas"]["ModelEffortRead"] | null;
         };
         /**
          * ModelUsage

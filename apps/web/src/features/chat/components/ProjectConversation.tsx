@@ -20,7 +20,7 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { AgentIcon } from "@dotrix/ui/components/brand";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
 import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { allowed, defaultApproval } from "../../../core/can";
 import { desktopBrowser } from "../../../core/desktop";
@@ -39,6 +39,7 @@ import {
   CodingPanes,
   EmbeddedCodingRunCard,
   SAMPLE_COMPOSER_MODELS,
+  SAMPLE_EFFORTS,
   Session,
   codingPaneType,
   newCodingPane,
@@ -61,9 +62,18 @@ const paneList = (value: string | null, catalog: { id: CodingView }[]): CodingPa
     .filter((v) => catalog.some((item) => item.id === codingPaneType(v)))
     .filter((v, i, all) => all.indexOf(v) === i);
 
-/** Primary conversation view inside a project (`Conversation` tab), embedding Kai runs with the right-side <aside> inspector. */
-export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRepositoryLink?: (name: string) => void }) {
-  const { search } = useRoute();
+/** Primary conversation view for a project, embedding coding runs with the right-side <aside> inspector. */
+export function ProjectConversation({
+  p,
+  onRepositoryLink,
+  projectPicker,
+}: {
+  p: Project;
+  onRepositoryLink?: (name: string) => void;
+  projectPicker?: ReactNode;
+}) {
+  const { route, search } = useRoute();
+  const inSidebarChat = route === "chat";
   const ws = live.ws?.id;
   const liveMode = isLive();
   const oneAgent = useOneAgentAcp() && liveMode;
@@ -143,7 +153,12 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     if (nextPanes.length && sessionId) query.set("coding", sessionId);
     else query.delete("coding");
     for (const [key, value] of Object.entries(extra)) query.set(key, value);
-    go("project", { id: p.key, tab: "conversation" }, { replace: true, search: query.toString() });
+    if (inSidebarChat) {
+      query.set("project", p.key);
+      go("chat", {}, { replace: true, search: query.toString() });
+    } else {
+      go("project", { id: p.key, tab: "conversation" }, { replace: true, search: query.toString() });
+    }
   };
 
   const openInspect = (cs: CodingSession, view: CodingView, extra: Record<string, string> = {}) => {
@@ -192,12 +207,15 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   const canPickEnvironment = canChat && allowed("agents:code");
   const codingLocation = canPickEnvironment ? (draftEnvironment?.projectId === p.id ? draftEnvironment.value : "auto") : undefined;
   const [chosenModel, setModel] = useState<string | null>(null);
+  const [chosenEffort, setChosenEffort] = useState<string | null>(null);
 
   const models = useModels(liveMode ? ws : undefined).data ?? [];
   const modelOptions = liveMode
     ? models.map((item): [string, string] => [item.id, modelName(item.id, item.name)])
     : SAMPLE_COMPOSER_MODELS.map((id): [string, string] => [id, modelName(id)]);
   const model = modelOptions.find(([id]) => id === chosenModel)?.[0] ?? modelOptions[0]?.[0] ?? "";
+  const effortLevels = liveMode ? models.find((item) => item.id === model)?.effort : SAMPLE_EFFORTS[model];
+  const effort = chosenEffort && effortLevels?.levels.some((l) => l.name === chosenEffort) ? chosenEffort : null;
   const send = useSendMessage(scope);
   const activeThread = useThread(liveMode && swarmAvailable ? scope : undefined, activeThreadId);
   const threadBusy = (activeThread.data ?? []).some(isActive);
@@ -210,7 +228,12 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
     const query = new URLSearchParams({ thread: threadId });
     const nextPanes = overridePanes ?? panes;
     if (nextPanes.length) query.set("panel", nextPanes.join(","));
-    go("project", { id: p.key, tab: "conversation" }, { search: query.toString() });
+    if (inSidebarChat) {
+      query.set("project", p.key);
+      go("chat", {}, { search: query.toString() });
+    } else {
+      go("project", { id: p.key, tab: "conversation" }, { search: query.toString() });
+    }
   };
 
   const openSwarmPane = () => {
@@ -403,6 +426,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   const content = !activeThreadId ? (
     <div className="project-conv-shell">
       <div className="row project-chat-toolbar">
+        {projectPicker}
         {threadHistory}
         <span className="sp" />
         {newChat}
@@ -424,6 +448,9 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
               model={model}
               setModel={setModel}
               models={modelOptions}
+              effort={effort}
+              effortLevels={effortLevels}
+              setEffort={setChosenEffort}
               context={p.name}
               mode={effectiveMode}
               setMode={setMode}
@@ -455,6 +482,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
   ) : !liveMode ? (
     <div className="project-conv-shell">
       <div className="row project-chat-toolbar">
+        {projectPicker}
         {threadHistory}
         <span className="sp" />
         {newChat}
@@ -491,6 +519,7 @@ export function ProjectConversation({ p, onRepositoryLink }: { p: Project; onRep
         inspectedCodingSessionId={panes.length > 0 ? inspectedSession?.session_id : null}
         headerExtra={
           <div className="row project-chat-toolbar-start">
+            {projectPicker}
             {threadHistory}
             {newChat}
           </div>

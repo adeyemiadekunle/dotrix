@@ -72,7 +72,7 @@ export const modelName = (model: string | null | undefined, name?: string): stri
   if (claude) return `${claude[1]![0]!.toUpperCase()}${claude[1]!.slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
   const gpt = /^gpt-([\d.]+)(?:-(.+))?$/.exec(id);
   if (gpt) return `GPT-${gpt[1]}${gpt[2] ? ` ${gpt[2].replaceAll("-", " ")}` : ""}`;
-  const gemini = /^gemini-([\d.]+)-(.+)$/.exec(id);
+  const gemini = /^gemini-([\d.]+)-(.+?)(?:-preview)?$/.exec(id);
   if (gemini)
     return `Gemini ${gemini[1]} ${gemini[2]!
       .split("-")

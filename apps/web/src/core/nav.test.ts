@@ -48,10 +48,10 @@ describe("href and routeOf", () => {
     expect(routeOf(hrefOf("settings"))).toEqual({ route: "settings", params: { sec: undefined } });
   });
 
-  it("uses the canonical chat URL for a project conversation", () => {
-    expect(hrefOf("project", { id: "KUN" })).toBe("/w/dotrix/p/KUN/chat");
-    expect(hrefOf("project", { id: "KUN", tab: "conversation" }, "thread=th1")).toBe("/w/dotrix/p/KUN/chat?thread=th1");
-    expect(hrefOf("project", { id: "KUN", tab: "chat" })).toBe("/w/dotrix/p/KUN/chat");
+  it("uses sidebar chat with project query for project conversations and overview as default project tab", () => {
+    expect(hrefOf("project", { id: "KUN" })).toBe("/w/dotrix/p/KUN/overview");
+    expect(hrefOf("project", { id: "KUN", tab: "conversation" }, "thread=th1")).toBe("/w/dotrix/chat?project=KUN&thread=th1");
+    expect(hrefOf("project", { id: "KUN", tab: "chat" })).toBe("/w/dotrix/chat?project=KUN");
     expect(routeOf("/w/dotrix/p/KUN/board")).toEqual({ route: "project", params: { id: "KUN", tab: "board" } });
   });
 
@@ -65,7 +65,7 @@ describe("href and routeOf", () => {
 describe("routeOf", () => {
   it("reads params from project, member, team and settings addresses", () => {
     expect(routeOf("/w/dotrix/p/KUN/list")).toEqual({ route: "project", params: { id: "KUN", tab: "list" } });
-    expect(routeOf("/w/dotrix/p/KUN")).toEqual({ route: "project", params: { id: "KUN", tab: "conversation" } });
+    expect(routeOf("/w/dotrix/p/KUN")).toEqual({ route: "project", params: { id: "KUN", tab: "overview" } });
     expect(routeOf("/w/dotrix/members/m2")).toEqual({ route: "member", params: { id: "m2" } });
     expect(routeOf("/w/dotrix/teams/design")).toEqual({ route: "team", params: { id: "design" } });
     expect(routeOf("/w/dotrix/settings/models")).toEqual({ route: "settings", params: { sec: "models" } });

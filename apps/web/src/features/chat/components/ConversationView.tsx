@@ -82,7 +82,7 @@ import {
 import { Face } from "../../../ui/face";
 import { PIcon } from "../../../ui/helpers";
 import { toast } from "../../../ui/toast";
-import { ComposerModel, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView } from "../../coding";
+import { ComposerModel, EffortPick, EmbeddedCodingRunCard, SAMPLE_COMPOSER_MODELS, type CodingView, type ModelEffort } from "../../coding";
 import { ChatEnvironmentPicker } from "./ChatEnvironmentPicker";
 import { PublishChatOutcome } from "./PublishChatOutcome";
 import { RunApprovals } from "./RunApprovals";
@@ -462,6 +462,9 @@ export function ConversationComposer({
   model,
   setModel,
   models,
+  effort,
+  effortLevels,
+  setEffort,
   autoFocus,
   initial = "",
   context,
@@ -492,6 +495,9 @@ export function ConversationComposer({
   model?: string;
   setModel?: (m: string) => void;
   models?: [string, string][];
+  effort?: string | null;
+  effortLevels?: ModelEffort | null;
+  setEffort?: (value: string | null) => void;
   autoFocus?: boolean;
   initial?: string;
   context?: string;
@@ -816,7 +822,12 @@ export function ConversationComposer({
             {environmentPicker}
           </div>
         }
-        sendActions={<ComposerModel model={model} models={models} onChange={setModel} empty={setModel ? "No models connected" : "Model not recorded"} />}
+        sendActions={
+          <>
+            <EffortPick value={effort ?? null} effort={effortLevels} onChange={setEffort} />
+            <ComposerModel model={model} models={models} onChange={setModel} empty={setModel ? "No models connected" : "Model not recorded"} />
+          </>
+        }
         sendButton={
           <>
             {(!onStop || text.trim()) && (
@@ -984,6 +995,7 @@ export function ConversationView({
   const latestPlan = plans.at(-1);
   const currentModel = lastUser?.conversation_model ?? lastUser?.model ?? last?.conversation_model ?? undefined;
   const [nextModel, setNextModel] = useState<string | null>(null);
+  const [nextEffort, setNextEffort] = useState<string | null>(null);
   const canSelectModel = Boolean(projectId && singleProjectThread && !readOnly && !inputBusy);
   const chosenModel = canSelectModel ? (nextModel ?? currentModel) : currentModel;
   const runCompact = async (opts?: { model?: string; instructions?: string }) => {
@@ -1200,6 +1212,9 @@ export function ConversationView({
                   codeLayout={singleProjectThread}
                   model={chosenModel}
                   models={projectId ? models.map((m) => [m.id, modelName(m.id, m.name)] as [string, string]) : undefined}
+                  effort={nextEffort && models.find((m) => m.id === chosenModel)?.effort?.levels.some((l) => l.name === nextEffort) ? nextEffort : null}
+                  effortLevels={projectId ? models.find((m) => m.id === chosenModel)?.effort : undefined}
+                  setEffort={canSelectModel ? setNextEffort : undefined}
                   setModel={
                     canSelectModel
                       ? setNextModel

@@ -256,8 +256,15 @@ export function Notices({ suppressed = false }: { suppressed?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const liveNotifs = useLiveNotifications(live.ws?.id, isLive());
   const { items: projects } = useProjects();
+  const chatProjectKey = route === "chat" ? search.get("project") : null;
   const activeProject =
-    route === "project" && (!params.tab || params.tab === "conversation") ? projects.find((p) => p.key === params.id || p.id === params.id) : undefined;
+    route === "chat"
+      ? chatProjectKey
+        ? projects.find((p) => p.key === chatProjectKey || p.id === chatProjectKey)
+        : projects.find((p) => p.status !== "complete")
+      : route === "project" && params.tab === "conversation"
+        ? projects.find((p) => p.key === params.id || p.id === params.id)
+        : undefined;
   const oneAgent = useOneAgentAcp();
   const activeThread = search.get("thread");
   const visibleInline = (n: Notice) =>

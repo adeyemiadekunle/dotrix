@@ -71,6 +71,7 @@ def _effort(levels: Any, default: Any = None) -> Effort | None:
 
 # From each provider's documentation (2026-11). Anthropic's stand in until the person's key has been read.
 KNOWN: dict[str, Effort] = {
+    "anthropic:claude-fable-5-2": Effort(_ANTHROPIC_LEVELS, "high"),
     "anthropic:claude-opus-5-5": Effort(_ANTHROPIC_LEVELS, "medium"),
     "anthropic:claude-sonnet-5": Effort(_ANTHROPIC_LEVELS, "high"),
     "anthropic:claude-sonnet-5-5": Effort(_ANTHROPIC_LEVELS, "high"),
@@ -78,7 +79,11 @@ KNOWN: dict[str, Effort] = {
     # OpenAI's reasoning models (`reasoning.effort` / `reasoning_effort`).
     "openai:gpt-5.5": Effort(("low", "medium", "high", "xhigh"), "medium"),
     "openai:gpt-5.4-mini": Effort(("low", "medium", "high"), "medium"),
-    # Gemini 3's thinking levels (`thinking_level`).
+    # Gemini 4 & Gemini 3 thinking levels (`thinking_level`).
+    "google_genai:gemini-4-carbon": Effort(("low", "medium", "high", "xhigh"), "high"),
+    "google_genai:gemini-4-neon": Effort(("minimal", "low", "medium", "high"), "high"),
+    "google_genai:gemini-4-hydrogen": Effort(("minimal", "low", "medium", "high"), "medium"),
+    "google_genai:gemini-3.1-pro-preview": Effort(("low", "medium", "high"), "high"),
     "google_genai:gemini-3.8-flash": Effort(("minimal", "low", "medium", "high"), "high"),
     # Groq's gpt-oss (`reasoning_effort`).
     "groq:openai/gpt-oss-120b": Effort(("low", "medium", "high"), "medium"),

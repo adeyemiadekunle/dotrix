@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from dotrix_backend.modules.execution.coding.models import CodingLocation, CodingRunStatus
+from dotrix_backend.modules.intelligence.model_keys.schemas import ModelEffortRead
 from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
 from dotrix_engine.catalog import action_for
 from dotrix_engine.planning import ExecutionSpec
@@ -82,6 +83,9 @@ class ModelOption(BaseModel):
     name: str = Field(description="The model's name without the provider")
     source: Literal["personal", "test"] = Field(
         default="personal", description="Your own key; test is reserved for the isolated test model"
+    )
+    effort: ModelEffortRead | None = Field(
+        default=None, description="Thinking/reasoning effort levels supported by this model, lowest first"
     )
 
 

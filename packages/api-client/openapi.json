@@ -40599,6 +40599,17 @@
             "title": "Source",
             "description": "Your own key; test is reserved for the isolated test model",
             "default": "personal"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelEffortRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Thinking/reasoning effort levels supported by this model, lowest first"
           }
         },
         "type": "object",

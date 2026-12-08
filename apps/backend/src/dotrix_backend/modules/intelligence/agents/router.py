@@ -379,12 +379,17 @@ async def list_models(
 ) -> list[ModelOption]:
     """Models backed by your own provider keys. The deterministic test model is available only
     in the isolated test environment. No workspace or server key is used."""
+    from dotrix_backend.modules.intelligence.model_keys.service import effort_read
+
+    models = available_models(settings, connected=connected)
+    efforts = await personal.efforts(member.user_id, models)
     return [
         ModelOption(
             id=model, provider=model.partition(":")[0], name=model.partition(":")[2],
             source="test" if model.startswith("e2e:") else "personal",
+            effort=effort_read(efforts[model]) if model in efforts else None,
         )
-        for model in available_models(settings, connected=connected)
+        for model in models
     ]
 
 
