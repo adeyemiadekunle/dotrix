@@ -3,7 +3,7 @@ import { useCodingAvailability } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
 
-import { desktopApp } from "../../../core/desktop";
+import { desktop, desktopApp } from "../../../core/desktop";
 import { useOneAgentAcp } from "../../../core/features";
 import { Ic } from "../../../core/icons";
 
@@ -11,6 +11,8 @@ const labels = { cloud: "Cloud", local: "Computer" } as const;
 const icons = { cloud: "cloud", local: "laptop" } as const;
 
 type ConcreteLocation = keyof typeof labels;
+
+const isDesktopRuntime = () => Boolean(desktop() || desktopApp() || (globalThis as { dotrixDesktop?: { platform?: string } }).dotrixDesktop?.platform);
 
 export function ChatEnvironmentPicker({
   scope,
@@ -24,7 +26,7 @@ export function ChatEnvironmentPicker({
   disabled?: boolean;
 }) {
   const oneAgent = useOneAgentAcp();
-  const isDesktop = Boolean(desktopApp());
+  const isDesktop = isDesktopRuntime();
   const envLabel = oneAgent ? "Agent environment" : "Kai environment";
   const { data } = useCodingAvailability(scope);
   const active: ConcreteLocation = isDesktop && value === "local" ? "local" : "cloud";
