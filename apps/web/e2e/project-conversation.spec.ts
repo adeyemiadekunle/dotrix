@@ -150,8 +150,9 @@ test("the compact composer grows with a draft and fits a phone and the work pane
   const idle = (await form.boundingBox())!;
   const editor = (await message.boundingBox())!;
   const plus = (await options.boundingBox())!;
-  expect(editor.x).toBeGreaterThan(plus.x + plus.width);
-  expect(Math.abs(editor.y + editor.height / 2 - plus.y - plus.height / 2)).toBeLessThan(6);
+  // 2-tier floating capsule composer: full-width prompt on top, action bar (+ button) below.
+  expect(plus.y).toBeGreaterThanOrEqual(editor.y + editor.height - 2);
+  expect(editor.width).toBeGreaterThan(plus.width);
   await options.click();
   await expect(page.getByRole("button", { name: "Plan", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
