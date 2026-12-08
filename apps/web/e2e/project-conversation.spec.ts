@@ -113,13 +113,14 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await page.keyboard.press("Escape");
 
   await expect(composer).toBeVisible();
-  const historyLink = `/w/${workspace.slug}/chat?thread=${past.thread_id}&project=${key}`;
+  const sidebarChat = `/w/${workspace.slug}/chat`;
+  const historyLink = `${sidebarChat}?thread=${past.thread_id}&project=${key}`;
   await page.goto(historyLink);
-  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id);
+  await expect(page).toHaveURL((url) => url.pathname === sidebarChat && url.searchParams.get("thread") === past.thread_id);
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await page.getByRole("button", { name: "Chat history", exact: true }).click();
   await page.getByRole("button", { name: /^What is our launch checklist(?: |$)/ }).click();
-  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === primary.thread_id);
+  await expect(page).toHaveURL((url) => url.pathname === sidebarChat && url.searchParams.get("thread") === primary.thread_id);
   await page.reload();
   await expect(reply("Add the launch owner to our checklist")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("one-project-conversation.png"), animations: "disabled" });
