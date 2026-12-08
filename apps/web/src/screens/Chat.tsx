@@ -142,8 +142,16 @@ function Conversations({ search }: { search: URLSearchParams }) {
   const allSessions = useCodingSessions(ws).data ?? [];
   const row = rows.find((r) => r.id === threadId);
 
-  // Legacy cross-project / workspace-wide threads stay readable in their SessionTabs view.
-  if (across && threadId) {
+  // Legacy cross-project / workspace-wide threads (with or without across=1, e.g. from Inbox links) stay readable in SessionTabs.
+  const isLegacyThread = Boolean(threadId && !projectKey && (across || (row && !row.projectId) || (loaded && !row)));
+  if (threadId && !projectKey && !across && !loaded && !row && isLive()) {
+    return (
+      <div className="page">
+        <Pending text="Loading the conversation…" loading />
+      </div>
+    );
+  }
+  if (isLegacyThread && threadId) {
     const thread = row || across ? { id: threadId, projectId: row ? row.projectId : null, title: row?.title ?? "" } : null;
     const waitingIn = new Set(allSessions.filter((c) => c.thread_id && WAITING.includes(c.status)).map((c) => c.thread_id));
     const threads = rows.map((r) => (waitingIn.has(r.id) ? { ...r, waiting: true } : r)).sort((a, b) => b.at - a.at);

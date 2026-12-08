@@ -900,6 +900,59 @@
   color: var(--acc);
   flex-shrink: 0;
 }
+.composer-menu-chevron {
+  margin-left: auto;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.composer-menu-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 4px;
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: 4px;
+}
+.composer-menu-subhead-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.composer-menu-search {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+.composer-menu-search:focus {
+  border-color: var(--acc);
+}
+.composer-menu-option-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-3);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-slash-pop {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 280px;
+  max-width: min(380px, 100%);
+  max-height: 280px;
+  overflow-y: auto;
+  z-index: 80;
+  text-align: left;
+}
 .composer-menu-row {
   display: flex;
   align-items: center;

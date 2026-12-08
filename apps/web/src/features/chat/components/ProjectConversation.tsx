@@ -205,7 +205,7 @@ export function ProjectConversation({
   const [approval, setApproval] = useState<ApprovalMode>(defaultApproval());
   const [draftEnvironment, setDraftEnvironment] = useState<{ projectId: string; value: ChatCodingLocation } | null>(null);
   const canPickEnvironment = canChat && allowed("agents:code");
-  const codingLocation = canPickEnvironment ? (draftEnvironment?.projectId === p.id ? draftEnvironment.value : "auto") : undefined;
+  const codingLocation = canPickEnvironment ? (draftEnvironment?.projectId === p.id ? draftEnvironment.value : "cloud") : undefined;
   const [chosenModel, setModel] = useState<string | null>(null);
   const [chosenEffort, setChosenEffort] = useState<string | null>(null);
 
@@ -443,6 +443,7 @@ export function ProjectConversation({
           <div className="ns-bottom">
             <ConversationComposer
               codeLayout
+              scope={scope}
               placeholder={oneAgent ? `Ask about ${p.name}` : `Ask Nova about ${p.name}`}
               agent="auto"
               model={model}
