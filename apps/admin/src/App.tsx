@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { DotrixMark } from "@dotrix/ui/components/brand";
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 
@@ -129,7 +130,7 @@ function Login({ onAuth }: { onAuth: () => void }) {
       <form className="ad-auth-card" onSubmit={submit} aria-busy={auth.isPending}>
         <span className="ad-auth-brand">
           <Mark size={22} />
-          Kunl <em>admin</em>
+          {PRODUCT_NAME} <em>admin</em>
         </span>
         <div>
           <h1>{first ? "Create the first admin account" : "Sign in to the console"}</h1>
@@ -197,7 +198,7 @@ function Login({ onAuth }: { onAuth: () => void }) {
         </a>
       )}
       <a className="ad-auth-out" href={APP_URL}>
-        Looking for Kunl? Open the app
+        Looking for {PRODUCT_NAME}? Open the app
         <ArrowUpRightIcon size={13} />
       </a>
     </main>
@@ -225,7 +226,7 @@ function SecondFactor({ challenge, onAuth, onBack }: { challenge: string; onAuth
       >
         <span className="ad-auth-brand">
           <Mark size={22} />
-          Kunl <em>admin</em>
+          {PRODUCT_NAME} <em>admin</em>
         </span>
         <div>
           <h1>{recovery ? "Use a recovery code" : "Enter your code"}</h1>
@@ -297,7 +298,7 @@ function Enrol({ onDone, onSignOut }: { onDone: () => void; onSignOut: () => voi
       >
         <span className="ad-auth-brand">
           <Mark size={22} />
-          Kunl <em>admin</em>
+          {PRODUCT_NAME} <em>admin</em>
         </span>
         <h1>Set up two-factor sign-in</h1>
         {confirm.data ? (
@@ -410,7 +411,7 @@ function Accept({ token, onAuth }: { token: string; onAuth: () => void }) {
       >
         <span className="ad-auth-brand">
           <Mark size={22} />
-          Kunl <em>admin</em>
+          {PRODUCT_NAME} <em>admin</em>
         </span>
         {invite.isPending ? (
           <p className="ad-auth-sub">Checking your invite…</p>
@@ -624,7 +625,7 @@ function Console({ account, onSignOut }: { account?: Me; onSignOut?: () => void 
       <aside className="ad-side">
         <span className="ad-brand">
           <Mark />
-          Kunl <em>admin</em>
+          {PRODUCT_NAME} <em>admin</em>
         </span>
         <nav aria-label="Pages">
           {visibleGroups.map(({ title, pages }) => (
