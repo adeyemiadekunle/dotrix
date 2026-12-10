@@ -46,6 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       desktop: ${{ steps.scope.outputs.desktop }}
+      cli: ${{ steps.scope.outputs.cli }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -160,7 +161,7 @@ jobs:
   cli-linux-x64:
     needs: changes
     if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.cli == 'true') ||
       ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
     runs-on: ubuntu-24.04
@@ -233,7 +234,7 @@ jobs:
   cli-linux-arm64:
     needs: changes
     if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.cli == 'true') ||
       ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
     runs-on: ubuntu-24.04-arm
@@ -306,7 +307,7 @@ jobs:
   cli-darwin-arm64:
     needs: changes
     if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.cli == 'true') ||
       ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
     runs-on: macos-15
