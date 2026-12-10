@@ -37,6 +37,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -50,7 +54,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 scripts/affected.py --github-output "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/affected.py --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   windows:
     needs: changes
@@ -59,6 +66,7 @@ jobs:
       github.event_name == 'workflow_dispatch' || inputs.release_tag != '' ||
       (github.event_name == 'release' && (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'cli-v')))
     runs-on: windows-latest
+    timeout-minutes: 45
     outputs:
       artifact_name: ${{ steps.meta.outputs.artifact_name }}
     defaults:
@@ -166,6 +174,7 @@ jobs:
           - runner: macos-15
             platform: darwin-arm64
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     env:
       DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
       DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
@@ -234,7 +243,7 @@ jobs:
   attach:
     needs: [windows, unix-cli]
     if: >-
-      always() && needs.windows.result == 'success' && needs.unix-cli.result != 'failure' &&
+      always() && needs.windows.result == 'success' && (needs.unix-cli.result == 'success' || (needs.unix-cli.result == 'skipped' && !startsWith(github.event.release.tag_name, 'cli-v') && !startsWith(inputs.release_tag, 'cli-v') && inputs.artifact != 'cli')) &&
       (github.event_name == 'release' ||
         (inputs.release_tag != '' && (!inputs.staging || startsWith(inputs.release_tag, 'staging-'))))
     runs-on: ubuntu-latest
@@ -270,6 +279,7 @@ jobs:
           python3 - <<'PY'
           import json, os, sys
           failed = [name for name, job in json.loads(os.environ['RESULTS']).items() if job['result'] not in ('success', 'skipped')]
+          print(os.environ['RESULTS'])
           if failed:
-              sys.exit('Failed desktop checks: ' + ', '.join(failed))
+              sys.exit('Failed or cancelled desktop checks: ' + ', '.join(failed))
           PY
