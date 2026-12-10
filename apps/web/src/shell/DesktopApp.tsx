@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 // The desktop app's own parts of the shell (core/desktop.ts): a bar when a new version is ready
 // ("dotrix 0.2.0 is ready", Restart), and What's new, the releases in the app's CHANGELOG.md, opened from
@@ -80,7 +81,10 @@ export function UpdateBar() {
     <div className="update-bar" role="status">
       <Ic n="arrow-circle-down" s={16} />
       <span className="grow">
-        <b>Kunl {update.version} is ready.</b> <span className="muted">Restart to use it, or it installs when you quit. A turn coding here stops first.</span>
+        <b>
+          {PRODUCT_NAME} {update.version} is ready.
+        </b>{" "}
+        <span className="muted">Restart to use it, or it installs when you quit. A turn coding here stops first.</span>
       </span>
       <ActionButton className="btn btn-sm btn-ghost hide-m" onClick={() => setLater(update.version)}>
         Later
@@ -113,7 +117,7 @@ export function WhatsNew({ onClose }: { onClose: () => void }) {
           <h2 id="mt-whatsNew">What&apos;s new</h2>
           {version && (
             <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-              You have Kunl {version}
+              You have {PRODUCT_NAME} {version}
               {update?.state === "ready" ? `; ${update.version} is ready to install` : ""}
             </div>
           )}

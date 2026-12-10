@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { Button } from "@dotrix/ui/components/button";
 import { LoaderCircleIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
@@ -44,7 +45,7 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
   }
   return (
     <AuthCard
-      title="Sign in to Kunl"
+      title={`Sign in to ${PRODUCT_NAME}`}
       footer={
         <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="auth-switch-link">
           Sign in another way

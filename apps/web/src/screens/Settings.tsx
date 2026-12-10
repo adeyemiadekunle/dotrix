@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { SelectField } from "@dotrix/ui/components/select";
 // Settings: a left nav of sections, each a set of rows.
@@ -551,7 +552,7 @@ function Body({ sec, oneAgent }: { sec: string; oneAgent: boolean }) {
           <div className="sblock">
             <h2>Tokens</h2>
             {[
-              ["terminal", "Kunl CLI on MacBook Pro", "last used 2 hours ago · expires Jan 3"],
+              ["terminal", `${PRODUCT_NAME} CLI on MacBook Pro`, "last used 2 hours ago · expires Jan 3"],
               ["key-round", "CI (dtx_…7f3a)", "last used yesterday · expires Dec 11"],
             ].map(([i, t, dd]) => (
               <SRow

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { Button } from "@dotrix/ui/components/button";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, LoaderCircleIcon } from "lucide-react";
@@ -34,7 +35,7 @@ export function VerifyEmail({ token }: { token: string }) {
 
   const needsOnboarding = signedIn && profile.data && profile.data.onboarding_workspace_id == null;
   const continueHref = !signedIn ? "/login?next=%2Fonboarding" : needsOnboarding ? "/onboarding" : "/";
-  const continueLabel = !signedIn ? "Sign in to continue setup" : needsOnboarding ? "Continue setup" : "Go to Kunl";
+  const continueLabel = !signedIn ? "Sign in to continue setup" : needsOnboarding ? "Continue setup" : `Go to ${PRODUCT_NAME}`;
 
   if (!token || verify.isError) {
     return (
