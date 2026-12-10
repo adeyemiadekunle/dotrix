@@ -39,4 +39,5 @@ jobs:
           env -i HOME="$PWD" PATH=/usr/bin:/bin FX_AUTO_UPGRADE=0 "$binary" --help > help.txt
           env -i HOME="$PWD" PATH=/usr/bin:/bin FX_AUTO_UPGRADE=0 "$binary" doctor install config --json
           cd "$GITHUB_WORKSPACE"
-          DOTRIX_TEST_UPSTREAM_FX="$binary" uv run --locked --package dotrix-engine pytest -q +            packages/engine/tests/test_fx_acp.py -k real_upstream
+          DOTRIX_TEST_UPSTREAM_FX="$binary" uv run --locked --package dotrix-engine --group dotrix-workspace:dev python -m pytest -q \
+            packages/engine/tests/test_fx_acp.py -k real_upstream
