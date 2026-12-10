@@ -101,6 +101,7 @@ jobs:
       - name: Install Python packages (run `uv lock` if this fails)
         run: uv sync --locked
       - name: Install the fx runtime's host
+        if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
         # The Kai runtime (@kunemi-group/kai) is on GitHub Packages: KAI_PACKAGES_TOKEN holds a token with read:packages.
         env:
           NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
