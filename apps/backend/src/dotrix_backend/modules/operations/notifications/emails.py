@@ -21,6 +21,7 @@ from dotrix_backend.modules.intelligence.agents.models import AgentApproval, App
 from dotrix_backend.modules.workspace.projects.models import Project
 from dotrix_backend.modules.workspace.projects.repository import visible_to
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
+from dotrix_engine.brand import PRODUCT_NAME
 
 from .models import Notification, NotificationKind
 
@@ -66,11 +67,11 @@ def _message(to: str, items: list[Item], names: dict[uuid.UUID, str], app_url: s
         lines.append(f"…and {len(items) - MAX_LINES} more.")
     waiting = sum(i.notification.kind in DECISIONS for i in items)
     if digest:
-        subject = f"Your day in Kunl: {len(items)} notification{'s' * (len(items) != 1)}"
+        subject = f"Your day in {PRODUCT_NAME}: {len(items)} notification{'s' * (len(items) != 1)}"
     elif len(items) == 1:
         subject = lines[0].split(" · ", 1)[1][:120]
     else:
-        subject = f"{len(items)} things in Kunl" + (f", {waiting} waiting for you" if waiting else "")
+        subject = f"{len(items)} things in {PRODUCT_NAME}" + (f", {waiting} waiting for you" if waiting else "")
     link = f"{app_url.rstrip('/')}/w/{first.workspace_slug}/approvals"
     if len(items) == 1:
         link += f"?n={first.notification.id}"
