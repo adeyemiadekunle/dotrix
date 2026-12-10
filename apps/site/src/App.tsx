@@ -1,5 +1,6 @@
 // dotrix.cc: what dotrix is, the team, how approvals work, and where to start (the cloud app, the
 // desktop app, or the CLI). Everything here is something dotrix does today.
+import { PRODUCT_NAME } from "./brand";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
@@ -55,28 +56,28 @@ const SHOWCASE_TABS = [
     id: "home",
     label: "Home",
     src: "/shots/home.webp",
-    alt: "Kunl Home: your tasks, decisions waiting on you, and what each agent is doing",
+    alt: `${PRODUCT_NAME} Home: your tasks, decisions waiting on you, and what each agent is doing`,
     caption: "Home · Decisions waiting on you, active threads, and live agent status in one place.",
   },
   {
     id: "chat",
     label: "Chat",
     src: "/shots/chat.webp",
-    alt: "Kunl Chat with Nova planning work and delegating to specialists",
+    alt: `${PRODUCT_NAME} Chat with Nova planning work and delegating to specialists`,
     caption: "Chat · Work with Nova across Discuss, Plan, Build, and Review modes.",
   },
   {
     id: "board",
     label: "Board",
     src: "/shots/board.webp",
-    alt: "A Kunl project board with tasks and agent assignments",
+    alt: `A ${PRODUCT_NAME} project board with tasks and agent assignments`,
     caption: "Board · Issues, milestones, and Kai assignments on the board your team already knows.",
   },
   {
     id: "inbox",
     label: "Inbox",
     src: "/shots/inbox.webp",
-    alt: "The Kunl Inbox, with Kai waiting for approval to start coding",
+    alt: `The ${PRODUCT_NAME} Inbox, with Kai waiting for approval to start coding`,
     caption: "Inbox · Every approval, plan, and PR review waiting on you across all projects.",
   },
 ] as const;
@@ -284,9 +285,9 @@ function Nav({ onHome = true }: { onHome?: boolean }) {
   return (
     <header className={`nav ${scrolled ? "scrolled" : ""} ${hidden ? "nav-hidden" : ""}`}>
       <div className="wrap nav-in">
-        <a href="/" className="brand" aria-label="Kunl home">
+        <a href="/" className="brand" aria-label={`${PRODUCT_NAME} home`}>
           <Mark size={21} />
-          <span>Kunl</span>
+          <span>{PRODUCT_NAME}</span>
         </a>
         <nav className="nav-links" aria-label="Sections">
           <a href={sec("team")}>Team</a>
@@ -300,7 +301,7 @@ function Nav({ onHome = true }: { onHome?: boolean }) {
             Sign in
           </a>
           <a href={SIGN_UP} className="btn btn-ink btn-sm">
-            Open Kunl
+            Open {PRODUCT_NAME}
             <ArrowUpRightIcon size={14} />
           </a>
         </div>
@@ -342,7 +343,7 @@ function Hero() {
       <div className="wrap hero-in">
         <div className="hero-lockup hero-anim" style={{ ["--d" as string]: "0ms" }}>
           <Mark size={20} />
-          <span>Kunl</span>
+          <span>{PRODUCT_NAME}</span>
         </div>
         <h1 className="hero-anim" style={{ ["--d" as string]: "70ms" }}>
           Plan, build and ship
@@ -354,7 +355,7 @@ function Hero() {
         </p>
         <div className="cta-row hero-anim" style={{ ["--d" as string]: "210ms" }}>
           <a href={SIGN_UP} className="btn btn-ink btn-lg">
-            Open Kunl
+            Open {PRODUCT_NAME}
             <ArrowUpRightIcon size={16} className="ic-diag" />
           </a>
           <a href={DOWNLOADS_URL} className="btn btn-soft btn-lg">
@@ -393,7 +394,7 @@ function Hero() {
             <Window src={current.src} alt={current.alt} eager />
           </div>
           <div className="shot-phone">
-            <img src="/shots/phone-home.webp" alt="Kunl Home on a phone" width={780} height={1688} loading="eager" />
+            <img src="/shots/phone-home.webp" alt={`${PRODUCT_NAME} Home on a phone`} width={780} height={1688} loading="eager" />
           </div>
         </div>
       </div>
@@ -413,7 +414,7 @@ function Mission() {
           ))}
         </div>
         <p className="mission-statement">
-          Kunl is an agent-first workspace where Nova leads five specialists, Kai writes the code, and every change waits for your approval.
+          {PRODUCT_NAME} is an agent-first workspace where Nova leads five specialists, Kai writes the code, and every change waits for your approval.
         </p>
       </div>
     </section>
@@ -556,7 +557,7 @@ function Inbox() {
           />
         </div>
         <div className="showcase-card showcase-aura">
-          <Window src="/shots/inbox.webp" alt="The Kunl Inbox, with Kai waiting for approval to start coding" />
+          <Window src="/shots/inbox.webp" alt={`The ${PRODUCT_NAME} Inbox, with Kai waiting for approval to start coding`} />
         </div>
       </div>
     </Section>
@@ -587,7 +588,7 @@ function Knowledge() {
           />
         </div>
         <div className="showcase-card showcase-dark">
-          <Window src="/shots/knowledge.webp" alt="A project's knowledge in Kunl: documents, decisions and research" />
+          <Window src="/shots/knowledge.webp" alt={`A project's knowledge in ${PRODUCT_NAME}: documents, decisions and research`} />
         </div>
       </div>
     </Section>
@@ -611,10 +612,10 @@ function Board() {
       </div>
       <div className="pair">
         <div className="showcase-card showcase-surface">
-          <Window src="/shots/board.webp" alt="A Kunl project board" />
+          <Window src="/shots/board.webp" alt={`A ${PRODUCT_NAME} project board`} />
         </div>
         <div className="showcase-card showcase-surface">
-          <Window src="/shots/overview.webp" alt="A Kunl project overview with progress and milestones" />
+          <Window src="/shots/overview.webp" alt={`A ${PRODUCT_NAME} project overview with progress and milestones`} />
         </div>
       </div>
     </Section>
@@ -703,8 +704,8 @@ function Keys() {
             </h2>
           </div>
           <p className="sub">
-            Kunl doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kai codes with
-            the engine that fits the model.
+            {PRODUCT_NAME} doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kai
+            codes with the engine that fits the model.
           </p>
         </div>
         <div className="providers">
@@ -789,7 +790,7 @@ const STEPS: { title: string; text: ReactNode }[] = [
     text: (
       <>
         <b>Help &amp; resources → Report a problem</b> opens an issue on GitHub. Issues are public, so describe what happened without keys, private code or
-        anything you wrote in Kunl.
+        anything you wrote in {PRODUCT_NAME}.
       </>
     ),
   },
@@ -856,7 +857,7 @@ function Download() {
           <h3>Web</h3>
           <p>Everything in your browser. Coding runs in the cloud, in a sandbox.</p>
           <a href={SIGN_UP} className="btn btn-ink">
-            Open Kunl
+            Open {PRODUCT_NAME}
             <ArrowUpRightIcon size={15} className="ic-diag" />
           </a>
           <span className="soon">Nothing to install</span>
@@ -905,7 +906,7 @@ function Final() {
             <p className="final-sub">Start with a project, connect a repository, and ask Nova where to begin.</p>
             <div className="cta-row">
               <a href={SIGN_UP} className="btn btn-white btn-lg">
-                Open Kunl
+                Open {PRODUCT_NAME}
                 <ArrowUpRightIcon size={16} />
               </a>
               <a href={DOWNLOADS_URL} className="btn btn-dark-outline btn-lg">
@@ -929,7 +930,7 @@ function LegalShell({ title, lead, children }: { title: string; lead: string; ch
       <div className="wrap legal-in">
         <a href="/" className="legal-back">
           <ArrowLeftIcon size={15} />
-          Back to Kunl
+          Back to {PRODUCT_NAME}
         </a>
         <header className="legal-head">
           <h1>{title}</h1>
@@ -1078,7 +1079,7 @@ function Footer({ onHome = true, route = "/", cookieSettings }: { onHome?: boole
             <p className="footer-sub">Seven agents, one lead, and every change behind your approval.</p>
             <div className="footer-actions">
               <a href={SIGN_UP} className="btn btn-ink btn-sm">
-                Open Kunl
+                Open {PRODUCT_NAME}
                 <ArrowUpRightIcon size={14} />
               </a>
               <a href={DOWNLOADS_URL} className="btn btn-soft btn-sm">
@@ -1121,12 +1122,12 @@ function Footer({ onHome = true, route = "/", cookieSettings }: { onHome?: boole
 
         <div className="footer-bottom">
           <div className="footer-brand">
-            <a href="/" className="brand" aria-label="Kunl home">
+            <a href="/" className="brand" aria-label={`${PRODUCT_NAME} home`}>
               <Mark size={18} />
-              <span>Kunl</span>
+              <span>{PRODUCT_NAME}</span>
             </a>
             <span className="footer-meta muted">
-              <span>© 2026 Kunl</span>
+              <span>© 2026 {PRODUCT_NAME}</span>
               <span aria-hidden="true">·</span>
               <span className="footer-powered">Powered by Kunemi Technologies</span>
             </span>
