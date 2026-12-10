@@ -665,8 +665,7 @@ host.lines.on("line", (line) => {
       const request = input?.request ?? input;
       const action = request?.action ?? "message";
       const callId = toolCall.toolCallId;
-      if (action === "message" &&
-          (typeof callId !== "string" || (!pendingDelegations.has(callId) && pendingDelegations.size >= MAX_ACTIVE_HELPERS))) {
+      if (action === "message" && (typeof callId !== "string" || (!pendingDelegations.has(callId) && pendingDelegations.size >= MAX_ACTIVE_HELPERS))) {
         emit({ type: "warning", message: "A helper could not start. Wait for current helpers to finish." });
         return answer(pick("reject_once"));
       }
