@@ -13,9 +13,11 @@ import html
 from dataclasses import dataclass, field
 from typing import Literal
 
+from dotrix_engine.brand import PRODUCT_NAME
+
 from .email import EmailMessage
 
-PRODUCT = "Kunl"
+PRODUCT = PRODUCT_NAME
 BRAND = "#15110c"  # brand ink in light mode
 
 EmailVariant = Literal["default", "welcome", "verify", "security", "invite", "approval", "digest", "activity"]
