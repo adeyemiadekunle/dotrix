@@ -33,11 +33,12 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s scripts/tests -p test_upstream_fx_candidate.py -v
           scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
           binary=$(python3 apps/cli/scripts/resolve_upstream_fx.py --cache "$scratch/cache" --out "$scratch/candidate")
           mkdir "$scratch/home"
           cd "$scratch/home"
           env -i HOME="$PWD" PATH=/usr/bin:/bin FX_AUTO_UPGRADE=0 "$binary" --help > help.txt
           env -i HOME="$PWD" PATH=/usr/bin:/bin FX_AUTO_UPGRADE=0 "$binary" doctor install config --json
           cd "$GITHUB_WORKSPACE"
-          DOTRIX_TEST_UPSTREAM_FX="$binary" uv run --locked --package dotrix-engine --group dotrix-workspace:dev python -m pytest -q \
+          DOTRIX_TEST_UPSTREAM_FX="$binary" uv run --locked --group dev python -m pytest -q \
             packages/engine/tests/test_fx_acp.py -k real_upstream
