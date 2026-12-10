@@ -703,8 +703,8 @@ function Keys() {
             </h2>
           </div>
           <p className="sub">
-            Kunl doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kai codes
-            with the engine that fits the model.
+            Kunl doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kai codes with
+            the engine that fits the model.
           </p>
         </div>
         <div className="providers">
