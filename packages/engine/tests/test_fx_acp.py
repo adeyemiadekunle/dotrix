@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import http.server
 import json
+import os
 import sys
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -20,6 +23,75 @@ from dotrix_engine.runtimes import (
     build_acp_settings,
     fx_acp,
 )
+
+
+@pytest.mark.skipif(not os.environ.get("DOTRIX_TEST_UPSTREAM_FX"), reason="requires the pinned upstream binary")
+async def test_real_upstream_fx_streams_and_resumes_with_mcp() -> None:
+    requests: list[tuple[str, str, str | None]] = []
+    tool_calls: list[str] = []
+
+    class Provider(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, body["model"], self.headers.get("Authorization")))
+            if len(requests) % 2:
+                name = next(tool["function"]["name"] for tool in body["tools"]
+                            if tool["function"]["name"].startswith("mcp_dotrix_")
+                            and tool["function"]["name"].endswith("echo"))
+                delta = {"role": "assistant", "tool_calls": [{
+                    "index": 0, "id": f"fixture-{len(requests)}", "type": "function",
+                    "function": {"name": name, "arguments": "{}"},
+                }]}
+                finish = "tool_calls"
+            else:
+                delta = {"role": "assistant", "content": "scripted response"}
+                finish = "stop"
+            base = {"id": "fixture", "object": "chat.completion.chunk", "created": 1, "model": body["model"]}
+            chunks = [
+                {**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+                {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]},
+            ]
+            response = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(response.encode())
+
+    async def echo(_args, context):
+        tool_calls.append(context.session_id)
+        return "synthetic tool result"
+
+    tool = RuntimeTool("echo", "Echo a fixture.", {"type": "object", "properties": {}}, execute_scoped=echo)
+    config = AgentRuntimeConfig("dotrix", "Reply to the fixture.", (tool,))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        options = {
+            "model": "fixture-model", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+            "api_key": "synthetic-probe-key", "fx_bin": os.environ["DOTRIX_TEST_UPSTREAM_FX"],
+        }
+        try:
+            first = await FxAcpRuntime.create(config, **options)
+            try:
+                assert (await asyncio.wait_for(first.prompt("Probe"), timeout=20)).turn.text == "scripted response"
+                session_id = first.acp_session_id
+                bundle = first.export_session_bundle()
+            finally:
+                await first.close()
+            resumed = await FxAcpRuntime.create(config, session_bundle=bundle, **options)
+            try:
+                assert resumed.resumed and resumed.acp_session_id == session_id
+                assert (await asyncio.wait_for(resumed.prompt("Probe again"), timeout=20)).turn.text == "scripted response"
+            finally:
+                await resumed.close()
+        finally:
+            await asyncio.to_thread(server.shutdown)
+            thread.join()
+    assert tool_calls == [session_id, session_id]
+    assert requests == [("/v1/chat/completions", "fixture-model", "Bearer synthetic-probe-key")] * 4
 
 
 def _write_fake_fx(tmp_path: Path, *, project_config_answer: str = "false") -> Path:
