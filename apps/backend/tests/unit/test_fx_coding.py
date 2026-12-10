@@ -29,7 +29,6 @@ from dotrix_backend.modules.execution.coding.tools import (
     models_for,
     tool_for,
 )
-from dotrix_engine.coding_helpers import AT_ONCE
 
 DRIVER = Path(__file__).resolve().parents[4] / "infra" / "coding" / "fx-acp.mjs"
 
@@ -156,6 +155,10 @@ FAKE_FX = textwrap.dedent('''
         log.write(json.dumps({"method": msg.get("method"), "params": msg.get("params"),
                               **({"result": msg["result"]} if "result" in msg else {})}) + "\\n"); log.flush()
         method, mid = msg.get("method"), msg.get("id")
+        if method is None and mid == 905 and waiting is not None:
+            send({"jsonrpc": "2.0", "id": waiting, "result": {"stopReason": "end_turn"}})
+            waiting = None
+            continue
         if method is None and mid == 999 and waiting is not None:
             send({"jsonrpc": "2.0", "id": waiting, "result": {"stopReason": "end_turn"}})
             waiting = None
@@ -180,6 +183,19 @@ FAKE_FX = textwrap.dedent('''
             send({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": []}})
         elif method == "session/prompt":
             sid = msg["params"]["sessionId"]
+            if msg["params"]["prompt"][0]["text"] == "helper capacity":
+                waiting = mid
+                for request_id in range(901, 906):
+                    if request_id == 905:
+                        send({"jsonrpc": "2.0", "method": "libfx/hook", "params": {
+                            "type": "delegation", "data": {"callId": "helper-901", "phase": "completed"}
+                        }})
+                    send({"jsonrpc": "2.0", "id": request_id, "method": "session/request_permission", "params": {
+                        "sessionId": sid, "toolCall": {"toolCallId": f"helper-{request_id}", "name": "subagent",
+                            "rawInput": {"action": "message", "agent": f"worker-{request_id}", "message": "Read"}},
+                        "options": [{"optionId": "allow_once", "kind": "allow_once"},
+                                    {"optionId": "reject_once", "kind": "reject_once"}]}})
+                continue
             if "recovery" in msg["params"]["prompt"][0]["text"]:
                 waiting = mid
                 update(sid, {"sessionUpdate": "session_info_update", "_meta": {"fx": {
@@ -499,7 +515,13 @@ def test_a_worker_s_commands_show_in_the_session_named_for_the_worker(fake_fx) -
     assert ("tool", "Ran pytest -q (tester)") in steps
     assert ("output-error", "1 failed") in steps
     settings = json.loads((Path(fake_fx["HOME"]) / ".fx" / "settings.json").read_text())
-    assert settings["max_subagents"] == AT_ONCE == 3
+    assert "max_subagents" not in settings
+
+
+def test_cloud_helper_admission_is_bounded_by_the_driver(fake_fx) -> None:
+    _drive(fake_fx, "helper capacity")
+    options = [call["result"]["outcome"]["optionId"] for call in _calls(fake_fx) if "result" in call]
+    assert options == ["allow_once", "allow_once", "allow_once", "reject_once", "allow_once"]
 
 
 def test_sigint_cancels_the_turn_and_it_still_ends_with_done(fake_fx) -> None:

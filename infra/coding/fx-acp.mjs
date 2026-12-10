@@ -181,8 +181,6 @@ writeFileSync(
     // The repository is data, never configuration: none of its .fx.json, .fx/agents, skills,
     // .mcp.json or AGENTS.md reaches Kai (fx's project_config; FX_PROJECT_CONFIG below too).
     project_config: false,
-    // Kai's helpers (subagents) working at once in one turn (dotrix_engine/coding_helpers.py `AT_ONCE`).
-    max_subagents: 3,
     auto_upgrade: false,
     cache_warming: false,
     session_titles: false,
@@ -593,6 +591,8 @@ function refusedWorker(input) {
 }
 const subagentCalls = new Map(); // the main session's subagent call id → the worker it names
 const workers = new Map(); // child session id → worker name
+const pendingDelegations = new Set();
+const MAX_ACTIVE_HELPERS = 3; // Keep in sync with dotrix_engine.coding_helpers.AT_ONCE.
 const parseJson = (text) => {
   try {
     return JSON.parse(text);
@@ -604,7 +604,12 @@ function onHook(hook) {
   if (replaying || !hook || typeof hook !== "object") return;
   const data = hook.data ?? {};
   if (hook.type === "delegation" && data.phase === "dispatched" && data.childSessionId) {
+    if (data.callId) pendingDelegations.add(data.callId);
     workers.set(data.childSessionId, subagentCalls.get(data.callId) ?? workers.get(hook.sessionId) ?? null);
+    return;
+  }
+  if (hook.type === "delegation" && ["completed", "cancelled", "failed"].includes(data.phase)) {
+    pendingDelegations.delete(data.callId);
     return;
   }
   if (!hook.sessionId || hook.sessionId === hook.rootSessionId) return;
@@ -656,12 +661,23 @@ host.lines.on("line", (line) => {
     const answer = (option) => reply(msg.id, option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } });
     const toolCall = msg.params?.toolCall ?? {};
     if (toolCall.name === "subagent") {
+      const input = toolCall.rawInput;
+      const request = input?.request ?? input;
+      const action = request?.action ?? "message";
+      const callId = toolCall.toolCallId;
+      if (action === "message" &&
+          (typeof callId !== "string" || (!pendingDelegations.has(callId) && pendingDelegations.size >= MAX_ACTIVE_HELPERS))) {
+        emit({ type: "warning", message: "A helper could not start. Wait for current helpers to finish." });
+        return answer(pick("reject_once"));
+      }
       const refused = refusedWorker(toolCall.rawInput);
       if (refused) {
         emit({ type: "warning", message: refused });
         return answer(pick("reject_once"));
       }
-      return answer(pick("allow_once"));
+      const allowed = pick("allow_once");
+      if (allowed && action === "message") pendingDelegations.add(callId);
+      return answer(allowed);
     }
     if (planMode) return reply(msg.id, { outcome: { outcome: "cancelled" } });
     // Everything but a worker goes through, as in full-access: the sandbox is the boundary. Once at a time.
