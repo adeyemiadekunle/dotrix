@@ -92,17 +92,20 @@ def resolve(cache: Path, out: Path) -> Path:
         archive = Path(scratch) / "release.tar.gz"
         if cached.exists():
             with cached.open("rb") as source, archive.open("xb") as output:
-                shutil.copyfileobj(source, output, length=1024 * 1024)
+                for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                    if output.tell() + len(chunk) > MAX_ARCHIVE:
+                        raise ValueError("Cached upstream fx archive exceeds download limit")
+                    output.write(chunk)
         else:
             download(pin["url"], archive)
         if archive.stat().st_size > MAX_ARCHIVE:
             raise ValueError("Upstream fx archive exceeds download limit")
         verify(archive, expected)
         if not cached.exists():
-            os.replace(archive, cached)
-            # Extract from a private verified copy, not a mutable cache entry.
-            shutil.copyfile(cached, archive)
-            verify(archive, expected)
+            # Publish a separate cache copy; keep the verified private archive.
+            cache_copy = Path(scratch) / "cache.tar.gz"
+            shutil.copyfile(archive, cache_copy)
+            os.replace(cache_copy, cached)
         with tempfile.TemporaryDirectory(dir=out.parent) as workspace:
             candidate = Path(workspace) / "candidate"
             candidate.mkdir()
