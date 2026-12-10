@@ -371,6 +371,25 @@ class _AnthropicCacheProxy:
         await writer.drain()
 
 
+# Executable hashes from the checksum-verified official v0.0.20 archives.
+_UPSTREAM_RELEASE = "0.0.20"
+_UPSTREAM_EXECUTABLES = frozenset({
+    "7fc84ae39b590d58d2a4d6f854aec90b6a048c164fc2ff0279d93a68d2d57c56",
+    "8856f021ef2800962296f8771951b0582644b57d58dc7d32d4df8d0d2c66572d",
+    "76a259490ded4102280618a0b710cfc16224197c29ca22c68afc24f070a8201c",
+    "79d27edf4527ed47f3af760afcf1153c69341cf950d9e62ffab3bfb54c38005a",
+})
+
+
+def _is_pinned_upstream(binary: str) -> bool:
+    # Only an explicit operator path can opt this host into the upstream candidate.
+    path = Path(binary)
+    if not path.is_absolute() or not path.is_file():
+        return False
+    with path.open("rb") as executable:
+        return hashlib.file_digest(executable, "sha256").hexdigest() in _UPSTREAM_EXECUTABLES
+
+
 def build_acp_settings(
     *,
     base_url: str,
@@ -749,6 +768,7 @@ class FxAcpRuntime:
         acp_session_id: str,
         profile_digest: str,
         resumed: bool,
+        upstream: bool,
     ) -> None:
         self._config = config
         self._root_dir = root_dir
@@ -761,6 +781,7 @@ class FxAcpRuntime:
         self._acp_session_id = acp_session_id
         self._profile_digest = profile_digest
         self._resumed = resumed
+        self._upstream = upstream
         self._pending: dict[int, asyncio.Future[Any]] = {}
         self._counter = 0
         self._calls: dict[str, dict[str, Any]] = {}
@@ -803,6 +824,7 @@ class FxAcpRuntime:
         session_bundle: bytes | None = None,
         bound_session_id: str | None = None,
     ) -> FxAcpRuntime:
+        upstream = await asyncio.to_thread(_is_pinned_upstream, fx_bin)
         root_dir = tempfile.TemporaryDirectory(prefix="dotrix-fx-acp-")
         root_path = Path(root_dir.name)
         root_path.chmod(0o700)
@@ -820,6 +842,8 @@ class FxAcpRuntime:
         try:
             if session_bundle:
                 kept = _safe_extract_session_bundle(session_bundle, fx_home)
+                if kept.get("upstreamRelease") != (_UPSTREAM_RELEASE if upstream else None):
+                    raise RuntimeError("ACP session was saved by a different fx release")
                 candidate = kept.get("fxSession")
                 if isinstance(candidate, str) and candidate:
                     if kept.get("profileDigest") != profile_digest:
@@ -844,6 +868,8 @@ class FxAcpRuntime:
                 efforts=efforts,
                 context_window=context_window,
             )
+            if upstream:
+                settings_data.pop("project_config")
             settings_path = fx_home / "settings.json"
             settings_path.write_text(json.dumps(settings_data), encoding="utf-8")
             settings_path.chmod(0o600)
@@ -865,26 +891,33 @@ class FxAcpRuntime:
                     env[passthrough] = os.environ[passthrough]
 
             resolved_bin = shutil.which(fx_bin) or fx_bin
-            probe = await asyncio.create_subprocess_exec(
-                resolved_bin,
-                "config",
-                "get",
-                "project_config",
-                cwd=str(work_dir),
-                env=env,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            try:
-                stdout, stderr = await asyncio.wait_for(probe.communicate(), timeout=15)
-            except TimeoutError as exc:
-                probe.kill()
-                raise RuntimeError("Timed out probing fx ACP binary") from exc
-            if probe.returncode != 0 or stdout.decode("utf-8", errors="replace").strip() != "false":
-                raise RuntimeError(
-                    "Refused fx binary without project_config=false"
-                    + (f": {stderr.decode('utf-8', errors='replace').strip()}" if stderr else "")
+            launch_args = ["acp"]
+            if upstream:
+                # The upstream process never opens the checkout. The workspace executor
+                # exposes only Kunl-authorized tools from this private directory.
+                env.pop("FX_PROJECT_CONFIG")
+                launch_args = ["--no-additional-dirs", "acp", "--provider", "dotrix", "--model", model, "--ask"]
+            else:
+                probe = await asyncio.create_subprocess_exec(
+                    resolved_bin,
+                    "config",
+                    "get",
+                    "project_config",
+                    cwd=str(work_dir),
+                    env=env,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
                 )
+                try:
+                    stdout, stderr = await asyncio.wait_for(probe.communicate(), timeout=15)
+                except TimeoutError as exc:
+                    probe.kill()
+                    raise RuntimeError("Timed out probing fx ACP binary") from exc
+                if probe.returncode != 0 or stdout.decode("utf-8", errors="replace").strip() != "false":
+                    raise RuntimeError(
+                        "Refused fx binary without project_config=false"
+                        + (f": {stderr.decode('utf-8', errors='replace').strip()}" if stderr else "")
+                    )
 
             runtime_ref: list[FxAcpRuntime] = []
 
@@ -900,7 +933,7 @@ class FxAcpRuntime:
             await mcp.start()
             proc = await asyncio.create_subprocess_exec(
                 resolved_bin,
-                "acp",
+                *launch_args,
                 cwd=str(work_dir),
                 env=env,
                 stdin=asyncio.subprocess.PIPE,
@@ -925,6 +958,7 @@ class FxAcpRuntime:
             acp_session_id=previous_session or "",
             profile_digest=profile_digest,
             resumed=False,
+            upstream=upstream,
         )
         runtime_ref.append(instance)
         try:
@@ -1015,7 +1049,11 @@ class FxAcpRuntime:
         dotrix_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         session_file = dotrix_dir / "session.json"
         session_file.write_text(
-            json.dumps({"fxSession": self._acp_session_id, "profileDigest": self._profile_digest}),
+            json.dumps({
+                "fxSession": self._acp_session_id,
+                "profileDigest": self._profile_digest,
+                **({"upstreamRelease": _UPSTREAM_RELEASE} if self._upstream else {}),
+            }),
             encoding="utf-8",
         )
         session_file.chmod(0o600)

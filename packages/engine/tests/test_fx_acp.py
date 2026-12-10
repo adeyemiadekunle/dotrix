@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import sys
 import urllib.error
@@ -17,6 +18,7 @@ from dotrix_engine.runtimes import (
     RuntimeTool,
     RuntimeToolError,
     build_acp_settings,
+    fx_acp,
 )
 
 
@@ -155,6 +157,36 @@ for line in sys.stdin:
     path.write_text(body, encoding="utf-8")
     path.chmod(0o755)
     return path
+
+
+async def test_upstream_launch_pins_provider_model_and_session_release(tmp_path: Path, monkeypatch) -> None:
+    binary = _write_fake_fx(tmp_path, project_config_answer="true")
+    script = binary.read_text()
+    script = script.replace(
+        'if sys.argv[1:] != ["acp"]:',
+        'if sys.argv[1:] != ["--no-additional-dirs", "acp", "--provider", "dotrix", "--model", "probe", "--ask"]:',
+    ).replace(
+        'assert settings["project_config"] is False',
+        'assert "project_config" not in settings\nassert "FX_PROJECT_CONFIG" not in os.environ',
+    )
+    binary.write_text(script)
+    monkeypatch.setattr(fx_acp, "_UPSTREAM_EXECUTABLES", {hashlib.sha256(binary.read_bytes()).hexdigest()})
+    config = AgentRuntimeConfig("dotrix", "Help the user.")
+    options = {"model": "probe", "base_url": "https://api.openai.com/v1", "api_key": "synthetic", "fx_bin": str(binary)}
+    first = await FxAcpRuntime.create(config, **options)
+    try:
+        bundle = first.export_session_bundle()
+        session_id = first.acp_session_id
+    finally:
+        await first.close()
+    resumed = await FxAcpRuntime.create(config, session_bundle=bundle, **options)
+    try:
+        assert resumed.resumed and resumed.acp_session_id == session_id
+    finally:
+        await resumed.close()
+    monkeypatch.setattr(fx_acp, "_UPSTREAM_EXECUTABLES", frozenset())
+    with pytest.raises(RuntimeError, match="different fx release"):
+        await FxAcpRuntime.create(config, session_bundle=bundle, **options)
 
 
 def test_build_acp_settings_denies_native_tools_and_repo_config() -> None:
