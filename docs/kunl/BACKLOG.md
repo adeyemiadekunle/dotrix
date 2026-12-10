@@ -17,6 +17,10 @@ Target: adeyemiadekunle/dotrix, PR base staging. IDs are local planning identifi
 | E11 Pilot | P1 | E06, E08–10; E07 if advertised | 8/10 completion, 4/5 team handoff, zero scope/privacy regressions; R9 |
 | E12 Expansion | P2 | E11 | Separate approved scope and measured demand |
 
+## Current sequencing (10 December 2026)
+
+See [document 19](19-kunl-delivery-priorities.md) for live PR status, deferred runtime work, client matrix and dependency order. Start E01/#467, E08 baseline coverage, E06 client inventory, and E00 identity preparation independently of runtime cutover. Preserve R0 before schema changes and all applicable release gates. Existing epics are not automatically complete; reconcile evidence first.
+
 ## Issue template
 
 Title: [Kunl E##] outcome. Include source document/requirement IDs, dependencies, user outcome, acceptance tests, security/data impact, migration and rollback, telemetry and evidence. No secrets or private user content in issue bodies. See documents 13–14 for full work breakdown and test catalogue.
