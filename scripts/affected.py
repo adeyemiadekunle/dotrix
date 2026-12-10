@@ -34,7 +34,7 @@ def workspace(root: Path = ROOT) -> tuple[dict[str, str], dict[str, set[str]], d
             if key in paths:
                 raise ValueError(f"Ambiguous workspace component folder: {folder}")
             paths[key] = folder
-            if not re.fullmatch(r"@dotrix/[a-z0-9-]+", data["name"]):
+            if not re.fullmatch(r"@(?:dotrix|kunl)/[a-z0-9-]+", data["name"]):
                 raise ValueError(f"Unsupported workspace name in {path}")
             names[key] = data["name"]
             manifests[key] = data
@@ -62,6 +62,9 @@ def select(files: list[str] | None, root: Path = ROOT) -> dict:
     infrastructure = False
     for path in files or []:
         if path in ("AGENTS.md", "CLAUDE.md", "README.md", "CHANGELOG.md", "LICENSE") or path.startswith("docs/"):
+            continue
+        # Explicitly reviewed read-only tooling; guards still lint and test it.
+        if path in ("scripts/inventory_namespaces.py", "scripts/tests/test_inventory_namespaces.py"):
             continue
         owners = {key for key, folder in paths.items() if path.startswith(folder + "/")}
         if owners:
