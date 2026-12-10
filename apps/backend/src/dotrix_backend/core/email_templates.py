@@ -15,7 +15,7 @@ from typing import Literal
 
 from .email import EmailMessage
 
-PRODUCT = "dotrix"
+PRODUCT = "Kunl"
 BRAND = "#15110c"  # brand ink in light mode
 
 EmailVariant = Literal["default", "welcome", "verify", "security", "invite", "approval", "digest", "activity"]

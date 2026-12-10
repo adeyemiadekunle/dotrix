@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { PRODUCT_NAME } from "../lib/brand";
 
 /** Shared Dotrix brand mark, wordmark, loading indicator, and 3D animated agent icon. */
 export type AgentMood = "idle" | "working" | "thinking" | "needs" | "blocked" | "offline";
@@ -53,7 +54,7 @@ export function DotsLoader({ px = 44, color = MARK_GREEN }: { px?: number; color
 
 export function DotrixLogo({ h = 22, color = MARK_GREEN }: { h?: number; color?: string }) {
   return (
-    <svg className="logo" height={h} width={Math.round((h * 92) / 24)} viewBox="0 0 92 24" role="img" aria-label="dotrix">
+    <svg className="logo" height={h} width={Math.round((h * 92) / 24)} viewBox="0 0 92 24" role="img" aria-label={PRODUCT_NAME}>
       <DotrixDots color={color} />
       <text
         x="31"
@@ -64,7 +65,7 @@ export function DotrixLogo({ h = 22, color = MARK_GREEN }: { h?: number; color?:
         letterSpacing="-0.6"
         style={{ fontFamily: "var(--font-sans, 'Geist Variable', sans-serif)" }}
       >
-        dotrix
+        {PRODUCT_NAME}
       </text>
     </svg>
   );

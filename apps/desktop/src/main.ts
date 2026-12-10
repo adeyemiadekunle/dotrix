@@ -66,7 +66,7 @@ function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    title: "dotrix",
+    title: "Kunl",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -194,7 +194,7 @@ function bridge(): void {
         buttons: ["Run command", "Cancel"],
         cancelId: 1,
         defaultId: 1,
-        checkboxLabel: "Allow terminal commands in this worktree until Dotrix closes",
+        checkboxLabel: "Allow terminal commands in this worktree until Kunl closes",
       });
       if (response !== 0) return { exitCode: null, output: "Command cancelled.", timedOut: false };
       if (checkboxChecked) trustedTerminalTrees.add(treePath);

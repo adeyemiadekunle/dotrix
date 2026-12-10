@@ -1,4 +1,5 @@
 import type { Schemas } from "@/lib/api";
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 
 import { extractVerifyToken } from "../types";
 import { Frame, Head } from "./OnboardingChrome";
@@ -6,7 +7,7 @@ import { Frame, Head } from "./OnboardingChrome";
 export function SignedOutScreen() {
   return (
     <Frame art="workspace" center>
-      <Head title="Set up Dotrix" sub="Sign in or create an account to save your first project." />
+      <Head title={`Set up ${PRODUCT_NAME}`} sub="Sign in or create an account to save your first project." />
       <div className="onb2-acts">
         <a href={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} className="btn btn-ghost onb2-btn">
           Sign in
@@ -153,7 +154,7 @@ export function WorkspaceStep({
           onChooseWorkspace(chosenKind, true);
         }}
       >
-        <Head title="Set up your profile" sub="Choose how you'll appear in Dotrix." />
+        <Head title="Set up your profile" sub={`Choose how you'll appear in ${PRODUCT_NAME}.`} />
         <fieldset disabled={busy} className="onb2-fields">
           <label className="field">
             Your name

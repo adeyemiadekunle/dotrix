@@ -34,7 +34,7 @@ export function AcceptInvite({ token, next }: { token: string; next?: string | n
             {token ? errorMessage(preview.error) : "The link is incomplete."} Ask whoever invited you for a new link.
           </p>
           <Button asChild variant="outline" size="xl" className="w-full">
-            <Link href="/">Go to dotrix</Link>
+            <Link href="/">Go to Kunl</Link>
           </Button>
         </div>
       </AuthCard>

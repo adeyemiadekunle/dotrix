@@ -80,7 +80,7 @@ export function UpdateBar() {
     <div className="update-bar" role="status">
       <Ic n="arrow-circle-down" s={16} />
       <span className="grow">
-        <b>dotrix {update.version} is ready.</b> <span className="muted">Restart to use it, or it installs when you quit. A turn coding here stops first.</span>
+        <b>Kunl {update.version} is ready.</b> <span className="muted">Restart to use it, or it installs when you quit. A turn coding here stops first.</span>
       </span>
       <ActionButton className="btn btn-sm btn-ghost hide-m" onClick={() => setLater(update.version)}>
         Later
@@ -113,7 +113,7 @@ export function WhatsNew({ onClose }: { onClose: () => void }) {
           <h2 id="mt-whatsNew">What&apos;s new</h2>
           {version && (
             <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-              You have dotrix {version}
+              You have Kunl {version}
               {update?.state === "ready" ? `; ${update.version} is ready to install` : ""}
             </div>
           )}

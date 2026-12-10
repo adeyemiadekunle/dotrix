@@ -34,7 +34,7 @@ export function VerifyEmail({ token }: { token: string }) {
 
   const needsOnboarding = signedIn && profile.data && profile.data.onboarding_workspace_id == null;
   const continueHref = !signedIn ? "/login?next=%2Fonboarding" : needsOnboarding ? "/onboarding" : "/";
-  const continueLabel = !signedIn ? "Sign in to continue setup" : needsOnboarding ? "Continue setup" : "Go to dotrix";
+  const continueLabel = !signedIn ? "Sign in to continue setup" : needsOnboarding ? "Continue setup" : "Go to Kunl";
 
   if (!token || verify.isError) {
     return (

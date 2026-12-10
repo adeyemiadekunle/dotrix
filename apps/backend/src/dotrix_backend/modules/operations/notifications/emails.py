@@ -66,11 +66,11 @@ def _message(to: str, items: list[Item], names: dict[uuid.UUID, str], app_url: s
         lines.append(f"…and {len(items) - MAX_LINES} more.")
     waiting = sum(i.notification.kind in DECISIONS for i in items)
     if digest:
-        subject = f"Your day in dotrix: {len(items)} notification{'s' * (len(items) != 1)}"
+        subject = f"Your day in Kunl: {len(items)} notification{'s' * (len(items) != 1)}"
     elif len(items) == 1:
         subject = lines[0].split(" · ", 1)[1][:120]
     else:
-        subject = f"{len(items)} things in dotrix" + (f", {waiting} waiting for you" if waiting else "")
+        subject = f"{len(items)} things in Kunl" + (f", {waiting} waiting for you" if waiting else "")
     link = f"{app_url.rstrip('/')}/w/{first.workspace_slug}/approvals"
     if len(items) == 1:
         link += f"?n={first.notification.id}"

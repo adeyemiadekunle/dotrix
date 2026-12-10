@@ -72,7 +72,7 @@ export function RemoteControlSettings() {
     : [
         {
           id: "sample-runner-1",
-          name: "MacBook Pro · dotrix",
+          name: "MacBook Pro · Kunl",
           platform: "darwin",
           tools: [],
           isolation: "none",
@@ -195,7 +195,7 @@ export function RemoteControlSettings() {
             {runnersLoaded.error && <div className="alert danger">{runnersLoaded.error}</div>}
             {!runners.length ? (
               <p className="muted" style={{ fontSize: 13 }}>
-                No computers connected yet. Keep the Dotrix desktop app open or run <code>dotrix remote</code> in a linked repository.
+                No computers connected yet. Keep the Kunl desktop app open or run <code>dotrix remote</code> in a linked repository.
               </p>
             ) : (
               runners.map((runner) => (

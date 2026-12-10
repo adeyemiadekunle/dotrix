@@ -44,7 +44,7 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
   }
   return (
     <AuthCard
-      title="Sign in to dotrix"
+      title="Sign in to Kunl"
       footer={
         <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="auth-switch-link">
           Sign in another way
