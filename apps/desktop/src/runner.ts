@@ -14,6 +14,7 @@ import readline from "node:readline";
 
 import { app, BrowserWindow, dialog, shell } from "electron";
 
+import { PRODUCT_NAME } from "./brand";
 import { opensOutside } from "./links";
 
 type RunnerState = "starting" | "waiting" | "coding" | "stopped" | "failed";
@@ -154,7 +155,7 @@ export class Runners {
         else resolve();
       };
       // The CLI can't start (missing from the bundle, not executable): say so, rather than throw in here.
-      child.on("error", (error) => settle(new Error(`The dotrix CLI couldn't start: ${error.message}`)));
+      child.on("error", (error) => settle(new Error(`The ${PRODUCT_NAME} CLI couldn't start: ${error.message}`)));
       child.stderr?.on("data", (chunk) => (errors += String(chunk)));
       readline.createInterface({ input: child.stdout! }).on("line", (line) => {
         const event = parse(line);
