@@ -58,6 +58,16 @@ class AffectedTests(unittest.TestCase):
         self.assertFalse(result['python'])
         self.assertFalse(result['node'])
 
+    def test_read_only_inventory_runs_guards_only(self):
+        result = affected.select(['scripts/inventory_namespaces.py', 'docs/kunl/17-namespace-migration.md'])
+        self.assertEqual(result['components'], [])
+        for flag in ('python', 'node', 'cli', 'desktop', 'e2e', 'contract'):
+            self.assertFalse(result[flag])
+
+    def test_inventory_does_not_mask_runtime_changes(self):
+        result = affected.select(['scripts/inventory_namespaces.py', 'apps/cli/src/dotrix_cli/cli.py'])
+        self.assertEqual(result['components'], ['cli', 'desktop'])
+
     def test_execution_reaches_backend_without_cli_or_desktop(self):
         result = affected.select(['packages/execution/src/dotrix_execution/fences.py'])
         self.assertEqual(result['components'], ['backend', 'execution'])
