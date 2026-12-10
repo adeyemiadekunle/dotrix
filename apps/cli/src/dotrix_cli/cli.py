@@ -523,7 +523,7 @@ def remote_command(
     approvals: str | None = typer.Option(None, "--approvals", help="Approval mode: manual, accept-edits or auto"),
     branch: str | None = typer.Option(None, "--branch", help="Base branch for a new standalone session"),
     open_browser: bool = typer.Option(False, "--open", help="Open the live web session URL in your browser"),
-    web_url: str | None = typer.Option(None, "--web-url", help="Override the Dotrix Web URL (or set DOTRIX_WEB_URL)"),
+    web_url: str | None = typer.Option(None, "--web-url", help="Override the Kunl Web URL (or set DOTRIX_WEB_URL)"),
     once: bool = typer.Option(False, "--once", help="Run at most one turn, then exit"),
     poll: float = typer.Option(5.0, "--poll", help="Seconds between polls for follow-up turns"),
     parallel: int | None = typer.Option(None, "--parallel", min=1, max=16, help="Max concurrent turns on this machine"),
@@ -532,7 +532,7 @@ def remote_command(
     as_json: bool = typer.Option(False, "--json", help="Emit one JSON line per event"),
     isolation: str = typer.Option("auto", "--isolation", help="auto or none (native fx isolation)"),
 ):
-    """Bridge local coding sessions to Dotrix Web so you can watch, steer, and follow up from any browser."""
+    """Bridge local coding sessions to Kunl Web so you can watch, steer, and follow up from any browser."""
     import asyncio
     import webbrowser
 
@@ -594,7 +594,7 @@ def remote_command(
         })
     else:
         say(f"Kai remote bridge active on {registered['name']}")
-        say(f"View on Dotrix Web: {live_url}")
+        say(f"View on Kunl Web: {live_url}")
     if open_browser:
         webbrowser.open(live_url)
 
@@ -603,7 +603,7 @@ def remote_command(
             if not asyncio.run(runner.once()):
                 say("No turn waiting for this computer")
         else:
-            say("Connected — send follow-ups, steer, or stop from Dotrix Web (Ctrl-C to disconnect)…")
+            say("Connected — send follow-ups, steer, or stop from Kunl Web (Ctrl-C to disconnect)…")
             asyncio.run(runner.serve(poll_seconds=poll))
     except KeyboardInterrupt:
         say("Disconnected; any turn in progress will need recovery once its lease lapses")
@@ -617,7 +617,7 @@ def _recovery_paths(project: str, session: uuid.UUID, root: Path | None) -> tupl
     config = _resolve_project(project)
     state = LinkState.load(config.dotrix_dir)
     if state is None:
-        _fail("Link this checkout to a Dotrix project before recovering a worktree.")
+        _fail("Link this checkout to a Kunl project before recovering a worktree.")
     return Path(config.root_dir), managed_worktree_path(
         root or Path.home() / ".dotrix" / "worktrees", state.project_id, str(session),
     )
