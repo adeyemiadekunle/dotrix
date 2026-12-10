@@ -71,7 +71,7 @@ export function DeviceApproval({ initialCode }: { initialCode: string }) {
     return (
       <AuthCard
         title="Sign in to approve a device"
-        description="Your terminal or the desktop app is asking to sign in to dotrix as you. Sign in here first, then approve it."
+        description="Your terminal or the desktop app is asking to sign in to Kunl as you. Sign in here first, then approve it."
       >
         <div className="grid gap-4">
           {initialCode && (
