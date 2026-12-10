@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 dotrix = "dotrix_cli.cli:app"
+kunl = "dotrix_cli.cli:app"
 
 [tool.uv.sources]
 dotrix-engine = { workspace = true }
