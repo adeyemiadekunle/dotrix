@@ -200,7 +200,7 @@ jobs:
       - name: Retrieve the pinned Kai package for PR validation
         if: github.event_name == 'pull_request'
         env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN || secrets.KAI_PACKAGES_TOKEN }}
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py cli --out "$RUNNER_TEMP/kai-cli.tgz"
       - name: Bundle Kai's fx (and Bubblewrap on Linux)
         env:
@@ -283,7 +283,7 @@ jobs:
       - name: Retrieve the pinned Kai package for PR validation
         if: github.event_name == 'pull_request'
         env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN || secrets.KAI_PACKAGES_TOKEN }}
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py cli --out "$RUNNER_TEMP/kai-cli.tgz"
       - name: Bundle Kai's fx (and Bubblewrap on Linux)
         env:
@@ -366,7 +366,7 @@ jobs:
       - name: Retrieve the pinned Kai package for PR validation
         if: github.event_name == 'pull_request'
         env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN || secrets.KAI_PACKAGES_TOKEN }}
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py cli --out "$RUNNER_TEMP/kai-cli.tgz"
       - name: Bundle Kai's fx (and Bubblewrap on Linux)
         env:

@@ -103,7 +103,7 @@ jobs:
       - name: Install the fx runtime's host
         if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
         env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN || secrets.KAI_PACKAGES_TOKEN }}
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py sdk
       - run: uv run ruff check apps packages
       - name: Test affected Python packages
@@ -234,7 +234,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install the fx runtime's host
         env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN || secrets.KAI_PACKAGES_TOKEN }}
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py sdk
       - run: pnpm --filter @dotrix/api-client build
       - name: Install the browser

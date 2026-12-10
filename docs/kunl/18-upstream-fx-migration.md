@@ -23,3 +23,7 @@ Target: official fx v0.0.20, with Kai retained as Kunl's agent identity. Keep ex
 ## Acceptance
 
 Record exact release digest, platform, test results and reviewer evidence for every gate. Missing security equivalence blocks production admission. No production configuration, existing pins or release workflows change in this initial preparation.
+
+## Legacy CI during the migration
+
+Set the Kunl repository Actions secret `KAI_ARTIFACTS_TOKEN` to a token with read access to Actions artifacts in `adeyemiadekunle/kai-runtime`. Python, browser E2E, and PR CLI jobs use checksum-pinned artifacts from the original Kai publish runs. SDK installation verifies the existing npm lockfile offline. The CLI bundler still verifies the pinned binary hash and version. Release builds continue to use their existing package source. The temporary CI source depends on GitHub retaining those build artifacts until the legacy suites are migrated.

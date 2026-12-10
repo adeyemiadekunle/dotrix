@@ -75,6 +75,8 @@ def main() -> None:
     cli = subcommands.add_parser("cli")
     cli.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if os.environ.get("GITHUB_ACTIONS") == "true" and not os.environ.get("GH_TOKEN"):
+        raise SystemExit("Configure KAI_ARTIFACTS_TOKEN with Actions read access to adeyemiadekunle/kai-runtime")
     with tempfile.TemporaryDirectory(prefix="kunl-kai-ci-") as directory:
         scratch = Path(directory)
         path = scratch / "publish.zip"
