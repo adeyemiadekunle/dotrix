@@ -249,7 +249,60 @@ def test_real_fx_local_offers_the_model_its_shell_and_file_tools(tmp_path):
             input="Hello.", capture_output=True, text=True, cwd=repo, env=env, timeout=30)
     listed = {tool.get("function", {}).get("name") for tool in requests[0].get("tools", [])}
     assert {"shell", "read_file", "edit_file", "write_file"} <= listed
-    assert not listed & {"subagent", "web_search"}
+    assert "subagent" in listed
+    assert "web_search" not in listed
+
+
+@pytest.mark.skipif(not FX or not native_fx_available(), reason="Needs the pinned fx and a native sandbox")
+def test_real_local_fx_delegates_to_a_read_only_helper(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "checked.txt").write_text("LOCAL_HELPER_PROOF")
+
+    child_requests = []
+    roots = 0
+    def choose(request, index):
+        nonlocal roots
+        if index == 0:
+            return "subagent", {"action": "message", "agent": "local-finder", "profile": "explorer",
+                                "message": "Read checked.txt and report its contents."}
+        if "You are one of Kai's workers" in json.dumps(request["messages"]):
+            child_requests.append(request)
+            if len(child_requests) == 1:
+                return "read_file", {"path": "checked.txt"}
+        else:
+            roots += 1
+            if roots == 1:
+                return "subagent", {"action": "message", "agent": "second-helper", "profile": "reviewer",
+                                    "message": "Read checked.txt."}
+        return None
+
+    with model_server("chat", choose) as (url, requests, _):
+        source = tmp_path / "original/.fx"
+        source.mkdir(parents=True)
+        (source / "settings.json").write_text(json.dumps({
+            "provider": "test", "models": {"test": "test"}, "providers": {
+                "test": {"protocol": "openai-chat-completions", "base_url": url,
+                         "auth": {"type": "bearer", "env": "MODEL_KEY"}},
+            },
+        }))
+        env = {**os.environ, "HOME": str(source.parent), "FX_HOME": str(source), "MODEL_KEY": "synthetic-model-key",
+               "PATH": str(Path(FX).parent) + os.pathsep + os.environ["PATH"]}
+        profile = tmp_path / "isolated"
+        prepare_profile(profile, env)
+        result = subprocess.run([sys.executable, "-m", "dotrix_cli.fx_local", "--profile", str(profile)],
+                                input="Delegate a read.", capture_output=True, text=True, cwd=repo, env=env, timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert child_requests, result.stdout
+    child_tools = {item["function"]["name"] for item in child_requests[0]["tools"]}
+    assert "read_file" in child_tools
+    assert not child_tools & {"shell", "write_file", "edit_file", "subagent"}
+    assert not any(name.startswith("mcp_") for name in child_tools)
+    assert any("LOCAL_HELPER_PROOF" in json.dumps(request["messages"]) for request in child_requests[1:])
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    second = next(event for event in events if event.get("input", {}).get("agent") == "second-helper")
+    assert any(event["type"] == "tool_result" and event.get("id") == second["id"]
+               and "Permission denied by user" in event.get("output", "") for event in events)
 
 
 @pytest.mark.skipif(not FX or not native_fx_available(), reason="Needs tested fx and Linux namespaces")
