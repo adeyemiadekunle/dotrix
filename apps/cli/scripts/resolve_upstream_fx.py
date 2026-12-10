@@ -8,10 +8,13 @@ import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -19,6 +22,20 @@ MANIFEST = Path(__file__).with_name("upstream-fx-candidate.json")
 FILES = {"fx", "LICENSE", "THIRD_PARTY_NOTICES.md"}
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_EXTRACTED = 256 * 1024 * 1024
+DOWNLOAD_TIMEOUT = 60
+RELEASE_HOSTS = {"github.com", "release-assets.githubusercontent.com"}
+
+
+def check_release_url(url: str) -> None:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or parsed.netloc not in RELEASE_HOSTS:
+        raise ValueError("Unexpected upstream release download origin")
+
+
+class ReleaseRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        check_release_url(newurl)
+        return super().redirect_request(request, fp, code, msg, headers, newurl)
 
 
 def host_platform() -> str:
@@ -44,7 +61,9 @@ def extract(archive: Path, dest: Path) -> None:
     total = 0
     with tarfile.open(archive, "r:gz") as tar:
         for member in tar:
-            if member.name not in FILES or member.name in seen or not member.isfile():
+            if member.name not in FILES or member.name in seen or member.type not in {
+                tarfile.REGTYPE, tarfile.AREGTYPE,
+            } or member.sparse is not None or member.size < 0:
                 raise ValueError("Unexpected upstream fx archive entry")
             total += member.size
             if total > MAX_EXTRACTED:
@@ -52,24 +71,56 @@ def extract(archive: Path, dest: Path) -> None:
             source = tar.extractfile(member)
             if source is None:
                 raise ValueError("Missing archive data")
-            with source, (dest / member.name).open("xb") as output:
+            target = dest / member.name
+            with source, target.open("xb") as output:
                 shutil.copyfileobj(source, output)
+            target.chmod(0o755 if member.name == "fx" else 0o644)
             seen.add(member.name)
     if seen != FILES:
         raise ValueError("Missing upstream fx executable or license notices")
-    (dest / "fx").chmod(0o755)
 
 
 def download(url: str, dest: Path) -> None:
-    with urllib.request.urlopen(url, timeout=60) as response, dest.open("xb") as output:
-        if not response.geturl().startswith("https://"):
-            raise ValueError("Insecure release download")
+    check_release_url(url)
+    opener = urllib.request.build_opener(ReleaseRedirectHandler())
+    deadline = time.monotonic() + DOWNLOAD_TIMEOUT
+    with opener.open(url, timeout=DOWNLOAD_TIMEOUT) as response, dest.open("xb") as output:
+        if response.status != 200:
+            raise ValueError("Unexpected upstream release HTTP status")
+        length = response.headers.get("Content-Length")
+        if length is not None and not (0 <= int(length) <= MAX_ARCHIVE):
+            raise ValueError("Upstream fx archive exceeds download limit")
         total = 0
-        while chunk := response.read(1024 * 1024):
+        while True:
+            # read1 returns available bytes without waiting to fill the requested size.
+            chunk = response.read1(1024 * 1024)
+            if time.monotonic() > deadline:
+                raise TimeoutError("Upstream fx download timed out")
+            if not chunk:
+                break
             total += len(chunk)
             if total > MAX_ARCHIVE:
                 raise ValueError("Upstream fx archive exceeds download limit")
             output.write(chunk)
+        if length is not None and total != int(length):
+            raise ValueError("Incomplete upstream fx archive download")
+
+
+def copy_cached(cached: Path, archive: Path) -> bool:
+    try:
+        fd = os.open(cached, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False
+    with os.fdopen(fd, "rb") as source:
+        info = os.fstat(source.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_ARCHIVE:
+            raise ValueError("Invalid cached upstream fx archive file")
+        with archive.open("xb") as output:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                if output.tell() + len(chunk) > MAX_ARCHIVE:
+                    raise ValueError("Cached upstream fx archive exceeds download limit")
+                output.write(chunk)
+    return True
 
 
 def resolve(cache: Path, out: Path) -> Path:
@@ -90,22 +141,21 @@ def resolve(cache: Path, out: Path) -> Path:
     cached = cache / f"{expected}.tar.gz"
     with tempfile.TemporaryDirectory(dir=cache) as scratch:
         archive = Path(scratch) / "release.tar.gz"
-        if cached.exists():
-            with cached.open("rb") as source, archive.open("xb") as output:
-                for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                    if output.tell() + len(chunk) > MAX_ARCHIVE:
-                        raise ValueError("Cached upstream fx archive exceeds download limit")
-                    output.write(chunk)
-        else:
+        downloaded = not copy_cached(cached, archive)
+        if downloaded:
             download(pin["url"], archive)
         if archive.stat().st_size > MAX_ARCHIVE:
             raise ValueError("Upstream fx archive exceeds download limit")
         verify(archive, expected)
-        if not cached.exists():
-            # Publish a separate cache copy; keep the verified private archive.
+        if downloaded:
+            # Publish once without replacing another resolver's verified archive.
             cache_copy = Path(scratch) / "cache.tar.gz"
             shutil.copyfile(archive, cache_copy)
-            os.replace(cache_copy, cached)
+            cache_copy.chmod(0o600)
+            try:
+                os.link(cache_copy, cached)
+            except FileExistsError:
+                pass
         with tempfile.TemporaryDirectory(dir=out.parent) as workspace:
             candidate = Path(workspace) / "candidate"
             candidate.mkdir()
