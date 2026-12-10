@@ -449,7 +449,7 @@ export function LiveSessions() {
             key={t.id}
             t={
               <span className="row" style={{ gap: 8 }}>
-                <Ic n={/cli|dotrix/i.test(t.name) ? "terminal" : "key-round"} s={15} />
+                <Ic n={/cli|dotrix|kunl/i.test(t.name) ? "terminal" : "key-round"} s={15} />
                 {t.name} <span className="faint mono">({t.display_prefix}…)</span>
               </span>
             }
