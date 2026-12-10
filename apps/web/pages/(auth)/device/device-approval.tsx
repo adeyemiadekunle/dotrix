@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { Badge } from "@dotrix/ui/components/badge";
 import { Button } from "@dotrix/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
@@ -71,7 +72,7 @@ export function DeviceApproval({ initialCode }: { initialCode: string }) {
     return (
       <AuthCard
         title="Sign in to approve a device"
-        description="Your terminal or the desktop app is asking to sign in to Kunl as you. Sign in here first, then approve it."
+        description={`Your terminal or the desktop app is asking to sign in to ${PRODUCT_NAME} as you. Sign in here first, then approve it.`}
       >
         <div className="grid gap-4">
           {initialCode && (
