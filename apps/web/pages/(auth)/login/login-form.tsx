@@ -88,7 +88,7 @@ export function LoginForm({
       title={forDevice ? "Sign in to approve a device" : mode === "link" ? "Sign in or sign up by email" : "Welcome back!"}
       description={
         forDevice
-          ? "Sign in to your dotrix account; you'll approve the device next."
+          ? "Sign in to your Kunl account; you'll approve the device next."
           : mode === "link"
             ? "We'll email you a one-time sign-in link."
             : "Enter your email below to login to your account"
