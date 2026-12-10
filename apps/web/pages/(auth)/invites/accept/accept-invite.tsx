@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { Button } from "@dotrix/ui/components/button";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { LoaderCircleIcon } from "lucide-react";
@@ -34,7 +35,7 @@ export function AcceptInvite({ token, next }: { token: string; next?: string | n
             {token ? errorMessage(preview.error) : "The link is incomplete."} Ask whoever invited you for a new link.
           </p>
           <Button asChild variant="outline" size="xl" className="w-full">
-            <Link href="/">Go to Kunl</Link>
+            <Link href="/">Go to {PRODUCT_NAME}</Link>
           </Button>
         </div>
       </AuthCard>
