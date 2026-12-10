@@ -14,7 +14,7 @@ def test_every_email_has_text_and_html_with_the_link() -> None:
         assert message.subject and message.body and message.html
         assert link in message.body  # plain text: the link as is, on its own
         assert 'href="http://app.test/magic-link?token=abc&amp;x=1"' in message.html  # escaped in HTML
-        assert message.html.startswith("<!doctype html>") and "dotrix" in message.html
+        assert message.html.startswith("<!doctype html>") and "Kunl" in message.html
 
 
 def test_everything_put_into_html_is_escaped() -> None:
@@ -29,7 +29,7 @@ def test_everything_put_into_html_is_escaped() -> None:
 
 def test_the_magic_link_email_says_when_it_expires() -> None:
     message = email_templates.magic_link("ada@example.com", "http://app.test/magic-link?token=t", 15)
-    assert message.subject == "Your dotrix sign-in link"
+    assert message.subject == "Your Kunl sign-in link"
     assert "expires in 15 minutes and works once" in message.body
 
 
@@ -49,7 +49,7 @@ def test_distinct_templates_have_category_badges_and_structure() -> None:
         "ada@example.com", subject="1 change waits", lines=["DOT · 1 change waits for your decision: Update API"], link=link, count=1,
     )
     dig = email_templates.daily_digest(
-        "ada@example.com", subject="Your day in dotrix: 2 notifications",
+        "ada@example.com", subject="Your day in Kunl: 2 notifications",
         lines=["DOT · Issue assigned", "DOT · PR ready"], link=link, total=2, waiting=1,
     )
     upd = email_templates.notification_update(
