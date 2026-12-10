@@ -147,7 +147,7 @@ export function Onboarding() {
   );
   const current: Step = needsWorkspaceChoice || observedSavedChoice || (step === "workspace" && !addingProject) ? "workspace" : !project ? "project" : step;
   useEffect(() => {
-    document.title = `${stepNames[current]} · dotrix`;
+    document.title = `${stepNames[current]} · Kunl`;
   }, [current]);
   const perform = async (action: () => Promise<void>) => {
     if (submission.current) return;
