@@ -550,7 +550,6 @@ class SwarmRuntimeCoordinator:
             fx_bin=fx_bin,
             protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
             key_header="x-api-key" if is_anthropic else None,
-            max_subagents=0,
             session_bundle=session_bundle,
             bound_session_id=f"swarm-{member.id}",
         )

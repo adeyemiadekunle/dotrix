@@ -32,14 +32,17 @@ if sys.argv[1:] != ["acp"]:
     sys.exit(2)
 
 fx_home = pathlib.Path(os.environ["FX_HOME"])
+work_dir = pathlib.Path.cwd()
+assert work_dir == fx_home.resolve().parent / "work"
+assert list(work_dir.iterdir()) == []
 settings = json.loads((fx_home / "settings.json").read_text())
 assert settings["project_config"] is False
 assert settings["permission_mode"] == "ask"
 assert settings["permission"]["*"] == "deny"
 assert settings["permission"]["bash"] == "deny"
 assert settings["permission"]["shell"] == "deny"
-expected_subagent = "ask" if settings["max_subagents"] > 0 else "deny"
-assert settings["permission"]["subagent"] == expected_subagent
+assert "max_subagents" not in settings
+assert settings["permission"]["subagent"] == "deny"
 
 mcp_url = None
 mcp_headers = {{}}
@@ -86,6 +89,8 @@ for line in sys.stdin:
     msg = json.loads(line)
     method = msg.get("method")
     rpc_id = msg.get("id")
+    if method in ("session/new", "session/resume", "session/load"):
+        assert pathlib.Path(msg["params"]["cwd"]).resolve() == work_dir
     if method == "initialize":
         send({{"id": rpc_id, "result": {{"protocolVersion": 1}}}})
     elif method == "session/new":
@@ -155,22 +160,15 @@ for line in sys.stdin:
 def test_build_acp_settings_denies_native_tools_and_repo_config() -> None:
     s = build_acp_settings(base_url="https://api.openai.com/v1", key_env="K", model="gpt-5")
     assert s["project_config"] is False
-    assert s["max_subagents"] == 0
+    assert "max_subagents" not in s
     assert s["permission_mode"] == "ask"
     assert s["permission"]["*"] == "deny"
     for banned in ("bash", "shell", "subagent", "edit", "read", "glob", "grep", "web_search"):
         assert s["permission"][banned] == "deny"
     assert s["permission"]["mcp_dotrix_*"] == "allow"
 
-    s_sub = build_acp_settings(base_url="https://api.openai.com/v1", key_env="K", model="gpt-5", max_subagents=2)
-    assert s_sub["max_subagents"] == 2
-    assert s_sub["permission"]["subagent"] == "ask"
-    for banned in ("bash", "shell", "edit", "write", "read", "glob", "grep", "web_search"):
-        assert s_sub["permission"][banned] == "deny"
-    assert s_sub["permission"]["mcp_dotrix_*"] == "allow"
 
-
-async def test_fx_acp_subagent_permission_follows_max_subagents(tmp_path: Path) -> None:
+async def test_fx_acp_permission_denies_native_shell_and_subagents(tmp_path: Path) -> None:
     fake_fx = _write_fake_fx(tmp_path)
     cfg = AgentRuntimeConfig("dotrix", "Help the user.")
     rt = await FxAcpRuntime.create(
@@ -179,10 +177,9 @@ async def test_fx_acp_subagent_permission_follows_max_subagents(tmp_path: Path) 
         base_url="https://api.openai.com/v1",
         api_key="sk-test",
         fx_bin=str(fake_fx),
-        max_subagents=2,
     )
     try:
-        # Probe permission behavior: shell denied, subagent allowed when max_subagents > 0
+        # Probe both native calls through the runtime permission handler.
         replies: list[dict] = []
         original_send = rt._send
         rt._send = lambda payload: replies.append(payload)  # type: ignore[method-assign]
@@ -204,67 +201,7 @@ async def test_fx_acp_subagent_permission_follows_max_subagents(tmp_path: Path) 
         finally:
             rt._send = original_send  # type: ignore[method-assign]
         assert replies[0]["result"]["outcome"]["optionId"] == "r1"
-        assert replies[1]["result"]["outcome"]["optionId"] == "a2"
-    finally:
-        await rt.close()
-
-
-async def test_fx_acp_subagent_gate_denies_nested_and_callback_refusal(tmp_path: Path) -> None:
-    fake_fx = _write_fake_fx(tmp_path)
-    cfg = AgentRuntimeConfig("dotrix", "Help the user.")
-    decisions = iter([True, False])
-
-    async def gate(_tool_call: dict) -> bool:
-        return next(decisions)
-
-    rt = await FxAcpRuntime.create(
-        cfg,
-        model="gpt-5",
-        base_url="https://api.openai.com/v1",
-        api_key="sk-test",
-        fx_bin=str(fake_fx),
-        max_subagents=5,
-        on_subagent_request=gate,
-    )
-    try:
-        replies: list[dict] = []
-        original_send = rt._send
-        rt._send = lambda payload: replies.append(payload)  # type: ignore[method-assign]
-        try:
-            # 1. Nested delegation (sessionId != root) is rejected immediately without invoking gate.
-            rt._handle_permission_request(
-                201,
-                {
-                    "sessionId": "child-sess-99",
-                    "toolCall": {"toolCallId": "c-nested", "name": "subagent"},
-                    "options": [{"optionId": "a1", "kind": "allow_once"}, {"optionId": "r1", "kind": "reject_once"}],
-                },
-            )
-            # 2. Root subagent allowed by gate -> allow_once.
-            rt._handle_permission_request(
-                202,
-                {
-                    "sessionId": rt.acp_session_id,
-                    "toolCall": {"toolCallId": "c-ok", "name": "subagent"},
-                    "options": [{"optionId": "a2", "kind": "allow_once"}, {"optionId": "r2", "kind": "reject_once"}],
-                },
-            )
-            # 3. Root subagent denied by gate -> reject_once.
-            rt._handle_permission_request(
-                203,
-                {
-                    "sessionId": rt.acp_session_id,
-                    "toolCall": {"toolCallId": "c-deny", "name": "subagent"},
-                    "options": [{"optionId": "a3", "kind": "allow_once"}, {"optionId": "r3", "kind": "reject_once"}],
-                },
-            )
-            await asyncio.sleep(0.05)
-        finally:
-            rt._send = original_send  # type: ignore[method-assign]
-        by_id = {r["id"]: r["result"]["outcome"]["optionId"] for r in replies}
-        assert by_id[201] == "r1"
-        assert by_id[202] == "a2"
-        assert by_id[203] == "r3"
+        assert replies[1]["result"]["outcome"]["optionId"] == "r2"
     finally:
         await rt.close()
 

@@ -8,7 +8,8 @@ Target: official fx v0.0.20, with Kai retained as Kunl's agent identity. Keep ex
 
 - [Upstream release](https://github.com/vercel-labs/fx/releases/tag/v0.0.20) publishes Linux and macOS x64/arm64 archives and SHA-256 files.
 - [Kai delta](https://github.com/adeyemiadekunle/kai-runtime/compare/0ad55778...main) includes project configuration isolation, subagent budgets, ACP metadata, SDK correlation and TLS changes beyond packaging.
-- Current `packages/engine/src/dotrix_engine/runtimes/fx_acp.py` relies on project_config=false and max_subagents. The tagged upstream source lacks the inspected Kai project configuration module and budget fields. Do not assume unknown settings enforce policy.
+- Projects ACP denies native delegation in its permission policy and at the ACP permission boundary. The Kunl backend admits and queues helpers, enforces the concurrency and budget limits, and manages cancellation. The Code drivers still need an equivalent host-owned worker path before removing their fork-specific limits.
+- Projects ACP starts and resumes in a private empty directory. Kunl's authorized tools reach the checkout through the workspace executor. The current fork's `project_config=false` guard stays in place until upstream isolation is verified for settings, hooks, MCP, skills, profiles, and instructions. Code runners with a checkout in their working directory need a separate isolation test.
 
 ## Implementation gates
 
