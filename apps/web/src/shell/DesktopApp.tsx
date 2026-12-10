@@ -81,7 +81,10 @@ export function UpdateBar() {
     <div className="update-bar" role="status">
       <Ic n="arrow-circle-down" s={16} />
       <span className="grow">
-        <b>{PRODUCT_NAME} {update.version} is ready.</b> <span className="muted">Restart to use it, or it installs when you quit. A turn coding here stops first.</span>
+        <b>
+          {PRODUCT_NAME} {update.version} is ready.
+        </b>{" "}
+        <span className="muted">Restart to use it, or it installs when you quit. A turn coding here stops first.</span>
       </span>
       <ActionButton className="btn btn-sm btn-ghost hide-m" onClick={() => setLater(update.version)}>
         Later
