@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { SelectField } from "@dotrix/ui/components/select";
 import { useEffect, useState } from "react";
@@ -72,7 +73,7 @@ export function RemoteControlSettings() {
     : [
         {
           id: "sample-runner-1",
-          name: "MacBook Pro · Kunl",
+          name: `MacBook Pro · ${PRODUCT_NAME}`,
           platform: "darwin",
           tools: [],
           isolation: "none",
@@ -195,7 +196,7 @@ export function RemoteControlSettings() {
             {runnersLoaded.error && <div className="alert danger">{runnersLoaded.error}</div>}
             {!runners.length ? (
               <p className="muted" style={{ fontSize: 13 }}>
-                No computers connected yet. Keep the Kunl desktop app open or run <code>dotrix remote</code> in a linked repository.
+                No computers connected yet. Keep the {PRODUCT_NAME} desktop app open or run <code>dotrix remote</code> in a linked repository.
               </p>
             ) : (
               runners.map((runner) => (
