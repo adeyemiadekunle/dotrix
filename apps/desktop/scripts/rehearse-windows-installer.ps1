@@ -17,7 +17,7 @@ $uninstaller = Join-Path $installDir 'Uninstall dotrix.exe'
 $archive = Join-Path $installDir 'resources\app.asar'
 $marker = Join-Path $profileDir 'installer-rehearsal.txt'
 $backup = Join-Path $env:RUNNER_TEMP 'dotrix-rehearsal-profile'
-$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+$uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
 $markerContents = [guid]::NewGuid().ToString()
 $desktop = [Environment]::GetFolderPath('DesktopDirectory')
 $shortcut = Join-Path $desktop 'dotrix.lnk'
@@ -28,7 +28,8 @@ function Invoke-Installer([string] $Path) {
 }
 
 function Get-Registration {
-    Get-ItemProperty $uninstallKey | Where-Object { $_.DisplayName -ceq 'dotrix' }
+    if (!(Test-Path $uninstallKey)) { return }
+    Get-ChildItem $uninstallKey | Get-ItemProperty | Where-Object { $_.DisplayName -ceq 'dotrix' }
 }
 
 function Assert-Installed {
