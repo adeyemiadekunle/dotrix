@@ -17,11 +17,13 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
@@ -69,9 +71,29 @@ def fetch_fx_package(target: str, work: Path) -> Path:
     npmrc = work / ".npmrc"
     host = registry.removeprefix("https://")
     npmrc.write_text(f"@kunemi-group:registry={registry}\n//{host}/:_authToken=${{NODE_AUTH_TOKEN}}\n", encoding="utf-8")
-    packed = subprocess.run([npm, "pack", f"{package}@{pin['version']}", "--userconfig", str(npmrc), "--ignore-scripts",
-                             "--silent", "--pack-destination", str(work)], cwd=work, check=True, capture_output=True,
-                            text=True, env={**os.environ, "NODE_AUTH_TOKEN": token}).stdout.strip().splitlines()[-1]
+    command = [npm, "pack", f"{package}@{pin['version']}", "--userconfig", str(npmrc), "--ignore-scripts",
+               "--json", "--pack-destination", str(work)]
+    # Report only allowlisted error categories, never raw npm output or credentials.
+    transient = ("EAI_AGAIN", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ESOCKETTIMEDOUT",
+                 "E429", "E500", "E502", "E503", "E504")
+    permanent = ("E401", "E403", "E404", "ETARGET", "ENEEDAUTH", "EOTP")
+    for attempt in range(1, 4):
+        try:
+            result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=180,
+                                    env={**os.environ, "NODE_AUTH_TOKEN": token})
+        except subprocess.TimeoutExpired:
+            category = "ETIMEDOUT"
+        else:
+            if result.returncode == 0:
+                packed = json.loads(result.stdout)[0]["filename"]
+                break
+            diagnostic = result.stderr + "\n" + result.stdout
+            category = next((code for code in permanent + transient
+                             if re.search(r"\b" + code + r"\b", diagnostic)), "UNKNOWN")
+        print(f"npm pack {package}@{pin['version']}: {category} (attempt {attempt}/3)", file=sys.stderr)
+        if category not in transient or attempt == 3:
+            raise SystemExit(f"Cannot fetch pinned Kai package: {category}")
+        time.sleep(2 ** attempt)
     return work / packed
 
 

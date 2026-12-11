@@ -3,13 +3,16 @@ on:
   push:
     branches: [main, staging, stage]
   pull_request:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -34,7 +37,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/affected.py --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then args+=(--all); fi
+          python3 scripts/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   guards:
     # Always emitted, including documentation-only PRs: no pending required checks.
@@ -96,6 +101,7 @@ jobs:
       - name: Install Python packages (run `uv lock` if this fails)
         run: uv sync --locked
       - name: Install the fx runtime's host
+        if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
         env:
           GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py sdk
@@ -253,7 +259,7 @@ jobs:
   checks:
     # Use this stable aggregate as the required check in branch protection.
     if: always()
-    needs: [changes, guards, python, cli-install, node, e2e]
+    needs: [changes, guards, python, cli-install, cli-windows, node, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: All selected checks passed
