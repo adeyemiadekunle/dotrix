@@ -9047,7 +9047,7 @@ export interface components {
         DeviceCodeRequest: {
             /**
              * Client Name
-             * @default dotrix CLI
+             * @default Kunl CLI
              */
             client_name: string;
             /**

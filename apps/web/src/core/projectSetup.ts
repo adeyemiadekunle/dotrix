@@ -15,7 +15,7 @@ export const PROJECT_STARTS = [
     id: "existing",
     label: "Connect an existing repository",
     icon: "github",
-    description: "Bring a GitHub project into Dotrix and understand it.",
+    description: "Review a GitHub project and plan the next step.",
     source: "existing_repo",
   },
 ] as const satisfies readonly { id: string; label: string; icon: string; description: string; source: Schemas["ProjectSource"] }[];

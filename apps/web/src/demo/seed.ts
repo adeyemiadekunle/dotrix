@@ -1,5 +1,7 @@
 // The seeded workspace's tasks and projects; dotrix's data is
 // added in ./seed-dotrix.ts. Tasks get an issue type here (bugs from the bug label).
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
+
 import { dOff, minsAgo, uid } from "../core/utils";
 import type { Data, Member, Project, Task } from "../data/types";
 import { seedDotrix } from "./seed-dotrix";
@@ -504,9 +506,9 @@ export function seed(): Data {
   const tmp = tk("t3");
   tmp.updated = minsAgo(38);
   const base = {
-    ws: { id: "w1", name: "Dotrix", plan: "Team", url: "dotrix", c: "#1D1C1A", brand: true },
+    ws: { id: "w1", name: PRODUCT_NAME, plan: "Team", url: "dotrix", c: "#1D1C1A", brand: true },
     workspaces: [
-      { id: "w1", name: "Dotrix", c: "#1D1C1A", plan: "Team", brand: true },
+      { id: "w1", name: PRODUCT_NAME, c: "#1D1C1A", plan: "Team", brand: true },
       { id: "w2", name: "Personal", c: "#3D8E5F", plan: "Free" },
       { id: "w3", name: "Meridian Labs", c: "#3B82C4", plan: "Business" },
     ],

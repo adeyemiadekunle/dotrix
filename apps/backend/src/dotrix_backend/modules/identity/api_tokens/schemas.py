@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from dotrix_engine.brand import PRODUCT_NAME
+
 from .models import Scope
 
 
@@ -46,7 +48,7 @@ class ApiTokenCreated(ApiTokenRead):
 
 
 class DeviceCodeRequest(BaseModel):
-    client_name: TokenName = "dotrix CLI"
+    client_name: TokenName = f"{PRODUCT_NAME} CLI"
     scopes: Scopes = [Scope.READ, Scope.WRITE]
 
 

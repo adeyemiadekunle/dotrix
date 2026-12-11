@@ -140,7 +140,7 @@ export class Runners {
   /** Sign the CLI in: a device code, approved in a window of this app (already signed in there). */
   signIn(parent: BrowserWindow | null): Promise<void> {
     return new Promise((resolve, reject) => {
-      const child = spawn(cliCommand(), ["login", "--json", "--client-name", `dotrix desktop (${os.hostname()})`, "--api-url", this.apiUrl], {
+      const child = spawn(cliCommand(), ["login", "--json", "--client-name", `${PRODUCT_NAME} desktop (${os.hostname()})`, "--api-url", this.apiUrl], {
         env: this.env(),
         windowsHide: true,
       });

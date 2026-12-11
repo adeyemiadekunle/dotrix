@@ -17,6 +17,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from dotrix_engine.brand import PRODUCT_NAME
+
 # The MCP server's logging setup would otherwise print every request to stderr.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
@@ -25,7 +27,7 @@ try:  # a release build's server (apps/cli/scripts/standalone.py --api-url)
 except ImportError:  # from source: the local API
     DEFAULT_API_URL = "http://127.0.0.1:8000"
 KEYRING_SERVICE = "dotrix"
-CLIENT_NAME = "dotrix CLI"
+CLIENT_NAME = f"{PRODUCT_NAME} CLI"
 
 
 def api_url(value: str | None = None) -> str:

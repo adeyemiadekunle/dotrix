@@ -66,7 +66,7 @@ def schema() -> None:
 
 @config_app.command()
 def validate(file: Path = typer.Argument(Path(FILENAME))) -> None:
-    """Validate one defaults file locally. Does not contact Dotrix."""
+    """Validate one defaults file locally."""
     try:
         load_project_defaults(file)
     except (OSError, ValueError) as exc:
@@ -76,7 +76,7 @@ def validate(file: Path = typer.Argument(Path(FILENAME))) -> None:
 
 @config_app.command()
 def show(
-    project: Path = typer.Option(Path("."), "--project", "-p", help="Root of the Dotrix checkout."),
+    project: Path = typer.Option(Path("."), "--project", "-p", help="Project checkout root."),
     offline: bool = typer.Option(False, "--offline", help="Only show local metadata, not live defaults."),
     as_json: bool = typer.Option(False, "--json", help="Print JSON."),
 ) -> None:
@@ -90,7 +90,7 @@ def show(
 @config_app.command()
 def preview(
     file: Path | None = typer.Argument(None, help="Project defaults file (defaults to dotrix.project.json)."),
-    project: Path = typer.Option(Path("."), "--project", "-p", help="Root of the Dotrix checkout."),
+    project: Path = typer.Option(Path("."), "--project", "-p", help="Project checkout root."),
     offline: bool = typer.Option(False, "--offline", help="Only compare with local metadata."),
     as_json: bool = typer.Option(False, "--json", help="Print JSON."),
 ) -> None:
