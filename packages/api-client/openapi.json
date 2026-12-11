@@ -37069,7 +37069,7 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Client Name",
-            "default": "dotrix CLI"
+            "default": "Kunl CLI"
           },
           "scopes": {
             "items": {
