@@ -31,6 +31,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "apps" / "desktop" / "resources" / "dotrix")
     parser.add_argument("--api-url", help="the server this build talks to by default, e.g. https://dotrix.example.com")
+    parser.add_argument("--with-upstream-candidate", action="store_true",
+                        help="Include the pinned official runtime on macOS and Linux")
     args = parser.parse_args()
     if args.api_url:
         parts = urlsplit(args.api_url)
@@ -68,6 +70,10 @@ def main() -> None:
             shutil.rmtree(args.out)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(work / "dist" / "dotrix", args.out, symlinks=True)
+        if args.with_upstream_candidate and sys.platform in {"darwin", "linux"}:
+            from resolve_upstream_fx import resolve
+
+            resolve(work / "upstream-cache", args.out / "bin" / "fx-upstream")
         # Keep the original executable for desktop and existing scripts. Both use the same onedir payload.
         suffix = ".exe" if sys.platform == "win32" else ""
         shutil.copy2(args.out / f"dotrix{suffix}", args.out / f"kunl{suffix}")

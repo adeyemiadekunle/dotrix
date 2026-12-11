@@ -3,7 +3,12 @@
 !apps/cli/
 !apps/cli/scripts/
 !apps/cli/scripts/resolve_upstream_fx.py
-!apps/cli/scripts/upstream-fx-candidate.json
+!packages/
+!packages/engine/
+!packages/engine/src/
+!packages/engine/src/dotrix_engine/
+!packages/engine/src/dotrix_engine/runtimes/
+!packages/engine/src/dotrix_engine/runtimes/upstream-fx.json
 !infra/
 !infra/coding/
 !infra/coding/fx-acp.mjs

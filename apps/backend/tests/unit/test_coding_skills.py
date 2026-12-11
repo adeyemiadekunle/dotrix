@@ -49,7 +49,8 @@ async def test_failed_materialization_refuses_the_turn():
         await materialize(box, snapshot)
 
 
-async def test_pinned_resources_are_materialized_and_hash_checked(tmp_path):
+@pytest.mark.parametrize("shell_only", [False, True])
+async def test_pinned_resources_are_materialized_and_hash_checked(tmp_path, shell_only):
     import uuid
 
     source = tmp_path / "repo"
@@ -61,7 +62,8 @@ async def test_pinned_resources_are_materialized_and_hash_checked(tmp_path):
                 for name in ["one", "two"]}
     box = await LocalSandbox().open(uuid.uuid4(), source, SimpleNamespace(sandbox_env=lambda key: {}), "unused")
     try:
-        brief = await materialize(box, snapshot)
+        brief = await materialize(box, snapshot, shell_only=shell_only)
+        assert ("using the sandboxed shell tool with cat" in brief) is shell_only
         paths = [line.split(": ", 1)[1] for line in brief.splitlines() if line.startswith("  Resource ")]
         assert len(paths) == 2 and paths[0] != paths[1]
         for path in paths:

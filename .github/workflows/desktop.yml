@@ -198,7 +198,7 @@ jobs:
         with:
           node-version: 24
       - name: The standalone CLI
-        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL"
+        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL" --with-upstream-candidate
       - name: Retrieve the pinned Kai package for PR validation
         if: github.event_name == 'pull_request'
         env:
@@ -225,6 +225,15 @@ jobs:
           # Native Code's macOS launcher starts the bridge as the frozen program's own command.
           "$cli/dotrix" _bridge --version | grep -q '"bridge": true'
           FX_AUTO_UPGRADE=0 "$cli/bin/fx" --version
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx-upstream/fx" --version
+          profile=$(mktemp -d)
+          if output=$("$cli/kunl" _local-fx --profile "$profile" --upstream-bin invalid-relative-path \
+              --resume --profile-digest invalid </dev/null 2>&1); then
+            echo "::error::The local runner accepted an invalid runtime request"
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          grep -Fq 'Could not complete the isolated local coding turn' <<< "$output"
           if [ -x "$cli/bin/bwrap" ]; then
             "$cli/bin/bwrap" --version
             # Ubuntu 24.04's AppArmor gives user namespaces only to its own /usr/bin/bwrap, so the bundled one can't
@@ -283,7 +292,7 @@ jobs:
         with:
           node-version: 24
       - name: The standalone CLI
-        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL"
+        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL" --with-upstream-candidate
       - name: Retrieve the pinned Kai package for PR validation
         if: github.event_name == 'pull_request'
         env:
@@ -310,6 +319,15 @@ jobs:
           # Native Code's macOS launcher starts the bridge as the frozen program's own command.
           "$cli/dotrix" _bridge --version | grep -q '"bridge": true'
           FX_AUTO_UPGRADE=0 "$cli/bin/fx" --version
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx-upstream/fx" --version
+          profile=$(mktemp -d)
+          if output=$("$cli/kunl" _local-fx --profile "$profile" --upstream-bin invalid-relative-path \
+              --resume --profile-digest invalid </dev/null 2>&1); then
+            echo "::error::The local runner accepted an invalid runtime request"
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          grep -Fq 'Could not complete the isolated local coding turn' <<< "$output"
           if [ -x "$cli/bin/bwrap" ]; then
             "$cli/bin/bwrap" --version
             # Ubuntu 24.04's AppArmor gives user namespaces only to its own /usr/bin/bwrap, so the bundled one can't
@@ -368,7 +386,7 @@ jobs:
         with:
           node-version: 24
       - name: The standalone CLI
-        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL"
+        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL" --with-upstream-candidate
       - name: Retrieve the pinned Kai package for PR validation
         if: github.event_name == 'pull_request'
         env:
@@ -395,6 +413,18 @@ jobs:
           # Native Code's macOS launcher starts the bridge as the frozen program's own command.
           "$cli/dotrix" _bridge --version | grep -q '"bridge": true'
           FX_AUTO_UPGRADE=0 "$cli/bin/fx" --version
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx-upstream/fx" --version
+          profile=$(mktemp -d)
+          if output=$("$cli/kunl" _local-fx --profile "$profile" --upstream-bin invalid-relative-path \
+              --resume --profile-digest invalid </dev/null 2>&1); then
+            echo "::error::The local runner accepted an invalid runtime request"
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          grep -Fq 'Could not complete the isolated local coding turn' <<< "$output"
+          DOTRIX_TEST_STANDALONE_CLI="$PWD/$cli/kunl" \
+            DOTRIX_TEST_UPSTREAM_FX="$PWD/$cli/bin/fx-upstream/fx" \
+            uv run --locked --group dev python -m pytest -q apps/cli/tests/test_real_upstream_local_code.py
           if [ -x "$cli/bin/bwrap" ]; then
             "$cli/bin/bwrap" --version
             # Ubuntu 24.04's AppArmor gives user namespaces only to its own /usr/bin/bwrap, so the bundled one can't

@@ -196,6 +196,11 @@ def found_tools() -> list[str]:
     from .fx_local import NATIVE_FX_POLICY_VALIDATED
     from .fx_native import fx_available
 
+    if sys.platform in {"darwin", "linux"}:
+        from .fx_upstream import CANDIDATE_ENV
+
+        if os.environ.get(CANDIDATE_ENV):
+            return ["fx"]
     if NATIVE_FX_POLICY_VALIDATED and (sys.platform == "win32" or bundled_fx() is not None) and fx_available():
         return ["fx"]
     return []
@@ -1066,6 +1071,7 @@ class LocalRunner:
             if turn.browser is not None and name == "fx":
                 turn.browser_config = write_browser_config(*turn.browser)
             resuming_fx = False
+            upstream_bin = None
             if name == "fx":
                 from .fx_local import (
                     NATIVE_FX_POLICY_VALIDATED,
@@ -1074,8 +1080,18 @@ class LocalRunner:
                     restore_session_state,
                 )
                 from .fx_native import fx_available
+                from .fx_upstream import BUNDLE_NAME, CANDIDATE_ENV
 
-                if not NATIVE_FX_POLICY_VALIDATED or not fx_available():
+                state = tree.with_suffix(".fx-session") if managed is not None else None
+                has_upstream_state = state is not None and (state / "sessions" / BUNDLE_NAME).exists()
+                candidate = os.environ.get(CANDIDATE_ENV)
+                if has_upstream_state or (candidate and state is not None and run.get("turn", 1) == 1 and not state.exists()):
+                    if sys.platform not in {"darwin", "linux"} or not candidate:
+                        await report("failed", base_sha=base_sha, error="The session's local runtime is unavailable")
+                        return
+                    upstream_bin = candidate
+                    turn.browser = None
+                if upstream_bin is None and (not NATIVE_FX_POLICY_VALIDATED or not fx_available()):
                     await report("failed", base_sha=base_sha, error=refusal())
                     return
                 turn.fx_profile = Path(tempfile.mkdtemp(prefix="dotrix-fx-local-"))
@@ -1086,15 +1102,22 @@ class LocalRunner:
                     return
                 if managed is not None:
                     turn.fx_state_dir = tree.with_suffix(".fx-session")
-                    if run.get("turn", 1) > 1 and turn.fx_state_dir.is_dir():
+                    if (run.get("turn", 1) > 1 or has_upstream_state) and turn.fx_state_dir.is_dir():
                         try:
                             restore_session_state(turn.fx_profile, turn.fx_state_dir)
                             resuming_fx = True
                         except (OSError, ValueError) as exc:
                             await report("failed", base_sha=base_sha, error=f"Couldn't restore the local coding session: {exc}")
                             return
-            tool = Tool.named(name, browser=turn.browser_config, profile=turn.fx_profile)
-            if name == "fx":
+            tool = Tool.named(name, browser=turn.browser_config if upstream_bin is None else None, profile=turn.fx_profile)
+            if upstream_bin is not None:
+                args = ["--upstream-bin", upstream_bin]
+                if resuming_fx:
+                    args.append("--resume")
+                    if run.get("profile_digest"):
+                        args.extend(("--profile-digest", str(run["profile_digest"])))
+                tool = Tool(tool.name, [*tool.argv, *args])
+            elif name == "fx":
                 # The turn's inbox for a person's messages while it works (the driver opens it, the heartbeat fills it).
                 steer_root = Path(tempfile.gettempdir()) / f"dotrix-steer-{os.getuid() if hasattr(os, 'getuid') else 'user'}"
                 steer_root.mkdir(mode=0o700, exist_ok=True)
@@ -1117,7 +1140,7 @@ class LocalRunner:
                 await report("failed", base_sha=base_sha, error=str(exc))
                 return
             environment[network_allow.ENV] = " ".join(hosts) or network_allow.NONE
-            reach = f"; commands may reach {', '.join(hosts)}" if hosts else ""
+            reach = f"; commands may reach {', '.join(hosts)}" if hosts and "--upstream-bin" not in tool.argv else ""
             pending.append({"kind": "step", "text": "Local worktree sandbox: shell commands and file edits; direct networking is disabled" + reach})
         if turn.browser is not None:
             pending.append({"kind": "step", "text": "With the Browser pane: it may open this computer's pages there"})

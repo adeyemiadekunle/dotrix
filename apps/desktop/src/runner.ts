@@ -233,7 +233,16 @@ export class Runners {
     const status = this.statuses.get(folder);
     if (!status || this.processes.has(folder)) return;
     Object.assign(status, { state: "starting", message: undefined, turns: [] });
-    const child = spawn(cliCommand(), ["runner", "--json", "--project", folder], { cwd: folder, env: this.env(folder), windowsHide: true });
+    const cli = cliCommand();
+    const env = this.env(folder);
+    if ((process.platform === "darwin" || process.platform === "linux") && path.isAbsolute(cli)) {
+      const candidate = path.join(path.dirname(cli), "bin", "fx-upstream", "fx");
+      if (!env.DOTRIX_LOCAL_FX_UPSTREAM_BIN && fs.existsSync(candidate)) {
+        // The CLI verifies the executable against the pinned release before using it.
+        env.DOTRIX_LOCAL_FX_UPSTREAM_BIN = candidate;
+      }
+    }
+    const child = spawn(cli, ["runner", "--json", "--project", folder], { cwd: folder, env, windowsHide: true });
     this.processes.set(folder, child);
     let errors = "";
     child.stderr?.on("data", (chunk) => (errors = (errors + String(chunk)).slice(-4000)));

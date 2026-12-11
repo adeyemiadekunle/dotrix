@@ -71,6 +71,8 @@ from dotrix_backend.modules.workspace.workspaces.models import Workspace
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.skills import DEFINITION_OF_DONE, review_skills
 from dotrix_execution.checkpoints import capture_checkpoint, decode_checkpoint, encode_checkpoint
+from dotrix_execution.engines.fx import Fx
+from dotrix_execution.repo_workspace import CommandOnlyTool
 
 from . import guard
 from .authorization import AUTHORITY_LOST, authorized_project
@@ -500,6 +502,11 @@ class CodingWorker:
             # People see Kai; the engine underneath is kept here, on the run, and in the audit log.
             logger.info("coding run %s: Kai on %s (model %s)%s", run.id, agent.value, model or "default",
                         ", publishing only" if publish_only else "")
+            upstream = not publish_only and (
+                bool(transcript_key and transcript_key.endswith("/upstream-transcript"))
+                or (isinstance(tool, Fx) and self.settings.coding_fx_upstream_for_new
+                    and transcript_key is None and run.turn == 1)
+            )
             key: str | None = None
             tuning = dict(run.workers_snapshot or {})  # the session's own models and levels for Kai's workers
             if not publish_only:
@@ -581,6 +588,24 @@ class CodingWorker:
             turn_secrets = turn_secrets.without_setup()
         if turn_secrets.setup_only and not getattr(self.sandbox, "drops_secrets", False):
             raise RunFailed("This sandbox can't remove setup only secrets before Kai runs, so it can't take them")
+        upstream_bundle: bytes | None = None
+        upstream_transcript = None
+        if upstream:
+            if not isinstance(tool, Fx) or not model:
+                raise RunFailed("The selected model is unavailable for the official coding runtime")
+            if plan_mode or execution_plan or environment or turn_secrets.secrets or draft:
+                raise RunFailed("This coding configuration is unavailable in the official runtime preview")
+            if self.storage is None or not self.secrets.configured:
+                raise RunFailed("This coding runtime requires encrypted session storage")
+            upstream_transcript = f"coding/{workspace_id}/sessions/{session_id}/upstream-transcript"
+            if transcript_key is not None:
+                try:
+                    upstream_bundle = base64.b64decode(
+                        self.secrets.decrypt((await self.storage.get(upstream_transcript)).decode()), validate=True,
+                    )
+                except Exception as exc:
+                    raise RunFailed("Could not restore the coding conversation") from exc
+
         for note in turn_secrets.skipped:
             await self._update(run_id, step=f"Host secret left out: {note}")
         run_sandbox = self.sandbox
@@ -630,6 +655,10 @@ class CodingWorker:
         resumable = tool.resumes
         # Which key and network the sandbox has: a warm or sleeping one opened with others isn't reused.
         credential = hashlib.sha256(f"{key}\n{network_digest(allow)}".encode()).hexdigest()
+        if upstream:
+            credential = hashlib.sha256(f"upstream:{credential}".encode()).hexdigest()
+        sandbox_tool = CommandOnlyTool() if upstream else tool
+        sandbox_key = "" if upstream else key
         if turn_secrets.secrets:
             credential = hashlib.sha256(f"{credential}\n{turn_secrets.digest}".encode()).hexdigest()
         if environment:
@@ -651,7 +680,7 @@ class CodingWorker:
                 if hasattr(self.sandbox, "discard"):
                     await self.sandbox.discard(sleeping)
             else:
-                box = await self._wake(session_id, sleeping, slept_at, credential, tool, key)
+                box = await self._wake(session_id, sleeping, slept_at, credential, sandbox_tool, sandbox_key)
                 woken = box is not None
         warm = False
         if box is not None:
@@ -676,9 +705,9 @@ class CodingWorker:
             else:
                 await _export(host, copy)
             await _baseline(copy)
-            box = await run_sandbox.open(run_id, copy, tool, key, **({"allow": allow} if allow else {}),
+            box = await run_sandbox.open(run_id, copy, sandbox_tool, sandbox_key, **({"allow": allow} if allow else {}),
                                          **({"secrets": turn_secrets.secrets} if turn_secrets.secrets else {}))
-            if resumable and transcript_key:
+            if resumable and transcript_key and not upstream:
                 try:
                     resumed = await self._restore_transcript(box, tool, claude_session, transcript_key)
                 except BaseException:
@@ -721,12 +750,51 @@ class CodingWorker:
                 brief = planning_brief(brief, ref.full_name, base_sha)
                 resumed = False
                 claude_session = uuid.uuid4()
+            upstream_turn = None
+            if upstream:
+                from .upstream import run_upstream
+
+                async def save_bundle(bundle: bytes) -> None:
+                    assert self.storage is not None and upstream_transcript is not None
+                    async with self.session_factory() as session:
+                        active = await session.get(CodingRun, run_id, with_for_update=True)
+                        if active is None or not self._holds(active) or active.status is not CodingRunStatus.RUNNING:
+                            raise _ReconciliationRequired()
+                        if active.stop_requested:
+                            raise _Stopped("Stopped by a person")
+                        row = await session.get(CodingSession, session_id, with_for_update=True)
+                        if row is None:
+                            raise _ReconciliationRequired()
+                        await self.storage.put(
+                            upstream_transcript, self.secrets.encrypt(base64.b64encode(bundle).decode()).encode(),
+                            "application/octet-stream",
+                        )
+                        row.transcript_key = upstream_transcript
+                        await session.commit()
+
+                async def upstream_turn(on_line, cancel, full_brief, effort):
+                    assert isinstance(tool, Fx) and model and key
+                    task, contract = split_contract(full_brief)
+                    try:
+                        return await run_upstream(
+                            box, tool, binary=self.settings.one_agent_fx_upstream_bin,
+                            model=model.partition(":")[2] or model, key=key, task=task,
+                            instructions=contract or "Use authorized repository tools to complete the coding task.",
+                            bundle=upstream_bundle, timeout=self.settings.coding_timeout_minutes * 60,
+                            cancel=cancel, effort=effort, authorize=lambda: self._ensure_running(run_id),
+                            save=save_bundle, on_line=on_line,
+                        )
+                    except (OSError, ValueError, RuntimeError) as exc:
+                        raise RunFailed("The official coding runtime could not complete the turn") from exc
+
             extra = tool.session_args(claude_session, resumed)
-            brief, profile_args = _profile(tool, brief, resumed, profile_digest, plan=plan_mode, tuning=tuning)
-            extra += profile_args
+            if not upstream:
+                brief, profile_args = _profile(tool, brief, resumed, profile_digest, plan=plan_mode, tuning=tuning)
+                extra += profile_args
             started = datetime.now(UTC)
             summary, reported = await self._code(run_id, box, tool, model, claude_session, brief, extra,
                                                  cost_before if resumed else None, plan_mode=plan_mode,
+                                                 **({"upstream_turn": upstream_turn} if upstream_turn else {}),
                                                  checkpoint=(lambda: self._checkpoint(
                                                      run_id, box, baseline, base_sha, github_repo_id, key))
                                                  if self.secrets.configured and run_sandbox.kind != "local" and not plan_mode
@@ -796,7 +864,7 @@ class CodingWorker:
                                 session_branch, session_pr, publication, after_push=sandbox_moves_on)
         finally:
             # The conversation moved on even when the turn didn't push: save it for the next turn.
-            if tool.resumes and not plan_mode and not draft:
+            if tool.resumes and not upstream and not plan_mode and not draft:
                 await self._save_transcript(box, tool, claude_session, session_id, workspace_id)
             if reported is not None and not plan_mode:
                 await self._session(session_id, cost_reported=reported)
@@ -1078,6 +1146,7 @@ class CodingWorker:
         self, run_id: uuid.UUID, box: SandboxSession, tool: CodingTool, model: str | None, tool_session: uuid.UUID,
         brief: str, extra: list[str], cost_before: float | None, *, plan_mode: bool = False, task_key: str | None = None,
         checkpoint: Callable[[], Awaitable[None]] | None = None,
+        upstream_turn: Callable | None = None,
     ) -> tuple[str | None, float | None]:
         """Run the tool with the brief on the run's model (the tool's default when None), streaming its
         events into the run: its final message, and the cost it reported. A resumed session reports
@@ -1096,11 +1165,14 @@ class CodingWorker:
             environment = dict(skill_run.environment_snapshot) if skill_run.environment_snapshot else None
             tool_capabilities = describe(skill_run, self.settings)
             # A person can steer this turn while it works (fx, in the cloud; not a parallel build's task).
-            steering = getattr(tool, "steers", False) and task_key is None and accepts_steering(skill_run)
+            steering = upstream_turn is None and getattr(tool, "steers", False) and task_key is None and accepts_steering(skill_run)
         if steering:
             extra = [*extra, *tool.steer_args(run_id)]
         brief += instructions(tool_capabilities, skill_snapshot)
-        brief += await materialize(box, skill_snapshot)
+        if upstream_turn is not None:
+            brief += await materialize(box, skill_snapshot, shell_only=True)
+        else:
+            brief += await materialize(box, skill_snapshot)
         usage, summary, failed = Usage(), None, None
         reported: list[float] = []
         profile_digests: list[str] = []
@@ -1205,23 +1277,26 @@ class CodingWorker:
         steerer = asyncio.create_task(send_steers()) if steering else None
         checkpointer = asyncio.create_task(save_checkpoints()) if checkpoint is not None else None
         try:
-            plan_extra = extra + (["--plan"] if getattr(tool, "takes_profile", False) and "--plan" not in extra else [])
-            browser_argv = (
-                tool.command(model, browser=True, browser_engine=self.settings.coding_browser_engine, effort=effort, tuning=tuning)
-                if browser
-                else tool.command(model, browser=False, effort=effort, tuning=tuning)
-            )
-            if research is not None:
-                browser_argv = tool.command(model, browser=browser, browser_engine=self.settings.coding_browser_engine,
-                                            research=research, effort=effort, tuning=tuning)
-                research_job = asyncio.create_task(serve_research(box, research[0], self.settings, cancel))
-            command = readonly_command(tool.command(model, browser=False, effort=effort, tuning=tuning) + plan_extra) if plan_mode else browser_argv + extra
-            command = with_variables(command, environment)
-            result = await box.exec(
-                command,
-                stdin=(brief + (BROWSER_RULE if browser else "") + (RESEARCH_RULE if research else "")).encode(), on_line=on_line,
-                timeout=self.settings.coding_timeout_minutes * 60, cancel=cancel,
-            )
+            if upstream_turn is not None:
+                result = await upstream_turn(on_line, cancel, brief, effort)
+            else:
+                plan_extra = extra + (["--plan"] if getattr(tool, "takes_profile", False) and "--plan" not in extra else [])
+                browser_argv = (
+                    tool.command(model, browser=True, browser_engine=self.settings.coding_browser_engine, effort=effort, tuning=tuning)
+                    if browser
+                    else tool.command(model, browser=False, effort=effort, tuning=tuning)
+                )
+                if research is not None:
+                    browser_argv = tool.command(model, browser=browser, browser_engine=self.settings.coding_browser_engine,
+                                                research=research, effort=effort, tuning=tuning)
+                    research_job = asyncio.create_task(serve_research(box, research[0], self.settings, cancel))
+                command = readonly_command(tool.command(model, browser=False, effort=effort, tuning=tuning) + plan_extra) if plan_mode else browser_argv + extra
+                command = with_variables(command, environment)
+                result = await box.exec(
+                    command,
+                    stdin=(brief + (BROWSER_RULE if browser else "") + (RESEARCH_RULE if research else "")).encode(), on_line=on_line,
+                    timeout=self.settings.coding_timeout_minutes * 60, cancel=cancel,
+                )
             # However the turn ended: a stopped or failed one was paid for too.
             await self._totals(box, tool, tool_session, usage, reported, cost_before)
             now = datetime.now(UTC).isoformat()  # what only the totals said (how OpenCode's subagents ended)

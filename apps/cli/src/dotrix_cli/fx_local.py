@@ -676,7 +676,15 @@ def main() -> None:
     parser.add_argument("--steer-dir", type=Path)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--profile-digest")
+    parser.add_argument("--upstream-bin")
     args = parser.parse_args()
+    if args.upstream_bin:
+        from .fx_upstream import run as run_upstream
+
+        raise SystemExit(asyncio.run(run_upstream(
+            args.profile, args.upstream_bin, resume=args.resume,
+            pinned_digest=args.profile_digest, brief=sys.stdin.read(),
+        )))
     raise SystemExit(asyncio.run(run(args.profile, args.browser_config, args.steer_dir,
                                     resume=args.resume, pinned_digest=args.profile_digest)))
 

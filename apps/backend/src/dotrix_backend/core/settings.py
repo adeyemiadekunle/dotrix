@@ -227,6 +227,7 @@ class Settings(DatabaseSettings):
     # or `coding_agent` is "fx". Its model: "provider:model" on an OpenAI-compatible endpoint (OpenAI,
     # Anthropic, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA).
     coding_fx_model: str | None = None
+    coding_fx_upstream_for_new: bool = False
     coding_fx_driver: str = "/opt/dotrix/fx-acp.mjs"  # where the coding image puts the driver
     coding_browser_engine: Literal["playwright", "agent-browser"] = "playwright"
     coding_timeout_minutes: int = Field(default=30, ge=1, le=240)
