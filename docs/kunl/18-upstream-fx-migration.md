@@ -1,6 +1,6 @@
 # Forkless fx migration
 
-Status: deferred workstream; cutover blocked pending compatibility evidence. See [document 19](19-kunl-delivery-priorities.md) for current decisions and progress.
+Status: active migration; cutover pending compatibility evidence. See [document 19](19-kunl-delivery-priorities.md) for current decisions and progress.
 
 Target: official fx v0.0.20, with Kai retired as both public agent identity and maintained fork after compatibility acceptance; Kunl owns the agent experience. Keep existing runtime pins and rollback artifacts until acceptance. Do not auto-upgrade.
 
@@ -10,6 +10,7 @@ Target: official fx v0.0.20, with Kai retired as both public agent identity and 
 - [Kai delta](https://github.com/adeyemiadekunle/kai-runtime/compare/0ad55778...main) includes project configuration isolation, subagent budgets, ACP metadata, SDK correlation and TLS changes beyond packaging.
 - Projects ACP routes delegation through the Kunl backend, which admits and queues helpers, enforces concurrency and budget limits, and manages cancellation. On the pinned Kai release, local Code admits one read-only explorer or reviewer per turn in the existing local sandbox. Local helpers have no shell, write, MCP, or nested delegation tools and use the pinned worker limits. The cloud Code ACP driver reserves helper slots at permission time and releases them on delegation outcomes. Worker profiles and per-worker budgets need upstream compatibility tests for both Code paths.
 - Projects ACP starts and resumes in a private empty directory. Kunl's authorized tools reach the checkout through the workspace executor. For local validation, `DOTRIX_ONE_AGENT_FX_BIN` can point to the absolute path of a verified upstream v0.0.20 binary. This path pins the provider and model explicitly and disables additional directories. Session bundles record the upstream release and reject cross-release resumes pending journal compatibility tests. Legacy launches still require the fork's `project_config=false` guard. Code runners with a checkout in their working directory need a separate isolation test.
+- The backend image packages official fx at `/opt/kunl/fx-upstream/fx` with its upstream notices. An isolated staging deployment can set `DOTRIX_ONE_AGENT_FX_BIN=/opt/kunl/fx-upstream/fx` for fresh hosted test sessions. Keep deployments serving existing sessions on their pinned runtime until cross-release recovery is verified.
 
 ## Implementation gates
 
@@ -18,7 +19,7 @@ Target: official fx v0.0.20, with Kai retired as both public agent identity and 
 3. Verify subagent admission, concurrency, token and time budgets, cancellation and recovery. Disable unsupported delegation rather than silently weakening limits.
 4. Validate ACP provider/model initialization, event metadata, session journals, native tool denial, MCP authorization and TLS with host-controlled CA roots. Test legacy libfx separately; do not retire it while consumers remain.
 5. Add a candidate upstream artifact resolver with pinned archive digests, safe extraction, version checks and license notices. No floating latest, no automatic fallback, no runtime switch until gates pass. Windows retains its existing supported path.
-6. Test local and cloud execution, CLI/desktop packaging and rollback on staging. After the validated runtime baseline merges, rebase #489 and then #487, resolving overlapping changes and retesting.
+6. Test local and cloud execution, CLI/desktop packaging and rollback on staging. PRs #487, #489, and #492 are merged into staging. Verify staging and deployed behavior separately.
 7. Cut over new sessions only after acceptance; preserve old sessions and runtime artifacts until drain and rollback rehearsal. Archive Kai Runtime only after successful migration. R2 migration is suspended.
 
 ## Acceptance

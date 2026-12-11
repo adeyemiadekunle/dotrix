@@ -4,7 +4,7 @@ Status: historical specifications with active implementation; consult document 1
 
 ## Current implementation priorities
 
-Start with [19 — Delivery priorities and remaining implementation](19-kunl-delivery-priorities.md). Its product and runtime decisions supersede conflicting historical guidance. Both experiences target Web, Desktop and CLI; Kai identity and fork are being retired; official fx is the intended single runtime. Runtime cutover is deferred pending validation.
+Start with [19 — Delivery priorities and remaining implementation](19-kunl-delivery-priorities.md). Its product and runtime decisions supersede conflicting historical guidance. Both experiences target Web, Desktop and CLI; Kai identity and fork are being retired; official fx is the intended single runtime. Runtime migration is active. Official fx is opt-in for hosted validation while the cutover gates are open.
 
 ## Reading order
 
