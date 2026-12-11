@@ -10,7 +10,7 @@ One platform, one account/workspace model, two experiences, three interfaces. Ku
 
 Retire Kai as both public agent identity and maintained fork. Official fx is the intended single active agent runtime; preserve multiple BYOK model providers. OpenCode, Claude Code and Codex remain retired as execution engines. Historical IDs, stored records, migrations and compatibility readers are not to be blindly renamed/deleted. No new named agent identity is required.
 
-The official fx migration and display rebranding are active. Official fx is opt-in for hosted ACP. Existing runtime pins remain in use until document 18's compatibility and release gates pass. R2 migration stays suspended.
+The official fx migration is paused while the product contract work proceeds. Display rebranding remains a separate workstream. Official fx is opt-in for hosted ACP. Existing runtime pins remain in use until document 18's compatibility and release gates pass. R2 migration stays suspended.
 
 ## Current evidence
 
@@ -25,7 +25,7 @@ The official fx migration and display rebranding are active. Official fx is opt-
 | Hosted upstream ACP candidate | #492 merged into staging after the PR checks passed. Official fx passed hosted smoke checks on Linux and macOS, on x64 and ARM64. |
 | Selective CI | #489 merged into staging. Dependency-based job selection and verified legacy artifact setup are active. |
 | CLI alias distribution | #487 merged into staging. The standalone CLI ships `kunl` and the `dotrix` alias. Installer upgrade rehearsal is still open. |
-| M0 contract trace and R0 | Partial discovery only; complete trace and review outstanding |
+| M0 contract trace and R0 | Source trace and local baseline recorded in [M0](M0.md); R0 review and deployment evidence outstanding |
 | Standalone project-free Code and six-client/product journeys | Not certified; implement and validate against current source |
 
 Legacy SDK and binary consumers remain. CI can install their pinned builds from retained Actions artifacts. Hosted smoke exercises streaming, authenticated tool calls and same-release session resume. Local helper validation used the existing fork. Deployment and cross-release session recovery remain unverified.
@@ -66,7 +66,7 @@ Use the merged hosted ACP adapter as the validation baseline. The backend image 
 
 ## Immediate implementation ticket
 
-E01 / #467 — finish contract trace. Inspect actual current models and migration bodies, map all project-ID dependencies through API, worker, runner, approvals, publication, cache and deletion, verify ownership and ambiguity, capture current regression baseline (blocked tests explicitly labelled), then produce the ownership/API ADR, schema diagram, dependency map, risk register and prioritized PR list. Obtain R0 review before any schema migration. No hidden project, no new runtime, no destructive rename.
+E01 / #467 — review the [M0 source trace and proposed ownership/API decision](M0.md). Confirm the scope, migration and rollback criteria, and obtain R0 review before starting E02. E08 can continue recording Projects regression coverage independently.
 
 ## Evidence and maintenance
 

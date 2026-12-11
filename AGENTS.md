@@ -24,7 +24,7 @@ Read [CLAUDE.md](CLAUDE.md) before any change: it has the repo map, commands, ru
 
 - Use [delivery priorities](docs/kunl/19-kunl-delivery-priorities.md) for sequencing and current evidence. Display rebranding and official fx migration are active. The verified resolver, hosted upstream ACP, selective CI and both CLI command names are merged into staging.
 - Keep official fx opt-in for hosted validation until [runtime cutover gates](docs/kunl/18-upstream-fx-migration.md) pass. Preserve BYOK, existing sessions, rollback artifacts, Code isolation, and helper controls.
-- Preserve the `dotrix` CLI alias and existing package, installer, configuration and persisted identifiers until their compatibility migrations are reviewed. The M0 contract trace and R0 review precede schema changes.
+- Preserve the `dotrix` CLI alias and existing package, installer, configuration and persisted identifiers until their compatibility migrations are reviewed. The [M0 contract trace](docs/kunl/M0.md) and R0 review precede schema changes. Preserve project-scoped authorization and deep links.
 
 ## Product direction
 

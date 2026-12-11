@@ -19,7 +19,7 @@ Target: adeyemiadekunle/dotrix, PR base staging. IDs are local planning identifi
 
 ## Current sequencing (11 December 2026)
 
-See [document 19](19-kunl-delivery-priorities.md) for live PR status, active runtime migration, client matrix and dependency order. Start E01/#467, E08 baseline coverage, E06 client inventory, and E00 identity preparation independently of runtime cutover. Preserve R0 before schema changes and all applicable release gates. Existing epics are not automatically complete; reconcile evidence first.
+See [document 19](19-kunl-delivery-priorities.md) for live PR status, active runtime migration, client matrix and dependency order. [M0](M0.md) records the E01/#467 source trace and initial E08 regression baseline. E06 client inventory and E00 identity preparation can proceed independently of runtime cutover. Preserve R0 before schema changes and all applicable release gates. Existing epics are not automatically complete; reconcile evidence first.
 
 ## Issue template
 
