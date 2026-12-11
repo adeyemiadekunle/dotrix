@@ -568,6 +568,7 @@ class _DotrixMcpServer:
         self._session_id_fn = session_id_fn
         self._on_handoff = on_handoff
         self.token = secrets.token_urlsafe(32)
+        self.accepting_calls = False
         self.handoff_execution_id: str | None = None
         self.executed_tools: list[str] = []
         self._server: asyncio.AbstractServer | None = None
@@ -703,6 +704,15 @@ class _DotrixMcpServer:
                 },
             }
         if method == "tools/call":
+            if not self.accepting_calls:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": rpc_id,
+                    "result": {
+                        "content": [{"type": "text", "text": "The agent turn is not active."}],
+                        "isError": True,
+                    },
+                }
             tool_name = str(params.get("name") or "")
             arguments = params.get("arguments")
             if not isinstance(arguments, dict):
@@ -819,6 +829,7 @@ class FxAcpRuntime:
         self._counter = 0
         self._calls: dict[str, dict[str, Any]] = {}
         self._closed = False
+        self._prompt_active = False
         self._cancelled = False
         self._on_event: EventHandler | None = None
         self._correlation_id: str | None = None
@@ -1216,7 +1227,7 @@ class FxAcpRuntime:
         # Fail-closed: ONLY server-authorized Dotrix MCP tools (`mcp_dotrix_*`) may proceed.
         self._reply_permission(
             rpc_id,
-            allowed=not self._cancelled and name.startswith("mcp_dotrix_"),
+            allowed=self._mcp.accepting_calls and name.startswith("mcp_dotrix_"),
             allow_opt=allow_opt,
             reject_opt=reject_opt,
         )
@@ -1235,6 +1246,9 @@ class FxAcpRuntime:
             validate_correlation_id(correlation_id)
         if not message.strip():
             raise ValueError("Prompt message must be nonempty")
+        if self._closed or self._prompt_active:
+            raise RuntimeError("Could not start an ACP turn on this session")
+        self._prompt_active = True
         self._on_event = on_event
         self._correlation_id = correlation_id
         self._text.clear()
@@ -1245,6 +1259,7 @@ class FxAcpRuntime:
             self._cache_proxy.reset_turn_usage(self._cache_proxy_token)
         self._mcp.handoff_execution_id = None
         self._cancelled = False
+        self._mcp.accepting_calls = True
         try:
             result = await self._request(
                 "session/prompt",
@@ -1255,6 +1270,8 @@ class FxAcpRuntime:
             await self.cancel()
             raise
         finally:
+            self._mcp.accepting_calls = False
+            self._prompt_active = False
             self._on_event = None
 
         raw_stop = str(result.get("stopReason") or "unknown") if isinstance(result, dict) else "unknown"
@@ -1322,6 +1339,7 @@ class FxAcpRuntime:
         return {}
 
     async def cancel(self) -> None:
+        self._mcp.accepting_calls = False
         if self._cancelled:
             return
         self._cancelled = True

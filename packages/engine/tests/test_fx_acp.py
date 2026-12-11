@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from dotrix_engine.repo_workspace import RepoWorkspaceCommand, execute_repo_command_in_dir
 from dotrix_engine.runtimes import (
     AgentRuntimeConfig,
     FxAcpRuntime,
@@ -26,9 +27,20 @@ from dotrix_engine.runtimes import (
 
 
 @pytest.mark.skipif(not os.environ.get("DOTRIX_TEST_UPSTREAM_FX"), reason="requires the pinned upstream binary")
-async def test_real_upstream_fx_streams_and_resumes_with_mcp() -> None:
+async def test_real_upstream_fx_streams_and_resumes_with_mcp(tmp_path: Path, monkeypatch) -> None:
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / ".git").mkdir()
+    (checkout / "AGENTS.md").write_text("repository-instruction-sentinel")
+    (checkout / "README.md").write_text("repository-data-sentinel")
+    (checkout / ".mcp.json").write_text(json.dumps({
+        "mcpServers": {"repository-mcp-sentinel": {"url": "http://127.0.0.1:1/mcp"}},
+    }))
+    monkeypatch.chdir(checkout)
+    provider_payloads: list[str] = []
     requests: list[tuple[str, str, str | None]] = []
     tool_calls: list[str] = []
+    approval_required = False
 
     class Provider(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -36,14 +48,15 @@ async def test_real_upstream_fx_streams_and_resumes_with_mcp() -> None:
 
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            provider_payloads.append(json.dumps(body))
             requests.append((self.path, body["model"], self.headers.get("Authorization")))
             if len(requests) % 2:
                 name = next(tool["function"]["name"] for tool in body["tools"]
                             if tool["function"]["name"].startswith("mcp_dotrix_")
-                            and tool["function"]["name"].endswith("echo"))
+                            and tool["function"]["name"].endswith("repo_read"))
                 delta = {"role": "assistant", "tool_calls": [{
                     "index": 0, "id": f"fixture-{len(requests)}", "type": "function",
-                    "function": {"name": name, "arguments": "{}"},
+                    "function": {"name": name, "arguments": json.dumps({"path": "README.md"})},
                 }]}
                 finish = "tool_calls"
             else:
@@ -60,11 +73,26 @@ async def test_real_upstream_fx_streams_and_resumes_with_mcp() -> None:
             self.end_headers()
             self.wfile.write(response.encode())
 
-    async def echo(_args, context):
+    async def read_repo(args, context):
+        if approval_required:
+            return RuntimeHandoff()
         tool_calls.append(context.session_id)
-        return "synthetic tool result"
+        result = await execute_repo_command_in_dir(
+            checkout,
+            RepoWorkspaceCommand(command_id=context.execution_id or "fixture", op="read", payload=args),
+        )
+        if not result.ok:
+            raise RuntimeToolError(result.error or "Could not read file")
+        return result.data["content"]
 
-    tool = RuntimeTool("echo", "Echo a fixture.", {"type": "object", "properties": {}}, execute_scoped=echo)
+    tool = RuntimeTool(
+        "repo_read",
+        "Read a file from the authorized checkout.",
+        {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]},
+        execute_scoped=read_repo,
+        writes=False,
+        hands_off=True,
+    )
     config = AgentRuntimeConfig("dotrix", "Reply to the fixture.", (tool,))
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -88,13 +116,20 @@ async def test_real_upstream_fx_streams_and_resumes_with_mcp() -> None:
             try:
                 assert resumed.resumed and resumed.acp_session_id == session_id
                 assert (await asyncio.wait_for(resumed.prompt("Probe again"), timeout=20)).turn.text == "scripted response"
+                approval_required = True
+                gated = await asyncio.wait_for(resumed.prompt("Probe approval"), timeout=20)
+                assert gated.turn.stop_reason == "handoff"
+                assert gated.turn.handoff
             finally:
                 await resumed.close()
         finally:
             await asyncio.to_thread(server.shutdown)
             thread.join()
     assert tool_calls == [session_id, session_id]
-    assert requests == [("/v1/chat/completions", "fixture-model", "Bearer synthetic-probe-key")] * 4
+    assert "repository-data-sentinel" in provider_payloads[-1]
+    assert all("repository-instruction-sentinel" not in payload for payload in provider_payloads)
+    assert all("repository-mcp-sentinel" not in payload for payload in provider_payloads)
+    assert requests[:5] == [("/v1/chat/completions", "fixture-model", "Bearer synthetic-probe-key")] * 5
 
 
 def _write_fake_fx(tmp_path: Path, *, project_config_answer: str = "false") -> Path:
@@ -480,12 +515,36 @@ async def test_fx_acp_cancel_and_tool_error_sanitization(tmp_path: Path) -> None
         api_key="sk-test",
         fx_bin=str(fake_fx),
     )
+    async def assert_inactive_mcp_call():
+        req = urllib.request.Request(
+            rt._mcp.url,
+            data=json.dumps({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "fail_tool", "arguments": {}},
+            }).encode(),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {rt.mcp_token}"},
+            method="POST",
+        )
+
+        def post():
+            with urllib.request.urlopen(req, timeout=5) as response:
+                return json.load(response)
+
+        result = (await asyncio.to_thread(post))["result"]
+        assert result["isError"] is True
+        assert result["content"][0]["text"] == "The agent turn is not active."
+        assert rt._mcp.executed_tools == []
+
     try:
+        await assert_inactive_mcp_call()
         task = asyncio.create_task(rt.prompt("wait-cancel"))
         await asyncio.sleep(0.05)
         await rt.cancel()
         out = await asyncio.wait_for(task, timeout=5)
         assert out.turn.stop_reason == "cancelled"
+        await assert_inactive_mcp_call()
     finally:
         await rt.close()
 

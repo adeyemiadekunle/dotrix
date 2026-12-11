@@ -1,0 +1,13 @@
+**
+!apps/
+!apps/cli/
+!apps/cli/scripts/
+!apps/cli/scripts/resolve_upstream_fx.py
+!apps/cli/scripts/upstream-fx-candidate.json
+!infra/
+!infra/coding/
+!infra/coding/fx-acp.mjs
+!infra/coding/fx-host.mjs
+!infra/coding/mcp-check.mjs
+!infra/coding/agent-browser-mcp.mjs
+!infra/coding/research-mcp.mjs
