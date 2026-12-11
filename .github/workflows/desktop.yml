@@ -33,6 +33,10 @@ on:
         description: Build an artifact for the Cloudflare pilot
         type: boolean
         default: false
+      installer_rehearsal:
+        description: Rehearse manual Windows upgrade and rollback on a disposable runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -143,6 +147,21 @@ jobs:
           mkdir -p out
           cp apps/desktop/release/*-setup.exe apps/desktop/release/*-setup.exe.blockmap apps/desktop/release/latest.yml out/
           grep -q "dotrix-$VERSION-windows-x64-setup.exe" out/latest.yml
+      - name: Rehearse Windows installer upgrade and rollback
+        if: github.event_name == 'workflow_dispatch' && inputs.installer_rehearsal && inputs.artifact == 'desktop' && !inputs.staging && inputs.release_tag == ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $baseline = Join-Path $env:RUNNER_TEMP 'dotrix-0.4.0-windows-x64-setup.exe'
+          gh release download v0.4.0 --repo $env:GITHUB_REPOSITORY --pattern 'dotrix-0.4.0-windows-x64-setup.exe' --output $baseline
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the released Windows installer.' }
+          Remove-Item Env:GH_TOKEN
+          if ((Get-FileHash $baseline).Hash -ne '4d65364d83a7a7b601a945dff3c806c5c0c9d15c86a52832957b18d664a379c8') {
+              throw 'Released installer hash mismatch.'
+          }
+          $candidate = "out/dotrix-$env:VERSION-windows-x64-setup.exe"
+          & ./apps/desktop/scripts/rehearse-windows-installer.ps1 -Baseline $baseline -Candidate $candidate
       - name: Stage the portable desktop build
         if: env.CLI_ONLY != 'true' && env.DOTRIX_STAGING_BUILD == 'true'
         shell: pwsh
