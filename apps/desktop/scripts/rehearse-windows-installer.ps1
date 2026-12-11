@@ -29,11 +29,13 @@ function Invoke-Installer([string] $Path) {
 
 function Get-Registration {
     if (!(Test-Path $uninstallKey)) { return }
-    Get-ChildItem $uninstallKey | Get-ItemProperty | Where-Object { $_.DisplayName -ceq 'dotrix' }
+    Get-ChildItem $uninstallKey | Get-ItemProperty | Where-Object { $_.DisplayName -cmatch '^dotrix(?: \d|$)' }
 }
 
 function Assert-Installed {
-    if (@(Get-Registration).Count -ne 1) { throw 'Expected exactly one per-user uninstall registration.' }
+    $registrations = @(Get-Registration)
+    if ($registrations.Count -ne 1) { throw "Expected one per-user uninstall registration, found $($registrations.Count)." }
+    Write-Output "Installed registration: $($registrations[0].DisplayName)"
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
     if (!(Test-Path $exe) -or !(Test-Path $shortcut) -or $link.TargetPath -ne $exe) {
         throw 'Installed executable or desktop shortcut is missing or has moved.'
