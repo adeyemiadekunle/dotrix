@@ -1,5 +1,7 @@
 # 09 — Kunl Agent Runtime Architecture
 
+> **Current decision update (10 December 2026):** [Document 19](19-kunl-delivery-priorities.md) supersedes conflicting runtime, agent identity and client-scope decisions below. Kunl Code and Kunl Projects target Web, Desktop and CLI. Kai identity and fork are retired in the target architecture; official fx is the sole intended execution runtime, with multiple BYOK providers. OpenCode, Claude Code and Codex are not active engine targets. Runtime cutover is deferred; historical implementation statements remain tied to their original baseline.
+
 **Status:** Proposed engineering specification | **Date:** 2026-12-09  
 **Baseline:** Dotrix `staging`, `452a3108eabc2308874d4938cc3673d46720da97` (2026-12-08).  
 **Dependencies:** 05 Code PRD, 06 Projects PRD, 07 Platform Architecture, 08 Database and Domain Model.
