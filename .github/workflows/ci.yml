@@ -96,10 +96,9 @@ jobs:
       - name: Install Python packages (run `uv lock` if this fails)
         run: uv sync --locked
       - name: Install the fx runtime's host
-        # The Kai runtime (@kunemi-group/kai) is on GitHub Packages: KAI_PACKAGES_TOKEN holds a token with read:packages.
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
-        run: npm ci --prefix packages/engine/src/dotrix_engine/runtimes/fx_host
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py sdk
       - run: uv run ruff check apps packages
       - name: Test affected Python packages
         timeout-minutes: 35
@@ -228,10 +227,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Install the fx runtime's host
-        # The Kai runtime (@kunemi-group/kai) is on GitHub Packages: KAI_PACKAGES_TOKEN holds a token with read:packages.
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
-        run: npm ci --prefix packages/engine/src/dotrix_engine/runtimes/fx_host
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py sdk
       - run: pnpm --filter @dotrix/api-client build
       - name: Install the browser
         # --with-deps adds fonts with apt; when Ubuntu's mirror can't be reached that fails the job before any
