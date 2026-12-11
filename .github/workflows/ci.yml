@@ -139,6 +139,8 @@ jobs:
           if command -v cygpath > /dev/null; then bin="$(cygpath -u "$bin")"; fi
           export PATH="$bin:$PATH"
           dotrix --help
+          kunl --help
+          kunl issue --help > /dev/null
           dotrix issue --help > /dev/null
           out="$(dotrix whoami 2>&1 || true)"
           echo "$out"

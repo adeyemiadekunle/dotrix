@@ -1,8 +1,8 @@
 # Forkless fx migration
 
-Status: proposed, cutover blocked pending compatibility evidence.
+Status: deferred workstream; cutover blocked pending compatibility evidence. See [document 19](19-kunl-delivery-priorities.md) for current decisions and progress.
 
-Target: official fx v0.0.20, with Kai retained as Kunl's agent identity. Keep existing runtime pins and rollback artifacts until acceptance. Do not auto-upgrade.
+Target: official fx v0.0.20, with Kai retired as both public agent identity and maintained fork after compatibility acceptance; Kunl owns the agent experience. Keep existing runtime pins and rollback artifacts until acceptance. Do not auto-upgrade.
 
 ## Evidence
 
@@ -18,7 +18,7 @@ Target: official fx v0.0.20, with Kai retained as Kunl's agent identity. Keep ex
 3. Verify subagent admission, concurrency, token and time budgets, cancellation and recovery. Disable unsupported delegation rather than silently weakening limits.
 4. Validate ACP provider/model initialization, event metadata, session journals, native tool denial, MCP authorization and TLS with host-controlled CA roots. Test legacy libfx separately; do not retire it while consumers remain.
 5. Add a candidate upstream artifact resolver with pinned archive digests, safe extraction, version checks and license notices. No floating latest, no automatic fallback, no runtime switch until gates pass. Windows retains its existing supported path.
-6. Test local and cloud execution, CLI/desktop packaging and rollback on staging. Reconcile PRs #489 and #487 before merging overlapping changes.
+6. Test local and cloud execution, CLI/desktop packaging and rollback on staging. After the validated runtime baseline merges, rebase #489 and then #487, resolving overlapping changes and retesting.
 7. Cut over new sessions only after acceptance; preserve old sessions and runtime artifacts until drain and rollback rehearsal. Archive Kai Runtime only after successful migration. R2 migration is suspended.
 
 ## Acceptance
