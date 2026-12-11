@@ -68,7 +68,10 @@ def main() -> None:
             shutil.rmtree(args.out)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(work / "dist" / "dotrix", args.out, symlinks=True)
-    print(f"dotrix built into {args.out}", file=sys.stderr)
+        # Keep the original executable for desktop and existing scripts. Both use the same onedir payload.
+        suffix = ".exe" if sys.platform == "win32" else ""
+        shutil.copy2(args.out / f"dotrix{suffix}", args.out / f"kunl{suffix}")
+    print(f"Kunl CLI (with dotrix compatibility command) built into {args.out}", file=sys.stderr)
 
 
 if __name__ == "__main__":

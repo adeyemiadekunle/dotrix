@@ -56,11 +56,8 @@ def safe_extract(archive: Path, dest: Path) -> None:
         tar.extractall(dest, filter="data")
 
 
-def bundle_fx(target: str, out: Path, work: Path) -> None:
+def fetch_fx_package(target: str, work: Path) -> Path:
     pin = PINS["kai_fx"]
-    expected = pin["sha256"].get(target)
-    if expected is None:
-        raise SystemExit(f"Kai's fx has no pinned build for {target}")
     token = os.environ.get("NODE_AUTH_TOKEN") or os.environ.get("KAI_PACKAGES_TOKEN")
     if not token:
         raise SystemExit("Set NODE_AUTH_TOKEN (or KAI_PACKAGES_TOKEN) to a token with read:packages")
@@ -75,9 +72,18 @@ def bundle_fx(target: str, out: Path, work: Path) -> None:
     packed = subprocess.run([npm, "pack", f"{package}@{pin['version']}", "--userconfig", str(npmrc), "--ignore-scripts",
                              "--silent", "--pack-destination", str(work)], cwd=work, check=True, capture_output=True,
                             text=True, env={**os.environ, "NODE_AUTH_TOKEN": token}).stdout.strip().splitlines()[-1]
+    return work / packed
+
+
+def bundle_fx(target: str, out: Path, work: Path, archive: Path | None = None) -> None:
+    pin = PINS["kai_fx"]
+    expected = pin["sha256"].get(target)
+    if expected is None:
+        raise SystemExit(f"Kai's fx has no pinned build for {target}")
     unpacked = work / "fx-package"
     unpacked.mkdir()
-    safe_extract(work / packed, unpacked)
+    package = pin["package"].format(platform=target)
+    safe_extract(archive if archive is not None else fetch_fx_package(target, work), unpacked)
     binary = unpacked / "package/bin/fx"
     check(binary, expected, f"{package}@{pin['version']} bin/fx")
     (out / "bin").mkdir(parents=True, exist_ok=True)
@@ -142,12 +148,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[3] / "apps/desktop/resources/dotrix")
     parser.add_argument("--skip-bwrap", action="store_true", help="Linux only: leave bwrap to the system")
+    parser.add_argument("--kai-package", type=Path, help="Bundle fx from a retained Kai package archive")
     args = parser.parse_args()
     target = host_platform()
     out = args.out.resolve()
     with tempfile.TemporaryDirectory(prefix="dotrix-bundle-") as scratch:
         work = Path(scratch)
-        bundle_fx(target, out, work)
+        bundle_fx(target, out, work, args.kai_package)
         if target.startswith("linux") and not args.skip_bwrap:
             bundle_bwrap(target, out, work)
 
