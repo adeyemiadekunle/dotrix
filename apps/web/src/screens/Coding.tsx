@@ -1,4 +1,5 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 // dotrix's Codes: Kai's sessions, apart from Chat's conversations. The list holds every coding session
 // you can see in one list (pinned first, then the latest); one started from a conversation is marked,
 // links back to it, and still shows as a card there. Stopping, archiving, or deleting a session here leaves the
@@ -143,7 +144,7 @@ function SampleBrowser() {
         <div className="browser-empty muted">
           <Ic n="globe" s={22} />
           <p>Sample Browser</p>
-          <p className="faint">Open a live Code session in the Dotrix desktop app to browse here.</p>
+          <p className="faint">Open a live Code session in the {PRODUCT_NAME} desktop app to browse here.</p>
         </div>
       </div>
     </div>

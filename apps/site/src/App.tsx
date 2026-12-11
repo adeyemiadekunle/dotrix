@@ -641,7 +641,7 @@ function Terminal() {
           <Bullets
             items={[
               <>
-                <span className="mono code-chip">dotrix runner</span> codes your local turns
+                <span className="mono code-chip">kunl runner</span> codes your local turns
               </>,
               "An MCP server for Claude Code and Codex",
               "The desktop app bundles it for you",
@@ -658,19 +658,19 @@ function Terminal() {
             </div>
             <pre className="mono">
               <span className="term-line" style={{ ["--i" as string]: 0 }}>
-                <span className="p">$</span> dotrix login
+                <span className="p">$</span> kunl login
               </span>
               <span className="term-line" style={{ ["--i" as string]: 1 }}>
-                <span className="ok">✓</span> <span className="term-dim">Signed in as hello@dotrix.app</span>
+                <span className="ok">✓</span> <span className="term-dim">Signed in as hello@example.com</span>
               </span>
               <span className="term-line" style={{ ["--i" as string]: 2 }}>
-                <span className="p">$</span> dotrix link
+                <span className="p">$</span> kunl link
               </span>
               <span className="term-line" style={{ ["--i" as string]: 3 }}>
                 <span className="ok">✓</span> <span className="term-dim">Linked to Website Redesign (WEB)</span>
               </span>
               <span className="term-line" style={{ ["--i" as string]: 4 }}>
-                <span className="p">$</span> dotrix code WEB-139
+                <span className="p">$</span> kunl code WEB-139
               </span>
               <span className="term-line" style={{ ["--i" as string]: 5 }}>
                 <span className="term-dim">▲ Kai is coding on this computer…</span>
@@ -762,8 +762,8 @@ const STEPS: { title: string; text: ReactNode }[] = [
     title: "Start a project",
     text: (
       <>
-        Explore an idea, start a new codebase, or connect a repository you have. To work on code, install the dotrix GitHub App when onboarding asks, and pick
-        the repository.
+        Explore an idea, start a new codebase, or connect a repository you have. To work on code, install the GitHub App when onboarding asks, and pick the
+        repository.
       </>
     ),
   },
@@ -945,26 +945,29 @@ function LegalShell({ title, lead, children }: { title: string; lead: string; ch
 
 function TermsPage() {
   return (
-    <LegalShell title="Terms of Service" lead="How dotrix workspaces, connected model keys, repositories, and approval gates work when you use the service.">
+    <LegalShell
+      title="Terms of Service"
+      lead={`How ${PRODUCT_NAME} workspaces, connected model keys, repositories, and approval gates work when you use the service.`}
+    >
       <section>
         <h2>1. Accounts and workspaces</h2>
         <p>
-          You need an account to create or join a dotrix workspace. Keep your credentials secure and do not share sign-in links or API tokens. Workspace owners
-          manage workspace membership, approval caps, and repository connections for their workspace.
+          You need an account to create or join a {PRODUCT_NAME} workspace. Keep your credentials secure and do not share sign-in links or API tokens. Workspace
+          owners manage workspace membership, approval caps, and repository connections for their workspace.
         </p>
         <p>When you create an account, you must accept these Terms of Service. We record the version accepted (2026-11-26) and the time of acceptance.</p>
       </section>
       <section>
         <h2>2. Your model keys and third-party providers</h2>
         <p>
-          dotrix uses a Bring Your Own Key (BYOK) model. You connect your own API keys from supported model providers (such as Anthropic, OpenAI, or Google) and
-          pay those providers directly under their terms and pricing. dotrix does not resell tokens or add markup.
+          {PRODUCT_NAME} uses a Bring Your Own Key (BYOK) model. You connect your own API keys from supported model providers (such as Anthropic, OpenAI, or
+          Google) and pay those providers directly under their terms and pricing. {PRODUCT_NAME} does not resell tokens or add markup.
         </p>
       </section>
       <section>
         <h2>3. Code execution, approvals, and GitHub repositories</h2>
         <p>
-          Coding runs only execute on repositories you connect or authorize through the dotrix GitHub App or local runner. Changes wait according to the
+          Coding runs only execute on repositories you connect or authorize through the GitHub App or local runner. Changes wait according to the
           conversation&apos;s approval setting (Manual, Accept edits, or Auto), CI workflow edits remain approval-gated, and human members decide whether to
           merge pull requests.
         </p>
@@ -979,15 +982,16 @@ function TermsPage() {
       <section>
         <h2>5. Acceptable use and beta availability</h2>
         <p>
-          Do not use dotrix to abuse sandboxes, bypass access controls, or automate harm against third-party services. During beta, features and platform
-          integrations evolve continuously and are provided on an as-available basis.
+          Do not use {PRODUCT_NAME} to abuse sandboxes, bypass access controls, or automate harm against third-party services. During beta, features and
+          platform integrations evolve continuously and are provided on an as-available basis.
         </p>
       </section>
       <section>
         <h2>6. Service metrics and website analytics</h2>
         <p>
-          Dotrix operators use account signup counts, Chat and Code activity, and GitHub release download totals to understand adoption and operate the service.
-          Optional website analytics depend on your separate choice in Cookie settings. See the <a href="/privacy#metrics">Privacy Policy</a> for details.
+          {PRODUCT_NAME} operators use account signup counts, Chat and Code activity, and GitHub release download totals to understand adoption and operate the
+          service. Optional website analytics depend on your separate choice in Cookie settings. See the <a href="/privacy#metrics">Privacy Policy</a> for
+          details.
         </p>
       </section>
       <section>
@@ -1024,15 +1028,15 @@ function PrivacyPage() {
       <section>
         <h2>3. Code and execution environments</h2>
         <p>
-          When Kai runs in a cloud sandbox or locally through the desktop app or CLI runner, dotrix accesses only the workspace repository you selected and
-          records session summaries, changed files, commands, and audit events needed to review and recover runs.
+          When Kai runs in a cloud sandbox or locally through the desktop app or CLI runner, {PRODUCT_NAME} accesses only the workspace repository you selected
+          and records session summaries, changed files, commands, and audit events needed to review and recover runs.
         </p>
       </section>
       <section id="cookies">
         <h2>4. Cookies and local storage</h2>
         <p>
-          dotrix uses essential session cookies and browser storage for authentication state, theme preferences, and pane layout state. Embedded browser-pane
-          sessions keep cookies local to the desktop app settings you control.
+          {PRODUCT_NAME} uses essential session cookies and browser storage for authentication state, theme preferences, and pane layout state. Embedded
+          browser-pane sessions keep cookies local to the desktop app settings you control.
         </p>
         <p>
           The marketing site remembers your analytics choice for up to 180 days. If you accept, Cloudflare Web Analytics measures page views and visits. You can
@@ -1042,7 +1046,7 @@ function PrivacyPage() {
       <section>
         <h2>5. Retention and control</h2>
         <p>
-          You can remove connected API keys, disconnect GitHub installations, or delete sessions inside dotrix settings at any time. Public bug reports
+          You can remove connected API keys, disconnect GitHub installations, or delete sessions inside {PRODUCT_NAME} settings at any time. Public bug reports
           submitted via{" "}
           <a href={ISSUES_NEW_URL} target="_blank" rel="noreferrer">
             GitHub Issues
@@ -1053,8 +1057,8 @@ function PrivacyPage() {
       <section id="metrics">
         <h2>6. Account, usage, and download metrics</h2>
         <p>
-          We retain the Terms of Service version and the time you accepted it with your account. Dotrix operators can view aggregate signup and activity counts,
-          run status, failures, and token and estimated cost totals in the admin console. We use these metrics to monitor service health and understand
+          We retain the Terms of Service version and the time you accepted it with your account. {PRODUCT_NAME} operators can view aggregate signup and activity
+          counts, run status, failures, and token and estimated cost totals in the admin console. We use these metrics to monitor service health and understand
           adoption.
         </p>
         <p>
@@ -1117,7 +1121,7 @@ function Footer({ onHome = true, route = "/", cookieSettings }: { onHome?: boole
         </div>
 
         <div className="footer-wordmark reveal" aria-hidden="true">
-          dotrix
+          {PRODUCT_NAME}
         </div>
 
         <div className="footer-bottom">

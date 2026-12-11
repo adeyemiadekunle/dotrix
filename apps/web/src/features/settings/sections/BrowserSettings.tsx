@@ -1,5 +1,6 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
 import { Input as DesignInput } from "@dotrix/ui/components/input";
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { useEffect, useState } from "react";
 
 import {
@@ -25,7 +26,7 @@ export function BrowserSettingsPage() {
   const oneAgent = useOneAgentAcp();
   const agentName = oneAgent ? "Agent" : CODING_AGENT.name;
   if (!bridge) {
-    return <Empty icon="globe" title="Desktop app only" text="Browser settings require the Dotrix desktop app." cls="sm" />;
+    return <Empty icon="globe" title="Desktop app only" text={`Browser settings require the ${PRODUCT_NAME} desktop app.`} cls="sm" />;
   }
   const settings = liveSettings;
   const change = (send: () => Promise<BrowserSettings>) => () => {
