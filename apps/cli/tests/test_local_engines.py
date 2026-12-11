@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_cli.fx_local import allowed, prepare_profile, save_refreshed_auth
+from dotrix_cli.fx_local import (
+    allowed,
+    local_helper_requested,
+    prepare_profile,
+    save_refreshed_auth,
+)
 from dotrix_cli.runner import (
     Outcome,
     Tool,
@@ -43,7 +48,7 @@ def test_fx_copies_only_its_connection_and_auth_not_saved_full_access(tmp_path):
     assert configured["permission_mode"] == "ask" and configured["permission"]["*"] == "deny"
     assert configured["permission"]["edit"] == "ask" and not configured["context"]
     assert configured["project_config"] is False  # the repository is data, never configuration
-    assert configured["max_subagents"] == 2
+    assert "max_subagents" not in configured
     assert "workspaces" not in configured and (source / "settings.json").read_text() == original
     assert (profile / ".fx/auth.json").read_text() == '{"token":"synthetic-login"}'
     if os.name != "nt":
@@ -60,6 +65,13 @@ def test_fx_copies_only_its_connection_and_auth_not_saved_full_access(tmp_path):
     with pytest.raises(ValueError, match="model does not match"):
         prepare_profile(tmp_path / "mismatch", {"HOME": str(source.parent)}, expected_model="nvidia:different-model")
     assert not (tmp_path / "mismatch").exists()
+
+
+def test_local_delegation_requires_a_pinned_read_only_profile():
+    request = {"action": "message", "profile": "explorer", "agent": "finder", "message": "Read the docs."}
+    assert local_helper_requested({"rawInput": request})
+    for change in ({"profile": "tester"}, {"profile": None}, {"tools": ["shell"]}, {"action": "close"}):
+        assert not local_helper_requested({"rawInput": {**request, **change}})
 
 
 def test_refreshed_login_survives_cleanup_without_overwriting_a_new_sign_in(tmp_path):

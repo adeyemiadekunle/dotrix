@@ -21,8 +21,8 @@ READ = ["read_file", "glob_files", "grep_files", "read_tool_result"]
 # How many helpers work at once. Helpers that only read are cheap to run side by side (searching the code is what
 # they're for); one that runs commands shares the turn's worktree with the others, so two at once would fight over
 # its build folders, ports and caches. Every helper's model calls go on the same key, so a runner on a person's
-# computer caps them across all its turns too (`helper_share`). fx (`max_subagents`) enforces the count; Kai's
-# rules (`HELPERS_RULE`) state the per-turn command helper limit.
+# computer accounts for them across all its turns too (`helper_share`). The cloud ACP driver enforces
+# helper admission. Kai's rules (`HELPERS_RULE`) state the per-turn command helper limit.
 AT_ONCE = 3  # helpers working at once in one turn
 COMMANDS_AT_ONCE = 1  # of those, ones that run commands
 RUNNER_AT_ONCE = 6  # helpers working at once across all of a runner's turns on a person's computer

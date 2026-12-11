@@ -82,7 +82,7 @@ def mcp_list_tools():
         return json.loads(resp.read().decode())
 
 assert settings["project_config"] is False
-assert settings["max_subagents"] == 0
+assert "max_subagents" not in settings
 assert settings["permission"]["*"] == "deny"
 assert settings["permission"]["subagent"] == "deny"
 for banned in ("bash", "shell", "edit", "write", "read"):

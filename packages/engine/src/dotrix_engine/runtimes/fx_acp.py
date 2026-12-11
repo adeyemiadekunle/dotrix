@@ -371,6 +371,25 @@ class _AnthropicCacheProxy:
         await writer.drain()
 
 
+# Executable hashes from the checksum-verified official v0.0.20 archives.
+_UPSTREAM_RELEASE = "0.0.20"
+_UPSTREAM_EXECUTABLES = frozenset({
+    "7fc84ae39b590d58d2a4d6f854aec90b6a048c164fc2ff0279d93a68d2d57c56",
+    "8856f021ef2800962296f8771951b0582644b57d58dc7d32d4df8d0d2c66572d",
+    "76a259490ded4102280618a0b710cfc16224197c29ca22c68afc24f070a8201c",
+    "79d27edf4527ed47f3af760afcf1153c69341cf950d9e62ffab3bfb54c38005a",
+})
+
+
+def _is_pinned_upstream(binary: str) -> bool:
+    # Only an explicit operator path can opt this host into the upstream candidate.
+    path = Path(binary)
+    if not path.is_absolute() or not path.is_file():
+        return False
+    with path.open("rb") as executable:
+        return hashlib.file_digest(executable, "sha256").hexdigest() in _UPSTREAM_EXECUTABLES
+
+
 def build_acp_settings(
     *,
     base_url: str,
@@ -379,7 +398,6 @@ def build_acp_settings(
     protocol: str = "openai-chat-completions",
     key_header: str | None = None,
     efforts: dict[str, Any] | None = None,
-    max_subagents: int = 0,
     context_window: int = 128_000,
 ) -> dict[str, Any]:
     """Fail-closed `fx` settings.json: repository config disabled, native tools denied, single provider pinned."""
@@ -387,13 +405,11 @@ def build_acp_settings(
         raise ValueError(f"Unsupported fx ACP protocol: {protocol}")
     if key_header is not None and key_header != "x-api-key":
         raise ValueError(f"Unsupported fx ACP key header: {key_header}")
-    if max_subagents < 0 or max_subagents > 5:
-        raise ValueError("max_subagents must be between 0 and 5")
 
     permission: dict[str, str] = {"*": "deny"}
     for tool_name in _FORBIDDEN_NATIVE_TOOLS:
         permission[tool_name] = "deny"
-    permission["subagent"] = "ask" if max_subagents > 0 else "deny"
+    permission["subagent"] = "deny"
     permission.update(
         {
             "read_tool_result": "allow",
@@ -424,7 +440,6 @@ def build_acp_settings(
     return {
         "provider": "dotrix",
         "project_config": False,
-        "max_subagents": max_subagents,
         "auto_upgrade": False,
         "cache_warming": False,
         "session_titles": False,
@@ -753,8 +768,7 @@ class FxAcpRuntime:
         acp_session_id: str,
         profile_digest: str,
         resumed: bool,
-        max_subagents: int = 0,
-        on_subagent_request: Callable[[dict[str, Any]], Awaitable[bool]] | None = None,
+        upstream: bool,
     ) -> None:
         self._config = config
         self._root_dir = root_dir
@@ -767,13 +781,10 @@ class FxAcpRuntime:
         self._acp_session_id = acp_session_id
         self._profile_digest = profile_digest
         self._resumed = resumed
-        self._max_subagents = max_subagents
-        self._on_subagent_request = on_subagent_request
+        self._upstream = upstream
         self._pending: dict[int, asyncio.Future[Any]] = {}
         self._counter = 0
         self._calls: dict[str, dict[str, Any]] = {}
-        self._active_subagent_calls: set[str] = set()
-        self._permission_tasks: set[asyncio.Task[Any]] = set()
         self._closed = False
         self._cancelled = False
         self._on_event: EventHandler | None = None
@@ -811,14 +822,15 @@ class FxAcpRuntime:
         efforts: dict[str, Any] | None = None,
         context_window: int = 128_000,
         session_bundle: bytes | None = None,
-        max_subagents: int = 0,
         bound_session_id: str | None = None,
-        on_subagent_request: Callable[[dict[str, Any]], Awaitable[bool]] | None = None,
     ) -> FxAcpRuntime:
+        upstream = await asyncio.to_thread(_is_pinned_upstream, fx_bin)
         root_dir = tempfile.TemporaryDirectory(prefix="dotrix-fx-acp-")
         root_path = Path(root_dir.name)
         root_path.chmod(0o700)
         fx_home = root_path / "fx_home"
+        # ACP sees a private, empty directory on every launch and resume. Projects access
+        # repositories through host tools, so no checkout is mounted into this directory.
         work_dir = root_path / "work"
         fx_home.mkdir(mode=0o700)
         work_dir.mkdir(mode=0o700)
@@ -830,6 +842,8 @@ class FxAcpRuntime:
         try:
             if session_bundle:
                 kept = _safe_extract_session_bundle(session_bundle, fx_home)
+                if kept.get("upstreamRelease") != (_UPSTREAM_RELEASE if upstream else None):
+                    raise RuntimeError("ACP session was saved by a different fx release")
                 candidate = kept.get("fxSession")
                 if isinstance(candidate, str) and candidate:
                     if kept.get("profileDigest") != profile_digest:
@@ -852,9 +866,10 @@ class FxAcpRuntime:
                 protocol=protocol,
                 key_header=key_header,
                 efforts=efforts,
-                max_subagents=max_subagents,
                 context_window=context_window,
             )
+            if upstream:
+                settings_data.pop("project_config")
             settings_path = fx_home / "settings.json"
             settings_path.write_text(json.dumps(settings_data), encoding="utf-8")
             settings_path.chmod(0o600)
@@ -876,26 +891,33 @@ class FxAcpRuntime:
                     env[passthrough] = os.environ[passthrough]
 
             resolved_bin = shutil.which(fx_bin) or fx_bin
-            probe = await asyncio.create_subprocess_exec(
-                resolved_bin,
-                "config",
-                "get",
-                "project_config",
-                cwd=str(work_dir),
-                env=env,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            try:
-                stdout, stderr = await asyncio.wait_for(probe.communicate(), timeout=15)
-            except TimeoutError as exc:
-                probe.kill()
-                raise RuntimeError("Timed out probing fx ACP binary") from exc
-            if probe.returncode != 0 or stdout.decode("utf-8", errors="replace").strip() != "false":
-                raise RuntimeError(
-                    "Refused fx binary without project_config=false"
-                    + (f": {stderr.decode('utf-8', errors='replace').strip()}" if stderr else "")
+            launch_args = ["acp"]
+            if upstream:
+                # The upstream process never opens the checkout. The workspace executor
+                # exposes only Kunl-authorized tools from this private directory.
+                env.pop("FX_PROJECT_CONFIG")
+                launch_args = ["--no-additional-dirs", "acp", "--provider", "dotrix", "--model", model, "--ask"]
+            else:
+                probe = await asyncio.create_subprocess_exec(
+                    resolved_bin,
+                    "config",
+                    "get",
+                    "project_config",
+                    cwd=str(work_dir),
+                    env=env,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
                 )
+                try:
+                    stdout, stderr = await asyncio.wait_for(probe.communicate(), timeout=15)
+                except TimeoutError as exc:
+                    probe.kill()
+                    raise RuntimeError("Timed out probing fx ACP binary") from exc
+                if probe.returncode != 0 or stdout.decode("utf-8", errors="replace").strip() != "false":
+                    raise RuntimeError(
+                        "Refused fx binary without project_config=false"
+                        + (f": {stderr.decode('utf-8', errors='replace').strip()}" if stderr else "")
+                    )
 
             runtime_ref: list[FxAcpRuntime] = []
 
@@ -911,7 +933,7 @@ class FxAcpRuntime:
             await mcp.start()
             proc = await asyncio.create_subprocess_exec(
                 resolved_bin,
-                "acp",
+                *launch_args,
                 cwd=str(work_dir),
                 env=env,
                 stdin=asyncio.subprocess.PIPE,
@@ -936,8 +958,7 @@ class FxAcpRuntime:
             acp_session_id=previous_session or "",
             profile_digest=profile_digest,
             resumed=False,
-            max_subagents=max_subagents,
-            on_subagent_request=on_subagent_request,
+            upstream=upstream,
         )
         runtime_ref.append(instance)
         try:
@@ -1028,7 +1049,11 @@ class FxAcpRuntime:
         dotrix_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         session_file = dotrix_dir / "session.json"
         session_file.write_text(
-            json.dumps({"fxSession": self._acp_session_id, "profileDigest": self._profile_digest}),
+            json.dumps({
+                "fxSession": self._acp_session_id,
+                "profileDigest": self._profile_digest,
+                **({"upstreamRelease": _UPSTREAM_RELEASE} if self._upstream else {}),
+            }),
             encoding="utf-8",
         )
         session_file.chmod(0o600)
@@ -1112,8 +1137,6 @@ class FxAcpRuntime:
                 self._calls[call_id] = update
                 tool_name = str(update.get("name") or "")
                 self._tools.append(tool_name)
-                if tool_name == "subagent":
-                    self._active_subagent_calls.add(call_id)
                 await self._emit(
                     RuntimeEvent(
                         type="tool_start",
@@ -1124,8 +1147,6 @@ class FxAcpRuntime:
                 )
             if update.get("status") in ("completed", "failed", "cancelled"):
                 tool_name = str((self._calls.get(call_id) or {}).get("name") or update.get("name") or "")
-                if tool_name == "subagent":
-                    self._active_subagent_calls.discard(call_id)
                 if update.get("status") in ("completed", "failed"):
                     await self._emit(
                         RuntimeEvent(
@@ -1159,40 +1180,10 @@ class FxAcpRuntime:
         options = params.get("options") or []
         allow_opt = next((o for o in options if o.get("kind") == "allow_once"), None)
         reject_opt = next((o for o in options if o.get("kind") == "reject_once"), None)
-        if name == "subagent":
-            perm_session = params.get("sessionId")
-            nested = perm_session is not None and bool(self._acp_session_id) and str(perm_session) != self._acp_session_id
-            if self._max_subagents <= 0 or self._cancelled or nested:
-                self._reply_permission(rpc_id, allowed=False, allow_opt=allow_opt, reject_opt=reject_opt)
-                return
-            if self._on_subagent_request is not None:
-                gate = self._on_subagent_request
-
-                async def _decide() -> None:
-                    allowed = False
-                    try:
-                        allowed = bool(await gate(tool_call))
-                    except Exception:
-                        allowed = False
-                    if not self._closed:
-                        self._reply_permission(
-                            rpc_id,
-                            allowed=allowed and not self._cancelled,
-                            allow_opt=allow_opt,
-                            reject_opt=reject_opt,
-                        )
-
-                task = asyncio.create_task(_decide())
-                self._permission_tasks.add(task)
-                task.add_done_callback(self._permission_tasks.discard)
-                return
-            self._reply_permission(rpc_id, allowed=True, allow_opt=allow_opt, reject_opt=reject_opt)
-            return
-
         # Fail-closed: ONLY server-authorized Dotrix MCP tools (`mcp_dotrix_*`) may proceed.
         self._reply_permission(
             rpc_id,
-            allowed=name.startswith("mcp_dotrix_"),
+            allowed=not self._cancelled and name.startswith("mcp_dotrix_"),
             allow_opt=allow_opt,
             reject_opt=reject_opt,
         )
@@ -1301,8 +1292,6 @@ class FxAcpRuntime:
         if self._cancelled:
             return
         self._cancelled = True
-        for task in list(self._permission_tasks):
-            task.cancel()
         if self._acp_session_id and self._proc.returncode is None:
             with contextlib.suppress(Exception):
                 self._send({"method": "session/cancel", "params": {"sessionId": self._acp_session_id}})
@@ -1313,10 +1302,6 @@ class FxAcpRuntime:
         self._closed = True
         with contextlib.suppress(Exception):
             await self.cancel()
-        for task in list(self._permission_tasks):
-            task.cancel()
-        if self._permission_tasks:
-            await asyncio.gather(*self._permission_tasks, return_exceptions=True)
         if self._proc.stdin is not None and not self._proc.stdin.is_closing():
             with contextlib.suppress(Exception):
                 self._proc.stdin.close()
@@ -1331,7 +1316,6 @@ class FxAcpRuntime:
                 except TimeoutError:
                     with contextlib.suppress(ProcessLookupError):
                         self._proc.kill()
-        self._active_subagent_calls.clear()
         self._reader_task.cancel()
         with contextlib.suppress(BaseException):
             await self._reader_task

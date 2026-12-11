@@ -72,7 +72,7 @@ from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolE
 
 
 def _write_fake_fx_subagents(tmp_path: Path) -> Path:
-    """Fake fx ACP CLI checking native bypass disabled on parent (`max_subagents=0`) and real child tool execution."""
+    """Fake fx ACP CLI checking native bypass disabled on parent and real child tool execution."""
     body = f"""#!{sys.executable}
 import json, os, pathlib, sys, urllib.request
 
@@ -130,8 +130,8 @@ for line in sys.stdin:
         tool_list = mcp_req("tools/list")["result"]["tools"]
         names = {{t["name"] for t in tool_list}}
         if "Child probe:" in text:
-            # Child session MUST have max_subagents=0, subagent='deny', and no delegation tools!
-            assert settings["max_subagents"] == 0, settings
+            # Child session MUST have subagent='deny', and no delegation tools!
+            assert "max_subagents" not in settings, settings
             assert settings["permission"]["subagent"] == "deny", settings
             assert "run_subagent" not in names
             read_res = mcp_req(
@@ -147,14 +147,14 @@ for line in sys.stdin:
             send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "Child clean report"}}}}}}}})
             send({{"id": rpc_id, "result": {{"stopReason": "end_turn", "usage": {{"inputTokens": 40, "outputTokens": 15}}}}}})
         elif "Primary disabled gate" in text:
-            assert settings["max_subagents"] == 0
+            assert "max_subagents" not in settings
             assert settings["permission"]["subagent"] == "deny"
             assert "run_subagent" not in names
             send({{"method": "session/update", "params": {{"update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": "Subagents disabled"}}}}}}}})
             send({{"id": rpc_id, "result": {{"stopReason": "end_turn"}}}})
         elif "Primary real child" in text:
             # Native FX `subagent` tool MUST be denied on parent so only Dotrix MCP `run_subagent` works.
-            assert settings["max_subagents"] == 0
+            assert "max_subagents" not in settings
             assert settings["permission"]["subagent"] == "deny"
             assert {{"run_subagent", "subagent_status", "cancel_subagent"}} <= names
             sub = mcp_req(
@@ -506,7 +506,7 @@ async def test_slice4_fx_acp_subagent_flag_gate_and_real_child_no_nesting(
         AsyncMock(return_value=_FakeDocRead()),
     )
 
-    # 1. Subagent flag OFF -> run_subagent omitted, settings.max_subagents=0, subagent='deny'.
+    # 1. Subagent flag OFF -> run_subagent omitted, subagent='deny'.
     r_off = AgentRun(
         id=uuid.uuid4(), workspace_id=ws_id, project_id=proj_id, thread_id=thread_id, kind=RunKind.CHAT,
         status=RunStatus.RUNNING, message="Primary disabled gate", requested_by_id=user_id,
@@ -524,7 +524,7 @@ async def test_slice4_fx_acp_subagent_flag_gate_and_real_child_no_nesting(
     )
     assert res_off.text == "Subagents disabled"
 
-    # 2. Subagent flag ON -> real FxAcpRuntime parent launches real FxAcpRuntime child (max_subagents=0, no nesting) & shares TokenUsage.
+    # 2. Subagent flag ON -> real FxAcpRuntime parent launches real FxAcpRuntime child (native delegation denied) & shares TokenUsage.
     r_on = AgentRun(
         id=uuid.uuid4(), workspace_id=ws_id, project_id=proj_id, thread_id=thread_id, kind=RunKind.CHAT,
         status=RunStatus.RUNNING, message="Primary real child", requested_by_id=user_id,

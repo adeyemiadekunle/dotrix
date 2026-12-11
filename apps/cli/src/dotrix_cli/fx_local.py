@@ -20,6 +20,8 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from dotrix_engine.coding_helpers import workers
+
 from . import bundled
 
 # The kernel boundary, not fx's wildcard permission rules, protects native work.
@@ -44,6 +46,8 @@ AUTH_FILES = ("auth.json", "chatgpt-auth.json", "grok-auth.json", "api-key")
 # as the session's system profile, as a cloud turn does, rather than as words in the conversation.
 CONTRACT_HEADING = "# How Kai works"
 PROVIDER_SETTINGS = ("provider", "providers", "models", "credential_source", "effort")
+# Local helpers share the parent's sandbox. Admit one read-only helper per turn.
+LOCAL_HELPERS = {worker["name"]: worker for worker in workers(commands=False)}
 
 
 def profile_source(environ: dict[str, str]) -> Path:
@@ -80,8 +84,8 @@ def prepare_profile(root: Path, environ: dict[str, str], *, expected_model: str 
         # The repository is data, never configuration (fx's project_config; FX_PROJECT_CONFIG in fx_native too).
         # fx asks under `bash` for a shell call but lists `shell` to the model only with a rule of that name; with
         # "*": "deny" and no `shell` rule, the model never sees the tool.
-        "permission_mode": "ask", "auto_upgrade": False, "context": False, "project_config": False, "max_subagents": 2, "session_titles": False,
-        "permission": {"*": "deny", "web_search": "deny", "bash": "ask", "shell": "ask", "toolbox": "allow", "subagent": "deny", "read": "ask", "glob": "ask", "grep": "ask", "edit": "ask",
+        "permission_mode": "ask", "auto_upgrade": False, "context": False, "project_config": False, "session_titles": False,
+        "permission": {"*": "deny", "web_search": "deny", "bash": "ask", "shell": "ask", "toolbox": "allow", "subagent": "ask", "read": "ask", "glob": "ask", "grep": "ask", "edit": "ask",
                        "read_tool_result": "allow", "capability_search": "allow", "mcp_browser_*": "ask"},
     })
     if environ.get("DOTRIX_CODING_WEB_TOOLS", "").lower() in ("1", "true"):
@@ -92,6 +96,17 @@ def prepare_profile(root: Path, environ: dict[str, str], *, expected_model: str 
     with target.open("x", encoding="utf-8") as stream:
         target.chmod(0o600)
         json.dump(settings, stream)
+    for name, worker in LOCAL_HELPERS.items():
+        directory = folder / "agents" / name
+        directory.mkdir(mode=0o700, parents=True)
+        for filename, content in (
+            ("profile.json", json.dumps({key: value for key, value in worker.items() if key not in {"name", "prompt"}})),
+            ("prompt.md", worker["prompt"] + "\n"),
+        ):
+            path = directory / filename
+            with path.open("x", encoding="utf-8") as stream:
+                path.chmod(0o600)
+                stream.write(content)
     originals = {}
     for name in AUTH_FILES:
         original = source / name
@@ -167,6 +182,24 @@ def allowed(call: dict[str, Any], root: Path | PurePosixPath, *, research: bool 
         return candidate.resolve().is_relative_to(root.resolve())
     except (OSError, ValueError):
         return False
+
+
+def local_helper_requested(call: dict[str, Any]) -> bool:
+    raw = call.get("rawInput")
+    if not isinstance(raw, dict):
+        return False
+    request = raw.get("request", raw)
+    if not isinstance(request, dict) or set(request) - {"action", "agent", "profile", "message"}:
+        return False
+    profile = request.get("profile")
+    agent = request.get("agent")
+    message = request.get("message")
+    return (
+        request.get("action", "message") == "message"
+        and isinstance(profile, str) and profile in LOCAL_HELPERS
+        and isinstance(agent, str) and bool(agent.strip())
+        and isinstance(message, str) and bool(message.strip())
+    )
 
 
 def split_contract(brief: str) -> tuple[str, str | None]:
@@ -396,6 +429,7 @@ async def run(profile: Path, browser: Path | None = None, steer_dir: Path | None
     session_id = None
     replaying = False
     cancelled = False
+    helper_admitted = False
     failure = None
     text: list[str] = []
     last = ""
@@ -432,7 +466,7 @@ async def run(profile: Path, browser: Path | None = None, steer_dir: Path | None
             pending.pop(identity, None)
 
     async def read():
-        nonlocal failure
+        nonlocal failure, helper_admitted
         assert child.stdout
         try:
             while line := await child.stdout.readline():
@@ -477,10 +511,24 @@ async def run(profile: Path, browser: Path | None = None, steer_dir: Path | None
                             emit("tool_result", id=identity, status=update["status"], output=output[-64_000:])
                 elif value.get("method") == "session/request_permission":
                     params = value.get("params") or {}
-                    call = calls.get(str((params.get("toolCall") or {}).get("toolCallId", "")), {})
+                    requested = params.get("toolCall") or {}
+                    identity = str(requested.get("toolCallId", ""))
+                    call = calls.get(identity, {})
                     option = next((item for item in params.get("options", []) if item.get("kind") == "allow_once"), None)
-                    outcome = ({"outcome": "selected", "optionId": option["optionId"]}
-                               if allowed(call, root, research=research) and option else {"outcome": "cancelled"})
+                    approve = False
+                    if option and not cancelled and not replaying:
+                        # fx forwards a child approval through the parent session with a child-prefixed call ID.
+                        parent = (session_id is not None and params.get("sessionId") == session_id
+                                  and not identity.startswith("subagent:"))
+                        if call.get("name") == "subagent":
+                            approve = parent and not helper_admitted and local_helper_requested(requested)
+                            if approve:
+                                helper_admitted = True
+                        elif parent:
+                            approve = allowed(call, root, research=research)
+                        elif call.get("name") in {"read_file", "glob_files", "grep_files"}:
+                            approve = allowed(call, root)
+                    outcome = {"outcome": "selected", "optionId": option["optionId"]} if approve else {"outcome": "cancelled"}
                     send({"id": value["id"], "result": {"outcome": outcome}})
                 elif "id" in value and "method" in value:
                     send({"id": value["id"], "error": {"code": -32601, "message": "Not supported"}})

@@ -2120,8 +2120,7 @@ async def run_fx_acp_turn(
     )
 
     is_anthropic = selected_model.startswith("anthropic:")
-    # Keep FX's unmanaged native `subagent` disabled (`max_subagents=0`) so all delegation flows through
-    # host-managed MCP tools under AcpSubagentCoordinator's single DB admission table and lifecycle.
+    # The ACP adapter denies native delegation. These MCP tools enforce admission and lifecycle.
     runtime = await FxAcpRuntime.create(
         config,
         model=connection.model,
@@ -2130,10 +2129,8 @@ async def run_fx_acp_turn(
         fx_bin=fx_bin,
         protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
         key_header="x-api-key" if is_anthropic else None,
-        max_subagents=0,
         session_bundle=session_bundle,
         bound_session_id=f"acp-{run_id}",
-        on_subagent_request=None,
     )
     identity = RuntimeIdentity(
         runtime=ChatRuntime.FX_ACP.value,

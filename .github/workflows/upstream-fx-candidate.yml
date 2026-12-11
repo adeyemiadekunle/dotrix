@@ -6,6 +6,10 @@ on:
       - apps/cli/scripts/resolve_upstream_fx.py
       - apps/cli/scripts/upstream-fx-candidate.json
       - scripts/tests/test_upstream_fx_candidate.py
+      - packages/engine/src/dotrix_engine/runtimes/**
+      - packages/engine/tests/test_fx_acp.py
+      - packages/engine/pyproject.toml
+      - uv.lock
 
 permissions:
   contents: read
@@ -17,19 +21,24 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: Test the resolver and smoke-test the pinned release
         shell: bash
         run: |
           set -euo pipefail
           python3 -m unittest discover -s scripts/tests -p test_upstream_fx_candidate.py -v
           scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
           binary=$(python3 apps/cli/scripts/resolve_upstream_fx.py --cache "$scratch/cache" --out "$scratch/candidate")
           mkdir "$scratch/home"
           cd "$scratch/home"
           env -i HOME="$PWD" PATH=/usr/bin:/bin FX_AUTO_UPGRADE=0 "$binary" --help > help.txt
           env -i HOME="$PWD" PATH=/usr/bin:/bin FX_AUTO_UPGRADE=0 "$binary" doctor install config --json
+          cd "$GITHUB_WORKSPACE"
+          DOTRIX_TEST_UPSTREAM_FX="$binary" uv run --locked --group dev python -m pytest -q \
+            packages/engine/tests/test_fx_acp.py -k real_upstream

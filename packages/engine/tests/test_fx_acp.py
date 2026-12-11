@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import http.server
 import json
+import os
 import sys
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -17,7 +21,77 @@ from dotrix_engine.runtimes import (
     RuntimeTool,
     RuntimeToolError,
     build_acp_settings,
+    fx_acp,
 )
+
+
+@pytest.mark.skipif(not os.environ.get("DOTRIX_TEST_UPSTREAM_FX"), reason="requires the pinned upstream binary")
+async def test_real_upstream_fx_streams_and_resumes_with_mcp() -> None:
+    requests: list[tuple[str, str, str | None]] = []
+    tool_calls: list[str] = []
+
+    class Provider(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.path, body["model"], self.headers.get("Authorization")))
+            if len(requests) % 2:
+                name = next(tool["function"]["name"] for tool in body["tools"]
+                            if tool["function"]["name"].startswith("mcp_dotrix_")
+                            and tool["function"]["name"].endswith("echo"))
+                delta = {"role": "assistant", "tool_calls": [{
+                    "index": 0, "id": f"fixture-{len(requests)}", "type": "function",
+                    "function": {"name": name, "arguments": "{}"},
+                }]}
+                finish = "tool_calls"
+            else:
+                delta = {"role": "assistant", "content": "scripted response"}
+                finish = "stop"
+            base = {"id": "fixture", "object": "chat.completion.chunk", "created": 1, "model": body["model"]}
+            chunks = [
+                {**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+                {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]},
+            ]
+            response = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(response.encode())
+
+    async def echo(_args, context):
+        tool_calls.append(context.session_id)
+        return "synthetic tool result"
+
+    tool = RuntimeTool("echo", "Echo a fixture.", {"type": "object", "properties": {}}, execute_scoped=echo)
+    config = AgentRuntimeConfig("dotrix", "Reply to the fixture.", (tool,))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        options = {
+            "model": "fixture-model", "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+            "api_key": "synthetic-probe-key", "fx_bin": os.environ["DOTRIX_TEST_UPSTREAM_FX"],
+        }
+        try:
+            first = await FxAcpRuntime.create(config, **options)
+            try:
+                assert (await asyncio.wait_for(first.prompt("Probe"), timeout=20)).turn.text == "scripted response"
+                session_id = first.acp_session_id
+                bundle = first.export_session_bundle()
+            finally:
+                await first.close()
+            resumed = await FxAcpRuntime.create(config, session_bundle=bundle, **options)
+            try:
+                assert resumed.resumed and resumed.acp_session_id == session_id
+                assert (await asyncio.wait_for(resumed.prompt("Probe again"), timeout=20)).turn.text == "scripted response"
+            finally:
+                await resumed.close()
+        finally:
+            await asyncio.to_thread(server.shutdown)
+            thread.join()
+    assert tool_calls == [session_id, session_id]
+    assert requests == [("/v1/chat/completions", "fixture-model", "Bearer synthetic-probe-key")] * 4
 
 
 def _write_fake_fx(tmp_path: Path, *, project_config_answer: str = "false") -> Path:
@@ -32,14 +106,17 @@ if sys.argv[1:] != ["acp"]:
     sys.exit(2)
 
 fx_home = pathlib.Path(os.environ["FX_HOME"])
+work_dir = pathlib.Path.cwd()
+assert work_dir == fx_home.resolve().parent / "work"
+assert list(work_dir.iterdir()) == []
 settings = json.loads((fx_home / "settings.json").read_text())
 assert settings["project_config"] is False
 assert settings["permission_mode"] == "ask"
 assert settings["permission"]["*"] == "deny"
 assert settings["permission"]["bash"] == "deny"
 assert settings["permission"]["shell"] == "deny"
-expected_subagent = "ask" if settings["max_subagents"] > 0 else "deny"
-assert settings["permission"]["subagent"] == expected_subagent
+assert "max_subagents" not in settings
+assert settings["permission"]["subagent"] == "deny"
 
 mcp_url = None
 mcp_headers = {{}}
@@ -86,6 +163,8 @@ for line in sys.stdin:
     msg = json.loads(line)
     method = msg.get("method")
     rpc_id = msg.get("id")
+    if method in ("session/new", "session/resume", "session/load"):
+        assert pathlib.Path(msg["params"]["cwd"]).resolve() == work_dir
     if method == "initialize":
         send({{"id": rpc_id, "result": {{"protocolVersion": 1}}}})
     elif method == "session/new":
@@ -152,25 +231,48 @@ for line in sys.stdin:
     return path
 
 
+async def test_upstream_launch_pins_provider_model_and_session_release(tmp_path: Path, monkeypatch) -> None:
+    binary = _write_fake_fx(tmp_path, project_config_answer="true")
+    script = binary.read_text()
+    script = script.replace(
+        'if sys.argv[1:] != ["acp"]:',
+        'if sys.argv[1:] != ["--no-additional-dirs", "acp", "--provider", "dotrix", "--model", "probe", "--ask"]:',
+    ).replace(
+        'assert settings["project_config"] is False',
+        'assert "project_config" not in settings\nassert "FX_PROJECT_CONFIG" not in os.environ',
+    )
+    binary.write_text(script)
+    monkeypatch.setattr(fx_acp, "_UPSTREAM_EXECUTABLES", {hashlib.sha256(binary.read_bytes()).hexdigest()})
+    config = AgentRuntimeConfig("dotrix", "Help the user.")
+    options = {"model": "probe", "base_url": "https://api.openai.com/v1", "api_key": "synthetic", "fx_bin": str(binary)}
+    first = await FxAcpRuntime.create(config, **options)
+    try:
+        bundle = first.export_session_bundle()
+        session_id = first.acp_session_id
+    finally:
+        await first.close()
+    resumed = await FxAcpRuntime.create(config, session_bundle=bundle, **options)
+    try:
+        assert resumed.resumed and resumed.acp_session_id == session_id
+    finally:
+        await resumed.close()
+    monkeypatch.setattr(fx_acp, "_UPSTREAM_EXECUTABLES", frozenset())
+    with pytest.raises(RuntimeError, match="different fx release"):
+        await FxAcpRuntime.create(config, session_bundle=bundle, **options)
+
+
 def test_build_acp_settings_denies_native_tools_and_repo_config() -> None:
     s = build_acp_settings(base_url="https://api.openai.com/v1", key_env="K", model="gpt-5")
     assert s["project_config"] is False
-    assert s["max_subagents"] == 0
+    assert "max_subagents" not in s
     assert s["permission_mode"] == "ask"
     assert s["permission"]["*"] == "deny"
     for banned in ("bash", "shell", "subagent", "edit", "read", "glob", "grep", "web_search"):
         assert s["permission"][banned] == "deny"
     assert s["permission"]["mcp_dotrix_*"] == "allow"
 
-    s_sub = build_acp_settings(base_url="https://api.openai.com/v1", key_env="K", model="gpt-5", max_subagents=2)
-    assert s_sub["max_subagents"] == 2
-    assert s_sub["permission"]["subagent"] == "ask"
-    for banned in ("bash", "shell", "edit", "write", "read", "glob", "grep", "web_search"):
-        assert s_sub["permission"][banned] == "deny"
-    assert s_sub["permission"]["mcp_dotrix_*"] == "allow"
 
-
-async def test_fx_acp_subagent_permission_follows_max_subagents(tmp_path: Path) -> None:
+async def test_fx_acp_permission_denies_native_shell_and_subagents(tmp_path: Path) -> None:
     fake_fx = _write_fake_fx(tmp_path)
     cfg = AgentRuntimeConfig("dotrix", "Help the user.")
     rt = await FxAcpRuntime.create(
@@ -179,10 +281,9 @@ async def test_fx_acp_subagent_permission_follows_max_subagents(tmp_path: Path) 
         base_url="https://api.openai.com/v1",
         api_key="sk-test",
         fx_bin=str(fake_fx),
-        max_subagents=2,
     )
     try:
-        # Probe permission behavior: shell denied, subagent allowed when max_subagents > 0
+        # Probe both native calls through the runtime permission handler.
         replies: list[dict] = []
         original_send = rt._send
         rt._send = lambda payload: replies.append(payload)  # type: ignore[method-assign]
@@ -204,67 +305,7 @@ async def test_fx_acp_subagent_permission_follows_max_subagents(tmp_path: Path) 
         finally:
             rt._send = original_send  # type: ignore[method-assign]
         assert replies[0]["result"]["outcome"]["optionId"] == "r1"
-        assert replies[1]["result"]["outcome"]["optionId"] == "a2"
-    finally:
-        await rt.close()
-
-
-async def test_fx_acp_subagent_gate_denies_nested_and_callback_refusal(tmp_path: Path) -> None:
-    fake_fx = _write_fake_fx(tmp_path)
-    cfg = AgentRuntimeConfig("dotrix", "Help the user.")
-    decisions = iter([True, False])
-
-    async def gate(_tool_call: dict) -> bool:
-        return next(decisions)
-
-    rt = await FxAcpRuntime.create(
-        cfg,
-        model="gpt-5",
-        base_url="https://api.openai.com/v1",
-        api_key="sk-test",
-        fx_bin=str(fake_fx),
-        max_subagents=5,
-        on_subagent_request=gate,
-    )
-    try:
-        replies: list[dict] = []
-        original_send = rt._send
-        rt._send = lambda payload: replies.append(payload)  # type: ignore[method-assign]
-        try:
-            # 1. Nested delegation (sessionId != root) is rejected immediately without invoking gate.
-            rt._handle_permission_request(
-                201,
-                {
-                    "sessionId": "child-sess-99",
-                    "toolCall": {"toolCallId": "c-nested", "name": "subagent"},
-                    "options": [{"optionId": "a1", "kind": "allow_once"}, {"optionId": "r1", "kind": "reject_once"}],
-                },
-            )
-            # 2. Root subagent allowed by gate -> allow_once.
-            rt._handle_permission_request(
-                202,
-                {
-                    "sessionId": rt.acp_session_id,
-                    "toolCall": {"toolCallId": "c-ok", "name": "subagent"},
-                    "options": [{"optionId": "a2", "kind": "allow_once"}, {"optionId": "r2", "kind": "reject_once"}],
-                },
-            )
-            # 3. Root subagent denied by gate -> reject_once.
-            rt._handle_permission_request(
-                203,
-                {
-                    "sessionId": rt.acp_session_id,
-                    "toolCall": {"toolCallId": "c-deny", "name": "subagent"},
-                    "options": [{"optionId": "a3", "kind": "allow_once"}, {"optionId": "r3", "kind": "reject_once"}],
-                },
-            )
-            await asyncio.sleep(0.05)
-        finally:
-            rt._send = original_send  # type: ignore[method-assign]
-        by_id = {r["id"]: r["result"]["outcome"]["optionId"] for r in replies}
-        assert by_id[201] == "r1"
-        assert by_id[202] == "a2"
-        assert by_id[203] == "r3"
+        assert replies[1]["result"]["outcome"]["optionId"] == "r2"
     finally:
         await rt.close()
 
