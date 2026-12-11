@@ -36,6 +36,7 @@ from dotrix_engine.runtimes import (
     acp_profile_digest,
 )
 from dotrix_engine.runtimes.contracts import EventHandler
+from dotrix_engine.runtimes.fx_acp import select_hosted_fx_binary
 from dotrix_execution import (
     RepoPathError,
     RepoWorkspaceCommand,
@@ -1832,14 +1833,23 @@ async def run_fx_acp_turn(
         or prior_state.get("model") != selected_model
     ):
         raise Conflict("The ACP run no longer matches its admitted runtime configuration")
+    saved_bundle: bytes | None = None
+    if prior_state is not None and isinstance(prior_state.get("bundle_b64"), str):
+        saved_bundle = base64.b64decode(prior_state["bundle_b64"], validate=True)
     session_bundle: bytes | None = None
     if (
         prior_state is not None
         and prior_state.get("model") == selected_model
         and prior_state.get("profile_digest") == profile_digest
-        and isinstance(prior_state.get("bundle_b64"), str)
     ):
-        session_bundle = base64.b64decode(prior_state["bundle_b64"])
+        session_bundle = saved_bundle
+    fx_bin = await asyncio.to_thread(
+        select_hosted_fx_binary,
+        existing_bundle=saved_bundle,
+        current_bin=getattr(settings, "one_agent_fx_bin", "fx") or "fx",
+        upstream_bin=getattr(settings, "one_agent_fx_upstream_bin", "/opt/kunl/fx-upstream/fx"),
+        upstream_for_new=getattr(settings, "one_agent_fx_upstream_for_new", False),
+    )
 
     read_scope = RuntimeRunScope(
         workspace_id=workspace_id,
@@ -1962,7 +1972,6 @@ async def run_fx_acp_turn(
         scratch = raw_scratch
         repo_tools = raw_repo_tools
     base_tools: tuple[RuntimeTool, ...] = (*project_reads, *project_writes, *repo_tools, *scratch)
-    fx_bin = getattr(settings, "one_agent_fx_bin", "fx") or "fx"
     max_subagents = _effective_max_subagents(settings)
 
     def build_child_tools(subagent: AcpSubagent) -> tuple[tuple[RuntimeTool, ...], tuple[RuntimeTool, ...]]:
@@ -2076,6 +2085,7 @@ async def run_fx_acp_turn(
             cancel_event=cancel_event,
             run_worker_fn=swarm_worker_runner,
             worker_tools_factory=build_swarm_worker_reads,
+            fx_bin=fx_bin,
         )
         await swarm_coordinator.ensure_session(swarm_goal)
         swarm_snapshot = await swarm_coordinator.snapshot_text()
@@ -2103,6 +2113,7 @@ async def run_fx_acp_turn(
             cancel_event=cancel_event,
             run_child_fn=subagent_runner,
             child_tools_factory=build_child_tools,
+            fx_bin=fx_bin,
         )
     if on_coordinator is not None:
         on_coordinator(swarm_coordinator if swarm_coordinator is not None else active_coordinator)

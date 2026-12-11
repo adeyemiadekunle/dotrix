@@ -390,6 +390,39 @@ def _is_pinned_upstream(binary: str) -> bool:
         return hashlib.file_digest(executable, "sha256").hexdigest() in _UPSTREAM_EXECUTABLES
 
 
+def select_hosted_fx_binary(
+    *, existing_bundle: bytes | None, current_bin: str, upstream_bin: str, upstream_for_new: bool,
+) -> str:
+    """Use the saved executable family even when admission defaults change."""
+    use_upstream = upstream_for_new
+    if existing_bundle is not None:
+        if len(existing_bundle) > _MAX_BUNDLE_BYTES:
+            raise RuntimeError("ACP session bundle exceeds maximum size")
+        try:
+            with tarfile.open(fileobj=io.BytesIO(existing_bundle), mode="r:gz") as archive:
+                entry = next((member for member in archive if member.name == "dotrix/session.json"), None)
+                if entry is None or not entry.isfile() or not 0 < entry.size <= 16384:
+                    raise ValueError("Invalid ACP session metadata")
+                source = archive.extractfile(entry)
+                if source is None:
+                    raise ValueError("Missing ACP session metadata")
+                with source:
+                    metadata = json.load(source)
+                release = metadata.get("upstreamRelease")
+                if release is not None and release != _UPSTREAM_RELEASE:
+                    raise ValueError("Unsupported ACP session release")
+                use_upstream = release == _UPSTREAM_RELEASE
+        except (AttributeError, ValueError, tarfile.TarError, OSError) as exc:
+            raise RuntimeError("Could not identify the saved ACP runtime") from exc
+    if not use_upstream:
+        return current_bin
+    # A previous explicit upstream path remains usable when rolling back admission.
+    binary = current_bin if _is_pinned_upstream(current_bin) else upstream_bin
+    if not _is_pinned_upstream(binary):
+        raise RuntimeError("The pinned official fx executable is unavailable")
+    return binary
+
+
 def build_acp_settings(
     *,
     base_url: str,

@@ -8,7 +8,7 @@ Read [CLAUDE.md](CLAUDE.md) before any change: it has the repo map, commands, ru
 - **Dynamic provider model & effort discovery:** Prefer fetching live model IDs and reasoning/thinking effort levels from each connected provider's models API (`GET /v1/models`, `GET /v1beta/models`, etc.), using static lists (`settings.py`, `model_effort.py`) only as offline/initial fallbacks — never as a hard filter that hides newly released models.
 - **Verify `@dotrix/ui` changes propagate into `apps/web`:** After updating a component or style in `packages/ui`, check whether `apps/web` imports it or still renders a local copy/CSS override (e.g., composer, `PlanCard`, `Subagents`, `FilesView`, `TerminalView`) and align `apps/web` so changes reflect in the live UI.
 - **Dialog centering invariant:** `DialogContent` is vertically centered via `top-[50%] left-[50%] translate-x-[-50%] translate-y-[-50%]`. Never add manual `top:` offsets on custom `.modal.*` classes without resetting `transform`, or the dialog header will clip above the viewport.
-- **Agent naming under single-agent mode:** Never mention `"One-Agent ACP"` or internal runtime/engine names (`fx`, `libfx`, `acp`) in user-facing UI copy, PR titles/bodies, or CHANGELOG entries — use **`Nova`** as the consistent user-facing agent name (never switch between `Nova` and generic `Agent`). Keep legacy multi-agent `Kai` strings intact when `one_agent_acp` is disabled so existing multi-agent E2E specs pass.
+- **Public identity:** Use **Kunl**, **Kunl Code**, and **Kunl Projects**. Use **Agent** for assistant labels. Preserve historical attribution and internal identifiers during the transition. Follow the coordinated identity and compatibility gates in [docs/kunl](docs/kunl/README.md).
 - **Auth & Onboarding UX invariants:**
   - `/signup` collects only `Email`, `Password` (`minLength={10}`), and `Confirm Password` (no `Name` field; `SignupRequest.display_name` is optional and derived from the email local-part until updated in onboarding).
   - `/signup` keeps the main form clean and opens a **compact `Accept Terms & Privacy` confirmation dialog** (`TermsAcceptance` checkbox + `Accept and continue`) before submitting email signup or starting GitHub signup.
@@ -19,6 +19,12 @@ Read [CLAUDE.md](CLAUDE.md) before any change: it has the repo map, commands, ru
   - Public marketing/docs routes (`apps/site`) must be prerendered/SSR with unique `<title>`, unique `<meta name="description">`, `<link rel="canonical">`, complete OpenGraph (`og:title`, `og:description`, `og:url`, `og:image` with dimensions/alt, `og:site_name`) and Twitter Card tags, `JSON-LD` structured data (`Organization`, `WebSite`, `SoftwareApplication`), `robots.txt`, and an up-to-date `sitemap.xml` generated from the route list.
   - Web application (`apps/web`) must maintain `robots.txt` blocking private/authenticated routes (`/w/`, `/onboarding`, `/verify-email`, `/reset-password`), keep clean share metadata in `index.html`, and update `document.title` per screen.
   - Keep `<title>` and `<meta>` descriptions aligned with current **`Agent`** positioning (no stale `Nova`/`Kai` copy).
+
+## Current Kunl migration
+
+- Use [delivery priorities](docs/kunl/19-kunl-delivery-priorities.md) for sequencing and current evidence. Display rebranding and official fx migration are active. The verified resolver, hosted upstream ACP, selective CI and both CLI command names are merged into staging.
+- Keep official fx opt-in for hosted validation until [runtime cutover gates](docs/kunl/18-upstream-fx-migration.md) pass. Preserve BYOK, existing sessions, rollback artifacts, Code isolation, and helper controls.
+- Preserve the `dotrix` CLI alias and existing package, installer, configuration and persisted identifiers until their compatibility migrations are reviewed. The M0 contract trace and R0 review precede schema changes.
 
 ## Product direction
 

@@ -1,7 +1,7 @@
 # 19 — Kunl delivery priorities and remaining implementation
 
-Status: current planning decisions; implementation status snapshot, 10 December 2026.
-Baseline: staging `ea80c224286d25ebfe92c9e69df02c6dcc8f6cca`.
+Status: current planning decisions; implementation status snapshot, 11 December 2026.
+Baseline: staging `837f6ad8a310697e3e7d25dc0715e7a5099cc430`.
 This document supersedes conflicting product/runtime decisions in historical specifications 01–18; it does not replace their detailed requirements or assert implementation.
 
 ## Product decisions
@@ -10,7 +10,7 @@ One platform, one account/workspace model, two experiences, three interfaces. Ku
 
 Retire Kai as both public agent identity and maintained fork. Official fx is the intended single active agent runtime; preserve multiple BYOK model providers. OpenCode, Claude Code and Codex remain retired as execution engines. Historical IDs, stored records, migrations and compatibility readers are not to be blindly renamed/deleted. No new named agent identity is required.
 
-The runtime migration is deferred for now, not cancelled. Existing approved runtime paths remain unchanged; no new reliance on fork-specific features. No cutover, archival, private package deletion, or weakening of controls without document 18's gates. R2 migration stays suspended.
+The official fx migration and display rebranding are active. Official fx is opt-in for hosted ACP. Existing runtime pins remain in use until document 18's compatibility and release gates pass. R2 migration stays suspended.
 
 ## Current evidence
 
@@ -18,19 +18,19 @@ The runtime migration is deferred for now, not cancelled. Existing approved runt
 |---|---|
 | Engineering specifications 01–14 | Present in staging |
 | Display rebranding | #480–484 merged into staging |
-| Brand consistency guard | #485 merged to feature branch, not staging; recover/test if absent |
+| Brand consistency guard | #485 merged to a feature branch. Restored in this change and covered by the CI script test suite. |
 | Installer compatibility baseline | #486 merged; actual upgrade rehearsal outstanding |
 | Namespace preparation | #488 merged; coordinated renames outstanding |
 | Runtime migration spec and artifact resolver | #490–491 merged |
-| Hosted upstream ACP candidate | #492 open; four platform smoke checks passed at 57318350; full CI blocked |
-| Selective CI | #489 open; private package failures |
-| CLI alias distribution | #487 open; desktop validation incomplete |
+| Hosted upstream ACP candidate | #492 merged into staging after the PR checks passed. Official fx passed hosted smoke checks on Linux and macOS, on x64 and ARM64. |
+| Selective CI | #489 merged into staging. Dependency-based job selection and verified legacy artifact setup are active. |
+| CLI alias distribution | #487 merged into staging. The standalone CLI ships `kunl` and the `dotrix` alias. Installer upgrade rehearsal is still open. |
 | M0 contract trace and R0 | Partial discovery only; complete trace and review outstanding |
 | Standalone project-free Code and six-client/product journeys | Not certified; implement and validate against current source |
 
-#492 still depends on private Kai SDK and binary packages. Python/E2E reported HTTP 403 billing limit; Unix packaging failed fetching private packages. The smoke matrix passing is not a full cutover certification. #492's description reports real hosted ACP and local helper tests; local helper tests use the existing fork, not upstream. No production deployment is asserted.
+Legacy SDK and binary consumers remain. CI can install their pinned builds from retained Actions artifacts. Hosted smoke exercises streaming, authenticated tool calls and same-release session resume. Local helper validation used the existing fork. Deployment and cross-release session recovery remain unverified.
 
-## Work queue while runtime migration is deferred
+## Parallel product and identity work
 
 | Order | Work item | Deliverable and acceptance | Dependency |
 |---|---|---|---|
@@ -60,9 +60,9 @@ Orders 1–4 and operational inventory can proceed in parallel without runtime c
 
 The matrix is a target, not evidence of feature parity. CLI need not replicate visual panels; expose equivalent operations where supported. Record supported source/environment and OS per cell; unsupported combinations fail explicitly. Test switching without duplicate records or privilege changes, current authority, private data isolation, evidence provenance and recovery. Keep existing Projects workflows functional without AI credentials. Reuse packages/ui and generated API client; do not build a separate backend or runtime for each interface.
 
-## Deferred runtime and CI workstream
+## Active runtime and CI workstream
 
-Resume #492 by migrating private binary distribution and embedded SDK consumers, preserving isolation, host policy, budgets, approvals and session recovery. Verify actual upstream behavior for hosted, local and cloud paths, including six-client/product coverage; do not assume upstream supports fork-only settings. Preserve compatibility for historical sessions until drain and tested rollback. Retire public Kai labels with compatible internal IDs. Rebase #489 onto validated staging, then #487; preserve selective CI and both command aliases. Complete installer upgrade and namespace migration as separately reviewed work, not prerequisites for M0. Never merge red required checks merely to progress. Do not archive the fork until acceptance and owner approval.
+Use the merged hosted ACP adapter as the validation baseline. The backend image provisions the pinned upstream executable for isolated hosted staging validation. The next runtime slice is to test that deployment, existing-session recovery and rollback. Validate checkout isolation and helper budgets on local and cloud Code before changing those defaults. Preserve legacy readers and builds until drain. Keep selective CI and both CLI command aliases. Handle installer and namespace migration in separately reviewed changes.
 
 ## Immediate implementation ticket
 

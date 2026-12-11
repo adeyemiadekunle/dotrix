@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code working in this repo. The product is **dotrix** (formerly pmagent), in code too: packages `dotrix_*` and `@dotrix/*`, the `dotrix` CLI, `DOTRIX_` settings, `.dotrix/` in a linked checkout. Current product contract and release checklist: [docs/product.md](docs/product.md).
+The public product is **Kunl**. The existing package names (`dotrix_*` and `@dotrix/*`), `DOTRIX_` settings and `.dotrix/` checkout metadata remain compatibility contracts. Standalone CLI builds provide `kunl` and the `dotrix` alias. Follow the current [Kunl delivery priorities](docs/kunl/19-kunl-delivery-priorities.md) and [runtime migration gates](docs/kunl/18-upstream-fx-migration.md). The runtime inventory below records historical implementation and verification evidence.
 Architecture, agents, planning and skills: [docs/architecture.md](docs/architecture.md). Earlier overlapping proposals were consolidated into these two guides; Git history retains their original designs.
 
 ## Runtime and platform support (current: 2026-11-15)

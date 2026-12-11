@@ -31,12 +31,17 @@ RUN --mount=type=secret,id=kai_packages_token,required=true set -eu; \
   mkdir -p /usr/local/share/doc/kai-cli && cp package/LICENSE package/THIRD_PARTY_NOTICES.md /usr/local/share/doc/kai-cli/; \
   cd / && rm -rf "$work"
 
+FROM python:3.13-slim-bookworm AS fx-upstream-candidate
+COPY apps/cli/scripts/resolve_upstream_fx.py apps/cli/scripts/upstream-fx-candidate.json /fx/
+RUN python /fx/resolve_upstream_fx.py --cache /tmp/fx-cache --out /opt/kunl/fx-upstream
+
 FROM python:3.13-slim-bookworm
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.32 /uv /uvx /bin/
 COPY --from=fx-host /usr/local/bin/node /usr/local/bin/node
 COPY --from=fx-cli /usr/local/bin/fx /usr/local/bin/fx
 COPY --from=fx-cli /usr/local/share/doc/kai-cli /usr/local/share/doc/kai-cli
+COPY --from=fx-upstream-candidate /opt/kunl/fx-upstream /opt/kunl/fx-upstream
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 

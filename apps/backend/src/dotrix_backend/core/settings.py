@@ -98,6 +98,8 @@ class Settings(DatabaseSettings):
     )
     one_agent_subagents_enabled: bool = False
     one_agent_fx_bin: str = "fx"
+    one_agent_fx_upstream_for_new: bool = False
+    one_agent_fx_upstream_bin: str = "/opt/kunl/fx-upstream/fx"
     one_agent_max_subagents: int = Field(default=5, ge=0, le=5)
 
     # Multi-worker `/swarm` coordination on top of unified `fx acp` Project Chat.
