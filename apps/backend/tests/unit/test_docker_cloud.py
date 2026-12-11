@@ -334,7 +334,9 @@ async def test_a_sandbox_sleeps_between_turns_and_wakes_with_its_files(fake: Fak
     assert handle == {"kind": "docker-cloud", "sandbox": "sbx-1", "secret": "secrets/sec-1",
                       "placeholder": "sk-ant-api03-PLACEHOLDER", "host_secrets": [], "host_env": {}}
     assert KEY not in json.dumps(handle)  # stored on the session: never the key
+    assert await session.is_running()
     await sandbox.sleep(session)
+    assert not await session.is_running()
     assert fake.sandboxes["sbx-1"]["status"] == "stopped" and fake.stops == 1 and not fake.deleted
 
     woken = await sandbox.wake(handle, Fx(FX_PROVIDERS["anthropic"]), KEY)

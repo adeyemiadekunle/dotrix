@@ -870,6 +870,7 @@ class LocalRunner:
                             timed_out=res.timed_out,
                             cancelled=res.cancelled,
                             error=res.error,
+                            snapshot_collected=res.snapshot_collected,
                         )
                 outcome = "cancelled" if res.cancelled else ("completed" if res.ok or cmd["op"] == "exec" else "failed")
                 await post_result(outcome, base_sha=head_sha, result=res, error=res.error)

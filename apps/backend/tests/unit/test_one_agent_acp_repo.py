@@ -581,9 +581,9 @@ async def test_slice3_cloud_parity_lazy_reconnect_spend_and_workspace_views(
         assert tws.review_json["verdict"] == "ready"
         assert tws.review_json["checks"][0]["status"] == "passed"
 
-        # Reconnect: drop warm sandbox handle and run Check diff -> opens fresh sandbox and reapplies saved diff.
-        await cloud_exec.close_all()
-        assert cloud_exec._sessions == {}
+        # Simulate a cloud sandbox that stopped while its cached handle is still present.
+        stale_box, _ = cloud_exec._sessions[tws.id]
+        monkeypatch.setattr(stale_box, "is_running", AsyncMock(return_value=False), raising=False)
         r5 = make_run("Check diff")
         res5 = await acp_host.run_fx_acp_turn(
             sessions, workspace_id=ws_id, run_id=r5.id, token=1, secrets=secrets, settings=settings,
@@ -592,6 +592,7 @@ async def test_slice3_cloud_parity_lazy_reconnect_spend_and_workspace_views(
         )
         assert open_calls == 2
         assert "return 'patched'" in res5.text
+        assert cloud_exec._sessions[tws.id][0] is not stale_box
 
         # Private workspace read endpoints + non-owner denial.
         ws_read = await agent_svc.thread_workspace(ProjectAccess(project=project, member=member), thread_id)
@@ -937,6 +938,14 @@ async def test_pr437_regressions_filtered_diff_pinned_base_and_review_revision(t
     assert row.diff_text == "full-multi-file-diff"
     assert row.files_json == [{"path": "a.py", "status": "modified", "additions": 1, "deletions": 0}]
     assert row.revision == 2
+
+    for operation in ("patch", "exec", "diff"):
+        _record_result_on_row(row, op=operation, result=RepoWorkspaceResult(ok=False, error="no snapshot"),
+                              listed_paths=None)
+        assert row.diff_text == "full-multi-file-diff"
+        assert row.files_json[0]["path"] == "a.py"
+        assert row.tree_json == ["a.py", "b.py"]
+        assert row.revision == 2
 
     # Unchanged read-only exec does NOT bump revision, while failing/passing exec stamps current revision.
     _record_result_on_row(
