@@ -309,6 +309,7 @@ class AcpSubagentCoordinator:
         child_tools_factory: (
             Callable[[AcpSubagent], tuple[tuple[RuntimeTool, ...], tuple[RuntimeTool, ...]]] | None
         ) = None,
+        fx_bin: str | None = None,
     ) -> None:
         self.sessions = sessions
         self.settings = settings
@@ -331,6 +332,7 @@ class AcpSubagentCoordinator:
         self.poll_interval = poll_interval
         self.run_child_fn = run_child_fn
         self.child_tools_factory = child_tools_factory
+        self.fx_bin = fx_bin or getattr(settings, "one_agent_fx_bin", "fx") or "fx"
 
         self._stopped = False
         self._gate = asyncio.Lock()
@@ -545,7 +547,6 @@ class AcpSubagentCoordinator:
         tools: tuple[RuntimeTool, ...],
         handle: _ChildRunHandle,
     ) -> TurnResult:
-        fx_bin = getattr(self.settings, "one_agent_fx_bin", "fx") or "fx"
         is_anthropic = self.selected_model.startswith("anthropic:")
         instructions = "\n\n".join(part for part in (_CHILD_GUIDE, self.base_instructions) if part)
         config = AgentRuntimeConfig(
@@ -558,7 +559,7 @@ class AcpSubagentCoordinator:
             model=self.connection.model,
             base_url=self.connection.base_url,
             api_key=self.connection.api_key,
-            fx_bin=fx_bin,
+            fx_bin=self.fx_bin,
             protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
             key_header="x-api-key" if is_anthropic else None,
             bound_session_id=f"acp-sub-{subagent.id}",

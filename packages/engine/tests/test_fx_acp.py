@@ -81,6 +81,9 @@ async def test_real_upstream_fx_streams_and_resumes_with_mcp() -> None:
                 bundle = first.export_session_bundle()
             finally:
                 await first.close()
+            assert fx_acp.select_hosted_fx_binary(
+                existing_bundle=bundle, current_bin="fx", upstream_bin=options["fx_bin"], upstream_for_new=False,
+            ) == options["fx_bin"]
             resumed = await FxAcpRuntime.create(config, session_bundle=bundle, **options)
             try:
                 assert resumed.resumed and resumed.acp_session_id == session_id
@@ -259,6 +262,30 @@ async def test_upstream_launch_pins_provider_model_and_session_release(tmp_path:
     monkeypatch.setattr(fx_acp, "_UPSTREAM_EXECUTABLES", frozenset())
     with pytest.raises(RuntimeError, match="different fx release"):
         await FxAcpRuntime.create(config, session_bundle=bundle, **options)
+
+
+async def test_hosted_upgrade_keeps_legacy_sessions_on_their_original_runtime(tmp_path: Path) -> None:
+    legacy = str(_write_fake_fx(tmp_path))
+    config = AgentRuntimeConfig("dotrix", "Help the user.")
+    options = {"model": "probe", "base_url": "https://api.openai.com/v1", "api_key": "synthetic", "fx_bin": legacy}
+    first = await FxAcpRuntime.create(config, **options)
+    try:
+        bundle = first.export_session_bundle()
+        session_id = first.acp_session_id
+    finally:
+        await first.close()
+    assert fx_acp.select_hosted_fx_binary(
+        existing_bundle=bundle, current_bin=legacy, upstream_bin="/missing/fx", upstream_for_new=True,
+    ) == legacy
+    resumed = await FxAcpRuntime.create(config, session_bundle=bundle, **options)
+    try:
+        assert resumed.resumed and resumed.acp_session_id == session_id
+    finally:
+        await resumed.close()
+    with pytest.raises(RuntimeError, match="pinned official fx executable"):
+        fx_acp.select_hosted_fx_binary(
+            existing_bundle=None, current_bin=legacy, upstream_bin="/missing/fx", upstream_for_new=True,
+        )
 
 
 def test_build_acp_settings_denies_native_tools_and_repo_config() -> None:

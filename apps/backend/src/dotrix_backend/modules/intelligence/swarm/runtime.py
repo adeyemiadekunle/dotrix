@@ -122,6 +122,7 @@ class SwarmRuntimeCoordinator:
         ]
         | None = None,
         worker_tools_factory: Callable[[SwarmMember], tuple[RuntimeTool, ...]] | None = None,
+        fx_bin: str | None = None,
     ) -> None:
         self.sessions = sessions
         self.secrets = secrets
@@ -142,6 +143,7 @@ class SwarmRuntimeCoordinator:
         self.cancel_event = cancel_event or asyncio.Event()
         self.run_worker_fn = run_worker_fn
         self.worker_tools_factory = worker_tools_factory
+        self.fx_bin = fx_bin or getattr(settings, "one_agent_fx_bin", "fx") or "fx"
 
         self.swarm_id: uuid.UUID | None = None
         self.max_active_workers = int(getattr(settings, "swarm_max_active_workers", 5) or 5)
@@ -526,7 +528,6 @@ class SwarmRuntimeCoordinator:
         prompt_text: str,
         session_bundle: bytes | None,
     ) -> tuple[TurnResult, bytes | None]:
-        fx_bin = getattr(self.settings, "one_agent_fx_bin", "fx") or "fx"
         is_anthropic = self.selected_model.startswith("anthropic:")
         role_note = (
             "Role: Verifier. Inspect diffs (`repo_diff`) and run checks (`repo_exec` / `repo_review`). "
@@ -547,7 +548,7 @@ class SwarmRuntimeCoordinator:
             model=self.connection.model,
             base_url=self.connection.base_url,
             api_key=self.connection.api_key,
-            fx_bin=fx_bin,
+            fx_bin=self.fx_bin,
             protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
             key_header="x-api-key" if is_anthropic else None,
             session_bundle=session_bundle,
