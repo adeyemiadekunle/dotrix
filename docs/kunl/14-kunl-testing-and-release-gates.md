@@ -1,5 +1,7 @@
 # 14 — Kunl Testing and Release Gates
 
+> **Current decision update (10 December 2026):** [Document 19](19-kunl-delivery-priorities.md) supersedes conflicting runtime, agent identity and client-scope decisions below. Kunl Code and Kunl Projects target Web, Desktop and CLI. Kai identity and fork are retired in the target architecture; official fx is the sole intended execution runtime, with multiple BYOK providers. OpenCode, Claude Code and Codex are not active engine targets. Runtime cutover is deferred; historical implementation statements remain tied to their original baseline.
+
 **Status:** Proposed verification specification | **Baseline:** Dotrix `staging`, `452a3108eabc2308874d4938cc3673d46720da97` | **Date:** 9 December 2026
 
 ## 1. Purpose and release policy
