@@ -66,13 +66,23 @@ def local_fx(
     profile: Path = typer.Option(..., "--profile", exists=True, file_okay=False),
     browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False),
     steer_dir: Path | None = typer.Option(None, "--steer-dir"),
+    resume: bool = typer.Option(False, "--resume"),
+    profile_digest: str | None = typer.Option(None, "--profile-digest"),
+    upstream_bin: str | None = typer.Option(None, "--upstream-bin"),
 ) -> None:
     """Internal entry point also bundled by the standalone desktop CLI."""
     import asyncio
 
+    if upstream_bin:
+        from .fx_upstream import run as run_upstream
+
+        raise typer.Exit(asyncio.run(run_upstream(
+            profile, upstream_bin, resume=resume, pinned_digest=profile_digest, brief=sys.stdin.read(),
+        )))
+
     from .fx_local import run
 
-    raise typer.Exit(asyncio.run(run(profile, browser_config, steer_dir)))
+    raise typer.Exit(asyncio.run(run(profile, browser_config, steer_dir, resume=resume, pinned_digest=profile_digest)))
 
 
 task_app = typer.Typer(help="Create, list, and update tasks on the project board.")

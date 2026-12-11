@@ -129,8 +129,9 @@ class UpstreamFxTests(unittest.TestCase):
         archive = self.archive([(name, b"fixture") for name in sorted(resolver.FILES)])
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         manifest = self.root / "manifest.json"
-        manifest.write_text(json.dumps({"version": "0.0.20", "artifacts": {"linux-x64": {
-            "url": "https://github.com/vercel-labs/fx/releases/download/v0.0.20/fx-linux-x86_64.tar.gz",
+        manifest.write_text(json.dumps({"version": "1.2.3", "artifacts": {"linux-x64": {
+            "archive": "fx-linux-x86_64.tar.gz",
+            "executable_sha256": hashlib.sha256(b"fixture").hexdigest(),
             "sha256": digest,
         }}}), encoding="utf-8")
         cache = self.root / "cache"
@@ -141,7 +142,7 @@ class UpstreamFxTests(unittest.TestCase):
             patch.object(resolver, "MANIFEST", manifest),
             patch.object(resolver, "host_platform", return_value="linux-x64"),
             patch.object(resolver, "download") as download,
-            patch.object(resolver.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "0.0.20\n", "")) as run,
+            patch.object(resolver.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "1.2.3\n", "")) as run,
         ):
             result = resolver.resolve(cache, self.root / "out")
             self.assertTrue(result.is_file())
@@ -151,6 +152,12 @@ class UpstreamFxTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "version mismatch"):
                 resolver.resolve(cache, self.root / "wrong")
             self.assertFalse((self.root / "wrong").exists())
+            changed_pin = json.loads(manifest.read_text(encoding="utf-8"))
+            changed_pin["artifacts"]["linux-x64"]["executable_sha256"] = "0" * 64
+            manifest.write_text(json.dumps(changed_pin), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "executable digest mismatch"):
+                resolver.resolve(cache, self.root / "wrong-executable")
+            self.assertFalse((self.root / "wrong-executable").exists())
             cached.write_bytes(b"corrupt")
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
                 resolver.resolve(cache, self.root / "corrupt")
@@ -161,8 +168,9 @@ class UpstreamFxTests(unittest.TestCase):
         archive = self.archive([(name, b"fixture") for name in sorted(resolver.FILES)])
         digest = hashlib.sha256(archive.read_bytes()).hexdigest()
         manifest = self.root / "manifest.json"
-        manifest.write_text(json.dumps({"version": "0.0.20", "artifacts": {"linux-x64": {
-            "url": "https://github.com/vercel-labs/fx/releases/download/v0.0.20/fx-linux-x86_64.tar.gz",
+        manifest.write_text(json.dumps({"version": "1.2.3", "artifacts": {"linux-x64": {
+            "archive": "fx-linux-x86_64.tar.gz",
+            "executable_sha256": hashlib.sha256(b"fixture").hexdigest(),
             "sha256": digest,
         }}}), encoding="utf-8")
         output = self.root / "out"
@@ -185,7 +193,7 @@ class UpstreamFxTests(unittest.TestCase):
             patch.object(resolver, "MANIFEST", manifest),
             patch.object(resolver, "host_platform", return_value="linux-x64"),
             patch.object(resolver, "download", side_effect=lambda url, dest: dest.write_bytes(archive.read_bytes())),
-            patch.object(resolver.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "0.0.20\n", "")),
+            patch.object(resolver.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "1.2.3\n", "")),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             futures = [pool.submit(resolver.resolve, cache, output) for _ in range(2)]

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- New managed local Code sessions prefer the packaged coding runtime when the macOS or Linux bundle includes it.
 - Added a portable Windows staging build with its own profile and automatic updates disabled.
 
 ## [0.4.0] - 2026-11-21

@@ -32,7 +32,7 @@ RUN --mount=type=secret,id=kai_packages_token,required=true set -eu; \
   cd / && rm -rf "$work"
 
 FROM python:3.13-slim-bookworm AS fx-upstream-candidate
-COPY apps/cli/scripts/resolve_upstream_fx.py apps/cli/scripts/upstream-fx-candidate.json /fx/
+COPY apps/cli/scripts/resolve_upstream_fx.py packages/engine/src/dotrix_engine/runtimes/upstream-fx.json /fx/
 RUN python /fx/resolve_upstream_fx.py --cache /tmp/fx-cache --out /opt/kunl/fx-upstream
 
 FROM python:3.13-slim-bookworm

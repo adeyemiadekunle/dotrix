@@ -18,7 +18,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-MANIFEST = Path(__file__).with_name("upstream-fx-candidate.json")
+MANIFEST = Path(__file__).with_name("upstream-fx.json")
+if not MANIFEST.is_file():
+    MANIFEST = Path(__file__).resolve().parents[3] / "packages/engine/src/dotrix_engine/runtimes/upstream-fx.json"
 FILES = {"fx", "LICENSE", "THIRD_PARTY_NOTICES.md"}
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_EXTRACTED = 256 * 1024 * 1024
@@ -47,13 +49,13 @@ def host_platform() -> str:
     return f"{sys.platform}-{cpu}"
 
 
-def verify(archive: Path, expected: str) -> None:
+def verify(archive: Path, expected: str, *, label: str = "archive") -> None:
     digest = hashlib.sha256()
     with archive.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     if digest.hexdigest() != expected:
-        raise ValueError("Upstream fx archive digest mismatch")
+        raise ValueError(f"Upstream fx {label} digest mismatch")
 
 
 def extract(archive: Path, dest: Path) -> None:
@@ -128,12 +130,15 @@ def resolve(cache: Path, out: Path) -> Path:
     version = manifest["version"]
     pin = manifest["artifacts"][host_platform()]
     expected = pin["sha256"]
-    if not re.fullmatch(r"[a-f0-9]{64}", expected):
+    expected_executable = pin["executable_sha256"]
+    if any(not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in (expected, expected_executable)):
         raise ValueError("Invalid pinned digest")
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Invalid pinned version")
-    if not pin["url"].startswith(f"https://github.com/vercel-labs/fx/releases/download/v{version}/"):
-        raise ValueError("Unexpected upstream release URL")
+    archive_name = pin["archive"]
+    if not re.fullmatch(r"fx-[a-z0-9_-]+\.tar\.gz", archive_name):
+        raise ValueError("Invalid upstream release archive name")
+    url = f"https://github.com/vercel-labs/fx/releases/download/v{version}/{archive_name}"
     cache.mkdir(parents=True, exist_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists() or out.is_symlink():
@@ -143,7 +148,7 @@ def resolve(cache: Path, out: Path) -> Path:
         archive = Path(scratch) / "release.tar.gz"
         downloaded = not copy_cached(cached, archive)
         if downloaded:
-            download(pin["url"], archive)
+            download(url, archive)
         if archive.stat().st_size > MAX_ARCHIVE:
             raise ValueError("Upstream fx archive exceeds download limit")
         verify(archive, expected)
@@ -160,6 +165,7 @@ def resolve(cache: Path, out: Path) -> Path:
             candidate = Path(workspace) / "candidate"
             candidate.mkdir()
             extract(archive, candidate)
+            verify(candidate / "fx", expected_executable, label="executable")
             home = Path(workspace) / "home"
             home.mkdir()
             result = subprocess.run(

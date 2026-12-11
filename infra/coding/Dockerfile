@@ -8,7 +8,7 @@
 # the agent never gets a GitHub token (the worker clones and pushes outside the sandbox).
 # The full Debian image already has git, curl, Python 3, and a C toolchain.
 FROM python:3.13-slim-bookworm AS fx-upstream-candidate
-COPY apps/cli/scripts/resolve_upstream_fx.py apps/cli/scripts/upstream-fx-candidate.json /fx/
+COPY apps/cli/scripts/resolve_upstream_fx.py packages/engine/src/dotrix_engine/runtimes/upstream-fx.json /fx/
 RUN python /fx/resolve_upstream_fx.py --cache /tmp/fx-cache --out /opt/kunl/fx-upstream
 
 FROM node:22-bookworm

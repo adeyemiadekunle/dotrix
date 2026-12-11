@@ -371,14 +371,11 @@ class _AnthropicCacheProxy:
         await writer.drain()
 
 
-# Executable hashes from the checksum-verified official v0.0.20 archives.
-_UPSTREAM_RELEASE = "0.0.20"
-_UPSTREAM_EXECUTABLES = frozenset({
-    "7fc84ae39b590d58d2a4d6f854aec90b6a048c164fc2ff0279d93a68d2d57c56",
-    "8856f021ef2800962296f8771951b0582644b57d58dc7d32d4df8d0d2c66572d",
-    "76a259490ded4102280618a0b710cfc16224197c29ca22c68afc24f070a8201c",
-    "79d27edf4527ed47f3af760afcf1153c69341cf950d9e62ffab3bfb54c38005a",
-})
+_UPSTREAM_MANIFEST = json.loads(Path(__file__).with_name("upstream-fx.json").read_text(encoding="utf-8"))
+_UPSTREAM_RELEASE = _UPSTREAM_MANIFEST["version"]
+_UPSTREAM_EXECUTABLES = frozenset(
+    pin["executable_sha256"] for pin in _UPSTREAM_MANIFEST["artifacts"].values()
+)
 
 
 def _is_pinned_upstream(binary: str) -> bool:

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Added an opt-in local Code preview for macOS and Linux with sandboxed repository tools and session resume.
 - Retired `--runtime deepagents` from `dotrix chat` (`RUNTIMES = ("fx",)`).
 - Retired legacy local coding engines (`claude-code`, `codex`, `opencode`, `antigravity` / `agy`) and Docker Sandboxes (`--isolation sbx`, `Sbx`), leaving Kai runtime (`fx`) inside its host OS sandbox (`fx_local` / `fx_native`) as the sole local coding engine.
 - A local fx or Claude Code turn sends the message Kai is writing as it's written, on its heartbeat (`live`, at most every 0.3 s while it changes), so Code shows it word by word as it does for a cloud turn. fx's local driver passes each piece on (`delta`) and Claude Code runs with `--include-partial-messages`. A platform from before ignores it.

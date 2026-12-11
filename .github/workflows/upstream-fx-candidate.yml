@@ -4,7 +4,7 @@ on:
     paths:
       - .github/workflows/upstream-fx-candidate.yml
       - apps/cli/scripts/resolve_upstream_fx.py
-      - apps/cli/scripts/upstream-fx-candidate.json
+      - packages/engine/src/dotrix_engine/runtimes/upstream-fx.json
       - scripts/tests/test_upstream_fx_candidate.py
       - packages/engine/src/dotrix_engine/runtimes/**
       - packages/engine/tests/test_fx_acp.py
