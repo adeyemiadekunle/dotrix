@@ -22,6 +22,7 @@ def test_upstream_local_code_edits_executes_resumes_and_stops():
         ("repo_read", {"path": "README.md"}),
         ("repo_patch", {"path": "README.md", "content": "updated\n"}),
         ("repo_exec", {}),
+        ("repo_exec", {"command": "printf 'fixture-diagnostic' >&2; exit 1"}),
         None,
         None,
         ("repo_exec", {"command": "touch running.txt; sleep 15; touch escaped.txt"}),
@@ -93,6 +94,7 @@ def test_upstream_local_code_edits_executes_resumes_and_stops():
         assert resumed.returncode == 0, (resumed.stdout, resumed.stderr)
         assert "Make the changes" in json.dumps(requests[-1])
         assert "REPOSITORY_CONFIG_SENTINEL" not in json.dumps(requests)
+        assert "fixture-diagnostic" in json.dumps(requests[4])
 
         (profile / ".fx/settings.json").write_text(json.dumps(settings))
         process = subprocess.Popen(

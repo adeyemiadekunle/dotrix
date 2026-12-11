@@ -22,12 +22,12 @@ def repository_tools(execute: RepositoryExecutor, secret: str) -> tuple[RuntimeT
                 raise RuntimeToolError("Invalid repository tool argument types")
             result = await execute(RepoWorkspaceCommand(context.execution_id or "", operation, args))
             answer = json.dumps({
-                "data": result.data, "stdout": result.stdout, "stderr": result.stderr,
+                "ok": result.ok, "data": result.data, "stdout": result.stdout, "stderr": result.stderr,
                 "exit_code": result.exit_code, "error": result.error,
             })
             if contains_secret_leak(secret, answer):
                 raise RuntimeToolError("The repository operation returned a protected credential")
-            if not result.ok and result.error:
+            if operation != "exec" and not result.ok and result.error:
                 raise RuntimeToolError(result.error)
             return answer
 

@@ -504,7 +504,8 @@ class CodingWorker:
                         ", publishing only" if publish_only else "")
             upstream = not publish_only and (
                 bool(transcript_key and transcript_key.endswith("/upstream-transcript"))
-                or (self.settings.coding_fx_upstream_for_new and transcript_key is None and run.turn == 1)
+                or (isinstance(tool, Fx) and self.settings.coding_fx_upstream_for_new
+                    and transcript_key is None and run.turn == 1)
             )
             key: str | None = None
             tuning = dict(run.workers_snapshot or {})  # the session's own models and levels for Kai's workers
@@ -1168,7 +1169,9 @@ class CodingWorker:
         if steering:
             extra = [*extra, *tool.steer_args(run_id)]
         brief += instructions(tool_capabilities, skill_snapshot)
-        if upstream_turn is None:
+        if upstream_turn is not None:
+            brief += await materialize(box, skill_snapshot, shell_only=True)
+        else:
             brief += await materialize(box, skill_snapshot)
         usage, summary, failed = Usage(), None, None
         reported: list[float] = []
