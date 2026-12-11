@@ -199,10 +199,20 @@ jobs:
           node-version: 24
       - name: The standalone CLI
         run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL"
+      - name: Retrieve the pinned Kai package for PR validation
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py cli --out "$RUNNER_TEMP/kai-cli.tgz"
       - name: Bundle Kai's fx (and Bubblewrap on Linux)
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
-        run: python3 apps/cli/scripts/bundle_tools.py --out apps/desktop/resources/dotrix
+          NODE_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && secrets.KAI_PACKAGES_TOKEN || '' }}
+        run: |
+          args=(--out apps/desktop/resources/dotrix)
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            args+=(--kai-package "$RUNNER_TEMP/kai-cli.tgz")
+          fi
+          python3 apps/cli/scripts/bundle_tools.py "${args[@]}"
       - name: The CLI starts without a sign-in, and its bundle runs
         run: |
           cli=apps/desktop/resources/dotrix
