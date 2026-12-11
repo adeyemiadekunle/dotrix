@@ -1,6 +1,10 @@
 # Kunl engineering specifications
 
-Status: proposed, not implemented. Baseline: Dotrix staging `452a3108eabc2308874d4938cc3673d46720da97`. One platform, two experiences, no hidden projects.
+Status: historical specifications with active implementation; consult document 19 for current decisions and progress. Baseline: Dotrix staging `452a3108eabc2308874d4938cc3673d46720da97`. One platform, two experiences, no hidden projects.
+
+## Current implementation priorities
+
+Start with [19 — Delivery priorities and remaining implementation](19-kunl-delivery-priorities.md). Its product and runtime decisions supersede conflicting historical guidance. Both experiences target Web, Desktop and CLI; Kai identity and fork are being retired; official fx is the intended single runtime. Runtime cutover is deferred pending validation.
 
 ## Reading order
 
@@ -18,6 +22,12 @@ Status: proposed, not implemented. Baseline: Dotrix staging `452a3108eabc2308874
 - [12-kunl-infrastructure-and-costs](12-kunl-infrastructure-and-costs.md)
 - [13-kunl-implementation-roadmap](13-kunl-implementation-roadmap.md)
 - [14-kunl-testing-and-release-gates](14-kunl-testing-and-release-gates.md)
+
+- [15-kunl-identity-migration](15-kunl-identity-migration.md)
+- [16-desktop-installer-migration](16-desktop-installer-migration.md)
+- [17-namespace-migration](17-namespace-migration.md)
+- [18-upstream-fx-migration](18-upstream-fx-migration.md)
+- [19-kunl-delivery-priorities](19-kunl-delivery-priorities.md)
 
 ## Implementation entry point
 

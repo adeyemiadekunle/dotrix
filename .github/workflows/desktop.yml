@@ -123,6 +123,8 @@ jobs:
       - name: The CLI starts without a sign-in
         run: |
           ./apps/desktop/resources/dotrix/dotrix.exe --help > /dev/null
+          ./apps/desktop/resources/dotrix/kunl.exe --help > /dev/null
+          ./apps/desktop/resources/dotrix/kunl.exe _bridge --version | grep -q '"bridge": true'
           # Native Code's Windows launcher starts the bridge as the frozen program's own command.
           ./apps/desktop/resources/dotrix/dotrix.exe _bridge --version | grep -q '"bridge": true'
           out="$(./apps/desktop/resources/dotrix/dotrix.exe whoami 2>&1 || true)"
@@ -215,6 +217,8 @@ jobs:
         run: |
           cli=apps/desktop/resources/dotrix
           "$cli/dotrix" --help > /dev/null
+          "$cli/kunl" --help > /dev/null
+          "$cli/kunl" _bridge --version | grep -q '"bridge": true'
           out="$("$cli/dotrix" whoami 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q 'Not signed in'
@@ -298,6 +302,8 @@ jobs:
         run: |
           cli=apps/desktop/resources/dotrix
           "$cli/dotrix" --help > /dev/null
+          "$cli/kunl" --help > /dev/null
+          "$cli/kunl" _bridge --version | grep -q '"bridge": true'
           out="$("$cli/dotrix" whoami 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q 'Not signed in'
@@ -381,6 +387,8 @@ jobs:
         run: |
           cli=apps/desktop/resources/dotrix
           "$cli/dotrix" --help > /dev/null
+          "$cli/kunl" --help > /dev/null
+          "$cli/kunl" _bridge --version | grep -q '"bridge": true'
           out="$("$cli/dotrix" whoami 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q 'Not signed in'
