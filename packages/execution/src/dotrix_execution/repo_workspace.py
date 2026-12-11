@@ -331,14 +331,10 @@ async def execute_repo_command_in_sandbox(
                 cancelled=True,
                 error="Command cancelled",
             )
-        if exec_res.timed_out:
+        if not exec_res.exit_confirmed:
             return RepoWorkspaceResult(
-                ok=False,
-                exit_code=exec_res.code,
-                stdout=stdout,
-                stderr=stderr,
-                timed_out=True,
-                error="Command timed out",
+                ok=False, exit_code=exec_res.code, stdout=stdout, stderr=stderr, timed_out=exec_res.timed_out,
+                error="The sandbox did not confirm that the command stopped",
             )
         diff_res = await _run_helper(session, "diff_and_check", {}, timeout_seconds=30)
         if not diff_res.ok:
@@ -347,9 +343,10 @@ async def execute_repo_command_in_sandbox(
                 exit_code=exec_res.code,
                 stdout=stdout,
                 stderr=stderr,
-                error=diff_res.error or "Sandbox rule violation",
+                timed_out=exec_res.timed_out,
+                error=diff_res.error or "Could not collect a workspace snapshot",
             )
-        ok = exec_res.code == 0
+        ok = exec_res.code == 0 and not exec_res.timed_out
         return RepoWorkspaceResult(
             ok=ok,
             exit_code=exec_res.code,
@@ -357,7 +354,9 @@ async def execute_repo_command_in_sandbox(
             stderr=stderr,
             diff=diff_res.diff,
             files=diff_res.files,
-            error=None if ok else f"Command exited with status {exec_res.code}",
+            snapshot_collected=True,
+            timed_out=exec_res.timed_out,
+            error="Command timed out" if exec_res.timed_out else None if ok else f"Command exited with status {exec_res.code}",
         )
 
     return RepoWorkspaceResult(ok=False, error=f"Unsupported op: {command.op}")

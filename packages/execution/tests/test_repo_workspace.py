@@ -187,6 +187,14 @@ async def test_execute_repo_command_in_sandbox_strips_keys_and_reapplies_diff(tm
         )
         assert checked.ok is True
         assert "OPENAI=NONE" in checked.stdout
+        timeout = await execute_repo_command_in_sandbox(
+            session, RepoWorkspaceCommand("timeout", "exec", {"command": "echo saved > before-timeout.txt; sleep 5"}),
+            timeout_seconds=1,
+        )
+        assert timeout.timed_out and not timeout.ok
+        assert timeout.snapshot_collected
+        assert {file.path for file in timeout.files} == {"src/app.py", "before-timeout.txt"}
+        assert "+saved" in timeout.diff
     finally:
         await session.close()
 

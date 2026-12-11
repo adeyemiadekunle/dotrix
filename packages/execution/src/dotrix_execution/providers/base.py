@@ -54,6 +54,7 @@ class ExecResult:
     cancelled: bool = False
     truncated: bool = False
     raw: bytes = b""  # stdout exactly as the command wrote it (stdout is decoded with replacements)
+    exit_confirmed: bool = True
 
 
 LineHandler = Callable[[str], Awaitable[None]]

@@ -253,6 +253,7 @@ class RepoWorkspaceResult:
     timed_out: bool = False
     cancelled: bool = False
     error: str | None = None
+    snapshot_collected: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -266,6 +267,7 @@ class RepoWorkspaceResult:
             "timed_out": self.timed_out,
             "cancelled": self.cancelled,
             "error": self.error,
+            "snapshot_collected": self.snapshot_collected,
         }
 
     @classmethod
@@ -285,6 +287,7 @@ class RepoWorkspaceResult:
             timed_out=bool(raw.get("timed_out", False)),
             cancelled=bool(raw.get("cancelled", False)),
             error=str(raw["error"]) if raw.get("error") is not None else None,
+            snapshot_collected=raw.get("snapshot_collected") is True,
         )
 
 
@@ -738,6 +741,7 @@ async def execute_repo_command_in_dir(
                 stderr=res.stderr,
                 diff=diff_text,
                 files=diff_files,
+                snapshot_collected=True,
                 timed_out=bool(res.timed_out),
                 cancelled=bool(res.cancelled),
                 error=(

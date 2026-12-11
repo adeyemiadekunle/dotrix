@@ -222,6 +222,13 @@ class DockerCloudSession:
                  ("content", ("content", data, "application/octet-stream"))]
         await self._endpoint("POST", "/v1/files/upload", files=files)
 
+    async def is_running(self) -> bool:
+        """Check a cached sandbox before submitting a new command."""
+        if self._closed:
+            return False
+        current = await self.api.call("GET", f"{self.api.base}/v1/sandboxes/{self.sandbox_id}", ok=(200, 404))
+        return current.status_code == 200 and (current.json().get("core") or {}).get("status") == "running"
+
     async def renew(self) -> None:
         """Push the sandbox's own deadline out: a crashed worker's sandbox still goes away."""
         try:
@@ -319,7 +326,7 @@ class DockerCloudSession:
             if killed_at is not None and now >= killed_at + KILL_WAIT:
                 logger.warning("docker cloud sandbox %s: process %s didn't report its exit", self.sandbox_id, pid)
                 return ExecResult(code=None, stdout=kept.decode(errors="replace"), stderr=err.decode(errors="replace"),
-                                  timed_out=timed_out, cancelled=cancelled, truncated=truncated, raw=bytes(kept))
+                                  timed_out=timed_out, cancelled=cancelled, truncated=truncated, raw=bytes(kept), exit_confirmed=False)
             if killed_at is None and not timed_out and now >= deadline:
                 timed_out, killed_at = True, now
                 await self._signal(pid, "kill")

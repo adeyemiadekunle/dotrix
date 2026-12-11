@@ -324,14 +324,17 @@ def _record_result_on_row(
 
     prev_diff = row.diff_text or ""
     files_dicts = [f.to_dict() for f in result.files]
-    if op in ("patch", "exec") or (op == "diff" and not filtered):
+    snapshot_operation = op in ("patch", "exec") or (op == "diff" and not filtered)
+    # Older runners omit the flag. A successful operation or a nonempty diff still supplies a snapshot.
+    has_snapshot = snapshot_operation and (result.ok or result.snapshot_collected or bool(result.diff or result.files))
+    if has_snapshot:
         row.diff_text = result.diff
         row.files_json = files_dicts
         row.tree_json = _merge_tree(row.tree_json, listed_paths, files_dicts)
     elif op == "list" and listed_paths is not None:
         row.tree_json = _merge_tree(row.tree_json, listed_paths, row.files_json or [])
 
-    changed = op == "patch" or (op == "exec" and (result.diff or "") != prev_diff)
+    changed = has_snapshot and (op == "patch" or (op == "exec" and result.diff != prev_diff))
     if changed:
         row.revision += 1
 
@@ -481,15 +484,24 @@ class CloudRepoExecutor:
                 ),
             )
             ws_id = ws_row.id
-            pinned_base_sha = ws_row.base_sha
-            saved_diff = ws_row.diff_text or ""
-            needs_tree = not ws_row.tree_json and command.op != "list"
             await session.commit()
 
         lock = self._locks.setdefault(ws_id, asyncio.Lock())
         started_at = _now()
         async with lock:
+            async with sessions() as session:
+                await admit_runtime_run(session, workspace_id, run_id, token)
+                latest = await session.get(ThreadRepoWorkspace, ws_id)
+                assert latest is not None
+                pinned_base_sha = latest.base_sha
+                saved_diff = latest.diff_text or ""
+                needs_tree = not latest.tree_json and command.op != "list"
             entry = self._sessions.get(ws_id)
+            if entry is not None:
+                is_running = getattr(entry[0], "is_running", None)
+                if is_running is not None and not await is_running():
+                    await self.close_workspace(ws_id)
+                    entry = None
             if entry is None:
                 box = await self._open_sanitized_sandbox(
                     run_id=run_id,
@@ -520,29 +532,29 @@ class CloudRepoExecutor:
                 if list_res.ok:
                     listed_paths = [str(p) for p in (list_res.data.get("files") or [])]
 
-        _validate_and_check_result(result, secrets_to_check=secrets_to_check)
+            _validate_and_check_result(result, secrets_to_check=secrets_to_check)
 
-        async with sessions() as session:
-            await admit_runtime_run(session, workspace_id, run_id, token)
-            ws_row = await session.get(ThreadRepoWorkspace, ws_id, with_for_update=True)
-            assert ws_row is not None
-            _record_result_on_row(
-                ws_row,
-                op=command.op,
-                result=result,
-                listed_paths=listed_paths,
-                command_id=command.command_id,
-                run_id=run_id,
-                command_text=str(command.payload.get("command") or "") if command.op == "exec" else None,
-                started_at=started_at,
-                finished_at=_now(),
-                sandbox_ref=sandbox_ref,
-                base_sha=head_sha,
-                filtered=bool(command.payload.get("path")),
-            )
-            await session.commit()
-            await session.refresh(ws_row)
-            return ws_row, result
+            async with sessions() as session:
+                await admit_runtime_run(session, workspace_id, run_id, token)
+                ws_row = await session.get(ThreadRepoWorkspace, ws_id, with_for_update=True)
+                assert ws_row is not None
+                _record_result_on_row(
+                    ws_row,
+                    op=command.op,
+                    result=result,
+                    listed_paths=listed_paths,
+                    command_id=command.command_id,
+                    run_id=run_id,
+                    command_text=str(command.payload.get("command") or "") if command.op == "exec" else None,
+                    started_at=started_at,
+                    finished_at=_now(),
+                    sandbox_ref=sandbox_ref,
+                    base_sha=head_sha,
+                    filtered=bool(command.payload.get("path")),
+                )
+                await session.commit()
+                await session.refresh(ws_row)
+                return ws_row, result
 
     async def close_workspace(self, thread_workspace_id: uuid.UUID) -> None:
         entry = self._sessions.pop(thread_workspace_id, None)
