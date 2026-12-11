@@ -27,6 +27,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from resolve_upstream_fx import resolve as resolve_upstream_fx
+
 PINS = json.loads((Path(__file__).with_name("bundled-tools.json")).read_text(encoding="utf-8"))
 
 
@@ -171,11 +173,20 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[3] / "apps/desktop/resources/dotrix")
     parser.add_argument("--skip-bwrap", action="store_true", help="Linux only: leave bwrap to the system")
     parser.add_argument("--kai-package", type=Path, help="Bundle fx from a retained Kai package archive")
+    parser.add_argument(
+        "--upstream-candidate-only", action="store_true",
+        help="Stage the official fx candidate in bin/fx-upstream for compatibility testing",
+    )
     args = parser.parse_args()
     target = host_platform()
     out = args.out.resolve()
     with tempfile.TemporaryDirectory(prefix="dotrix-bundle-") as scratch:
         work = Path(scratch)
+        if args.upstream_candidate_only:
+            if args.kai_package is not None:
+                parser.error("--upstream-candidate-only cannot be combined with --kai-package")
+            resolve_upstream_fx(work / "upstream-cache", out / "bin" / "fx-upstream")
+            return
         bundle_fx(target, out, work, args.kai_package)
         if target.startswith("linux") and not args.skip_bwrap:
             bundle_bwrap(target, out, work)

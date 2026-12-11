@@ -2,12 +2,17 @@
 # The image coding runs use in OpenShell (DOTRIX_CODING_IMAGE): Kai runtime (fx), git, ripgrep,
 # Playwright MCP browser, and common toolchains so Kai can run a project's tests.
 #
-#   docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest infra/coding
+#   docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest -f infra/coding/Dockerfile .
 #
 # No credentials are baked in: the model key is attached per run as an OpenShell provider, and
 # the agent never gets a GitHub token (the worker clones and pushes outside the sandbox).
 # The full Debian image already has git, curl, Python 3, and a C toolchain.
+FROM python:3.13-slim-bookworm AS fx-upstream-candidate
+COPY apps/cli/scripts/resolve_upstream_fx.py apps/cli/scripts/upstream-fx-candidate.json /fx/
+RUN python /fx/resolve_upstream_fx.py --cache /tmp/fx-cache --out /opt/kunl/fx-upstream
+
 FROM node:22-bookworm
+COPY --from=fx-upstream-candidate /opt/kunl/fx-upstream /opt/kunl/fx-upstream
 
 RUN apt-get update && apt-get install -y --no-install-recommends ripgrep && rm -rf /var/lib/apt/lists/* && rg --version
 
@@ -19,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ripgrep && rm -
 # and pinned by version and by its binary's SHA-256 (the package's fx.sha256). The install needs a GitHub token
 # with read:packages as the build secret kai_packages_token; it never reaches the image or the sandbox:
 #
-#   docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest infra/coding
+#   docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest -f infra/coding/Dockerfile .
 #
 # Its profiles are dotrix-fx-*.yaml. Needs npm.pkg.github.com reachable where the image is built, never in the sandbox.
 ARG KAI_CLI_VERSION=0.0.19-kai.1
@@ -36,7 +41,8 @@ RUN --mount=type=secret,id=kai_packages_token,required=true set -eu; \
   mkdir -p /usr/local/share/doc/kai-cli && cp package/LICENSE package/THIRD_PARTY_NOTICES.md /usr/local/share/doc/kai-cli/; \
   cd / && rm -rf "$work"; \
   fx --version
-COPY fx-acp.mjs fx-host.mjs mcp-check.mjs agent-browser-mcp.mjs research-mcp.mjs /opt/dotrix/
+COPY infra/coding/fx-acp.mjs infra/coding/fx-host.mjs infra/coding/mcp-check.mjs \
+     infra/coding/agent-browser-mcp.mjs infra/coding/research-mcp.mjs /opt/dotrix/
 
 # A browser for the agent (the platform passes it as an MCP server, `playwright-mcp`): Playwright's
 # Chromium, headless, in a shared folder the unprivileged user can run. It opens the app the agent

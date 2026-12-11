@@ -9,7 +9,7 @@ Kai, the coding agent, works on an issue in a sandbox: from "Start coding" on th
 | Codex | OpenAI | When preferred or configured |
 | OpenCode 2 | Anthropic, OpenAI, Google, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA | Fallback for providers fx cannot run (e.g. Google), or when preferred |
 
-*(Note: `infra/coding/Dockerfile` currently bundles pinned Kai runtime `fx 0.0.19-kai.1`, `ripgrep`, and `Playwright MCP 0.0.85`.)*
+*(Note: `infra/coding/Dockerfile` currently bundles pinned Kai runtime `fx 0.0.19-kai.1`, `ripgrep`, and `Playwright MCP 0.0.85`. It also stages the verified official fx build at `/opt/kunl/fx-upstream/fx` for compatibility testing.)*
 
 A new session picks a model (your default model to start), and the engine follows it: your
 preferred engine in Account → Your models where it can run that model, otherwise the one in the
@@ -195,7 +195,7 @@ https://docs.docker.com/reference/api/sandboxes/latest/.
    command, `@kunemi-group/kai-cli-linux-<cpu>` from GitHub Packages, checked against the SHA-256 the
    Dockerfile pins). Raise one with `--build-arg` only after checking its events and flags. The fx install
    needs a GitHub token with `read:packages` as a build secret:
-   `docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest infra/coding`
+   `docker build --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-coding:latest -f infra/coding/Dockerfile .`
 3. Import the provider profiles:
    ```shell
    openshell provider profile import -f infra/coding/policies/dotrix-claude-code.yaml --global
