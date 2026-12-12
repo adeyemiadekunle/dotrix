@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-The public product is **Kunl**. The existing package names (`dotrix_*` and `@dotrix/*`), `DOTRIX_` settings and `.dotrix/` checkout metadata remain compatibility contracts. Standalone CLI builds provide `kunl` and the `dotrix` alias. Follow the current [Kunl delivery priorities](docs/kunl/19-kunl-delivery-priorities.md) and [runtime migration gates](docs/kunl/18-upstream-fx-migration.md). The runtime inventory below records historical implementation and verification evidence. The [Kunl M0 contract trace](docs/kunl/M0.md) records the proposed standalone Code ownership contract and the R0 gate before schema changes.
+The public product is **Kunl**. The existing package names (`dotrix_*` and `@dotrix/*`), `DOTRIX_` settings and `.dotrix/` checkout metadata remain compatibility contracts. Standalone CLI builds provide `kunl` and the `dotrix` alias. Follow the current [Kunl delivery priorities](docs/kunl/19-kunl-delivery-priorities.md) and [runtime migration gates](docs/kunl/18-upstream-fx-migration.md). The runtime inventory below records historical implementation and verification evidence. The [Kunl M0 contract trace](docs/kunl/M0.md) records the approved R0 standalone Code ownership contract. E02 adds nullable session provenance before backfill and project-free admission.
 Architecture, agents, planning and skills: [docs/architecture.md](docs/architecture.md). Earlier overlapping proposals were consolidated into these two guides; Git history retains their original designs.
 
 ## Runtime and platform support (current: 2026-11-15)

@@ -25,7 +25,7 @@ The official fx migration is paused while the product contract work proceeds. Di
 | Hosted upstream ACP candidate | #492 merged into staging after the PR checks passed. Official fx passed hosted smoke checks on Linux and macOS, on x64 and ARM64. |
 | Selective CI | #489 merged into staging. Dependency-based job selection and verified legacy artifact setup are active. |
 | CLI alias distribution | #487 merged into staging. The standalone CLI ships `kunl` and the `dotrix` alias. Installer upgrade rehearsal is still open. |
-| M0 contract trace and R0 | Source trace and local baseline recorded in [M0](M0.md); R0 review and deployment evidence outstanding |
+| M0 contract trace and R0 | Source trace and local baseline recorded in [M0](M0.md); R0 approved 12 December 2026, deployment evidence outstanding |
 | Standalone project-free Code and six-client/product journeys | Not certified; implement and validate against current source |
 
 Legacy SDK and binary consumers remain. CI can install their pinned builds from retained Actions artifacts. Hosted smoke exercises streaming, authenticated tool calls and same-release session resume. Local helper validation used the existing fork. Deployment and cross-release session recovery remain unverified.

@@ -16,8 +16,10 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     LargeBinary,
@@ -31,7 +33,13 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from dotrix_backend.db.base import Base, UUIDPrimaryKeyMixin, WorkspaceScopedMixin, str_enum
+from dotrix_backend.db.base import (
+    Base,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    WorkspaceScopedMixin,
+    str_enum,
+)
 from dotrix_backend.modules.planning.issues.models import AgentAssignee
 
 # The coding agent as people meet it: one teammate beside Nova and the specialists, whatever engine
@@ -272,12 +280,42 @@ class CodingRunEvent(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     ref: Mapped[str | None] = mapped_column(String(64))
 
 
+class CodingRepositoryBinding(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, TimestampMixin, Base):
+    """Stable GitHub source identity. Recheck the live installation and repository grant on every use."""
+
+    __tablename__ = "coding_repository_bindings"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "id"),
+        UniqueConstraint("workspace_id", "github_repo_id", "installation_id"),
+        CheckConstraint("github_repo_id > 0 AND installation_id > 0", name="positive_github_ids"),
+    )
+
+    github_repo_id: Mapped[int] = mapped_column(BigInteger)
+    # Retain historical identity after uninstall. A new installation requires a new binding.
+    installation_id: Mapped[int] = mapped_column(BigInteger)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class CodingSession(WorkspaceScopedMixin, Base):
     """A coding session (Phase B): an issue's turns, on one branch and PR, with one Claude Code
     conversation (`claude_session`, resumed each turn from its saved transcript). Its id is its first
     turn's id, which every turn carries as `session_id`."""
 
     __tablename__ = "coding_sessions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "binding_id"],
+            ["coding_repository_bindings.workspace_id", "coding_repository_bindings.id"],
+            name="fk_coding_sessions_workspace_binding",
+        ),
+        Index("ix_coding_sessions_owner_history", "workspace_id", "owner_user_id", "last_active_at", "id",
+              postgresql_where=text("owner_user_id IS NOT NULL")),
+        Index("ix_coding_sessions_binding_id", "binding_id", postgresql_where=text("binding_id IS NOT NULL")),
+    )
+
+    # Legacy sessions retain their existing authorization until reconciliation.
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    binding_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)

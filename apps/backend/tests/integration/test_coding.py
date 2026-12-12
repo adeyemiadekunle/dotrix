@@ -17,15 +17,18 @@ from cryptography.fernet import Fernet
 from httpx import AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 
 from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401 (fixture)
 )
 from dotrix_backend.core.crypto import Secrets
 from dotrix_backend.modules.execution.coding.models import (
+    CodingRepositoryBinding,
     CodingRun,
     CodingRunner,
     CodingRunStatus,
+    CodingSession,
     PrState,
 )
 from dotrix_backend.modules.execution.coding.recovery import recover_uncertain_runs
@@ -3374,3 +3377,34 @@ async def test_session_audit_distinguishes_project_issue_and_repository_evidence
     )
     report = await connection.exec_driver_sql(audit)
     assert report.all() == [("missing_source", 1), ("repository_changed_or_removed", 1)]
+
+async def test_code_binding_is_workspace_scoped_and_legacy_sessions_stay_unbound(
+    db_client, coding, db_session, claude, agent_script, signup,
+) -> None:
+    ada, _, ws, _, _, _ = coding
+    base, pending = await _asked(db_client, coding)
+    claude.edits = {"src/change.py": "value = 1\n"}
+    agent_script.say("Reviewed.")
+    await _approve(db_client, base, pending, ada.headers)
+    session = await db_session.get(CodingSession, uuid.UUID(pending["session_id"]))
+    assert session is not None and session.owner_user_id is None and session.binding_id is None
+    other = await signup(email="binding-other@example.com")
+    [personal] = (await db_client.get("/v1/workspaces", headers=other.headers)).json()
+    workspace = uuid.UUID(ws.split("/")[-1])
+    local = CodingRepositoryBinding(workspace_id=workspace, github_repo_id=9001, installation_id=111)
+    foreign = CodingRepositoryBinding(workspace_id=uuid.UUID(personal["id"]), github_repo_id=9001, installation_id=111)
+    db_session.add_all([local, foreign])
+    await db_session.flush()
+    with pytest.raises(IntegrityError, match="fk_coding_sessions_workspace_binding"):
+        async with db_session.begin_nested():
+            session.binding_id = foreign.id
+            await db_session.flush()
+    with pytest.raises(IntegrityError, match="UniqueViolation"):
+        async with db_session.begin_nested():
+            db_session.add(CodingRepositoryBinding(workspace_id=workspace, github_repo_id=9001, installation_id=111))
+            await db_session.flush()
+    session.binding_id = local.id
+    session.owner_user_id = uuid.UUID(str(ada.id))
+    await db_session.flush()
+    await db_session.refresh(session)
+    assert session.binding_id == local.id and str(session.owner_user_id) == str(ada.id)
