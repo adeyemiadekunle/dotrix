@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_backend.modules.execution.coding.authorization import authorized_project
+from dotrix_backend.modules.execution.coding.authorization import authorized_project_requester
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
@@ -27,6 +27,6 @@ async def test_coding_requester_needs_current_permission_and_project_access(
     can_see = AsyncMock(return_value=visible)
     monkeypatch.setattr(ProjectRepository, "can_see", can_see)
 
-    assert await authorized_project(AsyncMock(), run) is (project if allowed else None)
+    assert await authorized_project_requester(AsyncMock(), run.workspace_id, run.project_id, run.requested_by_id) is (project if allowed else None)
     if role is Role.OWNER:
         can_see.assert_awaited_once_with(project, run.requested_by_id)

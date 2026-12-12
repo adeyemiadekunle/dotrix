@@ -3342,6 +3342,79 @@ async def test_missing_or_unverified_branch_does_not_fall_back_to_private_draft(
     assert sandbox.opened == 0 and not github.pulls
 
 
+async def test_legacy_follow_up_after_rejection_before_session_creation(
+    db_client, coding, db_session, claude, agent_script,
+) -> None:
+    ada, cat, *_ = coding
+    base, first = await _asked(db_client, coding)
+    rejected = await db_client.post(
+        f"{base}/coding/runs/{first['id']}/decision", headers=ada.headers, json={"decision": "reject"},
+    )
+    assert rejected.json()["status"] == "rejected"
+    assert await db_session.get(CodingSession, uuid.UUID(first["session_id"])) is None
+    turns = f"{base}/coding/sessions/{first['session_id']}/turns"
+    assert (await db_client.post(turns, headers=cat.headers, json={"message": "Retry"})).status_code == 404
+    retry = await db_client.post(turns, headers=ada.headers, json={"message": "Retry"})
+    assert retry.status_code == 201, retry.text
+    claude.edits = {"src/change.py": "value = 1\n"}
+    agent_script.say("Reviewed.")
+    approved = await _approve(db_client, base, retry.json(), ada.headers)
+    assert approved["status"] == "pr_opened", approved
+
+
+async def test_bound_session_rechecks_owner_source_and_revocation_before_approval(
+    db_client, coding, db_session, claude, agent_script,
+) -> None:
+    from dotrix_backend.modules.execution.coding.authorization import (
+        authorized_project,
+        repository_scope,
+    )
+    from dotrix_backend.modules.integrations.connectors.models import GitHubInstallation
+
+    ada, cat, ws, project, _, _ = coding
+    base = f"{ws}/projects/{project['id']}/coding"
+    response = await db_client.post(
+        f"{base}/sessions", headers=ada.headers,
+        json={"note": "Review change", "base_branch": "main", "approval_mode": "manual", "location": "cloud"},
+    )
+    assert response.status_code == 201, response.text
+    pending = response.json()
+    decision = f"{base}/runs/{pending['id']}/decision"
+    claude.edits = {"src/change.py": "value = 1\n"}
+    agent_script.say("Reviewed.")
+    approved = await db_client.post(decision, headers=ada.headers, json={"decision": "approve"})
+    assert approved.json()["status"] == "changes_ready"
+    run = await db_session.get(CodingRun, uuid.UUID(pending["id"]))
+    session = await db_session.get(CodingSession, run.session_id)
+    binding = CodingRepositoryBinding(workspace_id=run.workspace_id, github_repo_id=9001, installation_id=111)
+    db_session.add(binding)
+    await db_session.flush()
+    session.binding_id, session.owner_user_id = binding.id, run.requested_by_id
+    await db_session.commit()
+
+    scope = dict(workspace_id=run.workspace_id, requester_id=run.requested_by_id, session_id=run.session_id,
+                 project_id=run.project_id, source_repo_id=9001)
+    assert await authorized_project(db_session, run) is not None
+    for change in (dict(requester_id=uuid.UUID(str(cat.id))), dict(workspace_id=uuid.uuid4()),
+                   dict(project_id=None), dict(source_repo_id=9002)):
+        assert await repository_scope(db_session, **(scope | change)) is None
+    installation = await db_session.scalar(select(GitHubInstallation).where(GitHubInstallation.workspace_id == run.workspace_id))
+    installation.suspended_at = datetime.now(UTC)
+    await db_session.flush()
+    assert await authorized_project(db_session, run) is None
+    installation.suspended_at = None
+    binding.revoked_at = datetime.now(UTC)
+    await db_session.commit()
+    assert await authorized_project(db_session, run) is None
+    denied = await db_client.post(decision, headers=ada.headers, json={"decision": "approve"})
+    assert denied.status_code == 403, denied.text
+    rejected = await db_client.post(decision, headers=ada.headers, json={"decision": "reject"})
+    assert rejected.json()["status"] == "rejected"
+    follow_up = await db_client.post(f"{base}/sessions/{run.session_id}/turns", headers=ada.headers,
+                                     json={"message": "Continue"})
+    assert follow_up.status_code == 403, follow_up.text
+
+
 async def test_session_audit_distinguishes_project_issue_and_repository_evidence(
     db_client, coding, db_session, claude, agent_script,
 ) -> None:
