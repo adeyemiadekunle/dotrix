@@ -62,6 +62,7 @@ from dotrix_backend.modules.workspace.workspaces.repository import MembershipRep
 
 from . import guard
 from .admission import NOVA_KAI_PAUSED, handoff_paused
+from .authorization import AUTHORITY_LOST, valid_project_binding
 from .brief import build_brief, with_task
 from .inputs import accepts_steering, queue_plan_tasks
 from .models import (
@@ -679,6 +680,8 @@ class CodingService:
         turns = await self._turns(access, session_id)
         if turns[0].requested_by_id != access.member.user_id:
             raise Forbidden("Only whoever started this session can continue it")
+        if not await valid_project_binding(self.session, turns[0]):
+            raise Forbidden(AUTHORITY_LOST)
         if turns[0].draft_workspace:
             raise CodingUnavailable("Export this draft to continue it in a Git repository")
         if any(t.status in ACTIVE for t in turns):
@@ -877,6 +880,9 @@ class CodingService:
     async def decide(self, access: ProjectAccess, run_id: uuid.UUID, data: CodingDecision) -> CodingRunRead:
         """Approve (it's queued for the worker) or reject a run that waits for approval."""
         run = await self._get(access, run_id, for_update=True)
+        if data.decision == "approve" and run.status in (CodingRunStatus.AWAITING_APPROVAL, CodingRunStatus.CHANGES_READY):
+            if not await valid_project_binding(self.session, run):
+                raise Forbidden(AUTHORITY_LOST)
         if run.status is CodingRunStatus.CHANGES_READY:
             return await self._decide_changes(access, run, data)
         if run.status is not CodingRunStatus.AWAITING_APPROVAL:

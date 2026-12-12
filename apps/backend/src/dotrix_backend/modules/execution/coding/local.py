@@ -35,7 +35,7 @@ from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalM
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
 
 from . import guard
-from .authorization import AUTHORITY_LOST, authorized_project
+from .authorization import AUTHORITY_LOST, authorized_project, authorized_project_requester
 from .inputs import steer_states_in, take_steers_in
 from .live import LiveReplies
 from .models import (
@@ -355,12 +355,7 @@ class LocalRunners:
         if cmd is None:
             await self.session.commit()
             return WorkspaceCommandClaimed(command=None)
-        project = await authorized_project(self.session, type("_CmdAuth", (), {
-            "workspace_id": cmd.workspace_id,
-            "project_id": cmd.project_id,
-            "requested_by_id": cmd.owner_user_id,
-            "repo_full_name": cmd.repo_full_name,
-        })())
+        project = await authorized_project_requester(self.session, cmd.workspace_id, cmd.project_id, cmd.owner_user_id)
         if project is None:
             cmd.status = "failed"
             cmd.error = AUTHORITY_LOST

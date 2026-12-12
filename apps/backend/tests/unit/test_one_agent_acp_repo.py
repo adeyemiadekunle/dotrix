@@ -652,7 +652,7 @@ async def test_slice3_local_runner_parity_and_fail_closed(
     )
     _patch_common(monkeypatch, state, project)
     monkeypatch.setattr(
-        "dotrix_backend.modules.execution.coding.local.authorized_project",
+        "dotrix_backend.modules.execution.coding.local.authorized_project_requester",
         AsyncMock(return_value=project),
     )
 
