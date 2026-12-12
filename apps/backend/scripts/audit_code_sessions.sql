@@ -34,4 +34,5 @@ WITH evidence AS (
     FROM coding_runs r
     WHERE NOT EXISTS (SELECT 1 FROM coding_sessions s WHERE s.id = r.session_id)
 )
+-- Aggregate report
 SELECT reason, count(*) AS sessions FROM evidence GROUP BY reason ORDER BY reason;
