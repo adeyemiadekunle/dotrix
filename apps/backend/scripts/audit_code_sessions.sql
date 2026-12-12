@@ -27,5 +27,11 @@ WITH evidence AS (
         ON installation.id = repo.installation_ref AND installation.workspace_id = s.workspace_id
     GROUP BY s.id, s.workspace_id, s.project_id, first_run.id, first_run.requested_by_id,
              first_run.source_repo_id, p.workspace_id, repo.github_repo_id, installation.id, installation.suspended_at
+    UNION ALL
+    -- Pending approvals and early failures can exist before a worker creates
+    -- the session row. Count each such history once without inferring ownership.
+    SELECT DISTINCT r.session_id, 'missing_session_row'
+    FROM coding_runs r
+    WHERE NOT EXISTS (SELECT 1 FROM coding_sessions s WHERE s.id = r.session_id)
 )
 SELECT reason, count(*) AS sessions FROM evidence GROUP BY reason ORDER BY reason;
