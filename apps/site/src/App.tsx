@@ -1,5 +1,6 @@
 // dotrix.cc: what dotrix is, the team, how approvals work, and where to start (the cloud app, the
 // desktop app, or the CLI). Everything here is something dotrix does today.
+import { PRODUCT_NAME } from "./brand";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
@@ -55,28 +56,28 @@ const SHOWCASE_TABS = [
     id: "home",
     label: "Home",
     src: "/shots/home.webp",
-    alt: "dotrix Home: your tasks, decisions waiting on you, and what each agent is doing",
+    alt: `${PRODUCT_NAME} Home: your tasks, decisions waiting on you, and what each agent is doing`,
     caption: "Home · Decisions waiting on you, active threads, and live agent status in one place.",
   },
   {
     id: "chat",
     label: "Chat",
     src: "/shots/chat.webp",
-    alt: "dotrix Chat with Nova planning work and delegating to specialists",
+    alt: `${PRODUCT_NAME} Chat with Nova planning work and delegating to specialists`,
     caption: "Chat · Work with Nova across Discuss, Plan, Build, and Review modes.",
   },
   {
     id: "board",
     label: "Board",
     src: "/shots/board.webp",
-    alt: "A dotrix project board with tasks and agent assignments",
+    alt: `A ${PRODUCT_NAME} project board with tasks and agent assignments`,
     caption: "Board · Issues, milestones, and Kai assignments on the board your team already knows.",
   },
   {
     id: "inbox",
     label: "Inbox",
     src: "/shots/inbox.webp",
-    alt: "The dotrix Inbox, with Kai waiting for approval to start coding",
+    alt: `The ${PRODUCT_NAME} Inbox, with Kai waiting for approval to start coding`,
     caption: "Inbox · Every approval, plan, and PR review waiting on you across all projects.",
   },
 ] as const;
@@ -284,9 +285,9 @@ function Nav({ onHome = true }: { onHome?: boolean }) {
   return (
     <header className={`nav ${scrolled ? "scrolled" : ""} ${hidden ? "nav-hidden" : ""}`}>
       <div className="wrap nav-in">
-        <a href="/" className="brand" aria-label="dotrix home">
+        <a href="/" className="brand" aria-label={`${PRODUCT_NAME} home`}>
           <Mark size={21} />
-          <span>dotrix</span>
+          <span>{PRODUCT_NAME}</span>
         </a>
         <nav className="nav-links" aria-label="Sections">
           <a href={sec("team")}>Team</a>
@@ -300,7 +301,7 @@ function Nav({ onHome = true }: { onHome?: boolean }) {
             Sign in
           </a>
           <a href={SIGN_UP} className="btn btn-ink btn-sm">
-            Open dotrix
+            Open {PRODUCT_NAME}
             <ArrowUpRightIcon size={14} />
           </a>
         </div>
@@ -342,7 +343,7 @@ function Hero() {
       <div className="wrap hero-in">
         <div className="hero-lockup hero-anim" style={{ ["--d" as string]: "0ms" }}>
           <Mark size={20} />
-          <span>dotrix</span>
+          <span>{PRODUCT_NAME}</span>
         </div>
         <h1 className="hero-anim" style={{ ["--d" as string]: "70ms" }}>
           Plan, build and ship
@@ -354,7 +355,7 @@ function Hero() {
         </p>
         <div className="cta-row hero-anim" style={{ ["--d" as string]: "210ms" }}>
           <a href={SIGN_UP} className="btn btn-ink btn-lg">
-            Open dotrix
+            Open {PRODUCT_NAME}
             <ArrowUpRightIcon size={16} className="ic-diag" />
           </a>
           <a href={DOWNLOADS_URL} className="btn btn-soft btn-lg">
@@ -393,7 +394,7 @@ function Hero() {
             <Window src={current.src} alt={current.alt} eager />
           </div>
           <div className="shot-phone">
-            <img src="/shots/phone-home.webp" alt="dotrix Home on a phone" width={780} height={1688} loading="eager" />
+            <img src="/shots/phone-home.webp" alt={`${PRODUCT_NAME} Home on a phone`} width={780} height={1688} loading="eager" />
           </div>
         </div>
       </div>
@@ -413,7 +414,7 @@ function Mission() {
           ))}
         </div>
         <p className="mission-statement">
-          dotrix is an agent-first workspace where Nova leads five specialists, Kai writes the code, and every change waits for your approval.
+          {PRODUCT_NAME} is an agent-first workspace where Nova leads five specialists, Kai writes the code, and every change waits for your approval.
         </p>
       </div>
     </section>
@@ -556,7 +557,7 @@ function Inbox() {
           />
         </div>
         <div className="showcase-card showcase-aura">
-          <Window src="/shots/inbox.webp" alt="The dotrix Inbox, with Kai waiting for approval to start coding" />
+          <Window src="/shots/inbox.webp" alt={`The ${PRODUCT_NAME} Inbox, with Kai waiting for approval to start coding`} />
         </div>
       </div>
     </Section>
@@ -587,7 +588,7 @@ function Knowledge() {
           />
         </div>
         <div className="showcase-card showcase-dark">
-          <Window src="/shots/knowledge.webp" alt="A project's knowledge in dotrix: documents, decisions and research" />
+          <Window src="/shots/knowledge.webp" alt={`A project's knowledge in ${PRODUCT_NAME}: documents, decisions and research`} />
         </div>
       </div>
     </Section>
@@ -611,10 +612,10 @@ function Board() {
       </div>
       <div className="pair">
         <div className="showcase-card showcase-surface">
-          <Window src="/shots/board.webp" alt="A dotrix project board" />
+          <Window src="/shots/board.webp" alt={`A ${PRODUCT_NAME} project board`} />
         </div>
         <div className="showcase-card showcase-surface">
-          <Window src="/shots/overview.webp" alt="A dotrix project overview with progress and milestones" />
+          <Window src="/shots/overview.webp" alt={`A ${PRODUCT_NAME} project overview with progress and milestones`} />
         </div>
       </div>
     </Section>
@@ -640,7 +641,7 @@ function Terminal() {
           <Bullets
             items={[
               <>
-                <span className="mono code-chip">dotrix runner</span> codes your local turns
+                <span className="mono code-chip">kunl runner</span> codes your local turns
               </>,
               "An MCP server for Claude Code and Codex",
               "The desktop app bundles it for you",
@@ -657,19 +658,19 @@ function Terminal() {
             </div>
             <pre className="mono">
               <span className="term-line" style={{ ["--i" as string]: 0 }}>
-                <span className="p">$</span> dotrix login
+                <span className="p">$</span> kunl login
               </span>
               <span className="term-line" style={{ ["--i" as string]: 1 }}>
-                <span className="ok">✓</span> <span className="term-dim">Signed in as hello@dotrix.app</span>
+                <span className="ok">✓</span> <span className="term-dim">Signed in as hello@example.com</span>
               </span>
               <span className="term-line" style={{ ["--i" as string]: 2 }}>
-                <span className="p">$</span> dotrix link
+                <span className="p">$</span> kunl link
               </span>
               <span className="term-line" style={{ ["--i" as string]: 3 }}>
                 <span className="ok">✓</span> <span className="term-dim">Linked to Website Redesign (WEB)</span>
               </span>
               <span className="term-line" style={{ ["--i" as string]: 4 }}>
-                <span className="p">$</span> dotrix code WEB-139
+                <span className="p">$</span> kunl code WEB-139
               </span>
               <span className="term-line" style={{ ["--i" as string]: 5 }}>
                 <span className="term-dim">▲ Kai is coding on this computer…</span>
@@ -703,8 +704,8 @@ function Keys() {
             </h2>
           </div>
           <p className="sub">
-            dotrix doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kai codes
-            with the engine that fits the model.
+            {PRODUCT_NAME} doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kai
+            codes with the engine that fits the model.
           </p>
         </div>
         <div className="providers">
@@ -761,8 +762,8 @@ const STEPS: { title: string; text: ReactNode }[] = [
     title: "Start a project",
     text: (
       <>
-        Explore an idea, start a new codebase, or connect a repository you have. To work on code, install the dotrix GitHub App when onboarding asks, and pick
-        the repository.
+        Explore an idea, start a new codebase, or connect a repository you have. To work on code, install the GitHub App when onboarding asks, and pick the
+        repository.
       </>
     ),
   },
@@ -789,7 +790,7 @@ const STEPS: { title: string; text: ReactNode }[] = [
     text: (
       <>
         <b>Help &amp; resources → Report a problem</b> opens an issue on GitHub. Issues are public, so describe what happened without keys, private code or
-        anything you wrote in dotrix.
+        anything you wrote in {PRODUCT_NAME}.
       </>
     ),
   },
@@ -856,7 +857,7 @@ function Download() {
           <h3>Web</h3>
           <p>Everything in your browser. Coding runs in the cloud, in a sandbox.</p>
           <a href={SIGN_UP} className="btn btn-ink">
-            Open dotrix
+            Open {PRODUCT_NAME}
             <ArrowUpRightIcon size={15} className="ic-diag" />
           </a>
           <span className="soon">Nothing to install</span>
@@ -905,7 +906,7 @@ function Final() {
             <p className="final-sub">Start with a project, connect a repository, and ask Nova where to begin.</p>
             <div className="cta-row">
               <a href={SIGN_UP} className="btn btn-white btn-lg">
-                Open dotrix
+                Open {PRODUCT_NAME}
                 <ArrowUpRightIcon size={16} />
               </a>
               <a href={DOWNLOADS_URL} className="btn btn-dark-outline btn-lg">
@@ -929,7 +930,7 @@ function LegalShell({ title, lead, children }: { title: string; lead: string; ch
       <div className="wrap legal-in">
         <a href="/" className="legal-back">
           <ArrowLeftIcon size={15} />
-          Back to dotrix
+          Back to {PRODUCT_NAME}
         </a>
         <header className="legal-head">
           <h1>{title}</h1>
@@ -944,26 +945,29 @@ function LegalShell({ title, lead, children }: { title: string; lead: string; ch
 
 function TermsPage() {
   return (
-    <LegalShell title="Terms of Service" lead="How dotrix workspaces, connected model keys, repositories, and approval gates work when you use the service.">
+    <LegalShell
+      title="Terms of Service"
+      lead={`How ${PRODUCT_NAME} workspaces, connected model keys, repositories, and approval gates work when you use the service.`}
+    >
       <section>
         <h2>1. Accounts and workspaces</h2>
         <p>
-          You need an account to create or join a dotrix workspace. Keep your credentials secure and do not share sign-in links or API tokens. Workspace owners
-          manage workspace membership, approval caps, and repository connections for their workspace.
+          You need an account to create or join a {PRODUCT_NAME} workspace. Keep your credentials secure and do not share sign-in links or API tokens. Workspace
+          owners manage workspace membership, approval caps, and repository connections for their workspace.
         </p>
         <p>When you create an account, you must accept these Terms of Service. We record the version accepted (2026-11-26) and the time of acceptance.</p>
       </section>
       <section>
         <h2>2. Your model keys and third-party providers</h2>
         <p>
-          dotrix uses a Bring Your Own Key (BYOK) model. You connect your own API keys from supported model providers (such as Anthropic, OpenAI, or Google) and
-          pay those providers directly under their terms and pricing. dotrix does not resell tokens or add markup.
+          {PRODUCT_NAME} uses a Bring Your Own Key (BYOK) model. You connect your own API keys from supported model providers (such as Anthropic, OpenAI, or
+          Google) and pay those providers directly under their terms and pricing. {PRODUCT_NAME} does not resell tokens or add markup.
         </p>
       </section>
       <section>
         <h2>3. Code execution, approvals, and GitHub repositories</h2>
         <p>
-          Coding runs only execute on repositories you connect or authorize through the dotrix GitHub App or local runner. Changes wait according to the
+          Coding runs only execute on repositories you connect or authorize through the GitHub App or local runner. Changes wait according to the
           conversation&apos;s approval setting (Manual, Accept edits, or Auto), CI workflow edits remain approval-gated, and human members decide whether to
           merge pull requests.
         </p>
@@ -978,15 +982,16 @@ function TermsPage() {
       <section>
         <h2>5. Acceptable use and beta availability</h2>
         <p>
-          Do not use dotrix to abuse sandboxes, bypass access controls, or automate harm against third-party services. During beta, features and platform
-          integrations evolve continuously and are provided on an as-available basis.
+          Do not use {PRODUCT_NAME} to abuse sandboxes, bypass access controls, or automate harm against third-party services. During beta, features and
+          platform integrations evolve continuously and are provided on an as-available basis.
         </p>
       </section>
       <section>
         <h2>6. Service metrics and website analytics</h2>
         <p>
-          Dotrix operators use account signup counts, Chat and Code activity, and GitHub release download totals to understand adoption and operate the service.
-          Optional website analytics depend on your separate choice in Cookie settings. See the <a href="/privacy#metrics">Privacy Policy</a> for details.
+          {PRODUCT_NAME} operators use account signup counts, Chat and Code activity, and GitHub release download totals to understand adoption and operate the
+          service. Optional website analytics depend on your separate choice in Cookie settings. See the <a href="/privacy#metrics">Privacy Policy</a> for
+          details.
         </p>
       </section>
       <section>
@@ -1023,15 +1028,15 @@ function PrivacyPage() {
       <section>
         <h2>3. Code and execution environments</h2>
         <p>
-          When Kai runs in a cloud sandbox or locally through the desktop app or CLI runner, dotrix accesses only the workspace repository you selected and
-          records session summaries, changed files, commands, and audit events needed to review and recover runs.
+          When Kai runs in a cloud sandbox or locally through the desktop app or CLI runner, {PRODUCT_NAME} accesses only the workspace repository you selected
+          and records session summaries, changed files, commands, and audit events needed to review and recover runs.
         </p>
       </section>
       <section id="cookies">
         <h2>4. Cookies and local storage</h2>
         <p>
-          dotrix uses essential session cookies and browser storage for authentication state, theme preferences, and pane layout state. Embedded browser-pane
-          sessions keep cookies local to the desktop app settings you control.
+          {PRODUCT_NAME} uses essential session cookies and browser storage for authentication state, theme preferences, and pane layout state. Embedded
+          browser-pane sessions keep cookies local to the desktop app settings you control.
         </p>
         <p>
           The marketing site remembers your analytics choice for up to 180 days. If you accept, Cloudflare Web Analytics measures page views and visits. You can
@@ -1041,7 +1046,7 @@ function PrivacyPage() {
       <section>
         <h2>5. Retention and control</h2>
         <p>
-          You can remove connected API keys, disconnect GitHub installations, or delete sessions inside dotrix settings at any time. Public bug reports
+          You can remove connected API keys, disconnect GitHub installations, or delete sessions inside {PRODUCT_NAME} settings at any time. Public bug reports
           submitted via{" "}
           <a href={ISSUES_NEW_URL} target="_blank" rel="noreferrer">
             GitHub Issues
@@ -1052,8 +1057,8 @@ function PrivacyPage() {
       <section id="metrics">
         <h2>6. Account, usage, and download metrics</h2>
         <p>
-          We retain the Terms of Service version and the time you accepted it with your account. Dotrix operators can view aggregate signup and activity counts,
-          run status, failures, and token and estimated cost totals in the admin console. We use these metrics to monitor service health and understand
+          We retain the Terms of Service version and the time you accepted it with your account. {PRODUCT_NAME} operators can view aggregate signup and activity
+          counts, run status, failures, and token and estimated cost totals in the admin console. We use these metrics to monitor service health and understand
           adoption.
         </p>
         <p>
@@ -1078,7 +1083,7 @@ function Footer({ onHome = true, route = "/", cookieSettings }: { onHome?: boole
             <p className="footer-sub">Seven agents, one lead, and every change behind your approval.</p>
             <div className="footer-actions">
               <a href={SIGN_UP} className="btn btn-ink btn-sm">
-                Open dotrix
+                Open {PRODUCT_NAME}
                 <ArrowUpRightIcon size={14} />
               </a>
               <a href={DOWNLOADS_URL} className="btn btn-soft btn-sm">
@@ -1116,17 +1121,17 @@ function Footer({ onHome = true, route = "/", cookieSettings }: { onHome?: boole
         </div>
 
         <div className="footer-wordmark reveal" aria-hidden="true">
-          dotrix
+          {PRODUCT_NAME}
         </div>
 
         <div className="footer-bottom">
           <div className="footer-brand">
-            <a href="/" className="brand" aria-label="dotrix home">
+            <a href="/" className="brand" aria-label={`${PRODUCT_NAME} home`}>
               <Mark size={18} />
-              <span>dotrix</span>
+              <span>{PRODUCT_NAME}</span>
             </a>
             <span className="footer-meta muted">
-              <span>© 2026 dotrix</span>
+              <span>© 2026 {PRODUCT_NAME}</span>
               <span aria-hidden="true">·</span>
               <span className="footer-powered">Powered by Kunemi Technologies</span>
             </span>

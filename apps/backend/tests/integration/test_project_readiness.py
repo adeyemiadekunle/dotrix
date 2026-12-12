@@ -7,11 +7,16 @@ from cryptography.fernet import Fernet
 from sqlalchemy import select, update
 
 from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.agents.models import AgentRun, RunKind, RunStatus
-from dotrix_backend.modules.model_keys.models import UserModelKey
-from dotrix_backend.modules.model_keys.service import PersonalKeys
-from dotrix_backend.modules.projects.models import Project, ProjectSource
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.models import (
+    AgentRun,
+    ChatRuntime,
+    RunKind,
+    RunStatus,
+)
+from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
+from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys
+from dotrix_backend.modules.workspace.projects.models import Project, ProjectSource
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 
 def checks(data):
@@ -29,7 +34,7 @@ async def test_saved_readiness_does_not_count_scaffolding_or_require_integration
     rows = checks(data)
     assert data["next_action"] == "purpose"
     assert rows["purpose"]["state"] == rows["knowledge"]["state"] == rows["model"]["state"] == "missing"
-    assert rows["repository"]["state"] == rows["baseline"]["state"] == "optional"
+    assert rows["repository"]["state"] == rows["baseline"]["state"] == rows["implementation"]["state"] == "optional"
     assert model.received == []
     # Owners can create tasks without GitHub or a personal key.
     assert (await db_client.post(f"{base}/issues", headers=owner.headers, json={"title": "Agree scope"})).status_code == 201
@@ -48,7 +53,11 @@ async def test_readiness_is_scoped_and_explains_restricted_actions(db_client, gi
     data = (await db_client.get(f"{base}/readiness", headers=member.headers)).json()
     assert not data["next_allowed"] and data["next_restriction"]
     assert not checks(data)["purpose"]["allowed"] and not checks(data)["repository"]["allowed"]
-    assert checks(data)["knowledge"]["allowed"] and checks(data)["implementation"]["allowed"]
+    assert checks(data)["knowledge"]["allowed"]
+    # Readiness does not grant the optional repository setup action to a member.
+    assert checks(data)["implementation"]["state"] == "optional"
+    assert checks(data)["implementation"]["action"] == "repository"
+    assert not checks(data)["implementation"]["allowed"]
     outsider = await signup(email="outside@example.com")
     assert (await db_client.get(f"{base}/readiness", headers=outsider.headers)).status_code == 404
     await add_member(ws.rsplit("/", 1)[-1], outsider.id, Role.GUEST)
@@ -73,13 +82,21 @@ async def test_personal_model_evidence_requires_current_key_and_same_person_proj
     db_session.add(AgentRun(workspace_id=uuid.UUID(ws.rsplit("/", 1)[-1]), project_id=uuid.UUID(project["id"]),
         thread_id=uuid.uuid4(), kind=RunKind.CHAT, status=RunStatus.COMPLETED, requested_by_id=uuid.UUID(owner.id),
         message="Private discussion", reply="Private reply", model=project["model"], input_tokens=20, output_tokens=5,
-        model_calls=0, created_at=now, updated_at=now, finished_at=now))
+        model_calls=0, chat_runtime=ChatRuntime.DEEPAGENTS, created_at=now, updated_at=now, finished_at=now))
     await db_session.commit()
     assert (await db_client.get(f"{base}/readiness", headers=owner.headers)).json()["model_success_at"] is None
     await db_session.execute(update(AgentRun).where(AgentRun.project_id == uuid.UUID(project["id"])).values(model_calls=1))
     await db_session.commit()
     response = await db_client.get(f"{base}/readiness", headers=owner.headers)
     assert checks(response.json())["model"]["state"] == "ready" and response.json()["model_success_at"]
+    await db_session.execute(update(AgentRun).where(AgentRun.project_id == uuid.UUID(project["id"])).values(
+        chat_runtime=ChatRuntime.FX, model="anthropic:claude-opus-5-5", model_calls=0,
+    ))
+    await db_session.commit()
+    response = await db_client.get(f"{base}/readiness", headers=owner.headers)
+    assert checks(response.json())["model"]["state"] == "ready"
+    assert "anthropic:claude-opus-5-5" in checks(response.json())["model"]["detail"]
+    assert "default model has not been verified" in checks(response.json())["model"]["detail"]
     assert key not in response.text and "Private discussion" not in response.text and "Private reply" not in response.text
     assert checks((await db_client.get(f"{base}/readiness", headers=member.headers)).json())["model"]["state"] == "missing"
     assert (await db_client.get(f"{ws}/projects/{other['id']}/readiness", headers=owner.headers)).json()["model_success_at"] is None
@@ -116,7 +133,7 @@ async def test_existing_repository_intention_uses_real_connection_not_saved_url(
 
 
 async def test_new_codebase_guidance_keeps_planning_before_connection_and_coding_permissions(db_client, github_world, github, db_session):
-    from dotrix_backend.modules.connectors.models import ConnectedRepo
+    from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
 
     owner, member, ws, project, _ = await github_world()
     app = db_client._transport.app
@@ -150,6 +167,22 @@ async def test_new_codebase_guidance_keeps_planning_before_connection_and_coding
     data = (await db_client.get(f"{base}/readiness", headers=member.headers)).json()
     assert data["next_action"] == "plan" and data["next_allowed"]
     assert checks(data)["implementation"]["allowed"]
+    repo_filter = ConnectedRepo.project_id == uuid.UUID(project["id"])
+    await db_session.execute(update(ConnectedRepo).where(repo_filter).values(
+        checkout_error="fatal: couldn't find remote ref refs/heads/main",
+    ))
+    await db_session.commit()
+    data = (await db_client.get(f"{base}/readiness", headers=owner.headers)).json()
+    rows = checks(data)
+    assert rows["repository"]["state"] == "blocked"
+    assert "Repository linked" in rows["repository"]["detail"] and "initial commit" in rows["repository"]["detail"]
+    assert "fix the repository checkout" in rows["implementation"]["detail"]
+    assert "add a project goal" not in rows["implementation"]["detail"]
+    assert "personal model access" not in rows["implementation"]["detail"]
+    assert "move a task to To do" not in rows["implementation"]["detail"]
+    await db_session.execute(update(ConnectedRepo).where(repo_filter).values(checkout_error=None, checkout_sha="a" * 40))
+    await db_session.commit()
+    assert checks((await db_client.get(f"{base}/readiness", headers=owner.headers)).json())["repository"]["state"] == "ready"
     runs = await db_session.scalars(select(AgentRun).where(AgentRun.project_id == uuid.UUID(project["id"])))
     assert not list(runs)
 

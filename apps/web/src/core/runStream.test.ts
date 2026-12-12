@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { reduce, retryDelay } from "@/lib/runStream";
+import { mergeToolActivity, readToolActivity, reduce, retryDelay } from "@/lib/runStream";
 
 const empty = (key: string) => ({ key, text: "", thinking: "", activity: null });
 
@@ -35,6 +35,14 @@ describe("run stream state", () => {
   it("clears the activity at the end", () => {
     const s = reduce(reduce(empty("a"), "a", "activity", "Reading"), "a", "end");
     expect(s.activity).toBeNull();
+  });
+
+  it("keeps the most recent state for a call when a reconnect replays older events", () => {
+    const sent = { tool_call_id: "first-call", label: "Create issue", status: "awaiting_approval", seq: 3 } as const;
+    const other = { tool_call_id: "second-call", label: "Read project document", status: "completed", seq: 5 } as const;
+    const finished = { ...sent, status: "completed", seq: 8 } as const;
+    expect(mergeToolActivity([sent, other], [finished], [sent])).toEqual([finished, other]);
+    expect(readToolActivity({ label: "Legacy activity", seq: 4 })).toBeUndefined();
   });
 
   it("waits longer after each failure, to 15 seconds", () => {

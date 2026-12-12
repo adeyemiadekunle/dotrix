@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { Button } from "@dotrix/ui/components/button";
 import { LoaderCircleIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
@@ -33,7 +34,7 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
       <AuthCard
         title="This link is incomplete"
         footer={
-          <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+          <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="auth-switch-link">
             Back to sign in
           </Link>
         }
@@ -44,16 +45,16 @@ export function MagicLinkSignIn({ token, next }: { token: string; next?: string 
   }
   return (
     <AuthCard
-      title="Sign in to dotrix"
+      title={`Sign in to ${PRODUCT_NAME}`}
       footer={
-        <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="text-foreground underline underline-offset-4">
+        <Link href={next ? `/login?next=${encodeURIComponent(safeNext(next))}` : "/login"} className="auth-switch-link">
           Sign in another way
         </Link>
       }
     >
       <div className="grid gap-4">
         <FormError message={error ? `${error.replace(/\.$/, "")}. Ask for a new link from the sign-in page.` : null} />
-        <Button className="w-full" disabled={pending} onClick={() => void signIn()}>
+        <Button variant="contrast" size="xl" className="w-full" disabled={pending} onClick={() => void signIn()}>
           {pending && <LoaderCircleIcon className="animate-spin" />}
           Sign in
         </Button>

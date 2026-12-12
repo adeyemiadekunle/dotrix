@@ -139,6 +139,7 @@ export function presence(activity: AgentActivity[] = []): Presence[] {
     queued: 1,
     failed: 2,
     pr_opened: 3,
+    draft_ready: 3,
     no_changes: 3,
     stopped: 3,
     rejected: 3,

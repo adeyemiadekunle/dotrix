@@ -9,8 +9,8 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import update
 
-from dotrix_backend.modules.code.checkouts import CodeCheckouts, RepoRef
-from dotrix_backend.modules.repo_knowledge.models import PathStatus, RepoPath
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts, RepoRef
+from dotrix_backend.modules.knowledge.repo_knowledge.models import PathStatus, RepoPath
 
 
 def _git(root: Path, *args: str) -> str:
@@ -151,7 +151,8 @@ async def test_a_moved_project_keeps_its_inventory(db_client: AsyncClient, githu
 async def test_explaining_the_repository_reads_marks_and_cites(
     db_client: AsyncClient, github_world, github, origin: Path, agent_script
 ) -> None:
-    from langchain_core.messages import ToolMessage
+
+    import json
 
     from dotrix_engine.testing import tool_call
 
@@ -179,11 +180,12 @@ async def test_explaining_the_repository_reads_marks_and_cites(
     assert {"repo_coverage", "repo_paths", "repo_mark_read", "repo_check_page"} <= set(model.tools_received[0])
     assert "Start with: architecture." in model.received[0][-1].content
 
-    said = {m.tool_call_id: m.content for m in model.received[-1] if isinstance(m, ToolMessage)}
-    assert '"status": "pending"' in said["c1"] and "src/payments.py" in said["c2"]
-    assert '"marked": 2' in said["c3"] and "src/nope.py" in said["c3"]
+    said = {m.tool_call_id: m.content for m in model.received[-1] if m.type == "tool"}
+    assert any(domain["status"] == "pending" for domain in json.loads(said["c1"])["domains"])
+    assert "src/payments.py" in said["c2"]
+    assert json.loads(said["c3"])["marked"] == 2 and "src/nope.py" in said["c3"]
     assert "the file has 2 lines" in said["c4"] and "src/gone.py:1`: no such path" in said["c4"]
-    assert '"ok": true' in said["c5"]
+    assert json.loads(said["c5"])["ok"] is True
 
     coverage = (await db_client.get(base, headers=cat.headers)).json()
     architecture = next(d for d in coverage["domains"] if d["domain"] == "architecture")
@@ -248,9 +250,9 @@ async def test_a_page_goes_stale_when_the_code_it_cites_changes(
 async def test_runs_and_kai_start_from_the_repository_s_wiki(
     db_client: AsyncClient, github_world, github, origin: Path, agent_script
 ) -> None:
-    from dotrix_backend.modules.coding.brief import build_brief
-    from dotrix_backend.modules.issues.service import IssueService
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.execution.coding.brief import build_brief
+    from dotrix_backend.modules.planning.issues.service import IssueService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, kun, _ = await github_world()
     await _connect(db_client, ws, kun, ada.headers)
@@ -285,7 +287,6 @@ async def test_runs_and_kai_start_from_the_repository_s_wiki(
 async def test_dependencies_come_from_manifests_and_their_lockfiles(
     db_client: AsyncClient, github_world, deliver, github, origin: Path, agent_script
 ) -> None:
-    from langchain_core.messages import ToolMessage
 
     from dotrix_engine.testing import tool_call
 
@@ -309,7 +310,7 @@ async def test_dependencies_come_from_manifests_and_their_lockfiles(
     # The discovery run reads them too, compactly, instead of the lockfile.
     model = agent_script.say(tool_call("repo_dependencies", call_id="d1"), "Two npm packages and one Python one.")
     assert (await db_client.post(f"{base}/explain", json={"domains": ["dependencies"]}, headers=ada.headers)).status_code == 202
-    said = {m.tool_call_id: m.content for m in model.received[-1] if isinstance(m, ToolMessage)}
+    said = {m.tool_call_id: m.content for m in model.received[-1] if m.type == "tool"}
     assert "react ^19.0.0 -> 19.1.0 [runtime]" in said["d1"] and "vite ^6 (not locked) [dev]" in said["d1"]
 
 
@@ -318,9 +319,9 @@ async def test_a_human_baseline_review_is_bound_to_evidence_and_never_edits_proj
 ) -> None:
     from sqlalchemy import func, select
 
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.repo_knowledge.models import RepoBaselineReview
-    from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.knowledge.repo_knowledge.models import RepoBaselineReview
+    from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, cat, ws, kun, _ = await github_world()
     project = f"{ws}/projects/{kun['id']}"
@@ -436,8 +437,8 @@ async def test_refresh_is_pinned_to_selected_wiki_pages_across_approval(
 
 
 async def test_human_context_is_available_before_an_inventory_exists(db_client, github_world):
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, kun, _ = await github_world()
     base = f"{ws}/projects/{kun['id']}/repository/knowledge"
@@ -459,9 +460,9 @@ async def test_intervening_shared_context_invalidates_an_open_review_and_blank_c
 ) -> None:
     from sqlalchemy import select
 
-    from dotrix_backend.modules.projects.models import Project
-    from dotrix_backend.modules.repo_knowledge.models import RepoBaselineReview
-    from dotrix_backend.modules.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.knowledge.repo_knowledge.models import RepoBaselineReview
+    from dotrix_backend.modules.knowledge.repo_knowledge.service import RepoKnowledgeService
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, kun, _ = await github_world()
     await _connect(db_client, ws, kun, ada.headers)
@@ -514,7 +515,7 @@ async def test_intervening_shared_context_invalidates_an_open_review_and_blank_c
 async def test_legacy_review_retries_preserve_context_without_rebinding_old_confirmations(db_client, github_world):
     from datetime import UTC, datetime
 
-    from dotrix_backend.modules.repo_knowledge.models import RepoBaselineReview
+    from dotrix_backend.modules.knowledge.repo_knowledge.models import RepoBaselineReview
 
     ada, _, ws, kun, _ = await github_world()
     base = f"{ws}/projects/{kun['id']}/repository/knowledge"

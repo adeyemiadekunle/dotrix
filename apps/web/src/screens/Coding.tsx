@@ -1,4 +1,5 @@
 import { ActionButton } from "@dotrix/ui/components/action-button";
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 // dotrix's Codes: Kai's sessions, apart from Chat's conversations. The list holds every coding session
 // you can see in one list (pinned first, then the latest); one started from a conversation is marked,
 // links back to it, and still shows as a card there. Stopping, archiving, or deleting a session here leaves the
@@ -9,44 +10,34 @@ import { useEffect, useRef, useState } from "react";
 import { APPROVAL_MODES, modelName, type ApprovalMode } from "@/lib/agent";
 import { useCodingSessions, type CodingRun, type CodingSession } from "@/lib/coding";
 import { approvalModes, defaultApproval } from "../core/can";
+import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
-import { useRoute } from "../core/nav";
+import { go, useRoute } from "../core/nav";
 import { ago } from "../core/utils";
 import { isLive, live } from "../data/live";
 import { D, S, demoRuntime, render } from "../data/store";
-import { Checkpoint } from "../components/AgentTrace";
-import { SessionDetails } from "../components/SessionDetails";
-import {
-  ApprovalPick,
-  ComposerModel,
-  SAMPLE_COMPOSER_MODELS,
-  copyText,
-  LineCounts,
-  Message,
-  NewSession,
-  Pending,
-  Session,
-  SessionRow,
-  SessionHeader,
-  STATUS,
-  openCoding,
-} from "./Chat";
-import { ChatComposer, ChatComposerInput, ChatLayout, ChatMessageList, ChatSendButton, CodingOptions } from "../components/chat-ui";
+import { Checkpoint, ApprovalPick, Message, Pending, SessionHeader, SessionTabs } from "../shared/conversation";
+import { ComposerModel, LineCounts, SAMPLE_COMPOSER_MODELS, STATUS, Session, SessionRow, openCoding } from "../features/coding";
+import { copyText } from "../shared/conversation";
+import { ChatComposer, ChatComposerInput, ChatLayout, ChatMessageList, ChatSendButton, CodingOptions } from "../shared/conversation";
 
 import { buildTree, parseDiff } from "../core/kaiWork";
-import { ChangeList, CommandList, FilesEmpty, FileTree } from "../components/TurnViews";
 import {
   CODE_PANE_ITEMS,
+  ChangeList,
   CodePaneAside,
+  CommandList,
+  FileTree,
+  FilesEmpty,
   PaneTabs,
   PanelFrame,
+  SessionDetails,
   codingPaneType,
   newCodingPane,
   useActivePane,
   type CodingPaneId,
   type CodingView,
-} from "../components/SidePanel";
-import { SessionTabs } from "../components/SessionTabs";
+} from "../features/coding";
 
 const ms = (at: string | null | undefined) => (at ? new Date(at).getTime() : Date.now());
 const toList = (): [string, () => void] => ["Back to sessions", () => openCoding("")];
@@ -57,11 +48,10 @@ const parseDemoPanes = (value: string | null): CodingPaneId[] =>
     .filter((v, i, all) => all.indexOf(v) === i);
 
 export function Coding() {
+  const oneAgent = useOneAgentAcp();
   const { search } = useRoute();
   const ws = isLive() ? live.ws?.id : undefined;
   const sessionId = search.get("session");
-  // With nothing picked, the main column is the new-session form, as Chat's is a new chat.
-  const issue = search.get("issue");
   const sessionsQ = useCodingSessions(ws);
   const all = isLive() ? (sessionsQ.data ?? []) : (demoRuntime()?.codingSessions(D()) ?? []);
   const cs = all.find((c) => c.session_id === sessionId) ?? null;
@@ -83,7 +73,6 @@ export function Coding() {
             waiting: c.status === "awaiting_approval" || c.status === "changes_ready",
             onSelect: () => openCoding(`session=${c.session_id}`),
           }))}
-        onNew={() => openCoding("new=1")}
         copyLink={() => copyText(location.href)}
         query={S.ui.codingQ}
         setQuery={(next) => ((S.ui.codingQ = next), render())}
@@ -108,7 +97,7 @@ export function Coding() {
           <DemoSession key={sessionId} id={sessionId} />
         ) : sessionId ? (
           cs ? (
-            <Session key={cs.session_id} cs={cs} />
+            <Session key={cs.session_id} cs={cs} readOnly={cs.archived || cs.state === "closed" || cs.agent !== "fx"} />
           ) : sessionsQ.isError ? (
             <Pending text="The session couldn't be loaded." onRetry={() => void sessionsQ.refetch()} back={toList()} />
           ) : (
@@ -119,7 +108,10 @@ export function Coding() {
             />
           )
         ) : (
-          <NewSession key={issue ?? ""} issue0={issue} />
+          <Pending
+            text={oneAgent ? "Past coding sessions. Open a project to start new work." : "Past coding sessions. Open a project and ask Nova to start new work."}
+            back={["Open projects", () => go("projects")]}
+          />
         )}
       </section>
     </div>
@@ -152,7 +144,7 @@ function SampleBrowser() {
         <div className="browser-empty muted">
           <Ic n="globe" s={22} />
           <p>Sample Browser</p>
-          <p className="faint">Open a live Code session in the Dotrix desktop app to browse here.</p>
+          <p className="faint">Open a live Code session in the {PRODUCT_NAME} desktop app to browse here.</p>
         </div>
       </div>
     </div>
@@ -211,7 +203,7 @@ function DemoSession({ id }: { id: string }) {
   const tree = buildTree(entries);
   const title = session.title ?? D().tasks.find((item) => item.id === session.task)?.title ?? "Coding session";
   const active = session.turns[turn];
-  const labels: Record<CodingView, string> = { changes: "Changes", files: "Files", terminal: "Terminal", review: "Review", browser: "Browser" };
+  const labels: Record<CodingView, string> = { changes: "Changes", files: "Files", terminal: "Terminal", review: "Review", swarm: "Swarm", browser: "Browser" };
   const showPanel = openViews.length > 0;
   const activeType = activeView ? codingPaneType(activeView) : null;
   const openChanges = () => {
@@ -238,6 +230,7 @@ function DemoSession({ id }: { id: string }) {
     issue_title: demoIssue?.title ?? title,
     agent: session.tool,
     status: session.status,
+    draft_workspace: false,
     turns: session.turns.length,
     branch: session.branch ?? null,
     pr_number: session.pr?.number ?? null,
@@ -273,6 +266,7 @@ function DemoSession({ id }: { id: string }) {
       turn: index + 1,
       origin: index === 0 ? "start" : "follow_up",
       status: session.status,
+      draft_workspace: false,
       work_mode: mode,
       brief: t.ask,
       note: null,
@@ -348,7 +342,7 @@ function DemoSession({ id }: { id: string }) {
             aria-label={showPanel ? "Hide the panes" : "Show the panes"}
             data-tip={showPanel ? "Hide panes" : "Show panes"}
           >
-            <Ic n="panel-right" s={16} />
+            <Ic n="square-padding-right" s={16} />
           </button>
         </SessionHeader>
         {detailsPop && (
@@ -414,7 +408,7 @@ function DemoSession({ id }: { id: string }) {
                       >
                         <div className="kt-actions">
                           {item.summary && (
-                            <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(item.summary ?? "")} aria-label="Copy Kai's reply" data-tip="Copy">
+                            <ActionButton className="ibtn ibtn-xs" onClick={() => copyText(item.summary ?? "")} aria-label="Copy reply" data-tip="Copy">
                               <Ic n="copy" s={13} />
                             </ActionButton>
                           )}

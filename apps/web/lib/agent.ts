@@ -8,16 +8,21 @@ import { useEffect } from "react";
 import { toast } from "../src/ui/toast";
 
 import { ApiError, api, errorMessage, unwrap } from "./api";
-import { useEventStream, type StreamedReply } from "./runStream";
+import { mergeToolActivity, readToolActivity, useEventStream, type StreamedReply } from "./runStream";
 import { issueQueriesOf, type Scope } from "./issues";
 
 export type Run = Schemas["AgentRunRead"];
 export type Approval = Schemas["ApprovalRead"];
 export type Decision = Schemas["Decision"];
+export type ToolReceipt = Schemas["ToolReceipt"];
+export type ArtifactRef = Schemas["ArtifactRef"];
+export type ScratchTree = Schemas["ScratchTreeRead"];
+export type ScratchFile = Schemas["ScratchFileRead"];
+export type ScratchDiff = Schemas["ScratchDiffRead"];
+export type ThreadWorkspace = Schemas["ThreadWorkspaceRead"];
 
 export type AgentId = NonNullable<Schemas["RunCreate"]["agent"]>;
 export type WorkMode = NonNullable<Schemas["RunCreate"]["work_mode"]>;
-export type ChatRuntime = NonNullable<Schemas["RunCreate"]["chat_runtime"]>;
 export type Plan = Schemas["PlanRead"];
 export type ApprovalMode = NonNullable<Schemas["RunCreate"]["approval_mode"]>;
 
@@ -36,6 +41,12 @@ export const WORK_MODES: [WorkMode, string, string][] = [
   ["review", "Review", "What changed, with its evidence; no coding"],
 ];
 
+/** Modes exposed in one-agent Project Chat (`fx acp`): automatic default plus an optional read-only Plan lock. */
+export const ONE_AGENT_WORK_MODES: [WorkMode, string, string][] = [
+  ["build", "Default", "Answers, builds, and reviews automatically"],
+  ["plan", "Plan", "Read-only planning before any edits"],
+];
+
 /** Each mode's icon, in the composer and its menu. */
 export const MODE_ICONS: Record<WorkMode, string> = { discuss: "message-circle", plan: "list-checks", build: "hammer", review: "eye" };
 
@@ -51,6 +62,18 @@ export function useModels(workspaceId: string | undefined) {
   });
 }
 
+export type WorkspaceSkill = Schemas["WorkspaceSkillRead"];
+
+/** Workspace skills available to invoke via `/` commands in chat. */
+export function useWorkspaceSkills(workspaceId: string | undefined) {
+  return useQuery({
+    queryKey: ["skills", workspaceId],
+    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/skills", { params: { path: { workspace_id: workspaceId! } } })),
+    enabled: Boolean(workspaceId),
+    staleTime: 5 * 60_000,
+  });
+}
+
 /** "gemini-3.8-flash" from "google_genai:gemini-3.8-flash". */
 /** A model as people read it: "anthropic:claude-opus-5-5" → "Opus 5.5", "openai:gpt-5.4-mini" → "GPT-5.4 mini",
  *  "google_genai:gemini-3.8-flash" → "Gemini 3.8 Flash". Anything else: its `name` when given (the API's), else its id
@@ -61,7 +84,7 @@ export const modelName = (model: string | null | undefined, name?: string): stri
   if (claude) return `${claude[1]![0]!.toUpperCase()}${claude[1]!.slice(1)} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
   const gpt = /^gpt-([\d.]+)(?:-(.+))?$/.exec(id);
   if (gpt) return `GPT-${gpt[1]}${gpt[2] ? ` ${gpt[2].replaceAll("-", " ")}` : ""}`;
-  const gemini = /^gemini-([\d.]+)-(.+)$/.exec(id);
+  const gemini = /^gemini-([\d.]+)-(.+?)(?:-preview)?$/.exec(id);
   if (gemini)
     return `Gemini ${gemini[1]} ${gemini[2]!
       .split("-")
@@ -101,16 +124,6 @@ export function runTitle(run: Pick<Run, "kind" | "message">): string {
 }
 
 const path = (s: Scope) => ({ workspace_id: s.workspaceId, project_id: s.projectId });
-
-/** Preview availability is scoped to the project and requires chat access. */
-export function useChatRuntimeOptions(scope: Scope | undefined) {
-  return useQuery({
-    queryKey: ["chat-runtime-options", scope?.workspaceId, scope?.projectId],
-    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runtime-options", { params: { path: path(scope!) } })),
-    enabled: Boolean(scope),
-    staleTime: 60_000,
-  });
-}
 const POLL_MS = 1500;
 const WAITING_POLL_MS = 5000;
 
@@ -118,8 +131,24 @@ const agentKeys = {
   project: (s: Scope) => ["agent", s.projectId] as const,
   thread: (s: Scope, threadId: string) => ["agent", s.projectId, "thread", threadId] as const,
   recent: (s: Scope) => ["agent", s.projectId, "recent"] as const,
+  scratchProject: (s: Scope) => ["scratch", s.workspaceId, s.projectId] as const,
+  scratch: (s: Scope, threadId: string) => ["scratch", s.workspaceId, s.projectId, threadId] as const,
+  workspaceProject: (s: Scope) => ["workspace", s.workspaceId, s.projectId] as const,
+  workspace: (s: Scope, threadId: string) => ["workspace", s.workspaceId, s.projectId, threadId] as const,
   workspaceApprovals: (workspaceId: string) => ["approvals", workspaceId] as const,
 };
+
+/** Private saved suggestions. A fresh New Chat reads new evidence, never runs Nova. */
+export function useProjectSuggestions(scope: Scope | undefined, viewerId: string | undefined) {
+  return useQuery({
+    queryKey: ["nova-chat-suggestions", viewerId, scope?.workspaceId, scope?.projectId],
+    enabled: Boolean(scope && viewerId),
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-suggestions", { params: { path: path(scope!) } })),
+  });
+}
 
 /** One conversation, oldest first, polled while the PM is working. */
 export function useThread(scope: Scope | undefined, threadId: string | null) {
@@ -144,13 +173,39 @@ export function useThread(scope: Scope | undefined, threadId: string | null) {
   });
 }
 
-/** Every conversation in the workspace's projects you can see, most recently active first (Chat). */
-export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true) {
+/** Recent conversations; a project-scoped list also identifies the signed-in viewer's home. */
+export function useWorkspaceThreads(workspaceId: string | undefined, enabled = true, projectId?: string, viewerId?: string) {
   return useQuery({
-    queryKey: ["threads", workspaceId],
-    queryFn: () => unwrap(api.GET("/v1/workspaces/{workspace_id}/threads", { params: { path: { workspace_id: workspaceId! } } })),
+    queryKey: projectId ? ["threads", workspaceId, projectId, viewerId] : ["threads", workspaceId],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/threads", {
+          params: { path: { workspace_id: workspaceId! }, query: projectId ? { project_id: projectId } : undefined },
+        }),
+      ),
     enabled: Boolean(workspaceId) && enabled,
     refetchInterval: 20_000,
+  });
+}
+
+/** Unified conversation + coding run summaries and active escalations for one project thread. */
+export function useThreadUnifiedRuns(scope: Scope | undefined, threadId: string | null, enabled = true, linkedCodingActive = false) {
+  return useQuery({
+    queryKey: scope && threadId ? [...agentKeys.thread(scope, threadId), "unified"] : ["agent", "unified", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/runs", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+    refetchInterval: (query) => {
+      const runs = query.state.data?.runs ?? [];
+      if (runs.some((r) => r.status === "queued" || r.status === "running" || r.status === "waiting_children")) return POLL_MS;
+      const openPr = runs.some((r) => r.executor_kind === "coding" && r.raw_status === "pr_opened" && r.pr_state === "open");
+      if ((query.state.data?.active_escalations.length ?? 0) > 0 || linkedCodingActive || openPr) return WAITING_POLL_MS;
+      return false;
+    },
   });
 }
 
@@ -162,14 +217,21 @@ function useAgentMutation<Vars, Result>(scope: Scope | undefined, fn: (scope: Sc
     onSettled: async () => {
       if (!scope) return;
       await queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
+      await queryClient.invalidateQueries({ queryKey: agentKeys.scratchProject(scope) });
+      await queryClient.invalidateQueries({ queryKey: agentKeys.workspaceProject(scope) });
+      await queryClient.invalidateQueries({ queryKey: ["swarm", scope.workspaceId, scope.projectId] });
       await queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
       await queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
+      await queryClient.invalidateQueries({ queryKey: ["review-run"] });
+      await queryClient.invalidateQueries({ queryKey: ["specialist-tasks"] });
       // Approved actions may have changed issues or files.
       for (const queryKey of issueQueriesOf(scope)) await queryClient.invalidateQueries({ queryKey });
     },
   });
 }
+
+export type ChatCodingLocation = NonNullable<Schemas["RunCreate"]["coding_location"]>;
 
 export function useSendMessage(scope: Scope | undefined) {
   return useAgentMutation(
@@ -179,39 +241,42 @@ export function useSendMessage(scope: Scope | undefined) {
       {
         message,
         threadId,
+        newThread = false,
         agent = "auto",
         model,
         mentions = [],
         workMode = null,
         planId = null,
         approvalMode = null,
-        chatRuntime = null,
+        codingLocation,
       }: {
         message: string;
         threadId: string | null;
+        newThread?: boolean;
         agent?: AgentId;
         model?: string | null;
         mentions?: string[];
         workMode?: WorkMode | null;
         planId?: string | null;
         approvalMode?: ApprovalMode | null;
-        chatRuntime?: ChatRuntime | null;
+        codingLocation?: ChatCodingLocation;
       },
     ) =>
       unwrap(
         api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs", {
           params: { path: path(s) },
-          // The model only for a new conversation: an existing one keeps its own.
+          // FX chat can change model on an idle follow-up; omitted means keep the last choice.
           body: {
             message,
             thread_id: threadId,
+            new_thread: newThread,
             agent,
-            model: threadId ? null : (model ?? null),
+            model: model ?? null,
             mentions,
             work_mode: workMode,
             plan_id: planId,
             approval_mode: approvalMode,
-            chat_runtime: threadId ? null : chatRuntime,
+            coding_location: codingLocation,
           },
         }),
       ),
@@ -282,8 +347,12 @@ export function useRunStream(scope: Scope | undefined, runId: string, active: bo
     onEnd: () => {
       if (!scope) return;
       void queryClient.invalidateQueries({ queryKey: agentKeys.project(scope) });
+      void queryClient.invalidateQueries({ queryKey: agentKeys.scratchProject(scope) });
       void queryClient.invalidateQueries({ queryKey: ["approvals", scope.workspaceId] });
       void queryClient.invalidateQueries({ queryKey: ["notifications", scope.workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ["coding-sessions", scope.workspaceId] });
+      void queryClient.invalidateQueries({ queryKey: ["specialist-tasks", runId] });
+      void queryClient.invalidateQueries({ queryKey: ["run-events", scope.workspaceId, runId] });
       void queryClient.invalidateQueries({ queryKey: ["threads", scope.workspaceId] });
       for (const queryKey of issueQueriesOf(scope)) void queryClient.invalidateQueries({ queryKey });
     },
@@ -297,12 +366,18 @@ export function useRunSteps(scope: Scope | undefined, runId: string, enabled: bo
     queryFn: () =>
       unwrap(
         api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs/{run_id}/events", {
-          params: { path: { ...path(scope!), run_id: runId }, query: { limit: 500 } },
+          params: { path: { ...path(scope!), run_id: runId }, query: { limit: 500, trace_only: true } },
         }),
       ),
     enabled: Boolean(scope) && enabled,
     select: (page) => ({
-      steps: page.events.filter((e) => e.kind === "activity").map((e) => String("label" in e.data ? e.data.label : "")),
+      tools: mergeToolActivity(
+        page.events.flatMap((event) => {
+          const row = event.kind === "activity" ? readToolActivity({ ...event.data, seq: event.seq }) : undefined;
+          return row ? [row] : [];
+        }),
+      ),
+      steps: page.events.filter((e) => e.kind === "activity" && !("tool_call_id" in e.data)).map((e) => String("label" in e.data ? e.data.label : "")),
       thinking: page.events
         .filter((e) => e.kind === "thinking")
         .map((e) => String("text" in e.data ? e.data.text : ""))
@@ -388,4 +463,74 @@ export function useCancelChatInput(scope: Scope | undefined, threadId: string) {
       }),
     ),
   );
+}
+
+/** Files in the private repo-less scratch workspace for a project thread (read-only; allocates nothing). */
+export function useScratchTree(scope: Scope | undefined, threadId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId ? [...agentKeys.scratch(scope, threadId), "tree"] : ["scratch", "tree", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/tree", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+  });
+}
+
+/** One file from the private repo-less scratch workspace for a project thread. */
+export function useScratchFile(scope: Scope | undefined, threadId: string | null, filePath: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId && filePath ? [...agentKeys.scratch(scope, threadId), "file", filePath] : ["scratch", "file", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file", {
+          params: { path: { ...path(scope!), thread_id: threadId! }, query: { path: filePath! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId && filePath) && enabled,
+  });
+}
+
+/** Unified diff for the private repo-less scratch workspace of a project thread. */
+export function useScratchDiff(scope: Scope | undefined, threadId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId ? [...agentKeys.scratch(scope, threadId), "diff"] : ["scratch", "diff", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/diff", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+  });
+}
+
+/** Private repo or scratch workspace snapshot for a project thread (diff, files, terminal, self-review). */
+export function useThreadWorkspace(scope: Scope | undefined, threadId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId ? agentKeys.workspace(scope, threadId) : ["workspace", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace", {
+          params: { path: { ...path(scope!), thread_id: threadId! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId) && enabled,
+  });
+}
+
+/** Read one file from the private repo or scratch workspace of a project thread. */
+export function useThreadWorkspaceFile(scope: Scope | undefined, threadId: string | null, filePath: string | null, enabled = true) {
+  return useQuery({
+    queryKey: scope && threadId && filePath ? [...agentKeys.workspace(scope, threadId), "file", filePath] : ["workspace", "file", "none"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace/file", {
+          params: { path: { ...path(scope!), thread_id: threadId! }, query: { path: filePath! } },
+        }),
+      ),
+    enabled: Boolean(scope && threadId && filePath) && enabled,
+  });
 }

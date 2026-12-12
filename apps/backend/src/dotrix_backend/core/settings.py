@@ -81,6 +81,33 @@ class Settings(DatabaseSettings):
     # takes fewer model steps. Experimental: on in development and tests, off on a deployed server unless this is
     # set to true, until real runs show what it saves.
     agent_scripts: bool | None = None
+    # Unified project conversation default for newly created projects: on in staging, opt-in
+    # elsewhere unless explicitly set (`DOTRIX_UNIFIED_CONVERSATION_DEFAULT=true|false`).
+    # Disabling rolls back defaults without touching existing runs or history.
+    unified_conversation_default: bool | None = Field(
+        default=None,
+        validation_alias=AliasChoices("DOTRIX_UNIFIED_CONVERSATION_DEFAULT", "unified_conversation_default"),
+    )
+
+    # Pause new Nova-to-Kai handoffs without changing direct coding or admitted runs.
+    nova_kai_handoffs_enabled: bool = True
+
+    # Unified single-agent Project Chat over Kai Runtime `fx acp` + on-demand bounded subagents.
+    one_agent_acp: bool | None = Field(
+        default=None, validation_alias=AliasChoices("DOTRIX_ONE_AGENT_ACP", "one_agent_acp")
+    )
+    one_agent_subagents_enabled: bool = False
+    one_agent_fx_bin: str = "fx"
+    one_agent_fx_upstream_for_new: bool = False
+    one_agent_fx_upstream_bin: str = "/opt/kunl/fx-upstream/fx"
+    one_agent_max_subagents: int = Field(default=5, ge=0, le=5)
+
+    # Multi-worker `/swarm` coordination on top of unified `fx acp` Project Chat.
+    swarm_enabled: bool | None = Field(
+        default=None, validation_alias=AliasChoices("DOTRIX_SWARM_ENABLED", "swarm_enabled")
+    )
+    swarm_max_active_workers: int = Field(default=5, ge=1, le=5)
+    swarm_max_wakeups: int = Field(default=30, ge=1, le=200)
 
     # Auth. The secret is required and never has a default.
     jwt_secret: SecretStr = Field(min_length=32)
@@ -186,8 +213,6 @@ class Settings(DatabaseSettings):
     # then is deleted (0: never sleeps); at most this many sleep per workspace (the oldest goes first).
     coding_sleep_days: int = Field(default=7, ge=0, le=30)
     coding_sleep_max: int = Field(default=5, ge=0, le=50)
-    # Default runtime for new interactive project Chat runs ("fx": Kai runtime; "deepagents": rollback).
-    chat_default_runtime: Literal["fx", "deepagents"] = "fx"
     # Which tool codes: "auto" picks fx where supported; "legacy" rolls back defaults to Claude Code/Codex/OpenCode.
     coding_agent: Literal["auto", "legacy", "claude-code", "codex", "opencode", "fx", "antigravity"] = "auto"  # Default, overridable per person/run.
     coding_claude_model: str | None = None  # Claude Code's default when unset
@@ -202,6 +227,7 @@ class Settings(DatabaseSettings):
     # or `coding_agent` is "fx". Its model: "provider:model" on an OpenAI-compatible endpoint (OpenAI,
     # Anthropic, xAI, DeepSeek, Mistral, Groq, OpenRouter, NVIDIA).
     coding_fx_model: str | None = None
+    coding_fx_upstream_for_new: bool = False
     coding_fx_driver: str = "/opt/dotrix/fx-acp.mjs"  # where the coding image puts the driver
     coding_browser_engine: Literal["playwright", "agent-browser"] = "playwright"
     coding_timeout_minutes: int = Field(default=30, ge=1, le=240)
@@ -273,7 +299,13 @@ class Settings(DatabaseSettings):
     # Models a conversation can be started on; only those whose provider has a key are offered.
     models: list[str] = [
         "google_genai:gemini-3.8-flash",
+        "google_genai:gemini-4-hydrogen",
+        "google_genai:gemini-4-neon",
+        "google_genai:gemini-4-carbon",
+        "google_genai:gemini-3.1-pro-preview",
+        "anthropic:claude-fable-5-2",
         "anthropic:claude-opus-5-5",
+        "anthropic:claude-sonnet-5-5",
         "anthropic:claude-sonnet-5",
         "anthropic:claude-haiku-5-5",
         "anthropic:claude-haiku-4-5-20251001",
@@ -367,6 +399,30 @@ class Settings(DatabaseSettings):
     @property
     def agent_scripts_enabled(self) -> bool:
         return self.agent_scripts if self.agent_scripts is not None else not self.is_deployed
+
+    @property
+    def unified_conversation_enabled(self) -> bool:
+        return (
+            self.env == "staging"
+            if self.unified_conversation_default is None
+            else self.unified_conversation_default
+        )
+
+    @property
+    def one_agent_acp_enabled(self) -> bool:
+        return self.env != "test" if self.one_agent_acp is None else self.one_agent_acp
+
+    @property
+    def effective_one_agent_max_subagents(self) -> int:
+        if not self.one_agent_acp_enabled or not self.one_agent_subagents_enabled:
+            return 0
+        return max(0, min(5, int(self.one_agent_max_subagents)))
+
+    @property
+    def swarm_available(self) -> bool:
+        if not self.one_agent_acp_enabled:
+            return False
+        return self.env != "test" if self.swarm_enabled is None else self.swarm_enabled
 
     @property
     def workspace_storage_limit_mb(self) -> int:

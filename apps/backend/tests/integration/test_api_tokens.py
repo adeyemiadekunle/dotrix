@@ -4,7 +4,7 @@ from httpx import AsyncClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.api_tokens.models import ApiToken, DeviceAuthorization
+from dotrix_backend.modules.identity.api_tokens.models import ApiToken, DeviceAuthorization
 
 
 def bearer(token: str) -> dict[str, str]:

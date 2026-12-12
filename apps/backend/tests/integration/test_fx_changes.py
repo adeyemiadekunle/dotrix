@@ -9,13 +9,12 @@ import shutil
 import threading
 import uuid
 from contextlib import asynccontextmanager, contextmanager
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import InMemorySaver
 from sqlalchemy import select, update
 
 from apps.backend.tests.integration.test_runtime_tools import (
@@ -27,23 +26,29 @@ from dotrix_backend.core.security import create_access_token
 from dotrix_backend.core.storage import get_storage, optional_storage
 from dotrix_backend.jobs import JOBS
 from dotrix_backend.main import create_app
-from dotrix_backend.modules.agents import fx_pilot
-from dotrix_backend.modules.agents.fx_tools import CUT_OFF, approval_key, call_key, fx_change_tools
-from dotrix_backend.modules.agents.models import (
+from dotrix_backend.modules.execution.service import expire_agent_leases
+from dotrix_backend.modules.governance.audit.models import AuditEvent
+from dotrix_backend.modules.intelligence.agents import fx_pilot
+from dotrix_backend.modules.intelligence.agents.fx_tools import (
+    CUT_OFF,
+    approval_key,
+    call_key,
+    fx_change_tools,
+)
+from dotrix_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
     AgentRuntimeCall,
     ConversationPlan,
     RunStatus,
 )
-from dotrix_backend.modules.agents.runner import AgentRunner
-from dotrix_backend.modules.agents.runtime_tools import RuntimeRunScope
-from dotrix_backend.modules.agents.unattended import Unattended
-from dotrix_backend.modules.audit.models import AuditEvent
+from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
+from dotrix_backend.modules.intelligence.agents.runtime_tools import RuntimeRunScope
+from dotrix_backend.modules.intelligence.agents.unattended import Unattended
+from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
 from dotrix_backend.modules.knowledge.models import KnowledgeFile
 from dotrix_backend.modules.knowledge.service import KnowledgeService
-from dotrix_backend.modules.model_keys.models import UserModelKey
-from dotrix_backend.modules.workspaces.models import Workspace
+from dotrix_backend.modules.workspace.workspaces.models import Workspace
 from dotrix_engine.builtins import builtin
 from dotrix_engine.contracts import AgentPolicy
 from dotrix_engine.runtimes import FxRuntime, RuntimeHandoff, RuntimeToolContext
@@ -61,9 +66,9 @@ pytestmark = pytest.mark.skipif(not _has_fx(), reason="Install the optional fx h
 
 
 @contextmanager
-def scripted_model(tool: str, args: dict, *, requests: list | None = None, hold: threading.Event | None = None,
-                   reached: threading.Event | None = None):
-    """Asks for one `tool` call, then answers with that call's result. `hold` blocks the answer (the
+def scripted_model(tool: str | None, args: dict, *, requests: list | None = None, hold: threading.Event | None = None,
+                   reached: threading.Event | None = None, usage: dict | None = None):
+    """Answers directly or calls one tool and echoes its result. `hold` blocks the answer (the
     request after the tool result) until set, with `reached` set when it arrives."""
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -74,7 +79,9 @@ def scripted_model(tool: str, args: dict, *, requests: list | None = None, hold:
             if requests is not None:
                 requests.append(request)
             result = next((m for m in reversed(request["messages"]) if m["role"] == "tool"), None)
-            if result is None:
+            if tool is None:
+                delta, finish = {"role": "assistant", "content": "Test reply."}, "stop"
+            elif result is None:
                 delta = {"role": "assistant", "tool_calls": [{"index": 0, "id": "call-1", "type": "function",
                          "function": {"name": tool, "arguments": json.dumps(args)}}]}
                 finish = "tool_calls"
@@ -87,6 +94,7 @@ def scripted_model(tool: str, args: dict, *, requests: list | None = None, hold:
             base = {"id": "test", "object": "chat.completion.chunk", "created": 1, "model": request["model"]}
             chunks = [{**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
                       {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}]
+            chunks[-1]["usage"] = usage if usage is not None else {"prompt_tokens": 1, "completion_tokens": 1}
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -106,7 +114,7 @@ def scripted_model(tool: str, args: dict, *, requests: list | None = None, hold:
 
 
 @asynccontextmanager
-async def fx_chat(world, db_client, outbox, storage, checkouts, agent_script):
+async def fx_chat(world, db_client, outbox, storage, checkouts, *, model_factory=None):
     """The public API with its runner inline, and the requester's headers."""
     existing, sessions, secrets = world
     settings = db_client._transport.app.state.settings
@@ -116,7 +124,7 @@ async def fx_chat(world, db_client, outbox, storage, checkouts, agent_script):
     app.dependency_overrides[get_storage] = lambda: storage
     app.dependency_overrides[optional_storage] = lambda: storage
     app.state.runner = runner = AgentRunner(
-        session_factory=sessions, checkpointer=InMemorySaver(), model_factory=agent_script.factory,
+        session_factory=sessions, model_factory=model_factory,
         inline=True, checkouts=checkouts, secrets=secrets, settings=settings,
     )
     app.state.jobs = InlineJobs(JobContext(sessions, settings, outbox, storage, checkouts=checkouts, runner=runner), JOBS)
@@ -137,9 +145,9 @@ async def _file(sessions, project_id, path="progress/plan.md"):
 
 @pytest.mark.parametrize("decision", ["approve", "reject"])
 async def test_fx_change_waits_for_a_person_then_goes_through_once_or_not_at_all(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts, decision,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts, decision,  # noqa: F811
 ):
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         requests = []
         with scripted_model("write_file", PLAN, requests=requests) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
@@ -178,13 +186,13 @@ async def test_fx_change_waits_for_a_person_then_goes_through_once_or_not_at_all
 
 
 async def test_fx_change_goes_through_at_once_under_accept_edits(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
 ):
     existing, sessions, _ = nova_pilot_world
     async with sessions() as session:
         await session.execute(update(Workspace).where(Workspace.id == existing.workspace_id).values(approval_mode_cap="auto"))
         await session.commit()
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         with scripted_model("write_file", PLAN) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
@@ -201,11 +209,11 @@ async def test_fx_change_goes_through_at_once_under_accept_edits(
 
 
 async def test_fx_plan_mode_saves_the_conversations_plan(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
 ):
     plan = {"title": "Ship", "summary": "Ship it.", "acceptance_criteria": ["It ships"],
             "tasks": [{"title": "Build", "detail": "Do it"}]}
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         with scripted_model("save_plan", plan) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
@@ -218,8 +226,9 @@ async def test_fx_plan_mode_saves_the_conversations_plan(
         assert [p.title for p in saved] == ["Ship"]
 
 
+@pytest.mark.parametrize("recovery", ["sweep", "queue-retry", "continue"])
 async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_project_twice(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts, recovery,  # noqa: F811
 ):
     """The worker dies while a change it made is unrecorded: the recovered attempt is told so, never redoes it."""
     existing, sessions, _ = nova_pilot_world
@@ -237,7 +246,7 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
         await dies.wait()  # the worker is cut off before the call's result is saved
         return result
 
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         fx.runner.inline = False
 
         class Worker:  # in the worker, a cut-off attempt leaves the run working for the sweep
@@ -252,7 +261,8 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
 
         monkeypatch.setattr(fx.runner, "start", start)
         requests = []
-        with scripted_model("write_file", PLAN, requests=requests) as url:
+        with scripted_model("write_file", PLAN, requests=requests,
+                            usage={"prompt_tokens": 180, "completion_tokens": 20}) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             monkeypatch.setattr(KnowledgeService, "write", write_then_die)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
@@ -271,30 +281,51 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
 
             monkeypatch.setattr(FxRuntime, "create", remember)
             attempt = asyncio.create_task(fx.runner.execute(run_id, payload))
-            await asyncio.wait_for(written.wait(), 30)
-            from dotrix_backend.modules.agents.models import AgentRuntimeBinding
+            try:
+                await asyncio.wait_for(written.wait(), 30)
+                from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
 
-            async with sessions() as session:
-                binding = await session.scalar(select(AgentRuntimeBinding).where(
-                    AgentRuntimeBinding.workspace_id == existing.workspace_id, AgentRuntimeBinding.run_id == run_id,
-                ))
-                snapshot = json.loads(nova_pilot_world[2].decrypt(binding.encrypted_context))
-                assert "Lyra → product" in snapshot["specialist_directory"]
-            hosts[0].process.kill()  # the worker dies: no cancellation reaches libfx's journal
-            attempt.cancel()
-            with pytest.raises(asyncio.CancelledError):
-                await attempt
+                async with sessions() as session:
+                    binding = await session.scalar(select(AgentRuntimeBinding).where(
+                        AgentRuntimeBinding.workspace_id == existing.workspace_id, AgentRuntimeBinding.run_id == run_id,
+                    ))
+                    snapshot = json.loads(nova_pilot_world[2].decrypt(binding.encrypted_context))
+                    assert "Lyra → product" in snapshot["specialist_directory"]
+                # Killing the native host models the process ending, unlike a synthetic exception
+                # raised in a background tool callback; its unanswered tool call stays journaled.
+                hosts[0].process.kill()
+            finally:
+                attempt.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await asyncio.wait_for(attempt, 10)
             monkeypatch.setattr(KnowledgeService, "write", original)
             async with sessions() as session:
                 cut = await session.get(AgentRun, run_id)
                 assert cut.status is RunStatus.RUNNING
-                # What the dispatch sweep does with a lapsed lease (expire_agent_leases): queue a recovered attempt.
-                cut.status, cut.lease_expires_at = RunStatus.QUEUED, None
+                assert (cut.input_tokens, cut.output_tokens, cut.model_calls) == (180, 20, 1)
+                cut.lease_expires_at = datetime.now(UTC) - timedelta(seconds=5)
+                if recovery == "sweep":
+                    # What a lapsed lease sweep does for a run with a dispatch: queue a recovery.
+                    cut.status, cut.lease_expires_at = RunStatus.QUEUED, None
                 await session.commit()
-            await asyncio.wait_for(fx.runner.execute(run_id, {**payload, "recovered": True, "attempt": 2}), 60)
+            if recovery == "continue":
+                await expire_agent_leases(sessions, queue_name="q")
+                stopped = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
+                assert stopped["error_kind"] == "interrupted"
+                fx.runner.inline = True
+                resumed = await asyncio.wait_for(
+                    fx.client.post(f"{fx.base}/runs/{run_id}/continue", headers=fx.headers, json={}), 60
+                )
+                assert resumed.status_code == 200, resumed.text
+            elif recovery == "queue-retry":
+                await asyncio.wait_for(fx.runner.execute(run_id, payload, retry_operation=True), 60)
+            else:
+                await asyncio.wait_for(fx.runner.execute(run_id, {**payload, "recovered": True, "attempt": 2}), 60)
         done = (await fx.client.get(f"{fx.base}/runs/{run_id}", headers=fx.headers)).json()
         assert done["status"] == "completed", done
         assert "Cut off" in done["reply"]
+        assert (done["input_tokens"], done["output_tokens"], done["model_calls"]) == (360, 40, 2)
+        assert done["usage_complete"] is True
         file = await _file(sessions, existing.project_id)
         assert file.content == PLAN["content"] and file.version == 1  # written once
         async with sessions() as session:
@@ -341,10 +372,41 @@ async def test_a_change_is_claimed_once_and_its_saved_result_replayed(nova_pilot
     assert [(a.tool, a.interrupt_id) for a in pending] == [("write_file", approval_key(call_key("exec-3", "write_file", PLAN)))]
 
 
+@pytest.mark.parametrize("mode", ["auto", "standing"])
+async def test_setup_document_requires_approval_despite_unattended_rule(nova_pilot_world, mode):  # noqa: F811
+    run, sessions, secrets = nova_pilot_world
+    scope = RuntimeRunScope(run.workspace_id, run.project_id, run.id, run.requested_by_id, "architecture", 1, "fx-s")
+    arch = builtin("architecture").allowing(frozenset({"knowledge.write"}))
+    policy = AgentPolicy([arch])
+    unattended = Unattended(
+        policy, {"architecture": run.requested_by_id} if mode == "standing" else {}, {}, 1,
+        accepted={"architecture": frozenset({"knowledge.write"})} if mode == "auto" else {},
+        instructor_id=run.requested_by_id, mode=mode if mode == "auto" else None,
+    )
+
+    async def nothing():
+        return None
+
+    tools = fx_change_tools(
+        sessions, secrets, scope=scope, spec=arch, policy=policy, unattended=unattended, work_mode=None,
+        mode_context=None, authorize=nothing, required_approved_document="architecture/overview.md",
+    )
+    assert {tool.name for tool in tools} == {"write_file", "edit_file"}
+    write = next(tool for tool in tools if tool.name == "write_file")
+    args = {"file_path": "/dotrix/architecture/overview.md", "content": "# Draft needs approval"}
+    assert isinstance(await write.execute_scoped(args, RuntimeToolContext("fx-s", "exec-1")), RuntimeHandoff)
+    assert unattended.made == 0
+    async with sessions() as session:
+        pending = list(await session.scalars(select(AgentApproval).where(AgentApproval.run_id == run.id)))
+    assert [(a.tool, a.interrupt_id) for a in pending] == [
+        ("write_file", approval_key(call_key("exec-1", "write_file", args))),
+    ]
+
+
 @pytest.mark.skipif(not os.environ.get("DOTRIX_LIVE_ANTHROPIC_API_KEY"),
                     reason="Live model test: set DOTRIX_LIVE_ANTHROPIC_API_KEY (it makes a few paid Claude Haiku calls)")
 async def test_live_fx_build_change_on_anthropic_waits_for_approval(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, outbox, storage, checkouts,  # noqa: F811
 ):
     """On a real model, a Build turn's document change waits for a person, then goes through once."""
     existing, sessions, secrets = nova_pilot_world
@@ -352,7 +414,7 @@ async def test_live_fx_build_change_on_anthropic_waits_for_approval(
         session.add(UserModelKey(user_id=existing.requested_by_id, provider="anthropic",
                                  encrypted=secrets.encrypt(os.environ["DOTRIX_LIVE_ANTHROPIC_API_KEY"]), last4="live"))
         await session.commit()
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         fx.client.timeout = 180
         asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
             "message": "Write /dotrix/progress/status.md containing exactly the line: Runtime check passed.",
@@ -375,32 +437,30 @@ async def test_live_fx_build_change_on_anthropic_waits_for_approval(
 
 
 async def test_fx_runs_with_a_token_budget_and_stops_at_its_next_step_once_used(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
 ):
     """Nova's budget per run (its contract's `budget_tokens`) doesn't keep fx out; once a run has used it, its
     next step (here, after a decision) stops before asking the model again, and the decided change doesn't
     go through."""
-    from dotrix_backend.modules.agent_definitions.schemas import AgentFields
+    from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentFields
 
     existing, sessions, _ = nova_pilot_world
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         nova = f"/v1/workspaces/{existing.workspace_id}/agents/project-manager"
         current = (await fx.client.get(nova, headers=fx.headers)).json()
         fields = {name: current[name] for name in AgentFields.model_fields if name in current}
         saved = await fx.client.put(nova, json={"agent": {**fields, "budget_tokens": 10_000}}, headers=fx.headers)
         assert saved.status_code == 200, saved.text
         requests = []
-        with scripted_model("write_file", PLAN, requests=requests) as url:
+        with scripted_model("write_file", PLAN, requests=requests,
+                            usage={"prompt_tokens": 9_000, "completion_tokens": 2_000}) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
                 "message": "Write the plan document", "chat_runtime": "fx", "work_mode": "build",
             })
             assert asked.status_code == 202 and asked.json()["status"] == "awaiting_approval", asked.text
             run = asked.json()
-            async with sessions() as session:  # what the first step used, as a provider might report it
-                await session.execute(update(AgentRun).where(AgentRun.id == uuid.UUID(run["id"])).values(
-                    input_tokens=9_000, output_tokens=2_000))
-                await session.commit()
+            assert (run["input_tokens"], run["output_tokens"], run["model_calls"]) == (9_000, 2_000, 1)
             asked_model = len(requests)
             decided = await fx.client.post(f"{fx.base}/runs/{run['id']}/decisions", headers=fx.headers, json={
                 "decisions": [{"approval_id": run["approvals"][0]["id"], "decision": "approve"}],
@@ -419,7 +479,10 @@ async def test_a_run_bound_by_an_earlier_fx_version_runs_on_this_one(nova_pilot_
     from datetime import UTC, datetime
 
     from apps.backend.tests.integration.test_runtime_tools import model_server
-    from dotrix_backend.modules.agents.models import AgentRuntimeBinding, AgentRuntimeJournal
+    from dotrix_backend.modules.intelligence.agents.models import (
+        AgentRuntimeBinding,
+        AgentRuntimeJournal,
+    )
 
     run, sessions, secrets = nova_pilot_world
     async with sessions() as session:
@@ -461,9 +524,9 @@ async def test_a_run_bound_by_an_earlier_fx_version_runs_on_this_one(nova_pilot_
      "Invalid arguments: tasks.0.key"),
 ])
 async def test_an_fx_tool_refusal_reaches_the_model_with_its_reason(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts, args, said,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts, args, said,  # noqa: F811
 ):
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         requests: list = []
         with scripted_model("delegate_tasks", args, requests=requests) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
@@ -479,14 +542,21 @@ async def test_an_fx_tool_refusal_reaches_the_model_with_its_reason(
 
 
 async def test_fx_nova_reads_several_things_at_once_in_one_scripted_step(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
 ):
     """run_script on the real libfx host (agents/scripts.py): reads run together, through the turn's own tools."""
-    code = ("import asyncio\n"
-            "doc, found, issues = await asyncio.gather(read_file(file_path='/dotrix/research/runtime.md'),"
-            " grep(pattern='evidence'), list_issues())\n"
-            "[doc['file_data']['content'].splitlines()[2], len(issues)]")
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    code = (
+        "import asyncio\n"
+        "doc, found, issues = await asyncio.gather(read_file(file_path='/dotrix/research/runtime.md'),"
+        " grep(pattern='evidence'), list_issues())\n"
+        "refunds = [issue['title'] for issue in issues if 'Refund' in issue['title']]\n"
+        "[doc['file_data']['content'].splitlines()[2], refunds]"
+    )
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
+        for title in ("Refund flow", "Invoice footer"):
+            created = await fx.client.post(f"{fx.base.removesuffix('/agent')}/issues", headers=fx.headers,
+                                           json={"title": title})
+            assert created.status_code == 201, created.text
         requests = []
         with scripted_model("run_script", {"code": code}, requests=requests) as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
@@ -499,19 +569,72 @@ async def test_fx_nova_reads_several_things_at_once_in_one_scripted_step(
         exposed = {tool["function"]["name"] for tool in requests[0]["tools"]}
         assert "run_script" in exposed and "## Scripts" in requests[0]["messages"][0]["content"]
         assert "Private project evidence." in done["reply"] and "(3 tool calls)" in done["reply"]
+        assert "Refund flow" in done["reply"] and "Invoice footer" not in done["reply"]
         events = (await fx.client.get(f"{fx.base}/runs/{done['id']}/events", headers=fx.headers)).json()["events"]
         labels = [e["data"].get("label") for e in events if e["kind"] == "activity"]
+        assert "Working through the project in one step" in labels
         assert "Reading research/runtime.md" in labels and "Checking the board" in labels
+
+
+@pytest.mark.parametrize(("server_enabled", "personal_enabled"), [
+    (False, False), (False, True), (True, False), (True, True),
+])
+async def test_fx_scripts_require_server_and_personal_code_mode(
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
+    server_enabled, personal_enabled,
+):
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
+        fx.runner.settings = fx.runner.settings.model_copy(update={"agent_scripts": server_enabled})
+        saved = await fx.client.put("/v1/me/code-mode", headers=fx.headers, json={"enabled": personal_enabled})
+        assert saved.status_code == 200, saved.text
+        requests = []
+        with scripted_model(None, {}, requests=requests) as url:
+            monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
+            response = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+                "message": "Hello", "chat_runtime": "fx", "work_mode": "discuss",
+            })
+        assert response.status_code == 202 and response.json()["status"] == "completed", response.text
+        [request] = requests
+        exposed = {tool["function"]["name"] for tool in request.get("tools", [])}
+        system = request["messages"][0]["content"]
+        expected = server_enabled and personal_enabled
+        assert ("run_script" in exposed) is expected
+        assert ("## Scripts" in system) is expected
+
+
+@pytest.mark.parametrize(("code", "target"), [
+    ("await write_file(file_path='/dotrix/requirements/x.md', content='x')", "write_file"),
+    ("await create_issue(type='task', title='Sneaky')", "create_issue"),
+])
+async def test_fx_scripts_cannot_call_change_tools_in_build_mode(
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts, code, target,  # noqa: F811
+):
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
+        requests = []
+        with scripted_model("run_script", {"code": code}, requests=requests) as url:
+            monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
+            response = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+                "message": "Tidy up", "chat_runtime": "fx", "work_mode": "build",
+            })
+        assert response.status_code == 202, response.text
+        run = response.json()
+        assert run["status"] == "completed" and not run.get("approvals"), run
+        exposed = {tool["function"]["name"] for tool in requests[0]["tools"]}
+        assert {"run_script", target} <= exposed
+        assert "NameError" in run["reply"] and target in run["reply"]
+        assert await _file(fx.sessions, fx.existing.project_id, "requirements/x.md") is None
+        board = await fx.client.get(f"{fx.base.removesuffix('/agent')}/issues", headers=fx.headers)
+        assert board.status_code == 200 and "Sneaky" not in board.text
 
 
 @pytest.mark.parametrize("at_start", [False, True])
 @pytest.mark.parametrize("control", ["server", "personal"])
 async def test_fx_run_keeps_its_scripts_choice_when_the_setting_changes_before_it_resumes(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts, at_start, control,  # noqa: F811
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts, at_start, control,  # noqa: F811
 ):
     """Whether a turn has run_script is pinned when it first binds (its snapshot), like its context: a run waiting
     for a person resumes with the tools it was bound with, whatever the setting says by then."""
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
         settings = fx.runner.settings
         fx.runner.settings = settings.model_copy(update={"agent_scripts": at_start if control == "server" else True})
         if control == "personal":
@@ -539,18 +662,16 @@ async def test_fx_run_keeps_its_scripts_choice_when_the_setting_changes_before_i
         assert all(("run_script" in names) is at_start for names in offered), offered
 
 
-async def test_chat_rollback_routes_new_conversations_to_deepagents_while_keeping_fx_threads(
-    nova_pilot_world, db_client, monkeypatch, agent_script, outbox, storage, checkouts,  # noqa: F811
+async def test_explicit_deepagents_chat_runtime_is_rejected_for_new_interactive_conversations(
+    nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,  # noqa: F811
 ):
-    """Switching `chat_default_runtime` to `deepagents` rolls back new interactive conversations while
-    existing `fx` conversations keep running on `fx`."""
+    """Explicit `chat_runtime='deepagents'` is rejected for new interactive project conversations while
+    auto-routed supported personal-key runs start and continue on `fx`."""
     from apps.backend.tests.integration.test_runtime_tools import model_server
 
-    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script) as fx:
-        def factory(*args, **kwargs):
-            return agent_script.factory(*args, **kwargs)
 
-        monkeypatch.setattr(fx.runner, "model_factory", factory)
+    async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
+        monkeypatch.setattr(fx.runner, "model_factory", None)
         with model_server() as url:
             monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
             started = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
@@ -560,18 +681,14 @@ async def test_chat_rollback_routes_new_conversations_to_deepagents_while_keepin
             assert started.json()["chat_runtime"] == "fx"
             fx_thread = started.json()["thread_id"]
 
-            fx.runner.settings = fx.runner.settings.model_copy(update={"chat_default_runtime": "deepagents"})
-
             continued = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
                 "message": "Continue existing fx thread", "thread_id": fx_thread, "work_mode": "build",
             })
             assert continued.status_code == 202, continued.text
             assert continued.json()["chat_runtime"] == "fx"
 
-        agent_script.say("Rolled back to DeepAgents.")
-        rolled_back = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
-            "message": "Start conversation after rollback", "work_mode": "build",
+        rejected = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
+            "message": "Try retired deepagents runtime", "work_mode": "build", "chat_runtime": "deepagents",
         })
-        assert rolled_back.status_code == 202, rolled_back.text
-        assert rolled_back.json()["chat_runtime"] == "deepagents"
-        assert rolled_back.json()["reply"] == "Rolled back to DeepAgents."
+        assert rejected.status_code == 422, rejected.text
+        assert "retired" in rejected.text.lower()

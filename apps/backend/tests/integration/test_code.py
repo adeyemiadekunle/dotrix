@@ -6,9 +6,8 @@ from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
-from langchain_core.messages import ToolMessage
 
-from dotrix_backend.modules.code.checkouts import CodeCheckouts, RepoRef, remove_tree
+from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts, RepoRef, remove_tree
 from dotrix_engine.testing import tool_call
 
 
@@ -115,7 +114,7 @@ async def test_agents_read_the_code(
     assert run["status"] == "completed", run
     assert {"code_tree", "code_read", "code_search"} <= set(model.tools_received[0])
     assert "## Code\nThe repository kunemi/api (main at" in model.received[0][0].content
-    result = next(m for m in model.received[1] if isinstance(m, ToolMessage))
+    result = next(m for m in model.received[1] if m.type == "tool")
     assert '<repo_content repo="kunemi/api"' in result.content
     assert "src/payments.py:1:class PaymentProvider:" in result.content
 

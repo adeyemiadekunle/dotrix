@@ -11,7 +11,7 @@ import { D, S, canSee, isOver, me, mem, render } from "../data/store";
 import { useActivity, useMembers, useProjects } from "../data/lists";
 import { isLive, live } from "../data/live";
 import { useAllTasks } from "../data/tasks";
-import { ActItem, MiniRow } from "../components/TaskList";
+import { ActItem, MiniRow } from "../features/tasks";
 import { sortTasks } from "../shell/viewEngine";
 import { Av, Empty, PIcon } from "../ui/helpers";
 

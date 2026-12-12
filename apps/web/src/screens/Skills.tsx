@@ -5,12 +5,13 @@ import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 
 import { allowed } from "../core/can";
+import { oneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { skillRegistry, skillSaved, useApi, type SkillRegistry, type SkillRegistryItem } from "../data/account";
 import { isLive } from "../data/live";
 import { Empty } from "../ui/helpers";
 import { toast } from "../ui/toast";
-import { SkillGitHubInstall } from "../components/SkillGitHubInstall";
+import { SkillGitHubInstall } from "../features/skills";
 
 export const AGENT_LABELS: Record<string, string> = {
   coding: "Kai",
@@ -110,6 +111,7 @@ function SkillRow({
   item,
   categoryLabel,
   canManage,
+  oneAgent,
   open,
   onToggle,
   onSave,
@@ -118,6 +120,7 @@ function SkillRow({
   item: SkillRegistryItem;
   categoryLabel: string;
   canManage: boolean;
+  oneAgent: boolean;
   open: boolean;
   onToggle: () => void;
   onSave: (id: string, content: string, baseVersion: number, notice: string) => Promise<boolean>;
@@ -145,6 +148,29 @@ function SkillRow({
     }
   };
 
+  const provenance = (
+    <div className="row faint" style={{ gap: 12, flexWrap: "wrap", fontSize: 11.5, marginTop: oneAgent ? 8 : 4 }}>
+      <span className="mono">
+        sha256:{item.sha256.slice(0, 12)} · v{item.version || item.registry_version}
+      </span>
+      {item.source_repo && (
+        <a
+          className="row"
+          style={{ gap: 3, color: "inherit", textDecoration: "underline" }}
+          href={item.source_repo}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Source for ${item.name}`}
+        >
+          Source
+          <Ic n="arrow-up-right" s={11} />
+        </a>
+      )}
+      {item.source_revision && <span>Revision: {item.source_revision}</span>}
+      {item.license && <span>License: {item.license}</span>}
+    </div>
+  );
+
   return (
     <div style={{ padding: "14px 16px", borderBottom: "1px solid var(--border)" }}>
       <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -169,30 +195,11 @@ function SkillRow({
             {item.description}
           </p>
           <div className="row faint" style={{ gap: 12, flexWrap: "wrap", fontSize: 12 }}>
-            <span>Agents: {item.agents.length ? item.agents.map(agentDisplayName).join(", ") : "All agents"}</span>
+            {!oneAgent && <span>Agents: {item.agents.length ? item.agents.map(agentDisplayName).join(", ") : "All agents"}</span>}
             {item.required_tools.length > 0 && <span>Required tools: {item.required_tools.join(", ")}</span>}
             {item.tags.length > 0 && <span>Tags: {item.tags.join(", ")}</span>}
           </div>
-          <div className="row faint" style={{ gap: 12, flexWrap: "wrap", fontSize: 11.5, marginTop: 4 }}>
-            <span className="mono">
-              sha256:{item.sha256.slice(0, 12)} · v{item.version || item.registry_version}
-            </span>
-            {item.source_repo && (
-              <a
-                className="row"
-                style={{ gap: 3, color: "inherit", textDecoration: "underline" }}
-                href={item.source_repo}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Source for ${item.name}`}
-              >
-                Source
-                <Ic n="arrow-up-right" s={11} />
-              </a>
-            )}
-            {item.source_revision && <span>Revision: {item.source_revision}</span>}
-            {item.license && <span>License: {item.license}</span>}
-          </div>
+          {!oneAgent && provenance}
         </div>
         <div className="row" style={{ gap: 6, flexShrink: 0 }}>
           {canManage && item.origin === "bundle" && (
@@ -234,24 +241,46 @@ function SkillRow({
       </div>
       {open && (
         <div style={{ marginTop: 12 }}>
-          <DesignTextarea
-            className="textarea mono"
-            rows={12}
-            value={editable ? draft : item.content}
-            readOnly={!editable}
-            onChange={(e) => setDraft(e.target.value)}
-            style={{ fontSize: 12.5 }}
-            aria-label={`${item.name} markdown`}
-          />
-          {editable && (
-            <div className="row" style={{ marginTop: 8, gap: 8 }}>
-              <ActionButton className="btn btn-primary btn-sm" disabled={busy || !changed} onClick={() => void runSave(draft, `${item.name} saved`)}>
-                Save
-              </ActionButton>
-              <span className="faint" style={{ fontSize: 12 }}>
-                Clear text and save to remove.
-              </span>
-            </div>
+          {oneAgent && provenance}
+          {editable ? (
+            <>
+              <DesignTextarea
+                className="textarea mono"
+                rows={12}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                style={{ fontSize: 12.5, marginTop: oneAgent ? 8 : 0 }}
+                aria-label={`${item.name} markdown`}
+              />
+              <div className="row" style={{ marginTop: 8, gap: 8 }}>
+                <ActionButton className="btn btn-primary btn-sm" disabled={busy || !changed} onClick={() => void runSave(draft, `${item.name} saved`)}>
+                  Save
+                </ActionButton>
+                <span className="faint" style={{ fontSize: 12 }}>
+                  Clear text and save to remove.
+                </span>
+              </div>
+            </>
+          ) : (
+            <pre
+              aria-label={`${item.name} markdown`}
+              className="muted"
+              style={{
+                margin: oneAgent ? "8px 0 0" : 0,
+                padding: "10px 12px",
+                borderRadius: 6,
+                background: "var(--surface-2)",
+                border: "1px solid var(--border)",
+                whiteSpace: "pre-wrap",
+                fontFamily: "var(--mono)",
+                fontSize: 12,
+                lineHeight: 1.5,
+                maxHeight: 280,
+                overflowY: "auto",
+              }}
+            >
+              {item.content}
+            </pre>
           )}
         </div>
       )}
@@ -268,6 +297,7 @@ export function SkillsCatalog({
   canManage: boolean;
   onSave: (id: string, content: string, baseVersion: number) => Promise<void>;
 }) {
+  const oneAgent = oneAgentAcp();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [origin, setOrigin] = useState<TrustOriginFilter>("all");
@@ -286,8 +316,9 @@ export function SkillsCatalog({
   );
 
   const categoryLabels = new Map(data.categories.map((c) => [c.id, c.label]));
+  const originItems = origin === "all" ? data.items : data.items.filter((item) => item.origin === origin);
   const categoryCounts = new Map<string, number>();
-  for (const item of data.items) {
+  for (const item of originItems) {
     categoryCounts.set(item.category, (categoryCounts.get(item.category) ?? 0) + 1);
   }
   const filtered = filterSkills(data.items, query, category, origin);
@@ -334,7 +365,7 @@ export function SkillsCatalog({
         description: newDescription,
         category: newCategory,
         tags: newTags,
-        agents: newAgents,
+        agents: oneAgent ? [] : newAgents,
         when: newWhen,
         body: newBody,
       });
@@ -426,7 +457,7 @@ export function SkillsCatalog({
             <span>Description</span>
             <input
               className="input"
-              placeholder="One-line summary of when agents should read this skill"
+              placeholder="When this skill applies"
               value={newDescription}
               onChange={(e) => setNewDescription(e.target.value)}
               aria-label="Skill description"
@@ -434,7 +465,7 @@ export function SkillsCatalog({
           </label>
           <div className="grid2" style={{ gap: 10, marginBottom: 10 }}>
             <label className="field">
-              <span>Tags (comma-separated)</span>
+              <span>Tags</span>
               <input
                 className="input"
                 placeholder="e.g. graphql, api, schema"
@@ -444,7 +475,7 @@ export function SkillsCatalog({
               />
             </label>
             <label className="field">
-              <span>Trigger keywords (optional)</span>
+              <span>Trigger keywords</span>
               <input
                 className="input"
                 placeholder="e.g. graphql, resolver, query"
@@ -454,25 +485,27 @@ export function SkillsCatalog({
               />
             </label>
           </div>
-          <div className="field" style={{ marginBottom: 10 }}>
-            <span>Agents</span>
-            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-              {AGENT_ENTRIES.map(([handle, label]) => {
-                const active = newAgents.includes(handle);
-                return (
-                  <button
-                    key={handle}
-                    type="button"
-                    className={`btn btn-sm ${active ? "btn-primary" : "btn-secondary"}`}
-                    aria-pressed={active}
-                    onClick={() => toggleNewAgent(handle)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
+          {!oneAgent && (
+            <div className="field" style={{ marginBottom: 10 }}>
+              <span>Agents</span>
+              <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                {AGENT_ENTRIES.map(([handle, label]) => {
+                  const active = newAgents.includes(handle);
+                  return (
+                    <button
+                      key={handle}
+                      type="button"
+                      className={`btn btn-sm ${active ? "btn-primary" : "btn-secondary"}`}
+                      aria-pressed={active}
+                      onClick={() => toggleNewAgent(handle)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
           <label className="field" style={{ marginBottom: 10 }}>
             <span>Steps & guidance (Markdown)</span>
             <DesignTextarea
@@ -500,7 +533,7 @@ export function SkillsCatalog({
           <Ic n="search" s={13} />
           <input
             className="input search-sm"
-            placeholder="Search skills, tags, or agents"
+            placeholder="Search skills or tags"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Search skills"
@@ -537,7 +570,7 @@ export function SkillsCatalog({
       >
         <TabsList className="row" style={{ gap: 6, marginBottom: 16, flexWrap: "wrap" }} aria-label="Skill categories">
           <TabsTab value="all" className={`btn btn-sm ${category === "all" ? "btn-primary" : "btn-secondary"}`}>
-            All ({data.items.length})
+            All ({originItems.length})
           </TabsTab>
           {data.categories.map((cat) => (
             <TabsTab key={cat.id} value={cat.id} className={`btn btn-sm ${category === cat.id ? "btn-primary" : "btn-secondary"}`}>
@@ -555,6 +588,7 @@ export function SkillsCatalog({
               item={item}
               categoryLabel={categoryLabels.get(item.category) ?? item.category}
               canManage={canManage}
+              oneAgent={oneAgent}
               open={openId === item.id}
               onToggle={() => setOpenId(openId === item.id ? null : item.id)}
               onSave={saveSkill}

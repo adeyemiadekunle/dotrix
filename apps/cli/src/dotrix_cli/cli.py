@@ -24,18 +24,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
-from langgraph.checkpoint.memory import MemorySaver
-from langgraph.checkpoint.sqlite import SqliteSaver
 
-from dotrix_engine import approvals, registry
+from dotrix_engine import registry
 from dotrix_engine import tasks as T
-from dotrix_engine.agent import build_agent
+from dotrix_engine.brand import PRODUCT_NAME
 from dotrix_engine.config import ProjectConfig, scaffold
 from dotrix_engine.gitguard import protect as git_protect
 from dotrix_engine.handoff import install_handoff
 from dotrix_engine.ics import export_calendar
 from dotrix_engine.ingest import ingest_doc
-from dotrix_engine.jobs import get_job, list_jobs, resume_job, start_job
 
 from . import repo as repo_facts
 from .agent_client import (
@@ -48,6 +45,7 @@ from .agent_client import (
 )
 from .board import CODING_AGENTS, PlatformBoard
 from .codes import CODING_STATUS, codes_app
+from .config_cmd import config_app
 from .platform import (
     CLIENT_NAME,
     KeychainUnavailable,
@@ -68,43 +66,23 @@ def local_fx(
     profile: Path = typer.Option(..., "--profile", exists=True, file_okay=False),
     browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False),
     steer_dir: Path | None = typer.Option(None, "--steer-dir"),
+    resume: bool = typer.Option(False, "--resume"),
+    profile_digest: str | None = typer.Option(None, "--profile-digest"),
+    upstream_bin: str | None = typer.Option(None, "--upstream-bin"),
 ) -> None:
     """Internal entry point also bundled by the standalone desktop CLI."""
     import asyncio
+
+    if upstream_bin:
+        from .fx_upstream import run as run_upstream
+
+        raise typer.Exit(asyncio.run(run_upstream(
+            profile, upstream_bin, resume=resume, pinned_digest=profile_digest, brief=sys.stdin.read(),
+        )))
 
     from .fx_local import run
 
-    raise typer.Exit(asyncio.run(run(profile, browser_config, steer_dir)))
-
-
-@app.command("_local-claude", hidden=True)
-def local_claude(browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False),
-                 model: str | None = typer.Option(None, "--model")) -> None:
-    """Internal entry point also bundled by the standalone desktop CLI."""
-    import asyncio
-
-    from .claude_local import run
-
-    raise typer.Exit(asyncio.run(run(browser_config, model)))
-
-
-@app.command("_local-codex", hidden=True)
-def local_codex(browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False)) -> None:
-    """Internal entry point also bundled by the standalone desktop CLI."""
-    from .codex_local import run
-
-    raise typer.Exit(run(browser_config))
-
-
-@app.command("_local-antigravity", hidden=True)
-def local_antigravity(
-    browser_config: Path | None = typer.Option(None, "--browser-config", exists=True, dir_okay=False),
-    model: str | None = typer.Option(None, "--model"),
-) -> None:
-    """Internal entry point also bundled by the standalone desktop CLI."""
-    from .agy_local import run
-
-    raise typer.Exit(run(browser_config, model))
+    raise typer.Exit(asyncio.run(run(profile, browser_config, steer_dir, resume=resume, pinned_digest=profile_digest)))
 
 
 task_app = typer.Typer(help="Create, list, and update tasks on the project board.")
@@ -119,6 +97,7 @@ architecture_app = typer.Typer(help="Project setup: the architecture overview (o
 app.add_typer(architecture_app, name="architecture")
 app.add_typer(codes_app, name="codes")
 app.add_typer(skills_app, name="skills")
+app.add_typer(config_app, name="config")
 worktree_app = typer.Typer(help="Snapshot, clean up, and restore managed local Code worktrees.")
 app.add_typer(worktree_app, name="worktree")
 
@@ -310,25 +289,10 @@ def _wait_for_conversion(client: PlatformClient, url: str, doc: dict) -> dict:
 # ---------------------------------------------------------------------------
 # Talking to the PM agent
 # ---------------------------------------------------------------------------
-LocalOpt = typer.Option(False, "--local", help="Use the local engine even if this repo is linked.")
-
-
 @app.command()
-def brief(project: str = ProjectOpt, local: bool = LocalOpt):
-    """One-shot: ask the PM agent for a project briefing (Chat Mode, no writes expected).
-    On a linked repo this is the platform's briefing, which is read-only."""
-    config = _resolve_project(project)
-    if not local and LinkState.load(config.dotrix_dir) is not None:
-        _platform_brief(project)
-        return
-    agent = build_agent(config, checkpointer=MemorySaver())
-    cfg = {"configurable": {"thread_id": str(uuid.uuid4())}}
-    result = agent.invoke({"messages": [{"role": "user", "content": "Give me my project briefing."}]}, cfg)
-    if approvals.has_pending(result):
-        # A briefing shouldn't write. If it tries, refuse rather than prompt.
-        result = agent.invoke(approvals.resume_command(
-            result, "reject", "Briefings are read-only. Don't write anything."), cfg)
-    typer.echo(result["messages"][-1].content)
+def brief(project: str = ProjectOpt):
+    """One-shot: ask Nova for a read-only project briefing on the platform."""
+    _platform_brief(project)
 
 
 # Who can answer in the platform's chat (`agent` on a run).
@@ -340,7 +304,6 @@ AGENT_HANDLE = re.compile(r"^(auto|[a-z][a-z0-9-]{1,30})$")
 @app.command()
 def chat(
     project: str = ProjectOpt,
-    local: bool = LocalOpt,
     thread: str | None = typer.Option(None, "--thread", help="Continue a platform conversation."),
     agent: str = typer.Option(
         "auto",
@@ -365,14 +328,11 @@ def chat(
         "and yours). Change it in the chat with /approvals NAME.",
     ),
     runtime: str | None = typer.Option(
-        None, "--runtime", help="The chat runtime for a new conversation: fx (the default) or deepagents."
+        None, "--runtime", help="The chat runtime for a new conversation (fx only; deepagents is retired)."
     ),
 ):
-    """Interactive session. Any write pauses for your approval. That pause IS Action Mode.
-
-    On a linked repo you talk to the platform's agents: every change they want is shown
-    here (with a diff for files) and you approve or reject it inline. Otherwise it runs
-    the local engine; safe alongside `dotrix run --background` jobs and coding agents."""
+    """Interactive platform session. Every change the agents want is shown here (with a diff
+    for files) and you approve or reject it inline."""
     if not AGENT_HANDLE.match(agent):
         raise typer.BadParameter(f"use auto or an agent's handle, e.g. {', '.join(CHAT_AGENTS[1:])}", param_hint="--agent")
     if model and thread:
@@ -393,55 +353,15 @@ def chat(
         raise typer.BadParameter("use manual, accept-edits or auto", param_hint="--approvals")
     if runtime and runtime.strip().lower() not in RUNTIMES:
         raise typer.BadParameter(f"use one of {', '.join(RUNTIMES)}", param_hint="--runtime")
-    config = _resolve_project(project)
-    if not local and LinkState.load(config.dotrix_dir) is not None:
-        _platform_chat(
-            project,
-            thread,
-            agent=agent,
-            model=model,
-            work_mode=work_mode,
-            approval_mode=approval_mode,
-            runtime=runtime.strip().lower() if runtime else None,
-        )
-        return
-    if agent != "auto" or model or mode or approvals or runtime:
-        typer.secho(
-            "--agent, --model, --mode, --approvals and --runtime are for the platform; the local engine uses its own setup.",
-            dim=True,
-        )
-    checkpoint_path = os.path.join(config.dotrix_dir, "checkpoints.sqlite")
-
-    with SqliteSaver.from_conn_string(checkpoint_path) as checkpointer:
-        agent = build_agent(config, checkpointer=checkpointer)
-        cfg = {"configurable": {"thread_id": str(uuid.uuid4())}}
-
-        typer.echo(f"Connected to {config.name}. Ctrl+C to exit.\n")
-        while True:
-            try:
-                user_msg = typer.prompt(">")
-            except (KeyboardInterrupt, EOFError, typer.Abort):
-                break
-            result = agent.invoke({"messages": [{"role": "user", "content": user_msg}]}, cfg)
-            _drain_interrupts(agent, result, cfg)
-
-
-def _drain_interrupts(agent, result: dict, cfg: dict) -> None:
-    """Show every pending action, collect one decision each, resume. Repeat
-    until the run finishes (a resumed run can pause again)."""
-    while approvals.has_pending(result):
-        actions = approvals.pending_actions(result)
-        decisions, message = [], None
-        for i, action in enumerate(actions, 1):
-            typer.echo(f"\n[Action requested {i}/{len(actions)}]\n{approvals.format_action(action)}\n")
-            d = typer.prompt("approve / reject", default="approve").strip().lower()
-            while d not in ("approve", "reject"):
-                d = typer.prompt("Please type approve or reject", default="approve").strip().lower()
-            if d == "reject" and message is None:
-                message = typer.prompt("Why? (sent to the agent)", default="", show_default=False) or None
-            decisions.append(d)
-        result = agent.invoke(approvals.resume_command(actions, decisions, message), cfg)
-    typer.echo(f"\n{result['messages'][-1].content}\n")
+    _platform_chat(
+        project,
+        thread,
+        agent=agent,
+        model=model,
+        work_mode=work_mode,
+        approval_mode=approval_mode,
+        runtime=runtime.strip().lower() if runtime else None,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -456,30 +376,13 @@ def run(
         help="Return immediately; check progress with `dotrix jobs`. Several can run at once.",
     ),
     thread: str | None = typer.Option(None, "--thread", help="Continue a platform conversation."),
-    local: bool = LocalOpt,
 ):
-    """Kick off a task without an interactive session. Can run concurrently
-    with `dotrix chat` or other `run` jobs on the same project.
+    """Kick off a platform run without an interactive session.
 
-    On a linked repo it runs on the platform: in the foreground the reply streams here and
-    changes wait for your approval inline; with --background it runs on the server and
-    `dotrix jobs` / `jobs-approve` pick it up later, from any terminal (or the web app)."""
-    config = _resolve_project(project)
-    if not local and LinkState.load(config.dotrix_dir) is not None:
-        _platform_run(project, instruction, background, thread)
-        return
-    job = start_job(config, instruction, background)
-    if background:
-        typer.echo(f"Started job {job['id']} ({job['status']}). Log: {job['log_path']}")
-    elif job["status"] == "awaiting_approval":
-        typer.echo(f"[job {job['id']}] awaiting approval:")
-        for a in job.get("pending_actions") or []:
-            typer.echo(approvals.format_action(a) + "\n")
-        typer.echo(f"Resume with: dotrix jobs-approve {job['id']} --project {project}")
-    elif job["status"] == "failed":
-        _fail(f"[job {job['id']}] failed: {job.get('error')}")
-    else:
-        typer.echo(job.get("result", ""))
+    In the foreground the reply streams here and changes wait for your approval inline; with
+    --background it runs on the server and `dotrix jobs` / `jobs-approve` pick it up later,
+    from any terminal (or the web app)."""
+    _platform_run(project, instruction, background, thread)
 
 
 @app.command()
@@ -522,20 +425,9 @@ def agents_list(project: str = ProjectOpt):
 def jobs_list(
     project: str = ProjectOpt,
     limit: int = typer.Option(20, "--limit", "-n", min=1, max=100, help="How many (platform runs)."),
-    local: bool = LocalOpt,
 ):
-    """List every job for a project: running, awaiting approval, failed, or done.
-    On a linked repo: the project's recent agent runs on the platform, anyone's."""
-    config = _resolve_project(project)
-    if not local and LinkState.load(config.dotrix_dir) is not None:
-        _platform_jobs(project, limit)
-        return
-    jobs = list_jobs(config)
-    if not jobs:
-        typer.echo('No jobs yet. Start one with `dotrix run "..." --background`.')
-        return
-    for job in jobs:
-        typer.echo(f"{job['id']}  [{job['status']}]  {job['instruction']}")
+    """List the project's recent agent runs on the platform."""
+    _platform_jobs(project, limit)
 
 
 @app.command("jobs-approve")
@@ -545,23 +437,9 @@ def jobs_approve(
     reject: bool = typer.Option(False, "--reject", help="Reject instead of approve."),
     message: str | None = typer.Option(None, "--message", "-m", help="Reason, sent to the agent on reject."),
     background: bool = typer.Option(True, "--background/--foreground"),
-    local: bool = LocalOpt,
 ):
-    """Approve or reject everything a paused job is waiting on, from any terminal.
-    On a linked repo, JOB_ID is a platform run; --foreground follows it afterwards."""
-    config = _resolve_project(project)
-    if not local and LinkState.load(config.dotrix_dir) is not None:
-        _platform_jobs_approve(project, job_id, reject, message, background)
-        return
-    pending = get_job(config, job_id).get("pending_actions") or []
-    for a in pending:
-        typer.echo(approvals.format_action(a) + "\n")
-    decision = "reject" if reject else "approve"
-    try:
-        job = resume_job(config, job_id, decision, background, reject_message=message)
-    except ValueError as e:
-        _fail(str(e))
-    typer.echo(f"Job {job_id} -> {job['status']}")
+    """Approve or reject everything a waiting platform run is paused on, from any terminal."""
+    _platform_jobs_approve(project, job_id, reject, message, background)
 
 
 @app.command("jobs-stop")
@@ -591,7 +469,7 @@ class _AsyncApi:
 @app.command("runner")
 def runner_command(
     project: str = ProjectOpt,
-    tool: str = typer.Option(None, "--tool", help="claude-code, opencode, codex, fx or antigravity (default: the first found here)"),
+    tool: str = typer.Option(None, "--tool", help="Local coding runtime (`fx`)"),
     command: str = typer.Option(None, "--command", help="Any other command instead: the brief on stdin, its output as events"),
     once: bool = typer.Option(False, "--once", help="Code at most one waiting turn, then exit"),
     poll: float = typer.Option(5.0, "--poll", help="Seconds between asks for a turn"),
@@ -606,14 +484,11 @@ def runner_command(
     isolation: str = typer.Option(
         "auto",
         "--isolation",
-        help="auto: in a Docker sandbox when `sbx` is installed (it may run commands there), else a worktree only "
-        "(native sandbox commands where supported, otherwise edits only); sbx: require it; none: never use sbx",
+        help="auto or none (native fx isolation is used automatically)",
     ),
 ):
-    """Code your local turns on this computer: each in a worktree of this checkout, in a Docker sandbox
-    when `sbx` is installed (its key from your own `sbx secret` store), else with the coding tool signed
-    in here (never a key or token from the platform). The platform pushes what's accepted.
-    Start a local turn with `dotrix code KEY`, or "On my computer" in the web app."""
+    """Code your local turns on this computer with Kai's built-in fx runtime in isolated worktrees.
+    The platform pushes what's accepted. Start a local turn with `dotrix code KEY`, or "On my computer" in the web app."""
     import asyncio
 
     from .runner import LocalRunner, default_parallel
@@ -625,18 +500,16 @@ def runner_command(
             typer.echo(text)
 
     config, state, client = _linked(project)
-    runner = LocalRunner(
-        _AsyncApi(client), Path(config.root_dir), state.workspace_id, state.project_id, tool=tool, command=command,
-        isolation=isolation.strip().lower(), echo=say, parallel=parallel or default_parallel(),
-        notify=_json_line if as_json else (lambda event: None), **({"name": name} if name else {}), **({"worktrees": worktrees} if worktrees else {}),
-    )
     try:
+        runner = LocalRunner(
+            _AsyncApi(client), Path(config.root_dir), state.workspace_id, state.project_id, tool=tool, command=command,
+            isolation=isolation.strip().lower(), echo=say, parallel=parallel or default_parallel(),
+            notify=_json_line if as_json else (lambda event: None), **({"name": name} if name else {}), **({"worktrees": worktrees} if worktrees else {}),
+        )
         registered = asyncio.run(runner.register())
-    except (PlatformError, RuntimeError) as exc:
+    except (PlatformError, RuntimeError, ValueError) as exc:
         _fail(str(exc))
-    how = ("each in a Docker sandbox of its own (it may run commands there)" if registered.get("isolation") == "sbx"
-           else "each in a worktree of its own (commands require a supported native sandbox; "
-                "other tools edit files only)")
+    how = "each in a worktree of its own with native fx sandbox isolation"
     say(f"{registered['name']}: coding {state.project_key} turns with {', '.join(registered['tools'])}, {how}")
     try:
         if once:
@@ -657,20 +530,20 @@ def remote_command(
     project: str = ProjectOpt,
     issue: str | None = typer.Option(None, "--issue", help="Link the new local session to a board issue key (e.g. KUN-12)"),
     session: str | None = typer.Option(None, "--session", help="Attach to an existing session by id prefix or issue key"),
-    tool: str | None = typer.Option(None, "--tool", help="claude-code, opencode, codex, fx or antigravity (default: the first found here)"),
+    tool: str | None = typer.Option(None, "--tool", help="Local coding runtime (`fx`)"),
     approvals: str | None = typer.Option(None, "--approvals", help="Approval mode: manual, accept-edits or auto"),
     branch: str | None = typer.Option(None, "--branch", help="Base branch for a new standalone session"),
     open_browser: bool = typer.Option(False, "--open", help="Open the live web session URL in your browser"),
-    web_url: str | None = typer.Option(None, "--web-url", help="Override the Dotrix Web URL (or set DOTRIX_WEB_URL)"),
+    web_url: str | None = typer.Option(None, "--web-url", help=f"Override the {PRODUCT_NAME} Web URL (or set DOTRIX_WEB_URL)"),
     once: bool = typer.Option(False, "--once", help="Run at most one turn, then exit"),
     poll: float = typer.Option(5.0, "--poll", help="Seconds between polls for follow-up turns"),
     parallel: int | None = typer.Option(None, "--parallel", min=1, max=16, help="Max concurrent turns on this machine"),
     name: str | None = typer.Option(None, "--name", help="This computer's name on the platform"),
     worktrees: Path | None = typer.Option(None, "--worktrees", help="Where turns' worktrees go (default: ~/.dotrix/worktrees)"),
     as_json: bool = typer.Option(False, "--json", help="Emit one JSON line per event"),
-    isolation: str = typer.Option("auto", "--isolation", help="auto, sbx, or none"),
+    isolation: str = typer.Option("auto", "--isolation", help="auto or none (native fx isolation)"),
 ):
-    """Bridge local coding sessions to Dotrix Web so you can watch, steer, and follow up from any browser."""
+    """Bridge local coding sessions to Kunl Web so you can watch, steer, and follow up from any browser."""
     import asyncio
     import webbrowser
 
@@ -732,7 +605,7 @@ def remote_command(
         })
     else:
         say(f"Kai remote bridge active on {registered['name']}")
-        say(f"View on Dotrix Web: {live_url}")
+        say(f"View on {PRODUCT_NAME} Web: {live_url}")
     if open_browser:
         webbrowser.open(live_url)
 
@@ -741,7 +614,7 @@ def remote_command(
             if not asyncio.run(runner.once()):
                 say("No turn waiting for this computer")
         else:
-            say("Connected — send follow-ups, steer, or stop from Dotrix Web (Ctrl-C to disconnect)…")
+            say(f"Connected — send follow-ups, steer, or stop from {PRODUCT_NAME} Web (Ctrl-C to disconnect)…")
             asyncio.run(runner.serve(poll_seconds=poll))
     except KeyboardInterrupt:
         say("Disconnected; any turn in progress will need recovery once its lease lapses")
@@ -755,7 +628,7 @@ def _recovery_paths(project: str, session: uuid.UUID, root: Path | None) -> tupl
     config = _resolve_project(project)
     state = LinkState.load(config.dotrix_dir)
     if state is None:
-        _fail("Link this checkout to a Dotrix project before recovering a worktree.")
+        _fail(f"Link this checkout to a {PRODUCT_NAME} project before recovering a worktree.")
     return Path(config.root_dir), managed_worktree_path(
         root or Path.home() / ".dotrix" / "worktrees", state.project_id, str(session),
     )
@@ -1843,7 +1716,7 @@ def _link_working_copy(client: PlatformClient, ws: dict, project: dict, root: st
     config = ProjectConfig(name=project["name"], description=project["description"], root_dir=root,
                            model=project["model"])
     os.makedirs(config.dotrix_dir, exist_ok=True)
-    config.save()  # local engine commands (brief, chat) still work on the mirror
+    config.save()
     state = LinkState.load(config.dotrix_dir)
     if state is None or state.project_id != project["id"]:
         state = LinkState(api_url=client.url, workspace_id=ws["id"], project_id=project["id"],

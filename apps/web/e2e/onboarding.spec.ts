@@ -3,13 +3,26 @@ import { newUser, pickSelect, signUp, verificationToken } from "./helpers";
 
 test("new accounts save a first project, resume setup and connect a personal model without recreating the workspace", async ({ page }) => {
   const person = newUser();
+  // The E2E provider makes a fresh account look model-ready. Stub only that initial state;
+  // the real key save and the subsequent model-access request must still reach the backend.
+  let keySaved = false;
+  page.on("response", (response) => {
+    if (response.url().endsWith("/me/model-keys/openai") && response.request().method() === "PUT" && response.ok()) {
+      keySaved = true;
+    }
+  });
+  await page.route("**/model-access", (route) =>
+    keySaved ? route.continue() : route.fulfill({ json: { ready: false, models: [], providers: [], can_store_keys: true } }),
+  );
   await page.route("**/github", (route) => route.fulfill({ json: { configured: false, install_url: null, installations: [] } }));
   await page.goto("/signup");
-  await page.getByLabel("Name", { exact: true }).fill(person.name);
   await page.getByLabel("Email", { exact: true }).fill(person.email);
   await page.getByLabel("Password", { exact: true }).fill(person.password);
-  await page.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.getByLabel("Confirm Password", { exact: true }).fill(person.password);
+  await page.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = page.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding/);
   await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toHaveCount(0);
@@ -23,27 +36,25 @@ test("new accounts save a first project, resume setup and connect a personal mod
   await page.getByLabel("Verification token or link", { exact: true }).fill(token);
   await page.getByRole("button", { name: "Verify and continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
-  await expect(page.getByLabel("Your name", { exact: true })).toHaveValue(person.name);
+  await expect(page.getByLabel("Your name", { exact: true })).toHaveValue(person.email.split("@")[0]!);
+  await page.getByLabel("Your name", { exact: true }).fill(person.name);
   await page.goto("/");
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading", { name: "Set up your profile", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Setting up for a team?", exact: true })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Onboarding progress", exact: true })).toContainText("Step 1 of 6: Profile");
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
-  await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
+  await expect(page.getByRole("navigation", { name: "Onboarding progress", exact: true })).toContainText("Step 1 of 2: Profile");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Create your first project" })).toBeVisible();
+  await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
   await expect(page.getByRole("button", { name: "Create project", exact: true })).toBeDisabled();
   await page.getByLabel("Project name", { exact: true }).fill("Customer portal");
   await page.getByLabel("Project key", { exact: true }).fill("PORTAL");
-  await page.route(
-    "**/projects",
-    (route) =>
-      route.request().method() === "POST" ? route.fulfill({ status: 503, json: { detail: "Project storage temporarily unavailable" } }) : route.continue(),
-    { times: 1 },
-  );
+  let failedFirstCreate = false;
+  await page.route("**/projects", (route) => {
+    if (route.request().method() !== "POST" || failedFirstCreate) return route.continue();
+    failedFirstCreate = true;
+    return route.fulfill({ status: 503, json: { detail: "Project storage temporarily unavailable" } });
+  });
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("temporarily unavailable");
   await expect(page.getByRole("heading", { name: "Create your first project" })).toBeVisible();
@@ -54,21 +65,27 @@ test("new accounts save a first project, resume setup and connect a personal mod
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   expect(page.url()).toBe(location);
   await page.getByRole("button", { name: "Continue with documents only" }).click();
-  await expect(page.getByRole("heading", { name: "Connect your model", exact: true })).toBeVisible();
-  await pickSelect(page, page.getByLabel("Model provider", { exact: true }), /OpenAI/i);
+  await expect(page).toHaveURL(/\/p\/PORTAL\/overview$/);
+  const slug = new URL(page.url()).pathname.split("/")[2]!;
+  await page.goto(`/w/${slug}/p/PORTAL/chat`);
+  await expect(page.getByRole("heading", { name: "Connect a model to continue", exact: true })).toHaveCount(0);
+  await expect(page.getByText("No model key connected.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect a model", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/my-models$/);
+  const openai = page.locator(".srow-wrap").filter({ has: page.getByText("OpenAI", { exact: true }) });
+  await openai.getByRole("button", { name: "Connect", exact: true }).click();
   const fakeKey = "test-personal-onboarding-key-only";
-  await page.getByLabel("Model API key", { exact: true }).fill(fakeKey);
+  await openai.getByLabel("OpenAI API key", { exact: true }).fill(fakeKey);
   const saved = page.waitForResponse((response) => response.url().endsWith("/me/model-keys/openai") && response.request().method() === "PUT");
-  await page.getByRole("button", { name: "Save personal key", exact: true }).click();
+  await openai.getByRole("button", { name: "Save key", exact: true }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByLabel("Model API key", { exact: true })).toHaveValue("");
+  await expect(page.getByText("Your OpenAI key is saved", { exact: true })).toBeVisible();
   expect(page.url()).not.toContain(fakeKey);
   const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
   expect(stored).not.toContain(fakeKey);
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Your project is saved" })).toBeVisible();
-  await page.getByRole("link", { name: "Open project", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/PORTAL\/overview/);
+  await page.unroute("**/model-access");
+  await page.goto(`/w/${slug}/p/PORTAL/chat`);
+  await expect(page.getByText("No model key connected.", { exact: true })).toHaveCount(0);
   const counts = await page.evaluate(async () => {
     const ws = await (await fetch("/v1/workspaces")).json();
     const projects = await (await fetch(`/v1/workspaces/${ws[0].id}/projects`)).json();
@@ -83,9 +100,8 @@ test("GitHub installation returns to the saved onboarding project", async ({ pag
     route.fulfill({ json: { configured: true, install_url: "https://github.com/apps/test/installations/new", installations: [] } }),
   );
   await page.goto("/onboarding");
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
-  await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
   await page.getByLabel("Project name", { exact: true }).fill("GitHub project");
   await page.getByLabel("Project key", { exact: true }).fill("GITHUB");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
@@ -108,9 +124,8 @@ test("team workspace creation is explicit and its saved project resumes after re
   await page.getByRole("button", { name: "Setting up for a team?", exact: true }).click();
   await page.getByLabel("Team name", { exact: true }).fill("Delivery team");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "How do you want to start?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create your first project" })).toBeVisible();
   await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByLabel("Project access", { exact: true })).toBeVisible(); // a team's project chooses who sees it
   await page.getByLabel("Project name", { exact: true }).fill("Team project");
   await page.getByLabel("Project key", { exact: true }).fill("TEAM");
@@ -135,11 +150,9 @@ test("later projects use the shared setup in the selected workspace and recover 
     slug,
   );
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "New project", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "How do you want to start?", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create a project", exact: true })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("workspace")).toBe(workspace.id);
   await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Create a project", exact: true })).toBeVisible();
   await page.getByLabel("Project name", { exact: true }).fill("Saved once");
   await page.getByLabel("Project key", { exact: true }).fill("ONCE");
   await page.getByLabel("Description (optional)", { exact: true }).fill("The server must confirm this project.");
@@ -164,9 +177,7 @@ test("later projects use the shared setup in the selected workspace and recover 
   expect(page.url()).toBe(savedUrl);
   expect(new URL(savedUrl).searchParams.get("mode")).toBe("project");
   await page.getByRole("button", { name: "Continue with documents only" }).click();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click();
-  await page.getByRole("link", { name: "Open project", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/ONCE/overview`));
+  await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/ONCE/(chat|overview)`));
   const projects = await page.evaluate(async (id) => await (await fetch(`/v1/workspaces/${id}/projects`)).json(), workspace.id);
   expect(projects).toHaveLength(1);
   expect(projects[0]).toMatchObject({ key: "ONCE", access: "workspace", description: "The server must confirm this project." });
@@ -177,7 +188,6 @@ test("signed-out setup retains its saved workspace and project through sign-in",
   const person = await signUp(page);
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "New project", exact: true }).click();
   await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("Resume setup");
   await page.getByLabel("Project key", { exact: true }).fill("RESUME");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
@@ -191,7 +201,7 @@ test("signed-out setup retains its saved workspace and project through sign-in",
   await visitor.getByRole("link", { name: "Sign in", exact: true }).click();
   await visitor.getByLabel("Email", { exact: true }).fill(person.email);
   await visitor.getByLabel("Password", { exact: true }).fill(person.password);
-  await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
+  await visitor.getByRole("button", { name: "Login", exact: true }).click();
   await expect(visitor.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   expect(visitor.url()).toBe(saved.href);
   await context.close();
@@ -221,11 +231,13 @@ test("new invitees join the intended project without creating a personal project
   await expect(member.getByRole("heading", { name: "Join Inviting team", exact: true })).toBeVisible();
   await member.getByRole("link", { name: "Create an account to join", exact: true }).click();
   const person = newUser("New teammate");
-  await member.getByLabel("Name", { exact: true }).fill(person.name);
   await member.getByLabel("Email", { exact: true }).fill(person.email);
   await member.getByLabel("Password", { exact: true }).fill(person.password);
-  await member.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
-  await member.getByRole("button", { name: "Create account", exact: true }).click();
+  await member.getByLabel("Confirm Password", { exact: true }).fill(person.password);
+  await member.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = member.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(member.getByRole("button", { name: "Accept and join", exact: true })).toBeVisible();
   await member.getByRole("button", { name: "Accept and join", exact: true }).click();
   await expect(member).toHaveURL(new URL(destination, page.url()).href);
@@ -258,7 +270,6 @@ test("a lost team-workspace save response resumes the saved team instead of crea
   await expect(page.getByRole("button", { name: "Create team workspace", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Use saved team workspace", exact: true }).click();
   await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("Recovered project");
   await page.getByLabel("Project key", { exact: true }).fill("RECOVER");
   await expect(page.getByRole("button", { name: "Create project", exact: true })).toBeEnabled();
@@ -281,32 +292,25 @@ test("an idea skips GitHub and a new codebase needs its goal, each with optional
   await page.route("**/github", (route) => route.fulfill({ json: { configured: false, install_url: null, installations: [] } }));
   // An idea: no repository step at all, the model can wait, and it lands on a useful first action.
   await page.goto("/onboarding");
-  await page.getByRole("button", { name: "Skip", exact: true }).click();
-  await page.getByRole("radio", { name: "Explore an idea", exact: true }).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await page.getByRole("radio", { name: "Explore an idea", exact: true }).check();
   const progress = page.getByRole("navigation", { name: "Onboarding progress", exact: true });
   await expect(progress).not.toContainText("GitHub");
+  const workspace = new URL(page.url()).searchParams.get("workspace")!;
   await page.getByLabel("Project name", { exact: true }).fill("Recipe app");
   await expect(page.getByLabel("Project key", { exact: true })).toHaveValue("RECIPEAPP");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect your model", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click(); // Continue when a model is already connected
-  await expect(page.getByRole("heading", { name: "Your idea has a home", exact: true })).toBeVisible();
-  await expect(page.getByText(/^(Explore with Nova|Set up Nova)$/)).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open project", exact: true })).toHaveAttribute("href", /\/p\/RECIPEAPP\/overview$/);
+  await expect(page).toHaveURL(/\/p\/RECIPEAPP\/(chat|overview)$/);
   // A new codebase: the goal is required, then GitHub comes next and can be skipped.
-  const workspace = new URL(page.url()).searchParams.get("workspace")!;
   await page.goto(`/onboarding?mode=project&workspace=${workspace}`);
   await page.getByRole("radio", { name: "Start a new codebase", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("Billing service");
   await expect(page.getByRole("button", { name: "Create project", exact: true })).toBeDisabled();
   await page.getByLabel("Project goal", { exact: true }).fill("Invoices and refunds for the shop.");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue with documents only", exact: true }).click();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click(); // Continue when a model is already connected
-  await expect(page.getByRole("heading", { name: "Your project is saved", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/BILLINGSER\/(chat|overview)$/);
   const keys = await page.evaluate(
     async (id) => (await (await fetch(`/v1/workspaces/${id}/projects`)).json()).map((p: { key: string; source: string }) => `${p.key}:${p.source}`).sort(),
     workspace,

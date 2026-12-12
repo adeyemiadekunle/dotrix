@@ -1,13 +1,13 @@
 {
   "kai_fx": {
-    "version": "0.0.18-kai.2",
+    "version": "0.0.19-kai.1",
     "package": "@kunemi-group/kai-cli-{platform}",
     "registry": "https://npm.pkg.github.com",
     "sha256": {
-      "linux-x64": "96be47be1ea2f07c7b2949e4d808dd8d40548ad1ddd602bd065c43098e9cbc04",
-      "linux-arm64": "65fff18ae81e4a6732398df8d163e8904417eb7aa10023ab0badf264d801f3ff",
-      "darwin-arm64": "e34b9372bb63739595adc5d01fde2f05c705e08bc4b42985a49f57bf45c4445f",
-      "darwin-x64": "855fc860229e1a18543d9f2fc6fe0305e15377195df691185434233d95083af3"
+      "linux-x64": "e10d004ac4e4653dadd04265571ac8bf46d0ef7b50cb6c6bd53fd283a8c88672",
+      "linux-arm64": "e57cccacbfef2e195bb17ab7e58d31ef7c9fd05f2512a6adb913581e94c684a6",
+      "darwin-arm64": "7f8329b4e2f9b3cb54744ee0fc6619b1563c6ae991d60438187c39d17ee2eac9",
+      "darwin-x64": "c8c7126549ebd9a5e793ca60e80fc35b95198f3546f1d64198789b51a488704c"
     }
   },
   "bubblewrap": {

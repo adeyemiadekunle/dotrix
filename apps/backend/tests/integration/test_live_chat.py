@@ -1,7 +1,5 @@
-"""Live chat on real models: Nova on each chat runtime (DeepAgents, fx) and each provider (Anthropic,
-OpenAI, NVIDIA), through the public API with the requester's own key. Each test runs only when its provider's
-key is given (DOTRIX_LIVE_ANTHROPIC_API_KEY, DOTRIX_LIVE_OPENAI_API_KEY, DOTRIX_LIVE_NVIDIA_API_KEY); they
-make a few calls (NVIDIA's hosted models are free to try, rate limited)."""
+"""Opt-in provider checks through Nova and the fx runtime."""
+import asyncio
 import os
 
 import pytest
@@ -11,49 +9,53 @@ from apps.backend.tests.integration.test_fx_changes import _file, _has_fx, fx_ch
 from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401  (a fixture)
 )
-from dotrix_backend.modules.agents.llm import settings_model_factory
-from dotrix_backend.modules.model_keys.models import UserModelKey
+from dotrix_backend.modules.intelligence.agents.fx_pilot import _connection
+from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
+from dotrix_engine.runtimes import AgentRuntimeConfig, FxRuntime, RuntimeTool
 
 LIVE = {"anthropic": ("DOTRIX_LIVE_ANTHROPIC_API_KEY", "anthropic:claude-haiku-5-5"),
         "openai": ("DOTRIX_LIVE_OPENAI_API_KEY", "openai:gpt-5.5"),
         "nvidia": ("DOTRIX_LIVE_NVIDIA_API_KEY", "nvidia:nvidia/nemotron-3-ultra-550b-a55b")}
 
 
+GEMINI_KEY = "DOTRIX_LIVE_GOOGLE_API_KEY"
+
+
 def _cases():
     for provider, (variable, model) in LIVE.items():
-        for runtime in ("deepagents", "fx"):
-            marks = [pytest.mark.skipif(not os.environ.get(variable), reason=f"Live model test: set {variable}")]
-            if runtime == "fx":
-                marks.append(pytest.mark.skipif(not _has_fx(), reason="Install the optional fx host"))
-            yield pytest.param(runtime, provider, model, id=f"{runtime}-{provider}", marks=marks)
+        marks = [
+            pytest.mark.skipif(not os.environ.get(variable), reason=f"Live model test: set {variable}"),
+            pytest.mark.skipif(not _has_fx(), reason="Install the optional fx host"),
+        ]
+        yield pytest.param("fx", provider, model, id=f"fx-{provider}", marks=marks)
 
 
 CASES = list(_cases())
 
 
-async def _live(world, db_client, outbox, storage, checkouts, agent_script, provider):
-    """The requester's own key for `provider`, and the runner building real models from it."""
+async def _live(world, db_client, outbox, storage, checkouts, provider):
+    """The requester's own key for `provider`, for an fx turn."""
     existing, sessions, secrets = world
-    key = secrets.encrypt(os.environ[LIVE[provider][0]])
+    variable, _ = LIVE[provider]
+    key = secrets.encrypt(os.environ[variable])
     async with sessions() as session:  # the world already holds a placeholder OpenAI key
         changed = await session.execute(update(UserModelKey).where(
             UserModelKey.user_id == existing.requested_by_id, UserModelKey.provider == provider).values(encrypted=key))
         if not changed.rowcount:
             session.add(UserModelKey(user_id=existing.requested_by_id, provider=provider, encrypted=key, last4="live"))
         await session.commit()
-    chat = fx_chat(world, db_client, outbox, storage, checkouts, agent_script)
+    chat = fx_chat(world, db_client, outbox, storage, checkouts)
     fx = await chat.__aenter__()
-    fx.runner.model_factory = settings_model_factory(db_client._transport.app.state.settings)
     fx.client.timeout = 300
     return chat, fx
 
 
 @pytest.mark.parametrize(("runtime", "provider", "model"), CASES)
 async def test_live_chat_reads_project_knowledge_and_follows_up(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
+    nova_pilot_world, db_client, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
 ):
     """Nova reads the project's knowledge with the platform's tools, and a follow-up keeps the conversation."""
-    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script, provider)
+    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, provider)
     try:
         first = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
             "message": "Read research/runtime.md in the project's knowledge and quote its one sentence of evidence.",
@@ -79,10 +81,10 @@ async def test_live_chat_reads_project_knowledge_and_follows_up(
 
 @pytest.mark.parametrize(("runtime", "provider", "model"), CASES)
 async def test_live_build_change_waits_for_approval_then_goes_through_once(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
+    nova_pilot_world, db_client, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
 ):
     """In Build (Manual), Nova's document change waits for a person, then is written once."""
-    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script, provider)
+    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, provider)
     try:
         asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
             "message": "Write /dotrix/progress/status.md containing exactly the line: Runtime check passed.",
@@ -109,10 +111,10 @@ async def test_live_build_change_waits_for_approval_then_goes_through_once(
 
 @pytest.mark.parametrize(("runtime", "provider", "model"), CASES)
 async def test_live_a_general_question_is_answered_without_reading_the_project(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
+    nova_pilot_world, db_client, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
 ):
     """Nova decides first: a question that isn't about the project gets an answer, not a search."""
-    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script, provider)
+    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, provider)
     try:
         asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
             "message": "What is the capital of France?", "chat_runtime": runtime, "work_mode": "discuss", "model": model,
@@ -128,24 +130,32 @@ async def test_live_a_general_question_is_answered_without_reading_the_project(
         await chat.__aexit__(None, None, None)
 
 
-@pytest.mark.parametrize(("runtime", "provider", "model"), [c for c in CASES if c.values[0] == "deepagents"])
-async def test_live_nova_says_what_it_is_doing_like_a_person(
-    nova_pilot_world, db_client, agent_script, outbox, storage, checkouts, runtime, provider, model,  # noqa: F811
-):
-    """The steps a run keeps read like what a person would say: reading, asking a specialist, weighing
-    what it found."""
-    chat, fx = await _live(nova_pilot_world, db_client, outbox, storage, checkouts, agent_script, provider)
+@pytest.mark.skipif(not os.environ.get(GEMINI_KEY), reason=f"Live model test: set {GEMINI_KEY}")
+@pytest.mark.skipif(not _has_fx(), reason="Install the optional fx host")
+async def test_live_gemini_on_fx():
+    """Exercise Gemini's real streaming tool-call protocol with synthetic data only."""
+    connection = _connection("google_genai:gemini-3.8-flash", {"google_genai": os.environ[GEMINI_KEY]})
+    calls = []
+
+    async def read_sample(arguments):
+        calls.append(arguments)
+        return "violet-turtle-42"
+
+    tool = RuntimeTool(
+        "read_sample", "Read the synthetic sample by ID.",
+        {"type": "object", "properties": {"sample_id": {"type": "string"}}, "required": ["sample_id"]},
+        execute=read_sample, idempotent=True, writes=False,
+    )
+    session = "live-gemini-smoke"
+    runtime = await FxRuntime.create(
+        AgentRuntimeConfig("gemini-smoke", "Read the requested sample with read_sample and quote its value.", (tool,)),
+        model=connection.model, base_url=connection.base_url, api_key=connection.api_key,
+        engine_session=session, ephemeral_engine=True,
+    )
     try:
-        asked = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
-            "message": "Ask the architecture specialist whether research/runtime.md is enough evidence to pick a "
-                       "runtime, then tell me what they said in two sentences.",
-            "chat_runtime": runtime, "work_mode": "discuss", "model": model,
-        })
-        run = asked.json()
-        events = (await fx.client.get(f"{fx.base}/runs/{run['id']}/events", headers=fx.headers)).json()["events"]
-        steps = [e["data"].get("label") for e in events if e["kind"] == "activity"]
-        print(f"LIVE {runtime}/{model}: status={run['status']} steps={steps}")
-        assert run["status"] in ("completed", "waiting_children"), (run["status"], run.get("error"))
-        assert any(s.startswith(("Asking", "Weighing")) for s in steps), steps
+        turn = await asyncio.wait_for(runtime.prompt(session, "Read synthetic sample example-a and report its value."), timeout=90)
+        assert turn.stop_reason == "end_turn"
+        assert calls == [{"sample_id": "example-a"}]
+        assert "violet-turtle-42" in turn.text
     finally:
-        await chat.__aexit__(None, None, None)
+        await runtime.close()

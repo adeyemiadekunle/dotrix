@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 from httpx import AsyncClient
 from sqlalchemy import update
 
-from dotrix_backend.modules.agents.models import AgentRun
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.intelligence.agents.models import AgentRun
+from dotrix_backend.modules.workspace.workspaces.models import Role
 
 
 async def _world(db_client: AsyncClient, signup, create_team, add_member):
@@ -118,8 +118,8 @@ async def test_workspace_skills_are_shared_and_a_project_s_own_wins(
 async def test_each_agent_lists_its_own_skills(
     db_client: AsyncClient, signup, create_team, add_member, agent_script
 ) -> None:
-    from dotrix_backend.modules.agents.guidance import project_rules
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.intelligence.agents.guidance import project_rules
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, base = await _world(db_client, signup, create_team, add_member)
     await db_client.put(f"{base}/knowledge/files/agent-rules/skills/team-checklist.md", headers=ada.headers,
@@ -139,8 +139,8 @@ async def test_each_agent_lists_its_own_skills(
 async def test_kai_s_brief_carries_the_definition_of_done_its_skills_and_the_team_s_coding_rules(
     db_client: AsyncClient, signup, create_team, add_member, agent_script
 ) -> None:
-    from dotrix_backend.modules.coding.brief import build_brief
-    from dotrix_backend.modules.projects.models import Project
+    from dotrix_backend.modules.execution.coding.brief import build_brief
+    from dotrix_backend.modules.workspace.projects.models import Project
 
     ada, _, ws, base = await _world(db_client, signup, create_team, add_member)
     issue = (await db_client.post(f"{base}/issues", headers=ada.headers, json={
@@ -150,7 +150,7 @@ async def test_kai_s_brief_carries_the_definition_of_done_its_skills_and_the_tea
     saved = await db_client.put(f"{base}/knowledge/files/agent-rules/coding.md", headers=ada.headers,
                                 json={"content": "# Coding\nUse the repository's logger, never print()."})
     assert saved.status_code in (200, 201), saved.text
-    from dotrix_backend.modules.issues.schemas import IssueRead
+    from dotrix_backend.modules.planning.issues.schemas import IssueRead
 
     async with factory() as session:
         project = await session.get(Project, base.rsplit("/", 1)[-1])

@@ -1,46 +1,34 @@
-"""Local Codex/fx setup, credential boundaries, browser events and permission decisions."""
+"""Local fx setup, credential boundaries, browser events and permission decisions."""
 import json
 import os
 from pathlib import Path
 
 import pytest
 
-from dotrix_cli.fx_local import allowed, prepare_profile, save_refreshed_auth
+from dotrix_cli.fx_local import (
+    allowed,
+    local_helper_requested,
+    prepare_profile,
+    save_refreshed_auth,
+)
 from dotrix_cli.runner import (
     Outcome,
     Tool,
     browser_tools,
     found_tools,
     parse_line,
-    write_browser_config,
 )
 from dotrix_cli.toolenv import tool_environment
 
 
-def test_codex_is_detected_and_unsafe_native_fx_is_not_advertised(monkeypatch, tmp_path):
+def test_only_safe_native_fx_is_advertised(monkeypatch, tmp_path):
     monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: False)
     monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: False)
-    monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}" if name in ("codex", "fx") else None)
-    assert found_tools() == ["codex"]
+    assert found_tools() == []
     monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
     monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    assert found_tools() == ["codex", "fx"]
-    config = write_browser_config("http://127.0.0.1:4411/mcp", "browser-secret")
-    try:
-        argv = Tool.named("codex", browser=config, native=True, disabled_mcp=("other",)).argv
-    finally:
-        config.unlink()
-    assert argv[argv.index("--sandbox") + 1] == "workspace-write"
-    assert argv[argv.index("--ask-for-approval") + 1] == "never"
-    assert "browser-secret" not in " ".join(argv)
-    assert 'bearer_token_env_var = "DOTRIX_BROWSER_MCP_TOKEN"' in " ".join(argv)
-    assert '"other" = { enabled = false }' in " ".join(argv)
-    assert "features.hooks=false" in argv and "features.plugins=false" in argv
-    assert "project_doc_max_bytes=0" in argv and "network_access = false" in " ".join(argv)
-    assert "exclude_slash_tmp = true" in " ".join(argv)
-    isolated = Tool.named("codex", isolated=True).argv
-    assert isolated[isolated.index("--sandbox") + 1] == "danger-full-access"
-    assert "mcp_servers.browser.url" not in " ".join(isolated)
+    monkeypatch.setattr("dotrix_cli.bundled.fx", lambda: Path("/bin/fx"))
+    assert found_tools() == ["fx"]
     assert browser_tools({"DOTRIX_BROWSER_MCP_URL": "http://127.0.0.1:123@evil.example/mcp", "DOTRIX_BROWSER_MCP_TOKEN": "secret"}) is None
 
 
@@ -60,7 +48,7 @@ def test_fx_copies_only_its_connection_and_auth_not_saved_full_access(tmp_path):
     assert configured["permission_mode"] == "ask" and configured["permission"]["*"] == "deny"
     assert configured["permission"]["edit"] == "ask" and not configured["context"]
     assert configured["project_config"] is False  # the repository is data, never configuration
-    assert configured["max_subagents"] == 2
+    assert "max_subagents" not in configured
     assert "workspaces" not in configured and (source / "settings.json").read_text() == original
     assert (profile / ".fx/auth.json").read_text() == '{"token":"synthetic-login"}'
     if os.name != "nt":
@@ -70,11 +58,20 @@ def test_fx_copies_only_its_connection_and_auth_not_saved_full_access(tmp_path):
     assert env == {"HOME": str(source.parent), "PATH": "/bin", "MY_TEST_KEY": "own-provider-key"}
     argv = Tool.named("fx", profile=profile).argv
     assert "dotrix_cli.fx_local" in argv and "--profile" in argv and "own-provider-key" not in " ".join(argv)
-    with pytest.raises(ValueError, match="template"):
-        Tool.named("fx", isolated=True, profile=profile)
+    with pytest.raises(ValueError, match="Unknown coding tool"):
+        Tool.named("codex", profile=profile)
+    with pytest.raises(ValueError, match="private local profile"):
+        Tool.named("fx")
     with pytest.raises(ValueError, match="model does not match"):
         prepare_profile(tmp_path / "mismatch", {"HOME": str(source.parent)}, expected_model="nvidia:different-model")
     assert not (tmp_path / "mismatch").exists()
+
+
+def test_local_delegation_requires_a_pinned_read_only_profile():
+    request = {"action": "message", "profile": "explorer", "agent": "finder", "message": "Read the docs."}
+    assert local_helper_requested({"rawInput": request})
+    for change in ({"profile": "tester"}, {"profile": None}, {"tools": ["shell"]}, {"action": "close"}):
+        assert not local_helper_requested({"rawInput": {**request, **change}})
 
 
 def test_refreshed_login_survives_cleanup_without_overwriting_a_new_sign_in(tmp_path):
@@ -109,15 +106,7 @@ def test_fx_permissions_require_observed_identity_and_bound_paths(tmp_path):
         assert not allowed({"name": "edit_file", "rawInput": {"path": "escape/outside.md"}}, root)
 
 
-def test_new_engine_streams_keep_browser_steps_failures_and_usage():
-    codex = Outcome(root=Path("/repo"))
-    browser_call = {"id": "b1", "type": "mcp_tool_call", "server": "browser", "tool": "browser_navigate", "arguments": {"url": "http://localhost:3000"}}
-    for event in ({"type": "item.started", "item": browser_call}, {"type": "item.completed", "item": browser_call},
-                  {"type": "item.completed", "item": {"id": "text", "type": "agent_message", "text": "Verified."}},
-                  {"type": "turn.completed", "usage": {"input_tokens": 100, "output_tokens": 20}}):
-        parse_line(json.dumps(event), codex)
-    assert [e["text"] for e in codex.events].count("Opened http://localhost:3000 in the browser") == 1
-    assert codex.summary == "Verified." and codex.usage == {"input_tokens": 100, "output_tokens": 20}
+def test_fx_stream_keeps_browser_steps_failures_and_usage():
     fx = Outcome()
     for event in ({"type": "tool", "id": "b1", "name": "mcp_browser_browser_click", "input": {"ref": "e2"}},
                   {"type": "tool_result", "id": "b1", "status": "failed", "output": "Kai browser access is off"},

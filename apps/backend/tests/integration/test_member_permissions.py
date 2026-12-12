@@ -1,7 +1,7 @@
 """Team Members can decide eligible approvals they requested. Knowledge and closure require managers."""
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.models import Role
 from dotrix_engine.testing import tool_call
 
 

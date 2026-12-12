@@ -130,7 +130,7 @@ def test_remote_cli_command_prints_web_url_and_opens_browser(tmp_path: Path, mon
             self.notify = kwargs.get("notify")
 
         async def register(self) -> dict:
-            return {"id": "runner-1", "name": "macbook", "tools": ["fx", "antigravity"], "isolation": "none"}
+            return {"id": "runner-1", "name": "macbook", "tools": ["fx"], "isolation": "none"}
 
         async def once(self) -> bool:
             return True

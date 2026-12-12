@@ -1,4 +1,4 @@
-"""The chat runtimes (DeepAgents and fx). The platform's durable runner remains authoritative."""
+"""The Kai chat runtime (fx). The platform's durable runner remains authoritative."""
 
 from .contracts import (
     AgentRuntimeConfig,
@@ -14,14 +14,15 @@ from .contracts import (
     TurnResult,
     UnsupportedRuntimeOperation,
 )
-from .deepagents import DeepAgentsRuntime
 from .fx import FxRuntime, fx_configuration_digest
+from .fx_acp import AcpTurnOutput, FxAcpRuntime, acp_profile_digest, build_acp_settings
 from .model_policy import ModelPolicy, ModelSelection
 
 __all__ = [
+    "AcpTurnOutput",
     "AgentRuntimeConfig",
     "ConversationRuntime",
-    "DeepAgentsRuntime",
+    "FxAcpRuntime",
     "FxRuntime",
     "ModelPolicy",
     "ModelSelection",
@@ -35,5 +36,7 @@ __all__ = [
     "RuntimeToolError",
     "TurnResult",
     "UnsupportedRuntimeOperation",
+    "acp_profile_digest",
+    "build_acp_settings",
     "fx_configuration_digest",
 ]

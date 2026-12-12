@@ -1,25 +1,24 @@
 import { expect, test } from "@playwright/test";
 
-test("new chat is visible and preserves the full approval mode", async ({ page }) => {
-  await page.goto("/w/dotrix/chat");
-  await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await expect(page).toHaveURL(/\/chat\?new=1$/);
-  await page.getByRole("combobox", { name: "Chat context", exact: true }).click();
-  await page.getByRole("listbox", { name: "Chat context" }).getByRole("option", { name: "Website Redesign", exact: true }).click();
-  const approval = page.getByRole("combobox", { name: "Approvals" });
+import { signUpWithProject } from "./helpers";
+
+test("new Project Chat is visible and preserves the full approval mode", async ({ page }) => {
+  const { workspace, key } = await signUpWithProject(page, "Composer review", "COMP");
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat?thread=new`);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  const approval = page.getByRole("combobox", { name: "Approvals", exact: true });
   await expect(approval).toBeVisible();
   expect(await approval.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
   await page.getByRole("button", { name: "Chat options", exact: true }).click();
   const options = page.getByRole("dialog", { name: "Chat options", exact: true });
   await expect(options).toBeVisible();
-  await expect(options.getByRole("button", { name: "Website Redesign", exact: true })).toHaveCount(0);
+  await expect(options.getByRole("button", { name: "Composer review", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  const browse = page.getByRole("button", { name: "Browse conversations" });
-  await browse.click();
-  await expect(page.getByRole("textbox", { name: "Find a conversation" })).toBeVisible();
+  const history = page.getByRole("button", { name: "Chat history", exact: true });
+  await history.click();
+  await expect(page.getByText("No chats in this project yet.", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("textbox", { name: "Find a conversation" })).toBeHidden();
-  await expect(browse).toBeFocused();
+  await expect(history).toBeFocused();
 });
 
 test("mobile Home keeps decisions and notices visible, and keyboard navigation works", async ({ page }) => {
@@ -29,9 +28,16 @@ test("mobile Home keeps decisions and notices visible, and keyboard navigation w
   const notice = page.getByRole("region", { name: "Waiting for you" });
   const decision = page.getByRole("heading", { name: "Waiting for a decision" });
   const stats = page.getByRole("button", { name: /Active projects/ });
-  await expect(notice).toBeVisible();
+  await expect(notice).toHaveCSS("position", "absolute");
+  await expect(heading).toBeVisible();
   await expect(decision).toBeVisible();
-  expect((await notice.boundingBox())!.y + (await notice.boundingBox())!.height).toBeLessThanOrEqual((await heading.boundingBox())!.y);
+  const bottomNav = page.getByRole("navigation", { name: "Primary", exact: true });
+  const overlay = (await notice.boundingBox())!;
+  const nav = (await bottomNav.boundingBox())!;
+  expect(overlay.y + overlay.height).toBeLessThanOrEqual((await heading.boundingBox())!.y);
+  expect(overlay.y + overlay.height).toBeLessThanOrEqual(nav.y);
+  expect(overlay.x).toBeGreaterThanOrEqual(0);
+  expect(overlay.x + overlay.width).toBeLessThanOrEqual(390);
   expect((await decision.boundingBox())!.y).toBeLessThan((await stats.boundingBox())!.y);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeHidden();
   const opener = page.getByRole("button", { name: "Open navigation" });
@@ -48,16 +54,13 @@ test("mobile Home keeps decisions and notices visible, and keyboard navigation w
   await page.getByRole("region", { name: "Waiting for you" }).getByRole("button", { name: "Open", exact: true }).click();
   await expect(page).toHaveURL(/\/inbox\?n=na1/);
   await page.goto("/w/dotrix/chat");
-  await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await expect(page.getByLabel("Message", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Browse conversations" }).click();
-  await expect(page.getByRole("navigation", { name: "Conversations" })).toBeVisible();
-  await page.getByRole("textbox", { name: "Find a conversation" }).fill("Offline sync");
-  await page
-    .getByRole("navigation", { name: "Conversations" })
-    .getByRole("button", { name: /Offline sync/ })
-    .click();
-  await expect(page.getByRole("navigation", { name: "Chat tabs" }).locator("[aria-current=page]")).toContainText("Offline sync");
+  await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
+  const projectSelect = page.getByRole("combobox", { name: "Project", exact: true });
+  await expect(projectSelect).toBeVisible();
+  await projectSelect.click();
+  await page.getByRole("option", { name: "Mobile App", exact: true }).click();
+  await expect(page).toHaveURL(/\/w\/dotrix\/chat\?project=MOB/);
+  await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
 });
 
 test("demo decisions open Inbox details and their sample conversations are readable", async ({ page }) => {
@@ -84,10 +87,11 @@ test("a live conversation shows the transcript skeleton, then an actionable fail
   const pending = new Promise<void>((resolve) => (release = resolve));
   let runCalls = 0;
   await page.route("**/v1/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
+    const url = new URL(route.request().url());
+    const path = url.pathname;
     let data: unknown = [];
     if (path === "/v1/me") data = { id: "u1", display_name: "Test User", email: "test@example.com" };
-    else if (path === "/v1/workspaces") data = [{ id: "w1", slug: "test-workspace", name: "Test workspace", kind: "personal", permissions: [] }];
+    else if (path === "/v1/workspaces") data = [{ id: "w1", slug: "test-workspace", name: "Test workspace", kind: "personal", permissions: ["agents:chat"] }];
     else if (path.endsWith("/members"))
       data = [{ user_id: "u1", display_name: "Test User", email: "test@example.com", role: "owner", sees_all_projects: true, project_ids: [] }];
     else if (path.endsWith("/projects"))
@@ -103,7 +107,22 @@ test("a live conversation shows the transcript skeleton, then an actionable fail
         },
       ];
     else if (path.endsWith("/model-access")) data = { ready: true };
-    else if (path.endsWith("/agent/runs")) {
+    else if (path.endsWith("/knowledge")) data = { files: [] };
+    else if (path.endsWith("/threads")) {
+      data = [
+        {
+          thread_id: "thread1",
+          project_id: "p1",
+          project_key: "TEST",
+          title: "Test chat",
+          updated_at: "2026-01-01T00:00:00Z",
+          is_primary: true,
+          can_resume: true,
+        },
+      ];
+    } else if (path.endsWith("/agent/threads/thread1/runs")) {
+      data = { thread_id: "thread1", active_escalations: [], runs: [] };
+    } else if (path.endsWith("/agent/runs") && url.searchParams.get("thread_id") === "thread1") {
       runCalls += 1;
       if (runCalls === 1) {
         await pending;
@@ -113,7 +132,7 @@ test("a live conversation shows the transcript skeleton, then an actionable fail
     }
     await route.fulfill({ status: 200, json: data });
   });
-  await page.goto("/w/test-workspace/chat?thread=thread1&project=TEST");
+  await page.goto("/w/test-workspace/p/TEST/chat?thread=thread1");
   const loading = page.getByRole("status").filter({ hasText: "Loading the conversation" });
   await expect(loading).toBeVisible();
   const incoming = loading.locator('[data-slot="chat-message"][data-align="start"]').first();

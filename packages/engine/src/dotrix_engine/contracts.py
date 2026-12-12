@@ -119,7 +119,7 @@ class AgentSpec(BaseModel):
     @model_validator(mode="after")
     def _consistent(self) -> AgentSpec:
         if self.issue_types and "issues.create" not in self.tools:
-            raise ValueError("Issue types need the 'Open issues' tool (issues.create)")
+            raise ValueError("Issue types need the 'Create tasks' tool (issues.create)")
         return self
 
     # -- what the contract means ------------------------------------------------------------

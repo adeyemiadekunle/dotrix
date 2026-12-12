@@ -33,15 +33,24 @@ on:
         description: Build an artifact for the Cloudflare pilot
         type: boolean
         default: false
+      installer_rehearsal:
+        description: Rehearse manual Windows upgrade and rollback on a disposable runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
       desktop: ${{ steps.scope.outputs.desktop }}
+      cli: ${{ steps.scope.outputs.cli }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,7 +59,10 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python3 scripts/affected.py --github-output "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/affected.py --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   windows:
     needs: changes
@@ -59,6 +71,7 @@ jobs:
       github.event_name == 'workflow_dispatch' || inputs.release_tag != '' ||
       (github.event_name == 'release' && (startsWith(github.event.release.tag_name, 'v') || startsWith(github.event.release.tag_name, 'cli-v')))
     runs-on: windows-latest
+    timeout-minutes: 45
     outputs:
       artifact_name: ${{ steps.meta.outputs.artifact_name }}
     defaults:
@@ -114,6 +127,8 @@ jobs:
       - name: The CLI starts without a sign-in
         run: |
           ./apps/desktop/resources/dotrix/dotrix.exe --help > /dev/null
+          ./apps/desktop/resources/dotrix/kunl.exe --help > /dev/null
+          ./apps/desktop/resources/dotrix/kunl.exe _bridge --version | grep -q '"bridge": true'
           # Native Code's Windows launcher starts the bridge as the frozen program's own command.
           ./apps/desktop/resources/dotrix/dotrix.exe _bridge --version | grep -q '"bridge": true'
           out="$(./apps/desktop/resources/dotrix/dotrix.exe whoami 2>&1 || true)"
@@ -132,6 +147,21 @@ jobs:
           mkdir -p out
           cp apps/desktop/release/*-setup.exe apps/desktop/release/*-setup.exe.blockmap apps/desktop/release/latest.yml out/
           grep -q "dotrix-$VERSION-windows-x64-setup.exe" out/latest.yml
+      - name: Rehearse Windows installer upgrade and rollback
+        if: github.event_name == 'workflow_dispatch' && inputs.installer_rehearsal && inputs.artifact == 'desktop' && !inputs.staging && inputs.release_tag == ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $baseline = Join-Path $env:RUNNER_TEMP 'dotrix-0.4.0-windows-x64-setup.exe'
+          gh release download v0.4.0 --repo $env:GITHUB_REPOSITORY --pattern 'dotrix-0.4.0-windows-x64-setup.exe' --output $baseline
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the released Windows installer.' }
+          Remove-Item Env:GH_TOKEN
+          if ((Get-FileHash $baseline).Hash -ne '4d65364d83a7a7b601a945dff3c806c5c0c9d15c86a52832957b18d664a379c8') {
+              throw 'Released installer hash mismatch.'
+          }
+          $candidate = "out/dotrix-$env:VERSION-windows-x64-setup.exe"
+          & ./apps/desktop/scripts/rehearse-windows-installer.ps1 -Baseline $baseline -Candidate $candidate
       - name: Stage the portable desktop build
         if: env.CLI_ONLY != 'true' && env.DOTRIX_STAGING_BUILD == 'true'
         shell: pwsh
@@ -149,23 +179,14 @@ jobs:
   # The standalone CLI for Linux and macOS, with what native local Code needs and the OS lacks: the Kai runtime's
   # fx on both, and a static Bubblewrap on Linux (apps/cli/scripts/bundle_tools.py). macOS's Seatbelt and
   # Windows's AppContainer come with the OS. Kai has no Windows fx yet, so the Windows build bundles none.
-  unix-cli:
+  cli-linux-x64:
     needs: changes
     if: >-
-      (github.event_name == 'pull_request' && needs.changes.outputs.desktop == 'true') ||
+      (github.event_name == 'pull_request' && needs.changes.outputs.cli == 'true') ||
       ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
       (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-24.04
-            platform: linux-x64
-          - runner: ubuntu-24.04-arm
-            platform: linux-arm64
-          - runner: macos-15
-            platform: darwin-arm64
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
       DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
       DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
@@ -196,21 +217,42 @@ jobs:
         with:
           node-version: 24
       - name: The standalone CLI
-        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL"
+        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL" --with-upstream-candidate
+      - name: Retrieve the pinned Kai package for PR validation
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py cli --out "$RUNNER_TEMP/kai-cli.tgz"
       - name: Bundle Kai's fx (and Bubblewrap on Linux)
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
-        run: python3 apps/cli/scripts/bundle_tools.py --out apps/desktop/resources/dotrix
+          NODE_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && secrets.KAI_PACKAGES_TOKEN || '' }}
+        run: |
+          args=(--out apps/desktop/resources/dotrix)
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            args+=(--kai-package "$RUNNER_TEMP/kai-cli.tgz")
+          fi
+          python3 apps/cli/scripts/bundle_tools.py "${args[@]}"
       - name: The CLI starts without a sign-in, and its bundle runs
         run: |
           cli=apps/desktop/resources/dotrix
           "$cli/dotrix" --help > /dev/null
+          "$cli/kunl" --help > /dev/null
+          "$cli/kunl" _bridge --version | grep -q '"bridge": true'
           out="$("$cli/dotrix" whoami 2>&1 || true)"
           echo "$out"
           echo "$out" | grep -q 'Not signed in'
           # Native Code's macOS launcher starts the bridge as the frozen program's own command.
           "$cli/dotrix" _bridge --version | grep -q '"bridge": true'
           FX_AUTO_UPGRADE=0 "$cli/bin/fx" --version
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx-upstream/fx" --version
+          profile=$(mktemp -d)
+          if output=$("$cli/kunl" _local-fx --profile "$profile" --upstream-bin invalid-relative-path \
+              --resume --profile-digest invalid </dev/null 2>&1); then
+            echo "::error::The local runner accepted an invalid runtime request"
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          grep -Fq 'Could not complete the isolated local coding turn' <<< "$output"
           if [ -x "$cli/bin/bwrap" ]; then
             "$cli/bin/bwrap" --version
             # Ubuntu 24.04's AppArmor gives user namespaces only to its own /usr/bin/bwrap, so the bundled one can't
@@ -222,19 +264,210 @@ jobs:
       - name: Archive the standalone CLI
         run: |
           mkdir -p out
-          suffix="${{ matrix.platform }}"
+          suffix="linux-x64"
           if [ "$DOTRIX_STAGING_BUILD" = true ]; then suffix="staging-$suffix"; fi
           tar -czf "out/dotrix-cli-$CLI_VERSION-$suffix.tar.gz" -C apps/desktop/resources dotrix
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dotrix-cli-${{ matrix.platform }}
+          name: dotrix-cli-linux-x64
+          path: out/*
+          if-no-files-found: error
+
+  cli-linux-arm64:
+    needs: changes
+    if: >-
+      (github.event_name == 'pull_request' && needs.changes.outputs.cli == 'true') ||
+      ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag || github.sha }}
+      - name: Version and release target
+        run: |
+          if [ "$DOTRIX_STAGING_BUILD" = true ] && [ -n "$RELEASE_TAG" ]; then
+            case "$RELEASE_TAG" in
+              staging-*) ;;
+              *)
+                echo '::error::Staging artifacts can only be attached to a staging-* prerelease tag'
+                exit 1
+                ;;
+            esac
+          fi
+          test -n "$DOTRIX_WEB_URL" || { echo '::error::Set DOTRIX_APP_URL to the public API/web origin'; exit 1; }
+          cli_version="$(python3 scripts/release.py version --component cli)"
+          echo "CLI_VERSION=$cli_version" >> "$GITHUB_ENV"
+          if [ -n "$RELEASE_TAG" ] && [[ "$RELEASE_TAG" == cli-v* ]]; then
+            test "$RELEASE_TAG" = "cli-v$cli_version" || { echo '::error::Release tag does not match the CLI version'; exit 1; }
+          fi
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: The standalone CLI
+        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL" --with-upstream-candidate
+      - name: Retrieve the pinned Kai package for PR validation
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py cli --out "$RUNNER_TEMP/kai-cli.tgz"
+      - name: Bundle Kai's fx (and Bubblewrap on Linux)
+        env:
+          NODE_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && secrets.KAI_PACKAGES_TOKEN || '' }}
+        run: |
+          args=(--out apps/desktop/resources/dotrix)
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            args+=(--kai-package "$RUNNER_TEMP/kai-cli.tgz")
+          fi
+          python3 apps/cli/scripts/bundle_tools.py "${args[@]}"
+      - name: The CLI starts without a sign-in, and its bundle runs
+        run: |
+          cli=apps/desktop/resources/dotrix
+          "$cli/dotrix" --help > /dev/null
+          "$cli/kunl" --help > /dev/null
+          "$cli/kunl" _bridge --version | grep -q '"bridge": true'
+          out="$("$cli/dotrix" whoami 2>&1 || true)"
+          echo "$out"
+          echo "$out" | grep -q 'Not signed in'
+          # Native Code's macOS launcher starts the bridge as the frozen program's own command.
+          "$cli/dotrix" _bridge --version | grep -q '"bridge": true'
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx" --version
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx-upstream/fx" --version
+          profile=$(mktemp -d)
+          if output=$("$cli/kunl" _local-fx --profile "$profile" --upstream-bin invalid-relative-path \
+              --resume --profile-digest invalid </dev/null 2>&1); then
+            echo "::error::The local runner accepted an invalid runtime request"
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          grep -Fq 'Could not complete the isolated local coding turn' <<< "$output"
+          if [ -x "$cli/bin/bwrap" ]; then
+            "$cli/bin/bwrap" --version
+            # Ubuntu 24.04's AppArmor gives user namespaces only to its own /usr/bin/bwrap, so the bundled one can't
+            # make the sandbox here; native Code then uses the system's (dotrix_cli.bundled.bwrap_candidates).
+            "$cli/bin/bwrap" --unshare-all --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin \
+              --symlink usr/lib /lib --proc /proc --dev /dev --tmpfs /tmp -- /bin/true \
+              || echo "::notice::The bundled bwrap can't make user namespaces on this runner (AppArmor); the system bwrap is used where one is installed"
+          fi
+      - name: Archive the standalone CLI
+        run: |
+          mkdir -p out
+          suffix="linux-arm64"
+          if [ "$DOTRIX_STAGING_BUILD" = true ]; then suffix="staging-$suffix"; fi
+          tar -czf "out/dotrix-cli-$CLI_VERSION-$suffix.tar.gz" -C apps/desktop/resources dotrix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dotrix-cli-linux-arm64
+          path: out/*
+          if-no-files-found: error
+
+  cli-darwin-arm64:
+    needs: changes
+    if: >-
+      (github.event_name == 'pull_request' && needs.changes.outputs.cli == 'true') ||
+      ((github.event_name == 'workflow_dispatch' || inputs.release_tag != '') && inputs.artifact == 'cli') ||
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'cli-v'))
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      DOTRIX_WEB_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.staging && (vars.DOTRIX_STAGING_URL || 'https://cf-pilot.dotrix.cc') || vars.DOTRIX_APP_URL || (github.event_name == 'pull_request' && 'https://dotrix.example.com' || '') }}
+      DOTRIX_STAGING_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.staging == true }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.release_tag || github.sha }}
+      - name: Version and release target
+        run: |
+          if [ "$DOTRIX_STAGING_BUILD" = true ] && [ -n "$RELEASE_TAG" ]; then
+            case "$RELEASE_TAG" in
+              staging-*) ;;
+              *)
+                echo '::error::Staging artifacts can only be attached to a staging-* prerelease tag'
+                exit 1
+                ;;
+            esac
+          fi
+          test -n "$DOTRIX_WEB_URL" || { echo '::error::Set DOTRIX_APP_URL to the public API/web origin'; exit 1; }
+          cli_version="$(python3 scripts/release.py version --component cli)"
+          echo "CLI_VERSION=$cli_version" >> "$GITHUB_ENV"
+          if [ -n "$RELEASE_TAG" ] && [[ "$RELEASE_TAG" == cli-v* ]]; then
+            test "$RELEASE_TAG" = "cli-v$cli_version" || { echo '::error::Release tag does not match the CLI version'; exit 1; }
+          fi
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: The standalone CLI
+        run: uv run --no-project python apps/cli/scripts/standalone.py --api-url "$DOTRIX_WEB_URL" --with-upstream-candidate
+      - name: Retrieve the pinned Kai package for PR validation
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py cli --out "$RUNNER_TEMP/kai-cli.tgz"
+      - name: Bundle Kai's fx (and Bubblewrap on Linux)
+        env:
+          NODE_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && secrets.KAI_PACKAGES_TOKEN || '' }}
+        run: |
+          args=(--out apps/desktop/resources/dotrix)
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            args+=(--kai-package "$RUNNER_TEMP/kai-cli.tgz")
+          fi
+          python3 apps/cli/scripts/bundle_tools.py "${args[@]}"
+      - name: The CLI starts without a sign-in, and its bundle runs
+        run: |
+          cli=apps/desktop/resources/dotrix
+          "$cli/dotrix" --help > /dev/null
+          "$cli/kunl" --help > /dev/null
+          "$cli/kunl" _bridge --version | grep -q '"bridge": true'
+          out="$("$cli/dotrix" whoami 2>&1 || true)"
+          echo "$out"
+          echo "$out" | grep -q 'Not signed in'
+          # Native Code's macOS launcher starts the bridge as the frozen program's own command.
+          "$cli/dotrix" _bridge --version | grep -q '"bridge": true'
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx" --version
+          FX_AUTO_UPGRADE=0 "$cli/bin/fx-upstream/fx" --version
+          profile=$(mktemp -d)
+          if output=$("$cli/kunl" _local-fx --profile "$profile" --upstream-bin invalid-relative-path \
+              --resume --profile-digest invalid </dev/null 2>&1); then
+            echo "::error::The local runner accepted an invalid runtime request"
+            exit 1
+          fi
+          printf '%s\n' "$output"
+          grep -Fq 'Could not complete the isolated local coding turn' <<< "$output"
+          DOTRIX_TEST_STANDALONE_CLI="$PWD/$cli/kunl" \
+            DOTRIX_TEST_UPSTREAM_FX="$PWD/$cli/bin/fx-upstream/fx" \
+            uv run --locked --group dev python -m pytest -q apps/cli/tests/test_real_upstream_local_code.py
+          if [ -x "$cli/bin/bwrap" ]; then
+            "$cli/bin/bwrap" --version
+            # Ubuntu 24.04's AppArmor gives user namespaces only to its own /usr/bin/bwrap, so the bundled one can't
+            # make the sandbox here; native Code then uses the system's (dotrix_cli.bundled.bwrap_candidates).
+            "$cli/bin/bwrap" --unshare-all --die-with-parent --ro-bind /usr /usr --symlink usr/bin /bin \
+              --symlink usr/lib /lib --proc /proc --dev /dev --tmpfs /tmp -- /bin/true \
+              || echo "::notice::The bundled bwrap can't make user namespaces on this runner (AppArmor); the system bwrap is used where one is installed"
+          fi
+      - name: Archive the standalone CLI
+        run: |
+          mkdir -p out
+          suffix="darwin-arm64"
+          if [ "$DOTRIX_STAGING_BUILD" = true ]; then suffix="staging-$suffix"; fi
+          tar -czf "out/dotrix-cli-$CLI_VERSION-$suffix.tar.gz" -C apps/desktop/resources dotrix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dotrix-cli-darwin-arm64
           path: out/*
           if-no-files-found: error
 
   attach:
-    needs: [windows, unix-cli]
+    needs: [windows, cli-linux-x64, cli-linux-arm64, cli-darwin-arm64]
     if: >-
-      always() && needs.windows.result == 'success' && needs.unix-cli.result != 'failure' &&
+      always() && needs.windows.result == 'success' && ((needs.cli-linux-x64.result == 'success' && needs.cli-linux-arm64.result == 'success' && needs.cli-darwin-arm64.result == 'success') || (needs.cli-linux-x64.result == 'skipped' && needs.cli-linux-arm64.result == 'skipped' && needs.cli-darwin-arm64.result == 'skipped' && !startsWith(github.event.release.tag_name, 'cli-v') && !startsWith(inputs.release_tag, 'cli-v') && inputs.artifact != 'cli')) &&
       (github.event_name == 'release' ||
         (inputs.release_tag != '' && (!inputs.staging || startsWith(inputs.release_tag, 'staging-'))))
     runs-on: ubuntu-latest
@@ -246,7 +479,7 @@ jobs:
           name: ${{ needs.windows.outputs.artifact_name }}
           path: out
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.unix-cli.result == 'success'
+        if: needs.cli-linux-x64.result == 'success' && needs.cli-linux-arm64.result == 'success' && needs.cli-darwin-arm64.result == 'success'
         with:
           pattern: dotrix-cli-*
           merge-multiple: true
@@ -260,7 +493,7 @@ jobs:
 
   desktop-checks:
     if: always()
-    needs: [changes, windows, unix-cli]
+    needs: [changes, windows, cli-linux-x64, cli-linux-arm64, cli-darwin-arm64]
     runs-on: ubuntu-latest
     steps:
       - name: Selected desktop/CLI checks passed
@@ -270,6 +503,7 @@ jobs:
           python3 - <<'PY'
           import json, os, sys
           failed = [name for name, job in json.loads(os.environ['RESULTS']).items() if job['result'] not in ('success', 'skipped')]
+          print(os.environ['RESULTS'])
           if failed:
-              sys.exit('Failed desktop checks: ' + ', '.join(failed))
+              sys.exit('Failed or cancelled desktop checks: ' + ', '.join(failed))
           PY

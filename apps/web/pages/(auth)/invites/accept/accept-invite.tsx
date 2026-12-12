@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
 import { Button } from "@dotrix/ui/components/button";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { LoaderCircleIcon } from "lucide-react";
@@ -33,8 +34,8 @@ export function AcceptInvite({ token, next }: { token: string; next?: string | n
           <p className="text-muted-foreground text-sm">
             {token ? errorMessage(preview.error) : "The link is incomplete."} Ask whoever invited you for a new link.
           </p>
-          <Button asChild variant="outline" className="w-full">
-            <Link href="/">Go to dotrix</Link>
+          <Button asChild variant="outline" size="xl" className="w-full">
+            <Link href="/">Go to {PRODUCT_NAME}</Link>
           </Button>
         </div>
       </AuthCard>
@@ -60,16 +61,16 @@ export function AcceptInvite({ token, next }: { token: string; next?: string | n
       <div className="grid gap-4">
         <FormError message={accept.isError ? errorMessage(accept.error) : null} />
         {hasSession() ? (
-          <Button className="w-full" disabled={accept.isPending} onClick={() => accept.mutate()}>
+          <Button variant="contrast" size="xl" className="w-full" disabled={accept.isPending} onClick={() => accept.mutate()}>
             {accept.isPending && <LoaderCircleIcon className="animate-spin" />}
             Accept and join
           </Button>
         ) : (
           <>
-            <Button className="w-full" asChild>
+            <Button variant="contrast" size="xl" className="w-full" asChild>
               <Link href={`/signup?next=${encodeURIComponent(location.pathname + location.search)}`}>Create an account to join</Link>
             </Button>
-            <Button className="w-full" variant="outline" asChild>
+            <Button variant="outline" size="xl" className="w-full" asChild>
               <Link href={`/login?next=${encodeURIComponent(location.pathname + location.search)}`}>Sign in to join</Link>
             </Button>
           </>

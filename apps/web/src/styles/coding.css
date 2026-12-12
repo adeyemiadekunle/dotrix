@@ -1,0 +1,1531 @@
+/* ---------- Codes, after Claude Code's session view ----------
+ * The session bar: a title with its menu, the status, then the details and panes (screens/Chat.tsx Session). */
+.cs-head {
+  overflow: visible;
+  position: relative;
+  z-index: 6; /* over the panes, which float over the session on narrow screens */
+}
+.cs-title-wrap {
+  position: relative;
+  min-width: 0;
+  display: flex;
+}
+.cs-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+.cs-title:hover,
+.cs-title.on {
+  background: var(--surface-2);
+}
+.cs-title svg {
+  flex: none;
+  color: var(--text-3);
+}
+.cs-from {
+  display: inline-flex;
+  color: var(--text-3);
+}
+.cs-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 240px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  z-index: 20;
+}
+.cs-menu.right {
+  left: auto;
+  right: 0;
+}
+.cs-menu > button,
+.cs-menu > a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cs-menu > button:hover,
+.cs-menu > a:hover {
+  background: var(--surface-2);
+}
+.cs-menu > button svg,
+.cs-menu > a svg {
+  color: var(--text-3);
+  flex: none;
+}
+.cs-menu > button[aria-checked="true"] > svg:last-child {
+  color: var(--acc);
+}
+.cs-menu kbd {
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-4);
+}
+.cs-menu hr {
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--divider);
+}
+
+/* The session's details (components/SessionDetails.tsx): anchored popover under its header toggle across desktop, tablet, and mobile. */
+.cs-details-pop {
+  position: absolute;
+  top: calc(var(--cs-head-h, 46px) + 6px);
+  right: 12px;
+  width: min(360px, calc(100% - 24px));
+  max-width: none;
+  max-height: min(740px, calc(100% - 64px));
+  overflow-y: auto;
+  padding: 0;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  transform-origin: top right;
+  z-index: 25;
+}
+/* A session's details (components/SessionDetails.tsx): structured cards and flat sections under a sticky popover header. */
+.sd {
+  display: flex;
+  flex-direction: column;
+}
+.sd-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.sd-head b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sd-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.sd-pill.running {
+  background: var(--green-soft);
+  border-color: color-mix(in srgb, var(--green) 35%, transparent);
+  color: var(--green);
+}
+.sd-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+}
+.sd-sec + .sd-sec {
+  border-top: 1px solid var(--border);
+}
+.sd-sec h3 {
+  margin: 0;
+}
+.sd-sec-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% + 12px);
+  margin: -2px -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.sd-sec-toggle:hover {
+  color: var(--text-2);
+  background: var(--surface-2);
+}
+.sd-sec-toggle:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 1px;
+}
+.sd-sec-chev {
+  flex: none;
+  color: var(--text-4);
+  transition: transform var(--dur);
+}
+.sd-sec[data-open="true"] .sd-sec-chev {
+  transform: rotate(90deg);
+}
+.sd-sec-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.sd-sec-body[hidden] {
+  display: none;
+}
+.sd-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.sd-card .sd-row {
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.sd-count {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+}
+.sd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 6px;
+  margin: 0 -6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+  min-width: 0;
+}
+.sd-row > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.sd-row a {
+  color: var(--text);
+  text-decoration: none;
+}
+.sd-row a:hover {
+  color: var(--acc);
+}
+/* The branch wraps rather than cutting off: it's the one name people copy. */
+.sd-branch {
+  align-items: flex-start;
+  padding-block: 5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.sd-branch > svg {
+  margin-top: 2px;
+}
+.sd-link {
+  cursor: pointer;
+  width: calc(100% + 12px);
+}
+.sd-link:hover {
+  background: var(--surface-2);
+}
+.sd-card .sd-link {
+  width: calc(100% + 8px);
+}
+.sd-card .sd-link:hover {
+  background: var(--surface);
+}
+.sd-file-delta {
+  display: inline-flex;
+  gap: 5px;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sd-dir {
+  max-width: 38%;
+  color: var(--text-4);
+  font-size: 11.5px;
+}
+.sd-more {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.sd-more:hover {
+  color: var(--text);
+}
+.sd-empty {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+/* Background tasks list inside Session details. */
+.sd-bg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sd-bg-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.sd-bg-ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.sd-bg-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.sd-bg-main b,
+.sd-bg-main code {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+.sd-bg-meta {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+/* Where Kai works: a tile with the place and, under it, the computer or the sandbox's state. */
+.sd-env {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  min-width: 0;
+}
+.sd-env-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.sd-env-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.sd-env-text b {
+  font-weight: 500;
+}
+.sd-env-text .faint {
+  font-size: 12px;
+}
+.sd-state {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+.sd-state.warm {
+  background: var(--green);
+  box-shadow: 0 0 0 3px var(--green-soft);
+}
+.sd-state.asleep {
+  background: var(--amber);
+}
+/* Usage: three small figures side by side, then the model and approval mode. */
+.sd-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.sd-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  min-width: 0;
+}
+.sd-stat b {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.sd-stat span {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Tools: a dot for each (green when Kai has it), the reason an off one is off in one muted line. */
+.sd-tools {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sd-tools li {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 0;
+}
+.sd-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.sd-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+.sd-tools li.on .sd-dot {
+  background: var(--green);
+}
+.sd-tool-state {
+  font-size: 12px;
+  color: var(--text-4);
+}
+.sd-tools li.on .sd-tool-state {
+  color: var(--text-3);
+}
+.sd-why {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 2px 0 0 15px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-4);
+}
+/* Skills: folded under one line; each opens to its description and pinned version. */
+.sd-skills {
+  margin-top: 6px;
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+}
+.sd-skills > summary,
+.sd-skill > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 13px;
+  border-radius: var(--r-sm);
+}
+.sd-skills > summary::-webkit-details-marker,
+.sd-skill > summary::-webkit-details-marker {
+  display: none;
+}
+.sd-skills > summary > svg {
+  color: var(--text-3);
+  transition: transform 0.15s;
+}
+.sd-skills[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.sd-skills > summary:hover,
+.sd-skill > summary:hover {
+  color: var(--acc);
+}
+.sd-skill {
+  margin-left: 19px;
+}
+.sd-skill > summary {
+  min-height: 26px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  font-family: var(--mono);
+}
+.sd-skill[open] > summary {
+  color: var(--text);
+}
+.sd-skill p {
+  margin: 2px 0 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.sd-warn {
+  display: inline-flex;
+  color: var(--amber);
+}
+.sd-warn-text {
+  color: var(--amber) !important;
+}
+.sd-pr {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sd-pr-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  min-width: 0;
+}
+.sd-pr-title svg {
+  flex: none;
+  color: var(--green);
+}
+.sd-pr-title:hover {
+  color: var(--acc);
+}
+.sd-pr-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 23px;
+  font-size: 12.5px;
+}
+.sd-lines {
+  display: inline-flex;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.plus {
+  color: var(--green);
+}
+.minus {
+  color: var(--red);
+}
+.sd-ci {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.sd-ci.passed {
+  color: var(--green);
+}
+.sd-ci.failed {
+  color: var(--red);
+}
+
+/* The panes beside a session (components/SidePanel.tsx CodingPanes): a browser-style tab strip on top,
+   the picked pane under it, the column resized by its left edge. */
+.side-panel.panes {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  width: var(--code-panes-width, min(520px, 42%));
+  /* Leave room for the session beside the docked panes. */
+  max-width: calc(100% - 360px);
+  border-left: 1px solid var(--border);
+  background: var(--bg);
+  overflow: hidden;
+}
+.splitter.col.code-pane-resize {
+  inset: 0 auto 0 0;
+  width: 6px;
+  z-index: 3;
+}
+.splitter.col.code-pane-resize::after {
+  left: 0;
+}
+/* Expanded: the panes lie over the whole Code area (the list and the session), under the app's
+   sidebar, as a maximised browser window; Escape or Restore brings the column back. */
+.side-panel.panes.wide {
+  position: absolute;
+  inset: 0;
+  top: 0;
+  width: auto;
+  max-width: none;
+  z-index: 30;
+  border-left: none;
+  box-shadow: none;
+}
+.ptabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 44px;
+  padding: 0 6px 0 4px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+.ptabs > .ibtn,
+.ptabs-add {
+  align-self: center;
+}
+.ptabs > .ibtn[data-tip]::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.ptabs-list {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ptabs-list::-webkit-scrollbar {
+  display: none;
+}
+.ptab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 72px;
+  max-width: 180px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--r-sm, 6px) var(--r-sm, 6px) 0 0;
+  color: var(--text-3);
+}
+.ptab:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+/* The picked tab joins the pane under it: same background, no line between them. */
+.ptab.on {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--text);
+  margin-bottom: -1px;
+  height: 33px;
+}
+.ptab-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 2px 0 8px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.ptab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ptab-x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-4);
+  cursor: pointer;
+  opacity: 0;
+}
+.ptab.on .ptab-x,
+.ptab:hover .ptab-x,
+.ptab-x:focus-visible {
+  opacity: 1;
+}
+.ptab-x:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.ptab-main:focus-visible,
+.ptab-x:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+}
+.ptabs-add {
+  position: relative;
+}
+.ptabs-content,
+.ptabs-content-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.ptabs-content-body[inert] {
+  opacity: 0.65;
+}
+.ptabs-panel[data-inactive] {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+}
+.ptabs-chooser {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 24px;
+  overflow: auto;
+  background: var(--surface);
+  z-index: 15;
+}
+.ptabs-chooser-inner {
+  width: min(440px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ptabs-chooser-head h2 {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--text);
+}
+.ptabs-chooser-head p {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.ptabs-chooser-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.ptabs-chooser-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur),
+    background var(--dur);
+}
+.ptabs-chooser-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+.ptabs-chooser-card:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+.ptabs-chooser-ic {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.ptabs-chooser-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ptabs-chooser-label {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+}
+.ptabs-chooser-desc {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  line-height: 1.35;
+}
+.ptabs-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.ptabs-panel > .pane,
+.ptabs-panel > .side-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  border: none;
+}
+.pane-tabbed {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.pane-toolbar {
+  height: 36px;
+}
+.side-panel.panes > .pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.side-panel.panes > .pane + .pane {
+  border-top: 1px solid var(--border);
+}
+/* The Browser pane (components/BrowserPane.tsx, the desktop app only): tabs, an address bar, and the pages. */
+.browser {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.browser-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 0;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.browser-tab {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 180px;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.browser-tab.on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.browser-tab-name,
+.browser-tab-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.browser-tab-name {
+  padding: 0 2px 0 10px;
+}
+.browser-tab-close {
+  padding: 0 7px 0 4px;
+  color: var(--text-3);
+  flex: none;
+}
+.browser-tab-close:hover {
+  color: var(--text);
+}
+.browser-busy {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-3);
+  border-top-color: transparent;
+  animation: spin 0.8s linear infinite;
+  flex: none;
+}
+.browser-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.browser-address {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-left: 4px;
+  font-size: 12.5px;
+}
+.browser-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--red);
+  font-size: 12.5px;
+}
+.browser-pages {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--surface);
+}
+/* A hidden tab keeps its page: display: none would drop a webview's contents, so it is only made invisible. */
+.browser-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  visibility: hidden;
+}
+.browser-slot.on {
+  visibility: visible;
+}
+.ptabs-panel[data-inactive] .browser-slot.on,
+.ptabs-content-body[inert] .browser-slot.on {
+  visibility: hidden;
+}
+.browser-page {
+  flex: 1;
+  border: 0;
+  background: #fff; /* a page without a background of its own expects a browser's white */
+}
+.browser-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  text-align: center;
+}
+.browser-empty p {
+  margin: 0;
+  max-width: 320px;
+}
+.side-panel-branch {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+/* A session's turns, as Claude Code's transcript: your request on the right, Kai's reply below it without a
+ * name row, its steps folded into one line, and copy and the time under it. */
+.kt-col {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.kt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.kt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.kt-actions .ibtn {
+  opacity: 0.75;
+}
+.kt-markdown {
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.kt-error {
+  padding: 8px 12px;
+  border-radius: var(--r);
+  background: var(--red-soft);
+  color: var(--red);
+  font-size: 13px;
+}
+.kt-lines {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.kt-lines:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+/* The follow-up box, as Claude Code's: rounded, growing with what's typed, the send button inside; the model,
+ * the approval mode and the sandbox under it. */
+.kt-input {
+  padding-top: 4px;
+}
+.kt-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 10px 10px 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition:
+    border-color var(--dur),
+    box-shadow var(--dur);
+}
+.kt-box:focus-within {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.kt-box.off {
+  background: var(--surface-2);
+}
+.kt-box textarea {
+  flex: 1;
+  min-height: 24px;
+  max-height: 200px;
+  padding: 3px 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.kt-send {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+  transition: opacity var(--dur);
+}
+.kt-send:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.kt-stop {
+  background: var(--text);
+  color: var(--bg);
+}
+.kt-stop:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.conv-main {
+  container-type: inline-size;
+}
+.kt-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+  padding: 8px 14px 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.kt-foot .faint {
+  font-size: 11.5px;
+}
+@container (max-width: 560px) {
+  .kt-foot .faint {
+    display: none;
+  }
+  .chat-delivery-help {
+    display: none;
+  }
+  .cmp-foot {
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+  .cmp-foot > .sp {
+    display: none;
+  }
+  .cmp-controls-right {
+    margin-left: auto;
+  }
+}
+/* Changes: a "viewed" check on each file's bar (as Claude Code's diff); a viewed file folds and dims. */
+.kp-file-row {
+  display: flex;
+  align-items: center;
+}
+.kp-file-row .kp-file-h {
+  flex: 1;
+  min-width: 0;
+}
+.kp-viewed {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--text-4);
+  cursor: pointer;
+}
+.kp-viewed:hover {
+  color: var(--text-2);
+}
+.kp-viewed.on {
+  color: var(--green);
+}
+.kp-file.seen .kp-file-h {
+  opacity: 0.6;
+}
+/* Narrow screens: the panes float over the session, under its bar, so the bar's buttons stay in reach. */
+@media (max-width: 900px) {
+  .code-pane-resize,
+  .ptabs-expand {
+    display: none;
+  }
+  .side-panel.panes {
+    top: var(--cs-head-h, 44px);
+    width: min(440px, 100%);
+    max-width: none;
+    border-top: 1px solid var(--border);
+    right: 0;
+    bottom: 0;
+    position: absolute;
+    z-index: 40;
+    box-shadow: -4px 0 12px rgba(0, 0, 0, 0.15);
+  }
+  .project-conv-layout > .side-panel.panes {
+    top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  /* The fixed navigation isn't in the height calculation for viewport-filling chat. */
+  .shell.no-topbar > .main,
+  .shell > .main:has(.project-conv-layout) {
+    padding-bottom: var(--bottomnav-h);
+  }
+}
+
+/* Unified project conversation: right-side <aside> inspector, compact Kai cards & inline launcher */
+.project-conv-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  position: relative;
+}
+.project-conv-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.project-conv-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.embedded-coding-card.is-inspected {
+  border-color: var(--acc);
+}
+.embedded-coding-turns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.embedded-coding-files {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.embedded-coding-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.embedded-coding-file:hover {
+  background: var(--surface-2);
+}
+.embedded-coding-diffstat {
+  display: inline-flex;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.embedded-coding-launcher {
+  margin: 8px 0;
+  width: 100%;
+}
+
+.thread-agents-trigger {
+  flex: 0 0 auto;
+  gap: 5px;
+}
+.thread-agents-popup {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(520px, 70dvh);
+  overflow: auto;
+}
+.thread-agents-popup [data-slot="popover-viewport"] {
+  padding: 14px;
+}
+.thread-agents-popup h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.thread-agents-popup p {
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.thread-agents-group h3 {
+  margin: 12px 0 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.thread-agent-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  text-align: left;
+  border-radius: var(--r-sm);
+  font-size: 12px;
+}
+.thread-agent-row:hover {
+  background: var(--surface-2);
+}
+.thread-agent-title {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.thread-run-anchor {
+  scroll-margin-block: 12px;
+}
+
+/* A project uses Code's turn rhythm and plain transcript replies, without losing Nova's identity. */
+.project-code-chat .kt .chat-msg {
+  padding-block: 0;
+}
+
+.project-code-chat [data-slot="chat-message-bubble"].project-code-reply {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+.project-code-composer .composer-model [role="combobox"] {
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  padding-inline: 8px;
+}
+
+.project-code-chat .project-reply [data-slot="chat-message-header"] {
+  padding-inline: 0;
+}
+.project-code-chat .chat-msg .project-reply-author {
+  gap: 6px;
+  min-height: 20px;
+}
+.project-reply-avatar {
+  display: inline-flex;
+  flex: none;
+}
+
+.modal.project-kai-dialog {
+  width: min(1100px, calc(100% - 32px));
+  max-width: none;
+  height: min(780px, calc(100dvh - 32px));
+  max-height: none;
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+.project-kai-dialog-head {
+  padding: 16px 44px 12px 16px;
+  border-bottom: 1px solid var(--divider);
+}
+.project-kai-dialog-body {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.project-kai-dialog-body > .conv {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.cmp-environment-detail {
+  max-width: min(12rem, 40vw);
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-code-composer .cmp-environment-trigger {
+  flex-shrink: 0;
+}
+
+@container (max-width: 620px) {
+  .project-code-composer .cmp-environment-trigger [data-slot="select-value"] {
+    display: none;
+  }
+}
+
+@container (max-width: 440px) {
+  .project-code-composer .cmp-footer-left:has(.cmp-environment-trigger) .cmp-approval-wrap {
+    flex-shrink: 0;
+  }
+  .project-code-composer .cmp-footer-left:has(.cmp-environment-trigger) .cmp-approval-wrap [data-slot="select-value"] {
+    display: none;
+  }
+}
+
+.swarm-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.swarm-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.swarm-head-row {
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.swarm-stall {
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--amber) 40%, var(--border));
+  background: color-mix(in srgb, var(--amber) 10%, var(--surface-2));
+  color: var(--text);
+  font-size: 12px;
+}
+
+.swarm-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.swarm-section-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-3);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.swarm-roster,
+.swarm-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.swarm-member,
+.swarm-msg {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.swarm-member-top,
+.swarm-msg-head {
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.swarm-member-name,
+.swarm-msg-sender {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.swarm-member-model {
+  font-size: 11.5px;
+}
+
+.swarm-state[data-state="working"],
+.swarm-state[data-state="active"] {
+  border-color: color-mix(in srgb, var(--acc) 45%, var(--border));
+  color: var(--acc);
+}
+
+.swarm-state[data-state="waiting"] {
+  color: var(--text-2);
+}
+
+.swarm-state[data-state="killed"],
+.swarm-state[data-state="stopped"],
+.swarm-state[data-state="failed"] {
+  border-color: color-mix(in srgb, var(--red) 40%, var(--border));
+  color: var(--red);
+}
+
+.swarm-paths {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.swarm-path-chip {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+
+.swarm-member-summary,
+.swarm-member-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.swarm-member-error {
+  color: var(--red);
+}
+
+.swarm-msg-body {
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text);
+}
+
+.swarm-toolbar-pill {
+  gap: 5px;
+  font-size: 12px;
+}

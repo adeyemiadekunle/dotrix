@@ -8,7 +8,7 @@ import { isLive, taskPatched } from "../data/live";
 import { useAllTasks, useArchivedTasks, useMyTasks, useStarredTasks } from "../data/tasks";
 import { D, S, isOver, mutate, proj, render } from "../data/store";
 import { personal, tasksLabel } from "../core/features";
-import { ListView, MiniRow } from "../components/TaskList";
+import { ListView, MiniRow } from "../features/tasks";
 import { applyView, groupTasks, viewOf, ViewToolbar, type Group } from "../shell/viewEngine";
 import { Empty, StIcon } from "../ui/helpers";
 import { toast } from "../ui/toast";
@@ -116,12 +116,7 @@ export function MyTasks() {
           {!rawTasks.length ? (
             <div style={{ padding: "16px 24px 24px" }}>
               <div className="panel">
-                <Empty icon="list-checks" title="No tasks here" text="Add a task to get things moving.">
-                  <button className="btn btn-primary btn-sm" onClick={() => newTask({ assignee: D().me })}>
-                    <Ic n="plus" s={14} />
-                    New task
-                  </button>
-                </Empty>
+                <Empty icon="list-checks" title="No tasks" text="" cls="sm" />
               </div>
             </div>
           ) : (

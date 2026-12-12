@@ -17,6 +17,7 @@ export function demoCodingSessions(data: Data): CodingSession[] {
         issue_title: issue.title,
         agent: session.tool,
         status: session.status,
+        draft_workspace: false,
         turns: session.turns.length,
         branch: session.branch ?? null,
         pr_number: session.pr?.number ?? null,

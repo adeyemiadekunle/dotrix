@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { pickSelect, signUp } from "./helpers";
+import { expectComposerMode, pickSelect, signUp, signUpWithProject } from "./helpers";
 
 test("project agent models can be saved and reset", async ({ page }) => {
   await signUp(page);
@@ -49,7 +49,7 @@ test("project agent models can be saved and reset", async ({ page }) => {
   await expect(dialog.getByLabel("Specialist model")).toHaveValue("");
 });
 
-test("a missing provider preserves workspace navigation and requires a key for agents", async ({ page }) => {
+test("a missing provider preserves workspace navigation and shows a non-blocking model notice on Chat", async ({ page }) => {
   let ready = false;
   await page.route("**/model-access", (route) =>
     route.fulfill({
@@ -61,29 +61,28 @@ test("a missing provider preserves workspace navigation and requires a key for a
       },
     }),
   );
-  await signUp(page);
+  const { workspace, key } = await signUpWithProject(page);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Chat", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect and continue" })).toBeDisabled();
-  await pickSelect(page, page.getByLabel("Model provider"), "xAI (Grok)");
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  await expect(page.getByText("No model key connected.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect a model", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/my-models$/);
+  const xai = page.locator(".srow-wrap").filter({ has: page.getByText("xAI (Grok)", { exact: true }) });
+  await xai.getByRole("button", { name: "Connect", exact: true }).click();
   const fakeKey = "test-provider-key-for-setup-only";
-  await page.getByLabel("Model API key").fill(fakeKey);
+  await xai.getByLabel("xAI (Grok) API key", { exact: true }).fill(fakeKey);
   const saved = page.waitForResponse((r) => r.url().endsWith("/me/model-keys/xai") && r.request().method() === "PUT");
   // Only readiness is simulated: saving and encrypted-key metadata use the real API.
   ready = true;
-  await page.getByRole("button", { name: "Connect and continue" }).click();
+  await xai.getByRole("button", { name: "Save key", exact: true }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toHaveCount(0);
-  await expect(page.getByLabel("Model API key")).toHaveCount(0);
-  const slug = new URL(page.url()).pathname.split("/")[2]!;
-  await page.goto(`/w/${slug}/settings/my-models`);
   await expect(page.getByText("xAI (Grok)", { exact: true })).toBeVisible();
   await expect(page.getByText(fakeKey, { exact: true })).toHaveCount(0);
-  await pickSelect(page, page.getByLabel("Kai's coding engine"), /OpenCode/);
-  await expect(page.getByText("Coding engine saved")).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel("Kai's coding engine")).toHaveAttribute("data-value", "opencode");
+  await expect(page.getByLabel("Kai's coding engine")).toHaveCount(0);
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  await expect(page.getByText("No model key connected.", { exact: true })).toHaveCount(0);
 });
 
 test("every user connects a personal key without shared-key controls", async ({ page }) => {
@@ -92,16 +91,16 @@ test("every user connects a personal key without shared-key controls", async ({ 
       json: { ready: false, providers: [], models: [], can_store_keys: true },
     }),
   );
-  await signUp(page);
-  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Chat", exact: true }).click();
-  await expect(page.getByLabel("Model API key")).toBeVisible();
+  const { workspace, key } = await signUpWithProject(page);
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect a model", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/my-models$/);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByText("Connect a workspace key for everyone")).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(page).toHaveURL(/\/login/);
 });
 
-test("saving a personal key in Settings refreshes the mounted setup gate", async ({ page }) => {
+test("saving a personal key in Settings refreshes the mounted model notice", async ({ page }) => {
   let ready = false;
   let accessChecks = 0;
   await page.route("**/model-access", (route) => {
@@ -121,11 +120,11 @@ test("saving a personal key in Settings refreshes the mounted setup gate", async
     if (response.ok()) ready = true;
     await route.fulfill({ response });
   });
-  await signUp(page);
+  const { workspace, key } = await signUpWithProject(page);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
-  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Chat", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toBeVisible();
-  await page.getByRole("button", { name: "Model settings", exact: true }).click();
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat`);
+  await expect(page.getByText("No model key connected.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Connect a model", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/my-models$/);
   const openai = page.locator(".srow-wrap").filter({ has: page.getByText("OpenAI", { exact: true }) });
   await openai.getByRole("button", { name: "Connect", exact: true }).click();
@@ -136,51 +135,38 @@ test("saving a personal key in Settings refreshes the mounted setup gate", async
   // Client navigation keeps ModelGate mounted: no reload or focus event can rescue a stale query.
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   await expect.poll(() => accessChecks).toBeGreaterThan(beforeSave);
-  await expect(page.getByRole("heading", { name: "Connect a model to continue" })).toHaveCount(0);
+  await page
+    .getByRole("link", { name: /Kumove/ })
+    .first()
+    .click();
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  await expect(page.getByText("No model key connected.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();
 });
 
-test("a new coding session picks a model, starting from your default, and leaves the engine to it", async ({ page }) => {
-  await signUp(page);
-  const slug = new URL(page.url()).pathname.split("/")[2]!;
-  const issueKey = await page.evaluate(async (slug) => {
-    const headers = { "Content-Type": "application/json", "X-Requested-With": "e2e" };
-    const workspaces = await (await fetch("/v1/workspaces")).json();
-    const workspace = workspaces.find((w: { slug: string }) => w.slug === slug);
-    const base = `/v1/workspaces/${workspace.id}/projects`;
-    const project = await (
-      await fetch(base, { method: "POST", headers, body: JSON.stringify({ key: "TOOLS", name: "Tool selection", source: "docs_only" }) })
-    ).json();
-    const issue = await (
-      await fetch(`${base}/${project.id}/issues`, { method: "POST", headers, body: JSON.stringify({ type: "task", title: "Choose a coding tool" }) })
-    ).json();
-    if (!issue.key) throw new Error("The test issue was not created");
-    return issue.key as string;
-  }, slug);
-  await page.route("**/projects/*/coding", (route) =>
+test("Project Chat in Build mode sends the chosen model without an engine selector", async ({ page }) => {
+  const { workspace, key, project } = await signUpWithProject(page, "Model selection", "TOOLS");
+  await page.route("**/v1/workspaces/*/models", (route) =>
     route.fulfill({
-      json: {
-        available: true,
-        agent: "codex",
-        default_tool: "codex",
-        sandbox: "docker-cloud",
-        reason: null,
-        local_available: false,
-        local_tools: [],
-        tools: [],
-        models: ["openai:gpt-5.5", "xai:grok-4.7", "google_genai:gemini-3.8-flash"],
-        default_model: "openai:gpt-5.5",
-      },
+      json: [
+        { id: "openai:gpt-5.5", name: "GPT-5.5" },
+        { id: "xai:grok-4.7", name: "grok-4.7" },
+      ],
     }),
   );
-  await page.route("**/coding/issues/*/runs", (route) => route.fulfill({ status: 409, json: { detail: "Test request captured" } }));
-  await page.goto(`/w/${slug}/codes?new=1&issue=${issueKey}`);
-  await expect(page.getByRole("button", { name: /Coding tool/ })).toHaveCount(0); // the engine is in Settings, not here
+  const runPath = `/v1/workspaces/${workspace.id}/projects/${project.id}/agent/runs`;
+  await page.route("**" + runPath, (route) =>
+    route.request().method() === "POST" ? route.fulfill({ status: 409, json: { detail: "Test request captured" } }) : route.continue(),
+  );
+  await page.goto(`/w/${workspace.slug}/p/${key}/chat?mode=build`);
+  await expectComposerMode(page, "Build");
+  await expect(page.getByRole("button", { name: /Coding tool/ })).toHaveCount(0);
   const model = page.getByRole("combobox", { name: "Model", exact: true });
   await expect(model).toHaveText("GPT-5.5");
-  await model.click();
-  await page.getByRole("option", { name: "grok-4.7", exact: true }).click();
-  const sent = page.waitForRequest((r) => r.method() === "POST" && /\/coding\/issues\/[^/]+\/runs$/.test(r.url()));
-  await page.getByRole("button", { name: "Start coding", exact: true }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ agent: null, model: "xai:grok-4.7", location: "cloud" });
+  await pickSelect(page, model, "grok-4.7");
+  const sent = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === runPath);
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await composer.fill("Implement the checked scope");
+  await composer.press("Enter");
+  expect((await sent).postDataJSON()).toMatchObject({ agent: "auto", model: "xai:grok-4.7", work_mode: "build" });
 });

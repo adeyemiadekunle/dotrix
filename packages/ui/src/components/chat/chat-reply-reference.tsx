@@ -15,7 +15,7 @@ export function ChatReplyReference({ author, preview, className, ...props }: Cha
       type="button"
       data-slot="chat-reply-reference"
       className={cn(
-        "group/reply-reference flex min-w-0 items-start gap-1.5 text-start text-xs outline-none transition-colors focus-visible:rounded-sm focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-current enabled:hover:text-primary motion-reduce:transition-none",
+        "group/reply-reference flex min-w-0 cursor-pointer items-start gap-1.5 text-start text-xs outline-none transition-colors focus-visible:rounded-sm focus-visible:text-primary focus-visible:ring-2 focus-visible:ring-current enabled:hover:text-primary motion-reduce:transition-none",
         className,
       )}
       {...props}

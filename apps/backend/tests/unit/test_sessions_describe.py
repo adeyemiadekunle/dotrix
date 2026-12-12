@@ -1,8 +1,8 @@
 """What a signed-in browser or app is called in Settings → Devices, from its User-Agent."""
 import pytest
 
-from dotrix_backend.modules.auth.models import SessionClient
-from dotrix_backend.modules.auth.sessions import describe
+from dotrix_backend.modules.identity.auth.models import SessionClient
+from dotrix_backend.modules.identity.auth.sessions import describe
 
 CHROME_MAC = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "

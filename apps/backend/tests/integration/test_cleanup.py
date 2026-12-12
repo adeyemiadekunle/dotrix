@@ -7,9 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.jobs import JobContext
 from dotrix_backend.jobs import cleanup_expired
-from dotrix_backend.modules.api_tokens.models import DeviceAuthorization
-from dotrix_backend.modules.auth.models import ActionToken, AuthSession, RefreshToken
-from dotrix_backend.modules.invites.models import Invite
+from dotrix_backend.modules.identity.api_tokens.models import DeviceAuthorization
+from dotrix_backend.modules.identity.auth.models import ActionToken, AuthSession, RefreshToken
+from dotrix_backend.modules.identity.invites.models import Invite
 
 
 async def _counts(session: AsyncSession) -> dict[str, int]:
@@ -70,7 +70,7 @@ async def test_revoked_refresh_tokens_are_kept_until_they_expire(db_client: Asyn
 
 
 async def test_github_deliveries_are_kept_a_week(db_client: AsyncClient, db_session: AsyncSession, outbox) -> None:
-    from dotrix_backend.modules.connectors.webhook import first_delivery
+    from dotrix_backend.modules.integrations.connectors.webhook import first_delivery
 
     assert await first_delivery(db_session, "d-1", "push")
     await db_session.commit()

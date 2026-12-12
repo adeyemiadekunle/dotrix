@@ -186,7 +186,7 @@ async def test_the_sweep_queues_follow_ups_github_never_redelivers(
     from sqlalchemy import select, text
 
     from dotrix_backend.jobs import JobContext, cleanup_expired
-    from dotrix_backend.modules.connectors.models import GitHubDelivery
+    from dotrix_backend.modules.integrations.connectors.models import GitHubDelivery
 
     push, project_id = await _connected_push(db_client, github_world)
     _jobs(db_client, Down())
@@ -341,7 +341,10 @@ async def test_readiness_checks_the_current_default_branch_without_initialising_
     github.installations[111]["repos"][0]["default_branch"] = "trunk"
     github.branch_heads = lambda repo, branch: "a" * 40 if (repo, branch) == ("kunemi/api", "trunk") else None
     ready = (await db_client.get(f"{base}/readiness", headers=ada.headers)).json()
-    assert ready == {"ready": True, "full_name": "kunemi/api", "default_branch": "trunk", "commit_sha": "a" * 40, "reason": None}
+    assert ready == {
+        "ready": True, "empty": False, "full_name": "kunemi/api", "default_branch": "trunk",
+        "commit_sha": "a" * 40, "reason": None,
+    }
     assert github.token_requests[-1] == {"repository_ids": [9001], "permissions": {"metadata": "read", "contents": "read"}}
     # Checking is read-only; it neither changes the saved branch nor creates a commit.
     assert (await db_client.get(base, headers=ada.headers)).json()["default_branch"] == "main"

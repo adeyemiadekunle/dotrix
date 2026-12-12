@@ -14,14 +14,14 @@ import { D, S, pColor, projByKey, render, useStudio } from "../data/store";
 import { isDemo } from "../data/live";
 import { useMembers, useNotifs, useProjects } from "../data/lists";
 import { useAllTasks } from "../data/tasks";
-import { isMine, tasksLabel } from "../core/features";
+import { isMine, tasksLabel, useOneAgentAcp } from "../core/features";
 import { Av } from "../ui/helpers";
 import { PopLayer } from "../overlays/PopLayer";
 import { Toasts } from "../ui/toast";
 import { AgentsLauncher, AgentsPanel, agentsShown, inSessionArea } from "./AgentsPanel";
 import { desktopApp } from "../core/desktop";
 import { UpdateBar, openWhatsNew, useKaiBrowserNotice, useWhatsNewAfterUpdate } from "./DesktopApp";
-import { Notices } from "./Notices";
+import { ApprovalBell, Notices } from "./Notices";
 
 export const ROUTE_NAMES: Record<string, string> = {
   home: "Home",
@@ -139,6 +139,7 @@ export function Shell({ children }: { children: ReactNode }) {
     navWasOpen.current = u.mnav;
   }, [u.mnav]);
   const phone = isPhone();
+  const oneAgent = useOneAgentAcp();
   return (
     <>
       <a className="skip" href="#main-content">
@@ -149,9 +150,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <SideTip />
         {u.mnav && <div className="side-scrim" onClick={() => ((S.ui.mnav = false), render())} />}
         <main className="main" id="main">
-          <Topbar openNavigation={openNavigation} inlineAgents={phone && !inSessionArea()} />
+          <Topbar openNavigation={openNavigation} inlineAgents={phone && !inSessionArea() && !oneAgent} />
           <UpdateBar />
-          {!agentsShown() && <Notices />}
           {isOffline && (
             <div className="offline-bar" role="alert">
               <Ic n="wifi-off" s={15} />
@@ -171,17 +171,18 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
             </div>
           )}
+          <Notices suppressed={!oneAgent && agentsShown()} />
           <div className="content" id="main-content" tabIndex={-1}>
             {children}
           </div>
         </main>
-        {agentsShown() && (
+        {!oneAgent && agentsShown() && (
           <>
             <div className="agents-scrim" onClick={() => ((S.ui.agentsSheet = false), rerender())} />
             <AgentsPanel />
           </>
         )}
-        {!inSessionArea() && !phone && <AgentsLauncher />}
+        {!oneAgent && !inSessionArea() && !phone && <AgentsLauncher />}
         <BottomNav openNavigation={openNavigation} />
       </div>
       <PopLayer />
@@ -293,7 +294,7 @@ function Sidebar() {
           </button>
           {sideCollapsed() ? (
             <button className="ibtn ibtn-sm side-expand-btn" onClick={toggleSide} data-tip="Expand sidebar  [" data-tip-pos="right" aria-label="Expand sidebar">
-              <Ic n="panel-left" s={15} />
+              <Ic n="square-padding-left" s={15} />
             </button>
           ) : (
             // In the drawer (narrow screens) it closes the drawer; collapsing to icons is for wide screens.
@@ -303,7 +304,7 @@ function Sidebar() {
               data-tip={narrow() ? "Close menu" : "Collapse sidebar  ["}
               aria-label={narrow() ? "Close menu" : "Collapse sidebar"}
             >
-              <Ic n="panel-left" s={15} />
+              <Ic n="square-padding-left" s={15} />
             </button>
           )}
         </div>
@@ -311,15 +312,32 @@ function Sidebar() {
       <div className="side-scroll">
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
+        <SItem route="chat" label="Chat" icon="messages-square" />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
-        <SItem route="chat" label="Chat" icon="message-square" />
-        <SItem route="codes" label="Code" icon="code" />
-        <SItem route="projects" label="Projects" icon="folder-kanban" />
+        {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
         <SItem route="activity" label="Activity" icon="activity" />
         <SItem route="skills" label="Skills" icon="scroll-text" />
         <div className="sgroup" id="side-projects">
           <div className="sgroup-h">
-            <span>Projects</span>
+            <button
+              type="button"
+              className="link"
+              style={{
+                color: route === "projects" ? "var(--text)" : "inherit",
+                fontWeight: "inherit",
+                fontSize: "inherit",
+                textDecoration: "none",
+              }}
+              onClick={() => {
+                go("projects");
+                if (narrow() && S.ui.mnav) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Projects
+            </button>
             <span className="sp" />
             {allowed("projects:manage") && (
               <button className="ibtn ibtn-xs" onClick={newProject} data-tip="New project  P" aria-label="New project">
@@ -346,16 +364,7 @@ function Sidebar() {
                   data-tip-pos="right"
                   aria-label={sideCollapsed() ? p.name : undefined}
                 >
-                  <span
-                    className="pico"
-                    style={css({ "--c": pColor(p) })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      u.expanded[p.id] = !open;
-                      rerender();
-                    }}
-                    aria-label="Toggle sub-pages"
-                  >
+                  <span className="pico" style={css({ "--c": pColor(p) })} aria-hidden="true">
                     <Ic n={p.icon} s={12} />
                   </span>
                   <span className="trunc">{p.name}</span>
@@ -397,6 +406,7 @@ function Sidebar() {
                 <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
                   {(
                     [
+                      ["conversation", "Chat", "messages-square"],
                       ["board", "Board", "square-kanban"],
                       ["list", "List", "list"],
                       ["knowledge", "Knowledge", "book-open"],
@@ -475,7 +485,7 @@ function Crumbs() {
       out.push(
         c(
           p.name,
-          () => go("project", { id: p.key, tab: "overview" }),
+          () => go("project", { id: p.key }),
           true,
           <span
             className="pico"
@@ -514,7 +524,6 @@ function Crumbs() {
 }
 
 function Topbar({ openNavigation, inlineAgents }: { openNavigation: (e: MouseEvent<HTMLButtonElement>) => void; inlineAgents: boolean }) {
-  const unread = useNotifs().items.some((n) => !n.read);
   return (
     <header className="topbar">
       <button className="ibtn mnav-btn" onClick={openNavigation} aria-label="Open navigation" aria-controls="main-navigation" aria-expanded={S.ui.mnav}>
@@ -528,30 +537,11 @@ function Topbar({ openNavigation, inlineAgents }: { openNavigation: (e: MouseEve
         <span className="kbd">{MOD}K</span>
       </button>
       {inlineAgents && <AgentsLauncher inline />}
-      <button className="ibtn" onClick={() => go("inbox")} data-tip="Inbox" aria-label="Inbox" style={{ position: "relative" }}>
-        <Ic n="bell" s={16} />
-        {unread && (
-          <span
-            style={{
-              position: "absolute",
-              top: 6,
-              right: 7,
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: "var(--acc)",
-              boxShadow: "0 0 0 2px var(--surface)",
-            }}
-          />
-        )}
-      </button>
+      <ApprovalBell />
       <button className="btn btn-secondary btn-sm" onClick={(e) => openPop(e.currentTarget, "create")} aria-haspopup="menu" aria-label="Create new">
         <Ic n="plus" s={14} />
         <span className="hide-m">New</span>
         <Ic n="chevron-down" s={12} cls="hide-m" />
-      </button>
-      <button className="ibtn hide-m" onClick={(e) => openPop(e.currentTarget, "user")} aria-label="Account menu" style={{ width: "auto", padding: "0 2px" }}>
-        <Av id={D().me} cls="md" tip={false} />
       </button>
     </header>
   );

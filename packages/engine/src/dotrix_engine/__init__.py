@@ -1,7 +1,7 @@
-"""dotrix engine: agents, issues, approvals, jobs, ingestion, and the .dotrix/ layout.
+"""dotrix engine: agents, issues, contracts, ingestion, runtimes, and the .dotrix/ layout.
 
 Exports are loaded lazily, so importing a light module (layout, permissions)
-doesn't pull in the agent runtime (deepagents, LangChain).
+doesn't pull in heavier runtime dependencies.
 """
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import importlib
 from typing import Any
 
 _EXPORTS = {
-    "build_agent": ".agent",
     "ProjectConfig": ".config",
     "scaffold": ".config",
     "ingest_doc": ".ingest",

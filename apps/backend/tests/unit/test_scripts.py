@@ -6,10 +6,9 @@ import time
 from typing import Any
 
 import pytest
-from langchain_core.tools import StructuredTool
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
-from dotrix_backend.modules.agents.scripts import (
+from dotrix_backend.modules.intelligence.agents.scripts import (
     LIMITS,
     MAX_RESULT,
     SCRIPT_TOOL,
@@ -17,7 +16,6 @@ from dotrix_backend.modules.agents.scripts import (
     ScriptFunctionSpec,
     run_script,
     script_runtime_tool,
-    script_tool,
 )
 from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext
 
@@ -115,35 +113,6 @@ def test_another_tool_failure_reaches_the_script_which_may_handle_it() -> None:
     assert "Call f with keyword arguments" in plain
 
 
-def _structured(name: str, fn) -> StructuredTool:
-    return StructuredTool.from_function(coroutine=fn, name=name, description=f"{name}.")
-
-
-async def _read(file_path: str) -> dict:
-    return {"path": file_path, "content": "hello"}
-
-
-async def _write(file_path: str, content: str) -> dict:
-    raise AssertionError("a script must never reach a write")
-
-
-def test_deepagents_scripts_get_only_the_reads_the_contract_allows() -> None:
-    allowed = {"knowledge.read", "board.read"}
-    tools = [_structured("read_file", _read), _structured("write_file", _write), _structured("list_issues", _read),
-             _structured("create_issue", _write), _structured("link_items", _write), _structured("web_search", _read),
-             _structured("graph_neighbors", _read), _structured("code_read", _read)]
-    tool = script_tool(tools, can=lambda capability: capability in allowed)
-    assert tool is not None and tool.name == SCRIPT_TOOL
-    assert "await read_file(file_path: str)" in tool.description and "await list_issues(" in tool.description
-    for absent in ("write_file", "create_issue", "link_items", "web_search", "graph_neighbors", "code_read"):
-        assert f"await {absent}(" not in tool.description
-    said = asyncio.run(tool.ainvoke({"code": "r = await read_file(file_path='/dotrix/a.md')\nr['content']"}))
-    assert "Result:\nhello" in said
-    refused = asyncio.run(tool.ainvoke({"code": "await write_file(file_path='/dotrix/a.md', content='x')"}))
-    assert "NameError" in refused  # not there at all
-    assert script_tool([_structured("write_file", _write)], can=lambda _: True) is None
-
-
 def test_fx_scripts_call_the_turn_s_own_tools_with_its_context_and_raise_a_lost_lease() -> None:
     contexts: list[RuntimeToolContext] = []
     lost = [False]
@@ -159,15 +128,23 @@ def test_fx_scripts_call_the_turn_s_own_tools_with_its_context_and_raise_a_lost_
 
     schema = {"type": "object", "properties": {"file_path": {"type": "string"}}, "required": ["file_path"]}
     tools = [RuntimeTool("read_file", "Read.", schema, execute_scoped=read, idempotent=True, writes=False),
+             RuntimeTool("list_issues", "List issues.", schema, execute_scoped=read, writes=False),
              RuntimeTool("write_file", "Write.", schema, execute_scoped=write, writes=True),
+             RuntimeTool("create_issue", "Create an issue.", schema, execute_scoped=write, writes=True),
+             RuntimeTool("link_items", "Link items.", schema, execute_scoped=write, writes=True),
              RuntimeTool("web_search", "Search the web.", schema, execute_scoped=read, writes=False)]
     tool = script_runtime_tool(tools)
-    assert tool is not None and not tool.writes and tool.idempotent
-    assert "await read_file(" in tool.description and "write_file" not in tool.description and "web_search" not in tool.description
+    assert tool is not None and tool.name == SCRIPT_TOOL and not tool.writes and tool.idempotent
+    assert "await read_file(file_path: str)" in tool.description and "await list_issues(" in tool.description
+    for absent in ("write_file", "create_issue", "link_items", "web_search"):
+        assert f"await {absent}(" not in tool.description
+    assert script_runtime_tool(tools[2:]) is None
     context = RuntimeToolContext(session_id="fx-pilot-1", execution_id="call-1")
     assert tool.execute_scoped is not None
     said = asyncio.run(tool.execute_scoped({"code": "(await read_file(file_path='/a.md'))['content']"}, context))
     assert "/a.md" in said and contexts == [context]
+    refused = asyncio.run(tool.execute_scoped({"code": "await write_file(file_path='/a.md')"}, context))
+    assert "NameError" in refused
     lost[0] = True
     with pytest.raises(Conflict):
         asyncio.run(tool.execute_scoped({"code": "await read_file(file_path='/a.md')"}, context))

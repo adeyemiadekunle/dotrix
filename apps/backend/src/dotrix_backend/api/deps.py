@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -27,15 +27,15 @@ from dotrix_backend.core.errors import Forbidden, NotFound, Unauthorized
 from dotrix_backend.core.jobs import Jobs, get_jobs
 from dotrix_backend.core.settings import Settings
 from dotrix_backend.db.session import get_session
-from dotrix_backend.modules.api_tokens.models import Scope
-from dotrix_backend.modules.api_tokens.service import ApiTokenService, is_api_token
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.auth.repository import AuthSessionRepository, UserRepository
-from dotrix_backend.modules.web.session import ACCESS_COOKIE, require_web_header
-from dotrix_backend.modules.workspaces.availability import available
-from dotrix_backend.modules.workspaces.models import Membership
-from dotrix_backend.modules.workspaces.permissions import Permission, can
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.modules.identity.api_tokens.models import Scope
+from dotrix_backend.modules.identity.api_tokens.service import ApiTokenService, is_api_token
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.identity.auth.repository import AuthSessionRepository, UserRepository
+from dotrix_backend.modules.identity.web.session import ACCESS_COOKIE, require_web_header
+from dotrix_backend.modules.workspace.workspaces.availability import available
+from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -125,3 +125,24 @@ def require_permission(permission: Permission) -> Callable[..., Awaitable[Member
         return membership
 
     return dependency
+
+
+class CodingStarter(Protocol):
+    async def start_for_assignment(self, access: Any, key: str) -> Any: ...
+
+
+def get_coding_starter(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+    jobs: Annotated[Jobs, Depends(get_jobs)],
+) -> CodingStarter:
+    from dotrix_backend.modules.execution.coding.router import get_coding_service
+    from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
+
+    github_fn = request.app.dependency_overrides.get(get_github_app)
+    github = github_fn() if github_fn is not None else get_github_app(settings)
+    return get_coding_service(request, session, settings, jobs, github)
+
+
+CodingStarterDep = Annotated[CodingStarter, Depends(get_coding_starter)]

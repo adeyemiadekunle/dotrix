@@ -18,9 +18,9 @@ from apps.backend.tests.integration.test_coding import (  # noqa: F401  (fixture
     coding,
     origin,
 )
-from dotrix_backend.modules.audit.models import AuditEvent
-from dotrix_backend.modules.coding.models import CodingSession
-from dotrix_backend.modules.coding.warm import WarmPool
+from dotrix_backend.modules.execution.coding.models import CodingSession
+from dotrix_backend.modules.execution.coding.warm import WarmPool
+from dotrix_backend.modules.governance.audit.models import AuditEvent
 
 
 class SleepingSandbox(TranscriptSandbox):
@@ -215,7 +215,7 @@ async def test_closing_a_session_or_deleting_its_warm_sandbox_lets_it_go(
     assert (await db_client.delete(f"{base}/coding/sessions/{session_id}/sandbox", headers=ada.headers)).status_code == 204
     row = await db_session.get(CodingSession, session_id)
     row.last_active_at = row.last_active_at.replace(year=2020)  # past the moment a turn marks it warm
-    await db_session.flush()
+    await db_session.commit()
     await worker.reap()
     assert worker.pool.sessions() == [] and not sandbox.asleep
     [listed] = (await db_client.get(f"{ws}/coding/sessions", headers=ada.headers)).json()

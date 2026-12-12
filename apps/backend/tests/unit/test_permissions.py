@@ -1,7 +1,7 @@
 import pytest
 
-from dotrix_backend.modules.workspaces.models import Role
-from dotrix_backend.modules.workspaces.permissions import Permission, has_permission
+from dotrix_backend.modules.workspace.workspaces.models import Role
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, has_permission
 
 P = Permission
 

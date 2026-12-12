@@ -4,11 +4,20 @@
   "ignoreWorkspaces": ["apps/backend", "apps/cli", "packages/engine"],
   "workspaces": {
     ".": {
-      "entry": ["deploy/cloudflare/build-assets.mjs", "deploy/cloudflare/configure.mjs", "deploy/cloudflare/worker.mjs", "infra/coding/research-mcp.mjs"],
+      "entry": [
+        "infra/cloudflare/gateway/build-assets.mjs",
+        "infra/cloudflare/gateway/configure.mjs",
+        "infra/cloudflare/gateway/worker.mjs",
+        "infra/coding/research-mcp.mjs"
+      ],
       "ignoreDependencies": ["cloudflare"]
     },
     "apps/web": {
       "project": ["**/*.{ts,tsx,css}"],
+      "ignoreDependencies": ["tailwindcss"]
+    },
+    "apps/design-system": {
+      "project": ["src/**/*.{ts,tsx,css}"],
       "ignoreDependencies": ["tailwindcss"]
     },
     "apps/site": {

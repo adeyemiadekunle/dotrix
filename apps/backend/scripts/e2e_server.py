@@ -7,6 +7,7 @@ agent runs need no API key and always behave the same. Never point this at real 
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from dotrix_backend.core.settings import get_database_settings
+from dotrix_backend.core.settings import Settings, get_database_settings
 
 BACKEND = Path(__file__).resolve().parents[1]
 PORT = os.environ.get("DOTRIX_E2E_PORT", "8100")
@@ -48,7 +49,11 @@ def main() -> None:
         **os.environ,
         "DOTRIX_DATABASE_URL": url,
         "DOTRIX_E2E_MODELS": "true",
+        # The browser fixtures script libfx responses and exercise its existing conversations.
+        "DOTRIX_ONE_AGENT_ACP": "false",
         "DOTRIX_DEFAULT_MODEL": "e2e:rules",
+        # Switch models in-place without a real provider; keep normal catalog entries for setup tests.
+        "DOTRIX_MODELS": json.dumps(["e2e:rules", "e2e:alternate", *Settings.model_fields["models"].default]),
         "DOTRIX_APP_URL": WEB_URL,
         "DOTRIX_CORS_ORIGINS": f'["{WEB_URL}"]',
         "DOTRIX_LOG_JSON": "false",

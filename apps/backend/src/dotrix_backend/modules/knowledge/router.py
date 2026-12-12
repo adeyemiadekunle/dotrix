@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query, Response, status
 
 from dotrix_backend.api.deps import SessionDep
 from dotrix_backend.core.openapi import errors
-from dotrix_backend.modules.projects.deps import (
+from dotrix_backend.modules.workspace.projects.deps import (
     KnowledgeEditor,
     KnowledgeExporter,
     ProjectAccess,

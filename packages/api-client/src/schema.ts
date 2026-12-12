@@ -968,6 +968,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/observe/legacy-drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observe Legacy Drain
+         * @description Aggregate rollout and legacy-drain inventory across chat runtimes, specialist runs, ACP subagents, and retired roles.
+         */
+        get: operations["observe_legacy_drain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/observe/workspaces": {
         parameters: {
             query?: never;
@@ -1706,6 +1726,30 @@ export interface paths {
          *     otherwise). If you're already a member, your role doesn't change.
          */
         post: operations["accept_invite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Project Memory
+         * @description Read your private note and the repository facts for this project.
+         */
+        get: operations["get_project_memory"];
+        /**
+         * Save Project Memory
+         * @description Replace your private project note. An empty note forgets it.
+         */
+        put: operations["save_project_memory"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2455,6 +2499,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chat Suggestions
+         * @description Read this person's recent Nova suggestions for the project without starting a model.
+         */
+        get: operations["list_chat_suggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Chat Defaults
+         * @description Effective defaults for a new Nova chat without an explicit model; no model calls or writes.
+         */
+        get: operations["get_chat_defaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runtime-options": {
         parameters: {
             query?: never;
@@ -2495,10 +2579,9 @@ export interface paths {
          *     Manager with the specialists it needs, or one specialist, who leads and may ask the others).
          *     It runs in the background: poll the run until `status` is `completed`, `failed`, or
          *     `awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write
-         *     pauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its
-         *     `model` from its requester's connected providers. A conversation keeps that model
-         *     (409 `model_locked` for a different model on follow-up). A model outside the requester's
-         *     available choices returns 422 `model_not_available`.
+         *     pauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select
+         *     a new `model` on a follow-up; legacy conversations retain their model. A model outside the
+         *     requester's available choices returns 422 `model_not_available`.
          */
         post: operations["create_run"];
         delete?: never;
@@ -2624,10 +2707,10 @@ export interface paths {
         put?: never;
         /**
          * Stop Run
-         * @description Stop a run that's still working (queued or running). Whoever asked can stop it, and so
-         *     can owners and admins. Changes already approved stay; the conversation can continue. A run
-         *     waiting for approval isn't stopped: reject its actions instead. Returns only the run ID
-         *     and status; reading its conversation requires the usual run access.
+         * @description Stop a run that's still working or waiting for approval. Whoever asked can stop it, and so
+         *     can owners and admins. Pending approvals are cancelled and invalidated; changes already approved
+         *     stay, and the conversation can continue. Returns only the run ID and status; reading its
+         *     conversation requires the usual run access.
          */
         post: operations["stop_run"];
         delete?: never;
@@ -2669,7 +2752,8 @@ export interface paths {
          * Stream Run
          * @description The Project Manager's reply as it's written, as server-sent events: `text` (everything so
          *     far, first), then `delta` (each new piece), then `end`. `activity` says what the PM is doing
-         *     meanwhile ("Reading roadmap.md"); each replaces the last. If the run isn't working right
+         *     meanwhile ("Reading roadmap.md"); each replaces the last. `tool` carries a saved tool
+         *     status with a call ID and sequence number for reconnects. If the run isn't working right
          *     now it's just `end`: read the run for its saved reply. `ping` events keep the connection open.
          */
         get: operations["stream_run"];
@@ -2693,6 +2777,26 @@ export interface paths {
          * @description A conversation's plan versions (saved in Plan mode), first to latest. Whoever sees the conversation.
          */
         get: operations["list_thread_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Thread Runs
+         * @description All conversation and coding runs in a thread under one typed lifecycle summary, with active escalations.
+         */
+        get: operations["list_thread_runs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2735,6 +2839,106 @@ export interface paths {
          * @description Compact a conversation's history into a fresh continuation thread, optionally switching to a new model.
          */
         post: operations["compact_thread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/tree": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Scratch Tree
+         * @description List files in the viewer's private repo-less scratch workspace for this thread without allocating one.
+         */
+        get: operations["get_thread_scratch_tree"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Scratch File
+         * @description Read one file from the viewer's private repo-less scratch workspace for this thread.
+         */
+        get: operations["get_thread_scratch_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Scratch Diff
+         * @description Inspect unified diff of the viewer's private repo-less scratch workspace without allocating one.
+         */
+        get: operations["get_thread_scratch_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Workspace
+         * @description Inspect the viewer's private repo or scratch workspace (diff, files, terminal, self-review) without allocating.
+         */
+        get: operations["get_thread_workspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Workspace File
+         * @description Read one file from the viewer's private repo or scratch workspace without allocating.
+         */
+        get: operations["get_thread_workspace_file"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3112,6 +3316,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Thread Swarm
+         * @description Read the caller's Swarm roster and public message board for this thread.
+         */
+        get: operations["get_thread_swarm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop Thread Swarm
+         * @description Stop an active Swarm on this thread.
+         */
+        post: operations["stop_thread_swarm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm/members/{name}/kill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Kill Swarm Member
+         * @description Permanently terminate a Swarm worker in this thread.
+         */
+        post: operations["kill_swarm_member"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/models": {
         parameters: {
             query?: never;
@@ -3165,7 +3429,8 @@ export interface paths {
         /**
          * List Workspace Threads
          * @description The workspace's conversations with the agents, most recently active first, each with its
-         *     project, title, and whether it waits for a decision. Only projects you can see. Read one
+         *     project, title, and whether it waits for a decision. A project-scoped list reserves the
+         *     first slot for your primary conversation. Only projects you can see. Read one
          *     with `GET .../projects/{project_id}/agent/runs?thread_id=`.
          */
         get: operations["list_workspace_threads"];
@@ -4653,6 +4918,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/draft.patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Coding Draft
+         * @description Download the exact Git patch for an unpublished draft. Only its requester may export it.
+         */
+        get: operations["export_coding_draft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/tree": {
         parameters: {
             query?: never;
@@ -5246,6 +5531,66 @@ export interface paths {
          *     accept them, otherwise they're pushed by the platform. 409 `lease_lost` when no longer held.
          */
         post: operations["report_coding_result"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Workspace Command
+         * @description Claim the oldest queued repository workspace command for this registered runner.
+         */
+        post: operations["claim_workspace_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Heartbeat Workspace Command
+         * @description Renew a running repository command lease and signal cancellation if stopped.
+         */
+        post: operations["heartbeat_workspace_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Workspace Command Result
+         * @description Report completion, failure, or cancellation of a held repository workspace command.
+         */
+        post: operations["report_workspace_command_result"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6448,6 +6793,12 @@ export interface components {
             title?: string | null;
             /** Reply */
             reply: string | null;
+            /**
+             * Has Trace
+             * @description Whether this run has kept activity or thinking events
+             * @default false
+             */
+            has_trace: boolean;
             /** Error */
             error: string | null;
             /**
@@ -6491,6 +6842,8 @@ export interface components {
              * @default manual
              */
             approval_mode: components["schemas"]["ApprovalMode"];
+            /** Coding Location */
+            coding_location?: "auto" | components["schemas"]["CodingLocation"] | null;
             /**
              * Conversation Model
              * @description The model the conversation runs on (fixed when it started); null on older conversations, which use the project's model
@@ -6533,6 +6886,11 @@ export interface components {
             usage_complete?: boolean | null;
             /** @description Where the tokens went: by agent, by tool, and the files read. Owners and admins only (null otherwise) */
             breakdown?: components["schemas"]["RunBreakdown"] | null;
+            /**
+             * Tool Receipts
+             * @description Typed tool execution receipts persisted by the runtime
+             */
+            tool_receipts?: components["schemas"]["ToolReceipt"][];
             /**
              * Created At
              * Format: date-time
@@ -6700,8 +7058,13 @@ export interface components {
             /** Position */
             position: number;
             /**
+             * Activity Id
+             * @description Canonical timeline activity ID matching this approval decision
+             */
+            activity_id?: string | null;
+            /**
              * Tool
-             * @description e.g. write_file, edit_file
+             * @description e.g. write_file, edit_file, scratch_patch
              */
             tool: string;
             /**
@@ -6753,6 +7116,25 @@ export interface components {
              * @description Optional summary of the repository (file tree, manifests, README) made on the owner's machine. Never the source code itself.
              */
             repo_summary?: string | null;
+        };
+        /**
+         * ArtifactRef
+         * @description Reference to an artifact produced or touched by a tool execution.
+         */
+        ArtifactRef: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "scratch_file" | "scratch_patch" | "repo_file" | "command_output" | "document" | "issue" | "graph_link" | "plan";
+            /** Path */
+            path?: string | null;
+            /** Sha256 */
+            sha256?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Id */
+            id?: string | null;
         };
         /**
          * AttachmentRead
@@ -7082,6 +7464,20 @@ export interface components {
              */
             file: string;
         };
+        /** ChatDefaultsRead */
+        ChatDefaultsRead: {
+            model: components["schemas"]["ModelDefault"];
+            /** Model Listed Available */
+            model_listed_available: boolean;
+            /** Project Model */
+            project_model: string;
+            /** Specialist Model */
+            specialist_model: string | null;
+            /** Automatic Model Routing */
+            automatic_model_routing: boolean;
+            approval_default: components["schemas"]["ApprovalMode"];
+            approval_workspace_cap: components["schemas"]["ApprovalMode"];
+        };
         /** ChatInputCreate */
         ChatInputCreate: {
             /**
@@ -7100,6 +7496,11 @@ export interface components {
             work_mode: components["schemas"]["WorkMode"];
             /** @default manual */
             approval_mode: components["schemas"]["ApprovalMode"];
+            /**
+             * Coding Location
+             * @description Environment for a queued follow-up, not active steering
+             */
+            coding_location?: "auto" | components["schemas"]["CodingLocation"] | null;
         };
         /** ChatInputRead */
         ChatInputRead: {
@@ -7175,7 +7576,7 @@ export interface components {
          * ChatRuntime
          * @enum {string}
          */
-        ChatRuntime: "deepagents" | "fx";
+        ChatRuntime: "deepagents" | "fx" | "fx_acp";
         /** ChatRuntimeOptions */
         ChatRuntimeOptions: {
             /**
@@ -7188,6 +7589,11 @@ export interface components {
              * @description Compatible providers; the requesting person must connect their own key
              */
             fx_providers: string[];
+        };
+        /** ChatSuggestions */
+        ChatSuggestions: {
+            /** Prompts */
+            prompts: string[];
         };
         /**
          * ChecklistItem
@@ -7257,7 +7663,8 @@ export interface components {
         };
         /**
          * CodingAgent
-         * @description The coding tools we wrap; which one runs follows the model key the server has.
+         * @description The coding engine identifiers; new sessions use Kai's built-in runtime (`fx`), while
+         *     retired enum values remain readable for historical runs and audit logs.
          * @enum {string}
          */
         CodingAgent: "claude-code" | "codex" | "opencode" | "fx" | "antigravity";
@@ -7265,7 +7672,7 @@ export interface components {
         CodingAvailability: {
             /** Available */
             available: boolean;
-            /** @description Your compatible default tool: Codex with OpenAI, Claude Code with Anthropic, or OpenCode with another connected provider */
+            /** @description Kai's active coding engine (`fx`) when a compatible personal model provider key is connected */
             agent: components["schemas"]["CodingAgent"] | null;
             /**
              * Sandbox
@@ -7277,6 +7684,11 @@ export interface components {
              * @description Why not, when it isn't available
              */
             reason: string | null;
+            /**
+             * Cloud Environment Name
+             * @description Name of the project's enabled cloud environment
+             */
+            cloud_environment_name?: string | null;
             /**
              * Local Available
              * @description Whether you can code here on your own computer
@@ -7733,6 +8145,11 @@ export interface components {
              * @description Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read
              */
             helper?: ("explorer" | "tester" | "triage" | "reviewer") | null;
+            /**
+             * Thread Id
+             * @description Optional conversation thread in this project to link this coding session to
+             */
+            thread_id?: string | null;
         };
         /** CodingRunRead */
         CodingRunRead: {
@@ -7785,6 +8202,12 @@ export interface components {
             /** @description `start`, `assigned` (the issue was assigned to a coding tool), or `follow_up` */
             origin: components["schemas"]["CodingOrigin"];
             status: components["schemas"]["CodingRunStatus"];
+            /**
+             * Draft Workspace
+             * @description Private workspace from an empty Git tree; not publishable
+             * @default false
+             */
+            draft_workspace: boolean;
             /**
              * Brief
              * @description Exactly what the agent is told
@@ -7912,6 +8335,23 @@ export interface components {
              */
             thread_id?: string | null;
             /**
+             * Origin Run Id
+             * @description Originating chat run ID (only to whoever asked for it)
+             */
+            origin_run_id?: string | null;
+            /**
+             * Spawn Context Refs
+             * @description Validated context references attached when spawned
+             */
+            spawn_context_refs?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Escalation
+             * @description Typed human escalation state for conversation and Inbox surfaces
+             */
+            escalation?: ("approval.required" | "ready_for_review" | "recovery_required" | "check.failed" | "question.asked") | null;
+            /**
              * @description The approval mode it was asked in
              * @default manual
              */
@@ -7981,7 +8421,7 @@ export interface components {
          * CodingRunStatus
          * @enum {string}
          */
-        CodingRunStatus: "awaiting_approval" | "rejected" | "queued" | "running" | "changes_ready" | "pr_opened" | "no_changes" | "failed" | "recovery_required" | "stopped";
+        CodingRunStatus: "awaiting_approval" | "rejected" | "queued" | "running" | "changes_ready" | "draft_ready" | "pr_opened" | "no_changes" | "failed" | "recovery_required" | "stopped";
         /** CodingRunnerCreate */
         CodingRunnerCreate: {
             /**
@@ -8166,6 +8606,12 @@ export interface components {
             issue_title: string;
             agent: components["schemas"]["CodingAgent"];
             status: components["schemas"]["CodingRunStatus"];
+            /**
+             * Draft Workspace
+             * @description Private workspace from an empty Git tree; not publishable
+             * @default false
+             */
+            draft_workspace: boolean;
             /** Turns */
             turns: number;
             /** Branch */
@@ -8534,7 +8980,7 @@ export interface components {
         /** DefaultCodingToolSave */
         DefaultCodingToolSave: {
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
+            default_coding_tool?: "fx" | null;
         };
         /** DefaultModelSave */
         DefaultModelSave: {
@@ -8601,7 +9047,7 @@ export interface components {
         DeviceCodeRequest: {
             /**
              * Client Name
-             * @default dotrix CLI
+             * @default Kunl CLI
              */
             client_name: string;
             /**
@@ -8783,7 +9229,7 @@ export interface components {
             /** Token */
             token: string;
             /** Display Name */
-            display_name: string;
+            display_name?: string | null;
         };
         /** EnvironmentRead */
         EnvironmentRead: {
@@ -8964,6 +9410,36 @@ export interface components {
              * @description Team workspaces (invites, roles, members) can be created and opened. When false, only personal workspaces are listed and the API refuses teams.
              */
             teams: boolean;
+            /**
+             * Unified Conversation Default
+             * @description Whether newly created projects enable the unified project conversation experience by default.
+             * @default false
+             */
+            unified_conversation_default: boolean;
+            /**
+             * One Agent Acp
+             * @description Whether new Project Chat sessions use the unified fx ACP single-agent flow.
+             * @default false
+             */
+            one_agent_acp: boolean;
+            /**
+             * One Agent Subagents
+             * @description Whether on-demand bounded subagents are enabled for unified fx ACP Project Chat.
+             * @default false
+             */
+            one_agent_subagents: boolean;
+            /**
+             * One Agent Max Subagents
+             * @description Maximum concurrent active subagents per primary Project Chat session (0-5).
+             * @default 0
+             */
+            one_agent_max_subagents: number;
+            /**
+             * Swarm
+             * @description Whether /swarm multi-worker coordination is enabled in Project Chat.
+             * @default false
+             */
+            swarm: boolean;
         };
         /**
          * FileEntry
@@ -9692,6 +10168,46 @@ export interface components {
             /** @description Set when a coding tool (Claude Code, Codex, the coding agent) is acting. It can only work on issues assigned to it: comment, add sub-tasks, and move its issue up to `review`. */
             as_agent?: components["schemas"]["AgentAssignee"] | null;
         };
+        /**
+         * LegacyDrainInventory
+         * @description Aggregate rollout & legacy-drain readiness counts across the platform (no user content).
+         */
+        LegacyDrainInventory: {
+            /** One Agent Acp Enabled */
+            one_agent_acp_enabled: boolean;
+            /** One Agent Subagents Enabled */
+            one_agent_subagents_enabled: boolean;
+            /** Effective One Agent Max Subagents */
+            effective_one_agent_max_subagents: number;
+            /** Active Chat Runs By Runtime */
+            active_chat_runs_by_runtime: {
+                [key: string]: number;
+            };
+            /** Recent Chat Runs By Runtime */
+            recent_chat_runs_by_runtime: {
+                [key: string]: number;
+            };
+            /** Active Legacy Non Chat Runs */
+            active_legacy_non_chat_runs: number;
+            /** Active Specialist Runs */
+            active_specialist_runs: number;
+            /** Active Acp Subagents */
+            active_acp_subagents: number;
+            /** Queued Acp Subagents */
+            queued_acp_subagents: number;
+            /** Active Automations On Retired Roles */
+            active_automations_on_retired_roles: {
+                [key: string]: number;
+            };
+            /** Active Legacy Automations */
+            active_legacy_automations: number;
+            /** Custom Agent Definitions */
+            custom_agent_definitions: number;
+            /** Retired Role Preferences */
+            retired_role_preferences: number;
+            /** Ready To Retire Legacy Chat */
+            ready_to_retire_legacy_chat: boolean;
+        };
         /** Link */
         Link: {
             /**
@@ -9888,6 +10404,11 @@ export interface components {
         MemberRoleUpdate: {
             role: components["schemas"]["Role"];
         };
+        /** MemoryUpdate */
+        MemoryUpdate: {
+            /** Note */
+            note: string;
+        };
         /** ModelAccessRead */
         ModelAccessRead: {
             /** Ready */
@@ -9898,6 +10419,16 @@ export interface components {
             models: string[];
             /** Can Store Keys */
             can_store_keys: boolean;
+        };
+        /** ModelDefault */
+        ModelDefault: {
+            /** Value */
+            value: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "project" | "personal_default" | "personal_agent_preference";
         };
         /** ModelEffortRead */
         ModelEffortRead: {
@@ -9983,6 +10514,8 @@ export interface components {
              * @enum {string}
              */
             source: "personal" | "test";
+            /** @description Thinking/reasoning effort levels supported by this model, lowest first */
+            effort?: components["schemas"]["ModelEffortRead"] | null;
         };
         /**
          * ModelUsage
@@ -10134,6 +10667,16 @@ export interface components {
             excerpt?: string | null;
             /** Run Id */
             run_id?: string | null;
+            /**
+             * Approval Id
+             * @description Specific pending approval ID when linked to one approval decision
+             */
+            approval_id?: string | null;
+            /**
+             * Activity Id
+             * @description Canonical timeline activity ID matching this approval decision
+             */
+            activity_id?: string | null;
             /**
              * Thread Id
              * @description The conversation the run belongs to
@@ -10370,6 +10913,26 @@ export interface components {
             first_nova_event_samples_today: number;
             /** First Nova Event Mean Ms Today */
             first_nova_event_mean_ms_today?: number | null;
+            /**
+             * Run Dispatches Published Today
+             * @default 0
+             */
+            run_dispatches_published_today: number;
+            /**
+             * Conversation Leases Expired Today
+             * @default 0
+             */
+            conversation_leases_expired_today: number;
+            /**
+             * Coding Leases Expired Today
+             * @default 0
+             */
+            coding_leases_expired_today: number;
+            /**
+             * Coding Runs Reconciled Today
+             * @default 0
+             */
+            coding_runs_reconciled_today: number;
         };
         /** OutputItemUpdate */
         OutputItemUpdate: {
@@ -10478,7 +11041,7 @@ export interface components {
                 [key: string]: components["schemas"]["ModelEffortRead"];
             };
             /** Default Coding Tool */
-            default_coding_tool?: ("claude-code" | "codex" | "opencode" | "fx" | "antigravity") | null;
+            default_coding_tool?: "fx" | null;
         };
         /**
          * PlanRead
@@ -10969,6 +11532,12 @@ export interface components {
              */
             added: boolean;
         };
+        /** ProjectMemoryRead */
+        ProjectMemoryRead: {
+            /** Note */
+            note: string;
+            repository_fact: components["schemas"]["RepoMemoryFact"] | null;
+        };
         /** ProjectMove */
         ProjectMove: {
             /**
@@ -11008,6 +11577,12 @@ export interface components {
              * @description Host-owned task routing is enabled
              */
             automatic_model_routing: boolean;
+            /**
+             * Unified Conversation
+             * @description Unified project conversation workflow is enabled for this project.
+             * @default false
+             */
+            unified_conversation: boolean;
             /**
              * Specialist Model
              * @description The specialists' and summaries' model; null means the project's model
@@ -11125,6 +11700,11 @@ export interface components {
              * @description true archives it (out of the sidebar and Projects, kept as it is), false restores it
              */
             archived?: boolean | null;
+            /**
+             * Unified Conversation
+             * @description Enable the unified project Conversation tab with inline Kai coding run cards.
+             */
+            unified_conversation?: boolean | null;
         };
         /** PublicationDocumentRef */
         PublicationDocumentRef: {
@@ -11384,6 +11964,15 @@ export interface components {
              */
             refresh: boolean;
         };
+        /** RepoMemoryFact */
+        RepoMemoryFact: {
+            /** Package Manager */
+            package_manager: string;
+            /** Lockfiles */
+            lockfiles: string[];
+            /** Commit Sha */
+            commit_sha: string;
+        };
         /**
          * RepoOption
          * @description A repo one of the workspace's installations can see, and which project uses it, if any.
@@ -11531,6 +12120,11 @@ export interface components {
             commit_sha?: string | null;
             /** Reason */
             reason?: string | null;
+            /**
+             * Empty
+             * @default false
+             */
+            empty: boolean;
         };
         /** RestoreRequest */
         RestoreRequest: {
@@ -11621,9 +12215,15 @@ export interface components {
             message: string;
             /**
              * Thread Id
-             * @description Continue a conversation. Omit to start a new thread.
+             * @description Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread.
              */
             thread_id?: string | null;
+            /**
+             * New Thread
+             * @description Start a separate private Project Chat; do not include a thread ID
+             * @default false
+             */
+            new_thread: boolean;
             /**
              * Agent
              * @description `auto` lets Nova advise and coordinate, or name a built-in specialist to involve. Nova remains the coordinator. `coding-agent` requests Kai's involvement in Build mode. Unsupported handles return 422 `unknown_agent`
@@ -11632,15 +12232,20 @@ export interface components {
             agent: string;
             /**
              * Model
-             * @description For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default.
+             * @description The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). FX project chat can switch between turns without changing threads. Omit to keep the last model or use your preference or the project default on the first turn.
              */
             model?: string | null;
-            /** @description For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. A conversation keeps its runtime; omit on follow-up. */
+            /** @description New project conversations use `fx`. Historical `deepagents` conversations are read-only. A conversation keeps its runtime; omit on follow-up. */
             chat_runtime?: components["schemas"]["ChatRuntime"] | null;
             /** @description How you're working: `discuss` (advice), `plan` (a versioned plan for the conversation, `.../threads/{id}/plans`), `build` (what you asked for: code goes to Kai), `review` (what changed, with its evidence). Plan permits reads and private plan saves only; only `build` engages Kai. Omit for no mode (as before work modes: no plans or evidence tools) */
             work_mode?: components["schemas"]["WorkMode"] | null;
             /** @description How much goes through without waiting: `manual` (every change waits for a yes; the default), `accept_edits` (what you ask for goes through, recorded as approved by you, and coding starts at once), `auto` (the same, and checkpoints don't pause). Never above the workspace's cap, and Manual for people who may not approve agent changes */
             approval_mode?: components["schemas"]["ApprovalMode"] | null;
+            /**
+             * Coding Location
+             * @description Where Kai may run if this turn hands off coding: auto, local or cloud. This does not start a coding run or change where Nova answers.
+             */
+            coding_location?: "auto" | components["schemas"]["CodingLocation"] | null;
             /**
              * Plan Id
              * @description Exact private plan version to build in this conversation
@@ -12043,6 +12648,82 @@ export interface components {
          * @enum {string}
          */
         Scope: "read" | "write";
+        /** ScratchDiffFileRead */
+        ScratchDiffFileRead: {
+            /** Path */
+            path: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "added" | "modified" | "deleted";
+            /**
+             * Additions
+             * @default 0
+             */
+            additions: number;
+            /**
+             * Deletions
+             * @default 0
+             */
+            deletions: number;
+        };
+        /** ScratchDiffRead */
+        ScratchDiffRead: {
+            /** Allocated */
+            allocated: boolean;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Diff
+             * @default
+             */
+            diff: string;
+            /** Files */
+            files?: components["schemas"]["ScratchDiffFileRead"][];
+        };
+        /** ScratchFileRead */
+        ScratchFileRead: {
+            /** Path */
+            path: string;
+            /** Content */
+            content: string;
+            /** Sha256 */
+            sha256: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** ScratchTreeEntry */
+        ScratchTreeEntry: {
+            /** Path */
+            path: string;
+            /**
+             * Status
+             * @default added
+             * @enum {string}
+             */
+            status: "added" | "modified" | "deleted";
+            /**
+             * Size
+             * @default 0
+             */
+            size: number;
+        };
+        /** ScratchTreeRead */
+        ScratchTreeRead: {
+            /** Allocated */
+            allocated: boolean;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /** Files */
+            files?: components["schemas"]["ScratchTreeEntry"][];
+        };
         /** SearchHit */
         SearchHit: {
             source: components["schemas"]["ChunkSource"];
@@ -12236,7 +12917,7 @@ export interface components {
             /** Password */
             password: string;
             /** Display Name */
-            display_name: string;
+            display_name?: string | null;
         };
         /** SignupResponse */
         SignupResponse: {
@@ -12463,6 +13144,11 @@ export interface components {
              */
             helper?: ("explorer" | "tester" | "triage" | "reviewer") | null;
             /**
+             * Thread Id
+             * @description Optional conversation thread in this project to link this coding session to
+             */
+            thread_id?: string | null;
+            /**
              * Base Branch
              * @description Existing GitHub branch; defaults to the repository's default
              */
@@ -12549,6 +13235,98 @@ export interface components {
              */
             truncated: boolean;
         };
+        /** SwarmMemberRead */
+        SwarmMemberRead: {
+            /** Name */
+            name: string;
+            /** Role Kind */
+            role_kind: string;
+            /** Model */
+            model: string;
+            /** Brief */
+            brief: string;
+            /** Owned Paths */
+            owned_paths?: string[] | null;
+            /** State */
+            state: string;
+            /**
+             * Wakeup Count
+             * @default 0
+             */
+            wakeup_count: number;
+            /** Last Summary */
+            last_summary?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+            /** Last Active At */
+            last_active_at?: string | null;
+        };
+        /** SwarmMessageRead */
+        SwarmMessageRead: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Seq */
+            seq: number;
+            /** Sender */
+            sender: string;
+            /** Mentions */
+            mentions?: string[];
+            /** Kind */
+            kind: string;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SwarmStateRead */
+        SwarmStateRead: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /** Title */
+            title: string;
+            /** Goal */
+            goal: string;
+            /** Status */
+            status: string;
+            /** Wakeup Count */
+            wakeup_count: number;
+            /** Max Wakeups */
+            max_wakeups: number;
+            /** Max Active Workers */
+            max_active_workers: number;
+            /** Stall Notice */
+            stall_notice?: string | null;
+            /** Members */
+            members: components["schemas"]["SwarmMemberRead"][];
+            /** Messages */
+            messages: components["schemas"]["SwarmMessageRead"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
         /** TaskLifecycle */
         TaskLifecycle: {
             /**
@@ -12604,6 +13382,33 @@ export interface components {
              */
             instructions?: string | null;
         };
+        /** ThreadPrivateReviewRead */
+        ThreadPrivateReviewRead: {
+            /** Summary */
+            summary: string;
+            /**
+             * Verdict
+             * @default incomplete
+             * @enum {string}
+             */
+            verdict: "ready" | "needs_changes" | "incomplete";
+            /**
+             * Independent
+             * @default false
+             */
+            independent: boolean;
+            /**
+             * Reviewer Note
+             * @default Private assistant self-review (not an independent review)
+             */
+            reviewer_note: string;
+            /** Findings */
+            findings?: components["schemas"]["ThreadReviewFindingRead"][];
+            /** Checks */
+            checks?: components["schemas"]["ThreadReviewCheckRead"][];
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** ThreadRead */
         ThreadRead: {
             /**
@@ -12618,6 +13423,119 @@ export interface components {
         ThreadRename: {
             /** Title */
             title: string;
+        };
+        /** ThreadReviewCheckRead */
+        ThreadReviewCheckRead: {
+            /** Command */
+            command: string;
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Status
+             * @default unrun
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "unrun";
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /** ThreadReviewFindingRead */
+        ThreadReviewFindingRead: {
+            /**
+             * Severity
+             * @default medium
+             * @enum {string}
+             */
+            severity: "high" | "medium" | "low";
+            /** File */
+            file?: string | null;
+            /** Line */
+            line?: number | null;
+            /** Title */
+            title: string;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+        };
+        /** ThreadTerminalEntryRead */
+        ThreadTerminalEntryRead: {
+            /** Command Id */
+            command_id: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Command */
+            command: string;
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Stdout
+             * @default
+             */
+            stdout: string;
+            /**
+             * Stderr
+             * @default
+             */
+            stderr: string;
+            /**
+             * Timed Out
+             * @default false
+             */
+            timed_out: boolean;
+            /**
+             * Cancelled
+             * @default false
+             */
+            cancelled: boolean;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+        };
+        /** ThreadWorkspaceRead */
+        ThreadWorkspaceRead: {
+            /** Allocated */
+            allocated: boolean;
+            /**
+             * Kind
+             * @default none
+             * @enum {string}
+             */
+            kind: "none" | "scratch" | "repo";
+            /** Location */
+            location?: ("cloud" | "local") | null;
+            /** Runner Name */
+            runner_name?: string | null;
+            /** Repo Full Name */
+            repo_full_name?: string | null;
+            /** Base Branch */
+            base_branch?: string | null;
+            /** Base Sha */
+            base_sha?: string | null;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Diff
+             * @default
+             */
+            diff: string;
+            /** Files */
+            files?: components["schemas"]["ScratchDiffFileRead"][];
+            /** Tree */
+            tree?: components["schemas"]["ScratchTreeEntry"][];
+            /** Terminal */
+            terminal?: components["schemas"]["ThreadTerminalEntryRead"][];
+            review?: components["schemas"]["ThreadPrivateReviewRead"] | null;
         };
         /** TokenPair */
         TokenPair: {
@@ -12650,6 +13568,39 @@ export interface components {
             /** Actions */
             actions: string[];
         };
+        /**
+         * ToolReceipt
+         * @description Typed, authoritative record of a tool execution (never inferred from model prose).
+         */
+        ToolReceipt: {
+            /** Activity Id */
+            activity_id: string;
+            /** Tool */
+            tool: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "completed" | "failed" | "rejected" | "awaiting_approval";
+            /** Artifacts */
+            artifacts?: components["schemas"]["ArtifactRef"][];
+            /**
+             * Check Status
+             * @default unrun
+             * @enum {string}
+             */
+            check_status: "unrun" | "passed" | "failed";
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Publication Result
+             * @default unpublished
+             * @enum {string}
+             */
+            publication_result: "unpublished" | "published" | "not_applicable";
+            /** Summary */
+            summary?: string | null;
+        };
         /** ToolUsage */
         ToolUsage: {
             /** Tool */
@@ -12669,6 +13620,81 @@ export interface components {
              * @description The bug report or feature request, as it came in (an email, a support ticket, a note)
              */
             report: string;
+        };
+        /** UnifiedConversationRunsRead */
+        UnifiedConversationRunsRead: {
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /** Runs */
+            runs: components["schemas"]["UnifiedRunSummary"][];
+            /** Active Escalations */
+            active_escalations: components["schemas"]["UnifiedRunSummary"][];
+        };
+        /** UnifiedRunSummary */
+        UnifiedRunSummary: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Conversation Id */
+            conversation_id?: string | null;
+            /** Parent Run Id */
+            parent_run_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+            /** Agent */
+            agent: string;
+            /**
+             * Executor Kind
+             * @enum {string}
+             */
+            executor_kind: "conversation" | "coding";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "waiting_for_approval" | "waiting_children" | "succeeded" | "failed" | "cancelled" | "recovery_required";
+            /** Raw Status */
+            raw_status: string;
+            /** Escalation */
+            escalation?: ("approval.required" | "ready_for_review" | "recovery_required" | "check.failed" | "question.asked") | null;
+            /**
+             * Redacted
+             * @default false
+             */
+            redacted: boolean;
+            /**
+             * Attempt
+             * @default 1
+             */
+            attempt: number;
+            /** Work Mode */
+            work_mode?: string | null;
+            /** Approval Mode */
+            approval_mode?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Issue Key */
+            issue_key?: string | null;
+            /** Pr Number */
+            pr_number?: number | null;
+            /** Pr Url */
+            pr_url?: string | null;
+            /** Pr State */
+            pr_state?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
         };
         /** UnreadFile */
         UnreadFile: {
@@ -12961,8 +13987,13 @@ export interface components {
             /** Position */
             position: number;
             /**
+             * Activity Id
+             * @description Canonical timeline activity ID matching this approval decision
+             */
+            activity_id?: string | null;
+            /**
              * Tool
-             * @description e.g. write_file, edit_file
+             * @description e.g. write_file, edit_file, scratch_patch
              */
             tool: string;
             /**
@@ -13020,6 +14051,88 @@ export interface components {
              * @description Who instructed the run
              */
             requested_by_id: string | null;
+        };
+        /**
+         * WorkspaceCommandClaim
+         * @description One bounded workspace command leased by a `dotrix runner`.
+         */
+        WorkspaceCommandClaim: {
+            /**
+             * Command Id
+             * Format: uuid
+             */
+            command_id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /**
+             * Thread Workspace Id
+             * Format: uuid
+             */
+            thread_workspace_id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Lease Token */
+            lease_token: number;
+            /** Lease Seconds */
+            lease_seconds: number;
+            /** Repo Full Name */
+            repo_full_name: string;
+            /** Base Branch */
+            base_branch: string;
+            /** Base Sha */
+            base_sha?: string | null;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "list" | "read" | "patch" | "diff" | "exec";
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        /** WorkspaceCommandClaimed */
+        WorkspaceCommandClaimed: {
+            command?: components["schemas"]["WorkspaceCommandClaim"] | null;
+        };
+        /** WorkspaceCommandHeartbeat */
+        WorkspaceCommandHeartbeat: {
+            /** Lease Token */
+            lease_token: number;
+            /** Base Sha */
+            base_sha?: string | null;
+        };
+        /** WorkspaceCommandHeartbeatRead */
+        WorkspaceCommandHeartbeatRead: {
+            /**
+             * Stop
+             * @default false
+             */
+            stop: boolean;
+        };
+        /** WorkspaceCommandResult */
+        WorkspaceCommandResult: {
+            /** Lease Token */
+            lease_token: number;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "completed" | "failed" | "cancelled";
+            /** Base Sha */
+            base_sha?: string | null;
+            /** Result */
+            result?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: string | null;
         };
         /** WorkspaceConversation */
         WorkspaceConversation: {
@@ -13300,6 +14413,18 @@ export interface components {
              * @description A run in it waits for a decision
              */
             waiting: boolean;
+            /**
+             * Is Primary
+             * @description The viewer's home on a project-scoped list
+             * @default false
+             */
+            is_primary: boolean;
+            /**
+             * Can Resume
+             * @description A private FX project chat the viewer can keep using
+             * @default false
+             */
+            can_resume: boolean;
         };
         /**
          * WorkspaceUpdate
@@ -15631,6 +16756,49 @@ export interface operations {
             };
         };
     };
+    observe_legacy_drain: {
+        parameters: {
+            query?: {
+                /** @description How many days back */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                dtx_admin_access?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LegacyDrainInventory"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     observe_workspaces: {
         parameters: {
             query?: {
@@ -17784,6 +18952,108 @@ export interface operations {
             };
         };
     };
+    get_project_memory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectMemoryRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    save_project_memory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemoryUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_project_readiness: {
         parameters: {
             query?: never;
@@ -19888,6 +21158,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20244,6 +21523,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -20531,6 +21819,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Request body or parameters failed validation */
             422: {
                 headers: {
@@ -20564,6 +21861,142 @@ export interface operations {
             };
             /** @description Missing, invalid, or expired credentials */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    list_chat_suggestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSuggestions"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_chat_defaults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDefaultsRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21210,6 +22643,7 @@ export interface operations {
                 /** @description The last `seq` you have (0: from the start) */
                 after?: number;
                 limit?: number;
+                trace_only?: boolean;
             };
             header?: never;
             path: {
@@ -21388,6 +22822,66 @@ export interface operations {
             };
         };
     };
+    list_thread_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnifiedConversationRunsRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     rename_thread: {
         parameters: {
             query?: never;
@@ -21525,6 +23019,310 @@ export interface operations {
             };
             /** @description A dependency (such as file storage) is unavailable or not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_scratch_tree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchTreeRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_scratch_file: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchFileRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_scratch_diff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchDiffRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_workspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadWorkspaceRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    get_thread_workspace_file: {
+        parameters: {
+            query: {
+                path: string;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScratchFileRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22799,6 +24597,196 @@ export interface operations {
             };
         };
     };
+    get_thread_swarm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwarmStateRead"] | null;
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    stop_thread_swarm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwarmStateRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    kill_swarm_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+                name: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwarmMemberRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     list_models: {
         parameters: {
             query?: never;
@@ -22910,6 +24898,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                project_id?: string | null;
             };
             header?: never;
             path: {
@@ -27916,6 +29905,57 @@ export interface operations {
             };
         };
     };
+    export_coding_draft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                coding_run_id: string;
+                project_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private draft patch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": unknown;
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     get_coding_run_tree: {
         parameters: {
             query?: never;
@@ -30027,6 +32067,209 @@ export interface operations {
                 };
             };
             /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    claim_workspace_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCommandClaimed"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    heartbeat_workspace_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                command_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCommandHeartbeat"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceCommandHeartbeatRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    report_workspace_command_result: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runner_id: string;
+                command_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceCommandResult"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;

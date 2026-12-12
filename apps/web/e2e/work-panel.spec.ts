@@ -95,7 +95,7 @@ async function mockWorkspace(
     let data: unknown = [];
     if (pathname === "/v1/me") data = { id: "u1", display_name: "Test User", email: "test@example.com" };
     else if (pathname === "/v1/workspaces")
-      data = [{ id: "w1", slug: "test-workspace", name: "Test workspace", kind: "personal", role: "owner", permissions: ["agents:code"] }];
+      data = [{ id: "w1", slug: "test-workspace", name: "Test workspace", kind: "personal", role: "owner", permissions: ["agents:code", "agents:chat"] }];
     else if (pathname.endsWith("/members"))
       data = [{ user_id: "u1", display_name: "Test User", email: "test@example.com", role: "owner", sees_all_projects: true, project_ids: [] }];
     else if (pathname.endsWith("/projects"))
@@ -147,6 +147,52 @@ async function mockWorkspace(
   if (openPanel) await page.getByRole("button", { name: "Show the panes", exact: true }).click();
 }
 
+// Keep every Kai action in the current Project Chat, with a real thread association
+// and the same session/turn contracts that the read-only workspace archive uses.
+async function mockProjectKai(page: Page, context: BrowserContext, baseURL: string, status: string, before: () => Promise<void>) {
+  const threadId = "project-home-thread";
+  await mockWorkspace(page, context, baseURL, `p/TEST/chat?thread=${threadId}`, false, undefined, async () => {
+    await page.route("**/knowledge", (route) => route.fulfill({ json: { files: [] } }));
+    await page.route("**/v1/workspaces/w1/threads?**", (route) =>
+      route.fulfill({ json: [{ thread_id: threadId, project_id: "p1", title: "Ship navigation", updated_at: date, can_resume: true }] }),
+    );
+    await page.route(`**/agent/threads/${threadId}/runs`, (route) => route.fulfill({ json: { thread_id: threadId, active_escalations: [], runs: [] } }));
+    await page.route("**/coding/sessions", (route) => route.fulfill({ json: [{ ...session, agent: "fx", status, thread_id: threadId }] }));
+    await page.route("**/agent/runs?**", (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: "nova1",
+            thread_id: threadId,
+            requested_by_id: "u1",
+            source: "user",
+            kind: "chat",
+            chat_runtime: "fx",
+            status: "completed",
+            message: "Ship navigation",
+            reply: "Kai is working on it.",
+            work_mode: "build",
+            created_at: date,
+            updated_at: date,
+            finished_at: date,
+            approvals: [],
+            sources: [],
+          },
+        ],
+      }),
+    );
+    await before();
+  });
+}
+
+async function openKaiControls(page: Page) {
+  await page.getByRole("group", { name: "Kai on TEST-1" }).getByRole("button", { name: "Work with Kai", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Work with Kai", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/TEST\/chat/);
+  return dialog;
+}
+
 test("the session bar opens tabbed panes beside it, and Juno's findings show on their lines", async ({ page, context, baseURL }) => {
   await mockWorkspace(page, context, baseURL!);
   const changes = pane(page, "Changes");
@@ -181,8 +227,8 @@ test("the session bar opens tabbed panes beside it, and Juno's findings show on 
   await expect(review.getByRole("tab", { name: "Evidence" })).toHaveAttribute("aria-selected", "true");
   await review.getByRole("tab", { name: "Summary" }).click();
   await review.getByRole("tab", { name: /^Findings/ }).click();
-  await review.getByRole("button", { name: "Ask Kai to fix" }).click();
-  await expect(page.getByRole("textbox", { name: "Follow-up", exact: true })).toHaveValue(/Keyboard focus is difficult to see/);
+  // The archived review still shows its evidence and links, without a composer action.
+  await expect(review.getByRole("button", { name: "Ask Kai to fix" })).toHaveCount(0);
   // A reference in the review opens its line in Files.
   await page.getByRole("button", { name: "Close Terminal", exact: true }).click();
   await review.getByRole("button", { name: `${path}:2` }).click();
@@ -209,10 +255,10 @@ test("the session bar opens tabbed panes beside it, and Juno's findings show on 
 test("a pane expands to the whole column and back", async ({ page, context, baseURL }) => {
   await mockWorkspace(page, context, baseURL!);
   await openPane(page, "Files");
-  await page.getByRole("button", { name: "Expand the panes over Code" }).click();
+  await page.getByRole("button", { name: "Expand panes" }).click();
   await expect(page.getByRole("complementary", { name: "Session panes" })).toHaveClass(/\bwide\b/);
   await expect(paneTab(page, "Changes")).toBeVisible();
-  await page.getByRole("button", { name: "Restore the panes" }).click();
+  await page.getByRole("button", { name: "Restore panes" }).click();
   await expect(page.getByRole("complementary", { name: "Session panes" })).not.toHaveClass(/\bwide\b/);
   await expect(pane(page, "Files")).toBeVisible();
   await expect(page).toHaveURL(/panel=changes%2Cfiles|panel=changes,files/);
@@ -223,10 +269,9 @@ test("the session shows Kai, never the engine underneath", async ({ page, contex
   const main = page.locator(".conv-main");
   await expect(main.getByText("Kai", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Follow-up mode", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Code options", exact: true }).click();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "Build", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("textbox", { name: "Follow-up", exact: true })).toHaveAttribute("placeholder", /Ask Kai/);
+  await expect(page.getByText("Past coding session · read only")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Code options", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Follow-up", exact: true })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Code tabs" })).not.toContainText("Codex");
   await expect(main).not.toContainText("Codex");
 });
@@ -279,9 +324,11 @@ test("the panes are closeable and keyboard accessible on mobile", async ({ page,
   await expect(page.getByRole("button", { name: "Show the panes", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Show the panes", exact: true }).click();
   await openPane(page, "Review");
-  await pane(page, "Review").getByRole("button", { name: "Ask Kai to fix" }).click();
+  await expect(pane(page, "Review").getByText("Keyboard focus is difficult to see")).toBeVisible();
+  await expect(pane(page, "Review").getByRole("button", { name: "Ask Kai to fix" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
-  await expect(page.getByRole("textbox", { name: "Follow-up", exact: true })).toHaveValue(/Keyboard focus is difficult to see/);
+  await expect(page.getByRole("button", { name: "Show the panes", exact: true })).toBeFocused();
 });
 
 test("live session menus still pin using the current workspace and project scope", async ({ page, context, baseURL }) => {
@@ -396,15 +443,11 @@ for (const state of ["binary", "too_large", "deleted"] as const) {
   });
 }
 
-test("new Chat models remain selectable before the send action", async ({ page, context, baseURL }) => {
-  await mockWorkspace(
-    page,
-    context,
-    baseURL!,
-    "chat?new=1",
-    false,
-    () => true,
-    async () => {
+for (const width of [390, 1440]) {
+  test(`new Project Chat keeps the model before Send at ${width}px`, async ({ page, context, baseURL }) => {
+    await page.setViewportSize({ width, height: 900 });
+    let submitted: Record<string, unknown> | undefined;
+    await mockWorkspace(page, context, baseURL!, "p/TEST/chat?thread=new", false, undefined, async () => {
       await page.route("**/models", (route) =>
         route.fulfill({
           json: [
@@ -413,180 +456,100 @@ test("new Chat models remain selectable before the send action", async ({ page, 
           ],
         }),
       );
-    },
-  );
-  const model = page.locator(".composer-model").getByRole("combobox", { name: "Model", exact: true });
-  await expect(model).toContainText("GPT-5.4");
-  await model.click();
-  await page.getByRole("option", { name: "Sonnet 5.5", exact: true }).click();
-  await expect(model).toContainText("Sonnet 5.5");
-  const input = page.getByLabel("Message", { exact: true });
-  await input.fill("Review this draft");
-  await input.press("End");
-  await input.press("Shift+Enter");
-  await page.keyboard.insertText("Keep this second line");
-  await page.route("**/conversations/runs", (route) => route.fulfill({ status: 422, json: { detail: "Test only" } }));
-  const submitted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/conversations/runs"));
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  expect((await submitted).postDataJSON()).toMatchObject({ model: "anthropic:claude-sonnet-5-5", message: "Review this draft\nKeep this second line" });
-});
-
-test("Code starts from a repository and branch without picking an issue", async ({ page, context, baseURL }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  await mockWorkspace(
-    page,
-    context,
-    baseURL!,
-    "codes?new=1",
-    false,
-    () => true,
-    async () => {
-      await page.route("**/v1/workspaces", (route) =>
-        route.fulfill({
-          json: [{ id: "w1", slug: "test-workspace", name: "Test workspace", kind: "personal", permissions: ["agents:code", "projects:manage"] }],
-        }),
-      );
-      await page.route("**/v1/workspaces/w1/projects", (route) =>
-        route.fulfill({
-          json: [
-            {
-              id: "p1",
-              key: "TEST",
-              name: "Test project",
-              repo_url: "https://github.com/example/project",
-              status: "active",
-              access: "open",
-              created_at: date,
-              updated_at: date,
-            },
-            { id: "p2", key: "DOCS", name: "Docs project", status: "active", access: "open", created_at: date, updated_at: date },
-          ],
-        }),
-      );
-      await page.route("**/projects/p1/coding", (route) =>
-        route.fulfill({ json: { available: true, models: ["openai:gpt-5.4"], default_model: "openai:gpt-5.4" } }),
-      );
-      await page.route("**/projects/p1/coding/sessions", (route) => route.fulfill({ status: 201, json: { id: "turn1", session_id: "session1" } }));
-    },
-  );
-  const send = page.getByRole("button", { name: "Start coding", exact: true });
-  const repository = page.getByRole("combobox", { name: "Repository", exact: true });
-  await repository.click();
-  await page.getByRole("option", { name: "Docs project · No repository" }).click();
-  await expect(page.getByRole("link", { name: "Connect repository" })).toHaveAttribute("href", /project=p2.*step=github/);
-  await expect(send).toBeDisabled();
-  await repository.click();
-  await page.getByRole("option", { name: "https://github.com/example/project · Test project" }).click();
-  const bounds = (await repository.boundingBox())!;
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
-  await expect(send).toBeDisabled();
-  await page.getByLabel("Starting branch").fill("release");
-  await page.getByLabel("What should it do").fill("Fix navigation");
-  const submitted = page.waitForRequest((req) => req.method() === "POST" && req.url().endsWith("/projects/p1/coding/sessions"));
-  await send.click();
-  expect((await submitted).postDataJSON()).toMatchObject({ note: "Fix navigation", base_branch: "release", location: "cloud" });
-  await expect(page).toHaveURL(/\/codes\?session=session1$/);
-});
-
-for (const width of [390, 1440]) {
-  test(`new Codes models remain selectable before Send at ${width}px`, async ({ page, context, baseURL }) => {
-    await page.setViewportSize({ width, height: 900 });
-    await mockWorkspace(
-      page,
-      context,
-      baseURL!,
-      "codes?new=1&issue=TEST-1",
-      false,
-      () => true,
-      async () => {
-        await page.route(/\/issues(?:\?.*)?$/, (route) =>
-          route.fulfill({
-            json: [
-              {
-                id: "i1",
-                key: "TEST-1",
-                project_id: "p1",
-                title: "Fix navigation",
-                type: "task",
-                status: "todo",
-                priority: "none",
-                labels: [],
-                checklist: [],
-                due: null,
-                description: "",
-                created_at: date,
-                updated_at: date,
-              },
-            ],
-          }),
-        );
-        await page.route("**/projects/p1/coding", (route) =>
-          route.fulfill({
-            json: {
-              available: true,
-              models: ["openai:gpt-5.4", "anthropic:claude-sonnet-5-5"],
-              default_model: "openai:gpt-5.4",
-              local_available: true,
-              local_runner: "Your computer",
-              local_tools: ["codex"],
-            },
-          }),
-        );
-      },
-    );
+      await page.route("**/projects/p1/agent/runs", (route) => {
+        submitted = route.request().postDataJSON();
+        return route.fulfill({ status: 422, json: { detail: "Test only" } });
+      });
+    });
     const model = page.locator(".composer-model").getByRole("combobox", { name: "Model", exact: true });
     await expect(model).toContainText("GPT-5.4");
     await model.click();
     await page.getByRole("option", { name: "Sonnet 5.5", exact: true }).click();
     await expect(model).toContainText("Sonnet 5.5");
+    const send = page.getByRole("button", { name: "Send", exact: true });
     const bounds = (await model.boundingBox())!;
-    const send = (await page.getByRole("button", { name: "Start coding", exact: true }).boundingBox())!;
-    expect(bounds.x + bounds.width).toBeLessThanOrEqual(send.x);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual((await send.boundingBox())!.x);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-    await page.getByRole("button", { name: "Code options", exact: true }).click();
-    await page.getByRole("group", { name: "Where it codes", exact: true }).getByRole("button", { name: "Your computer", exact: true }).click();
-    await expect(page.locator(".composer-model")).toContainText("Model managed locally");
-    await expect(page.getByRole("option", { name: "Your computer" })).toHaveAttribute("aria-selected", "true");
-    await page.getByRole("button", { name: "Code options", exact: true }).click();
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Plan (read only)", exact: true })).toBeDisabled();
-    await page.keyboard.press("Escape");
+    const input = page.getByLabel("Message", { exact: true });
+    await input.fill("Review this draft");
+    await input.press("End");
+    await input.press("Shift+Enter");
+    await page.keyboard.insertText("Keep this second line");
+    await send.click();
+    await expect
+      .poll(() => submitted)
+      .toMatchObject({
+        model: "anthropic:claude-sonnet-5-5",
+        message: "Review this draft\nKeep this second line",
+        new_thread: true,
+      });
   });
 
-  test(`Codes keeps its pinned model before Stop at ${width}px`, async ({ page, context, baseURL }) => {
+  test(`Project Chat shows Kai’s pinned model beside Stop at ${width}px`, async ({ page, context, baseURL }) => {
     await page.setViewportSize({ width, height: 900 });
-    await mockWorkspace(
-      page,
-      context,
-      baseURL!,
-      "codes?session=session1",
-      false,
-      () => true,
-      async () => {
-        await page.route("**/coding/sessions/session1", (route) =>
-          route.fulfill({ json: [{ ...turn(1), status: "running", can_stop: true, model: "openai:gpt-5.4" }] }),
-        );
-      },
-    );
-    const model = page.locator(".composer-model");
+    await mockProjectKai(page, context, baseURL!, "running", async () => {
+      await page.route("**/coding/sessions/session1", (route) =>
+        route.fulfill({ json: [{ ...turn(1), status: "running", can_stop: true, model: "openai:gpt-5.4" }] }),
+      );
+      await page.route("**/coding/runs/turn1/stop", (route) => route.fulfill({ json: { ...turn(1), status: "stopped" } }));
+    });
+    const card = page.getByRole("group", { name: "Kai on TEST-1" });
+    await expect(card.getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
+    const dialog = await openKaiControls(page);
+    const model = dialog.locator(".composer-model");
     await expect(model).toContainText("GPT-5.4");
-    const stop = page.locator(".dotrix-composer").getByRole("button", { name: "Stop coding turn", exact: true });
+    const stop = dialog.locator(".dotrix-composer").getByRole("button", { name: "Stop coding turn", exact: true });
     await expect(stop).toBeEnabled();
     const modelBounds = (await model.boundingBox())!;
     const stopBounds = (await stop.boundingBox())!;
     expect(modelBounds.x + modelBounds.width).toBeLessThanOrEqual(stopBounds.x);
-    expect(modelBounds.x + modelBounds.width).toBeLessThanOrEqual(width);
+    expect(stopBounds.x + stopBounds.width).toBeLessThanOrEqual(width);
     const halted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/coding/runs/turn1/stop"));
     await stop.click();
     await halted;
+    await expect(page).toHaveURL(/\/p\/TEST\/chat/);
   });
 }
+
+test("old Code start links cannot compose or start a new session", async ({ page, context, baseURL }) => {
+  const mutations: string[] = [];
+  page.on("request", (request) => {
+    if (!["GET", "HEAD"].includes(request.method()) && new URL(request.url()).pathname.includes("/coding/")) mutations.push(request.url());
+  });
+  await mockWorkspace(page, context, baseURL!, "codes?new=1", false);
+  for (const query of ["new=1", "new=1&issue=TEST-1"]) {
+    await page.goto(`/w/test-workspace/codes?${query}`);
+    await expect(page.getByRole("navigation", { name: "Code tabs" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start coding", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("combobox", { name: "Repository", exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("Starting branch", { exact: true })).toHaveCount(0);
+  }
+  expect(mutations).toEqual([]);
+});
+
+test("a running archive session has no queue, steer or Stop composer action", async ({ page, context, baseURL }) => {
+  const working = { ...turn(2), status: "running", summary: null, files_changed: [], review_run_id: null, can_stop: true, accepts_steering: true };
+  const mutations: string[] = [];
+  page.on("request", (request) => {
+    if (!["GET", "HEAD"].includes(request.method()) && new URL(request.url()).pathname.includes("/coding/")) mutations.push(request.url());
+  });
+  await mockWorkspace(page, context, baseURL!, "codes?session=session1", false, undefined, async () => {
+    await page.route("**/coding/sessions/session1", (route) => route.fulfill({ json: [turn(1), working] }));
+    await page.route("**/coding/sessions/session1/stream", (route) => route.fulfill({ status: 204, body: "" }));
+  });
+  await expect(page.getByText("Past coding session · read only")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Follow-up", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Delivery action")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Stop coding turn", exact: true })).toHaveCount(0);
+  expect(mutations).toEqual([]);
+});
 
 test("while Kai works, a message steers the turn or waits for the next, and one not yet sent can be taken back", async ({ page, context, baseURL }) => {
   const working = { ...turn(2), status: "running", summary: null, files_changed: [], review_run_id: null, can_stop: true, accepts_steering: true };
   const sent: Record<string, unknown>[] = [];
   const inputs: Record<string, unknown>[] = [];
   const cancelled: string[] = [];
-  await mockWorkspace(page, context, baseURL!, "codes?session=session1", false, undefined, async () => {
+  await mockProjectKai(page, context, baseURL!, "running", async () => {
     await page.route("**/coding/sessions/session1", (route) => route.fulfill({ status: 200, json: [turn(1), working] }));
     await page.route("**/coding/sessions/session1/stream", (route) => route.fulfill({ status: 204, body: "" }));
     await page.route("**/coding/sessions/session1/inputs", async (route) => {
@@ -615,7 +578,8 @@ test("while Kai works, a message steers the turn or waits for the next, and one 
       await route.fulfill({ status: 200, json: inputs[0] });
     });
   });
-  const box = page.getByRole("textbox", { name: "Follow-up" });
+  const dialog = await openKaiControls(page);
+  const box = dialog.getByRole("textbox", { name: "Follow-up" });
   await expect(box).toHaveAttribute("placeholder", "Tell Kai something while it works");
   await box.fill("Use the refunds table");
   await box.press("Enter");
@@ -655,27 +619,29 @@ test("a saved plan can be built one task a turn", async ({ page, context, baseUR
   };
   const planned = { ...turn(2), status: "no_changes", work_mode: "plan", plan_result: plan, files_changed: [], review_run_id: null };
   const asked: Record<string, unknown>[] = [];
-  await mockWorkspace(page, context, baseURL!, "codes?session=session1", false, undefined, async () => {
+  await mockProjectKai(page, context, baseURL!, "no_changes", async () => {
     await page.route("**/coding/sessions/session1", (route) => route.fulfill({ status: 200, json: [turn(1), planned] }));
     await page.route("**/coding/sessions/session1/turns", async (route) => {
       asked.push(route.request().postDataJSON() as Record<string, unknown>);
       await route.fulfill({ status: 201, json: { ...turn(3), status: "awaiting_approval" } });
     });
   });
-  await page.getByRole("button", { name: "Build step by step" }).click();
+  const dialog = await openKaiControls(page);
+  await dialog.getByRole("button", { name: "Build step by step" }).click();
   await expect.poll(() => asked.length).toBe(1);
   expect(asked[0]).toMatchObject({ work_mode: "build", source_plan_id: "turn2", step_by_step: true });
 });
 
 test("when Kai stops to ask, its questions show and the box asks for the answer", async ({ page, context, baseURL }) => {
   const asking = { ...turn(2), status: "no_changes", files_changed: [], review_run_id: null, questions: ["Should partial refunds be allowed?"] };
-  await mockWorkspace(page, context, baseURL!, "codes?session=session1", false, undefined, async () => {
+  await mockProjectKai(page, context, baseURL!, "no_changes", async () => {
     await page.route("**/coding/sessions/session1", (route) => route.fulfill({ status: 200, json: [turn(1), asking] }));
   });
-  const card = page.getByLabel("Kai's questions");
+  const dialog = await openKaiControls(page);
+  const card = dialog.getByLabel("Kai's questions");
   await expect(card.getByText("Should partial refunds be allowed?")).toBeVisible();
   await card.getByRole("button", { name: "Answer" }).click();
-  const box = page.getByRole("textbox", { name: "Follow-up" });
+  const box = dialog.getByRole("textbox", { name: "Follow-up" });
   await expect(box).toBeFocused();
   await expect(box).toHaveAttribute("placeholder", "Answer Kai's questions");
 });
@@ -692,10 +658,13 @@ test("Kai's background commands and workers are listed at their latest state", a
   await mockWorkspace(page, context, baseURL!, "codes?session=session1", false, undefined, async () => {
     await page.route("**/coding/sessions/session1", (route) => route.fulfill({ status: 200, json: [turn(1), working] }));
     await page.route("**/coding/sessions/session1/stream", (route) => route.fulfill({ status: 204, body: "" }));
+    await page.route(/\/coding\/runs\/turn2\/events(?:\?.*)?$/, (route) => route.fulfill({ json: { events, next: null } }));
   });
-  const list = page.getByLabel("Kai's background tasks");
+  await page.getByRole("button", { name: "Session details", exact: true }).click();
+  const list = page.getByRole("dialog", { name: "Session details", exact: true });
+
   await expect(list.getByText("1 running")).toBeVisible();
-  const rows = list.getByRole("listitem");
+  const rows = list.locator(".sd-bg-item");
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText("npm run dev");
   await expect(rows.nth(0)).toContainText("Command · Running");
@@ -712,13 +681,130 @@ test("a command Kai left running that finished between turns shows with what it 
     { kind: "background-ended", text: "npm run e2e", ref: "command:shell-2", at },
   ];
   const finished = { ...turn(2), status: "no_changes", files_changed: [], review_run_id: null, events };
-  await mockWorkspace(page, context, baseURL!, "codes?session=session1", false, undefined, async () => {
+  await mockProjectKai(page, context, baseURL!, "no_changes", async () => {
     await page.route("**/coding/sessions/session1", (route) => route.fulfill({ status: 200, json: [turn(1), finished] }));
   });
-  const list = page.getByLabel("Kai's background tasks");
+  const dialog = await openKaiControls(page);
+  const list = dialog.getByLabel("Kai's background tasks");
   await expect(list.getByText("2 finished")).toBeVisible();
   const rows = list.getByRole("listitem");
   await expect(rows.nth(0)).toContainText("Command · Done");
   await expect(rows.nth(0)).toContainText("all 9 checks passed");
   await expect(rows.nth(1)).toContainText("Command · Ended");
+});
+
+test("project Chat opens Kai changes and files without leaving the conversation", async ({ page, context, baseURL }, testInfo) => {
+  const threadId = "project-home-thread";
+  await mockWorkspace(page, context, baseURL!, "p/TEST/conversation", false, undefined, async () => {
+    await page.route("**/knowledge", (route) => route.fulfill({ json: { files: [] } }));
+    await page.route("**/v1/workspaces/w1/threads?**", (route) =>
+      route.fulfill({ json: [{ thread_id: threadId, project_id: "p1", title: "Ship navigation", updated_at: date, is_primary: true, can_resume: true }] }),
+    );
+    await page.route("**/coding/sessions", (route) => route.fulfill({ json: [{ ...session, agent: "fx", thread_id: threadId }] }));
+    await page.route(`**/agent/threads/${threadId}/runs`, (route) => {
+      const kai = {
+        run_id: "turn2",
+        session_id: session.session_id,
+        agent: "kai",
+        executor_kind: "coding",
+        status: "waiting_for_approval",
+        escalation: "approval.required",
+        title: "Update navigation",
+      };
+      return route.fulfill({
+        json: {
+          thread_id: threadId,
+          active_escalations: [kai],
+          runs: [
+            kai,
+            {
+              run_id: "reviewer1",
+              parent_run_id: "nova1",
+              agent: "reviewer",
+              executor_kind: "conversation",
+              status: "running",
+              title: "Review the navigation",
+            },
+            {
+              run_id: "restricted",
+              parent_run_id: "nova1",
+              agent: "research",
+              executor_kind: "conversation",
+              status: "running",
+              redacted: true,
+              title: "Hidden task title",
+            },
+          ],
+        },
+      });
+    });
+    await page.route("**/agent/runs?**", (route) =>
+      route.fulfill({
+        json: [
+          {
+            id: "nova1",
+            thread_id: threadId,
+            requested_by_id: "u1",
+            source: "user",
+            kind: "chat",
+            chat_runtime: "fx",
+            status: "completed",
+            message: "Ship navigation",
+            reply: "Kai is reviewing the navigation.",
+            work_mode: "build",
+            created_at: date,
+            updated_at: date,
+            finished_at: date,
+            approvals: [],
+            sources: [],
+          },
+        ],
+      }),
+    );
+  });
+
+  const card = page.getByRole("group", { name: "Kai on TEST-1" });
+  await expect(card).toBeVisible();
+  await page.getByRole("button", { name: "Agents in this thread" }).click();
+  const agents = page.getByRole("dialog", { name: "Agents in this thread" });
+  await expect(agents.getByRole("region", { name: "Needs attention" })).toContainText("Approval needed");
+  await expect(agents.getByText("Review the navigation")).toBeVisible();
+  await expect(agents.getByText("Hidden task title")).toHaveCount(0);
+  await expect(agents.getByRole("region", { name: "Working and queued" })).toContainText("Juno");
+  await expect(agents).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: testInfo.outputPath("thread-agents-panel.png") });
+  await agents.getByRole("button", { name: /Kai.*Approval needed/ }).click();
+  await expect(agents).toBeHidden();
+  await expect(card).toBeInViewport();
+  await card.getByRole("button", { name: "Changes", exact: true }).click();
+  const dock = page.getByRole("complementary", { name: "Session panes" });
+  await expect(dock).toBeVisible();
+  await expect(dock.getByText(path, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/TEST\/chat\?.*coding=session1/);
+  await card.getByRole("button", { name: "Files", exact: true }).click();
+  await expect(paneTab(page, "Files")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Kai is reviewing the navigation.", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "Open in Code", exact: true })).toHaveCount(0);
+
+  // The archive can't write, but the attached session can turn a review finding
+  // into a draft without leaving Project Chat or changing its open Work Panel.
+  const chatLink = page.url();
+  const trigger = card.getByRole("button", { name: "Work with Kai", exact: true });
+  const dialog = await openKaiControls(page);
+  await dialog.getByRole("button", { name: "Show the panes", exact: true }).click();
+  await openPane(page, "Review");
+  const review = dialog.locator('.side-panel section.pane[aria-label="Review"]');
+  await review.getByRole("button", { name: "Ask Kai to fix", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "Follow-up", exact: true })).toHaveValue(/Keyboard focus is difficult to see/);
+  await expect(page).toHaveURL(chatLink);
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  // Keep the Code dock, but do not show the previous chat’s repository contents in a new draft.
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
+  await expect(paneTab(page, "Files")).toHaveAttribute("aria-selected", "true");
+  await expect(dock.getByRole("tabpanel")).toContainText("Kai’s work will appear here");
+  await expect(dock.getByText(path, { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL((next) => next.searchParams.get("thread") === "new" && !next.searchParams.has("coding"));
 });

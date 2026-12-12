@@ -139,8 +139,6 @@ export function installKeyboard() {
         p: "projects",
         i: "inbox",
         s: "settings",
-        a: "chat",
-        c: "codes",
       };
       const r = map[k.toLowerCase()];
       if (r) {

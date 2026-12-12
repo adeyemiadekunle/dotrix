@@ -27,3 +27,13 @@ test("apps cannot import other apps, including Python app files", () => {
 test("comments and quoted source code are not imports", () => {
   assert.deepEqual(inspect('// import "@dotrix/desktop";\nconst text = \'require("@dotrix/desktop")\';', filename, app, packages), []);
 });
+
+test("web features allow internal/shared/barrel imports and forbid cross-feature deep imports", () => {
+  const chatFile = path.join(app.folder, "src/features/chat/components/Composer.tsx");
+  assert.deepEqual(inspect('import { send } from "../api";', chatFile, app, packages), []);
+  assert.deepEqual(inspect('import { chatInitLabel } from "../../../shared/conversation";', chatFile, app, packages), []);
+  assert.deepEqual(inspect('import { CodingBadge } from "../../coding";', chatFile, app, packages), []);
+  assert.deepEqual(inspect('import { CodingBadge } from "../../coding/index";', chatFile, app, packages), []);
+  assert.equal(inspect('import { SidePanel } from "../../coding/components/SidePanel";', chatFile, app, packages).length, 1);
+  assert.equal(inspect('const mod = import("../../tasks/state/store");', chatFile, app, packages).length, 1);
+});

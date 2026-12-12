@@ -4,21 +4,21 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 import { useEffect, useRef, type CSSProperties } from "react";
 
 import { continueLimited, decideCoding } from "../core/agents";
-import { LimitNotice } from "../components/LimitNotice";
+import { ChangeCard, CiSensitiveNote, LimitNotice } from "../shared/conversation";
 import { openTask } from "../core/actions";
+import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { go, useRoute } from "../core/nav";
 import { ago, dayBucket } from "../core/utils";
 import { D, S, commentsOf, mutate, pColor, proj, render, task, toolName, who } from "../data/store";
 import { useCodingSessions, useNotifs, useThreads } from "../data/lists";
 import type { Notif, NotifType } from "../data/types";
-import { ChangeCard } from "../components/Changes";
-import { CiSensitiveNote } from "../components/CiSensitiveNote";
 import { isLive, live, liveCommentsOf, notifsRead } from "../data/live";
 import { useCodingRun, useDecideCoding } from "../../lib/coding";
 import { useIssue } from "../../lib/issues";
-import { CellAssignee, CellDue, CellPrio, CellStatus } from "../components/TaskList";
-import { CommentBox, CommentItem } from "../overlays/Drawer";
+import { useReviewRunQueries } from "../../lib/team";
+import { RunApprovals } from "../features/chat";
+import { CellAssignee, CellDue, CellPrio, CellStatus, CommentBox, CommentItem } from "../features/tasks";
 import { Av, CommentText, Empty } from "../ui/helpers";
 
 import { tabKeys } from "../ui/tabs";
@@ -27,21 +27,46 @@ const css = (o: Record<string, string | number>) => o as CSSProperties;
 
 const projOf = (n: Notif) => (n.project ? proj(n.project) : n.task ? proj(task(n.task)?.project) : null);
 
+const DOTRIX_PATH_RE =
+  /(^|[\s("'`])\/dotrix\/((?:agent-rules|architecture|decisions|docs|guides|notes|research|roadmap|specs)\/[^\s)"'`]+|[A-Za-z0-9._-]+\.md\b)/g;
+
+export function cleanNotifText(text: string): string {
+  return text.replace(DOTRIX_PATH_RE, "$1$2").replace(/ {2,}/g, " ").trim();
+}
+
+export function notifActorName(n: Notif, oneAgent: boolean): string | undefined {
+  if (oneAgent) {
+    const isMember = n.by ? D().members.some((m) => m.id === n.by) : false;
+    if (!isMember && (n.by || n.codingRun || staysUnread(n.type))) return "Agent";
+  }
+  return who(n.by)?.name ?? (n.codingRun ? (oneAgent ? "Nova" : "Kai") : "Nova");
+}
+
 function NotifText({ n }: { n: Notif }) {
+  const oneAgent = useOneAgentAcp();
   const t = n.task ? task(n.task) : null;
   const th = !t && n.thread ? D().threads.find((x) => x.id === n.thread) : null;
   const p = projOf(n);
-  if (!n.by && p && !t) return <b style={{ fontWeight: 600 }}>{n.text}</b>;
+  if (isLive() && staysUnread(n.type)) {
+    return (
+      <>
+        <b style={{ fontWeight: 600 }}>{notifActorName(n, oneAgent)}</b>{" "}
+        <span className="muted">{n.read ? "approval resolved" : n.type === "checkpoint" ? "needs a plan decision" : "needs your approval"}</span>
+      </>
+    );
+  }
+  if (!n.by && p && !t) return <b style={{ fontWeight: 600 }}>{cleanNotifText(n.text)}</b>;
   if (!n.by && t)
     return (
       <>
-        <b style={{ fontWeight: 600 }}>{t.title}</b> <span className="muted">{n.text}</span>
+        <b style={{ fontWeight: 600 }}>{t.title}</b> <span className="muted">{cleanNotifText(n.text)}</span>
       </>
     );
   const subject = t?.title ?? th?.title;
   return (
     <>
-      <b style={{ fontWeight: 600 }}>{who(n.by)?.name}</b> <span className="muted">{n.text}</span> {subject && <b style={{ fontWeight: 500 }}>{subject}</b>}
+      <b style={{ fontWeight: 600 }}>{notifActorName(n, oneAgent)}</b> <span className="muted">{cleanNotifText(n.text)}</span>{" "}
+      {subject && <b style={{ fontWeight: 500 }}>{subject}</b>}
     </>
   );
 }
@@ -87,6 +112,8 @@ function markRead(n: Notif) {
 
 function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) => void }) {
   const p = projOf(n);
+  const snippetText = n.snippet || (isLive() && staysUnread(n.type) ? n.text : "");
+  const displaySnippet = n.type === "comment" || n.type === "mention" ? snippetText : cleanNotifText(snippetText);
   return (
     <div
       className="row"
@@ -117,7 +144,7 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <NotifText n={n} />
         </div>
         <div className="trunc muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-          <CommentText text={n.snippet} />
+          <CommentText text={displaySnippet} />
         </div>
         <div className="row" style={{ gap: 6, marginTop: 5, fontSize: 11.5, color: "var(--text-3)" }}>
           <Ic n={TYPE_IC[n.type] ?? "bell"} s={11} />
@@ -131,17 +158,19 @@ function Item({ n, on, select }: { n: Notif; on: boolean; select: (id: string) =
           <span>{ago(n.at)}</span>
         </div>
       </ActionButton>
-      <ActionButton
-        className="ibtn ibtn-xs"
-        onClick={(e) => {
-          e.stopPropagation();
-          toggleRead(n.id);
-        }}
-        data-tip={n.read ? "Mark as unread" : "Mark as read"}
-        aria-label={`${n.read ? "Mark as unread" : "Mark as read"}: ${who(n.by)?.name ? `${who(n.by)!.name} ` : ""}${n.text}`}
-      >
-        <Ic n={n.read ? "mail" : "mail-open"} s={13} />
-      </ActionButton>
+      {(!isLive() || !staysUnread(n.type)) && (
+        <ActionButton
+          className="ibtn ibtn-xs"
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleRead(n.id);
+          }}
+          data-tip={n.read ? "Mark as unread" : "Mark as read"}
+          aria-label={`${n.read ? "Mark as unread" : "Mark as read"}: ${who(n.by)?.name ? `${who(n.by)!.name} ` : ""}${n.text}`}
+        >
+          <Ic n={n.read ? "mail" : "mail-open"} s={13} />
+        </ActionButton>
+      )}
     </div>
   );
 }
@@ -186,7 +215,7 @@ function TaskPreview({ n, onBack }: { n: Notif; onBack: () => void }) {
         </div>
         {p && (
           <div style={{ marginTop: 14 }}>
-            <ActionButton className="btn btn-secondary" onClick={() => go("project", { id: p.key, tab: "overview" })}>
+            <ActionButton className="btn btn-secondary" onClick={() => go("project", { id: p.key })}>
               Open project
             </ActionButton>
           </div>
@@ -197,7 +226,7 @@ function TaskPreview({ n, onBack }: { n: Notif; onBack: () => void }) {
   return (
     <>
       <div className="row" style={{ height: 46, padding: "0 16px", borderBottom: "1px solid var(--border)", gap: 8, flexShrink: 0 }}>
-        <ActionButton className="ibtn ibtn-sm" onClick={onBack} aria-label="Back">
+        <ActionButton className="ibtn ibtn-sm inbox-back" onClick={onBack} aria-label="Back">
           <Ic n="arrow-left" s={15} />
         </ActionButton>
         <span className="pdot" style={css({ "--c": pColor(p!) })} />
@@ -245,11 +274,19 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   );
   const t = n.task ? task(n.task) : null;
   const p = projOf(n);
+  const linkedScope = n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
+  const linkedRun = useCodingRun(linkedScope, n.codingRun ?? "").data;
+  const agentApprovalScope =
+    isLive() && staysUnread(n.type) && n.run && !n.codingRun && p && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
+  const [agentApproval] = useReviewRunQueries(agentApprovalScope, agentApprovalScope && n.run && !n.read ? [n.run] : []);
+  const rawPending = agentApproval?.data?.approvals?.filter((approval) => approval.status === "pending") ?? [];
+  const matchedPending = n.approvalId ? rawPending.filter((approval) => approval.id === n.approvalId) : [];
+  const pending = matchedPending.length > 0 ? matchedPending : rawPending;
   const changes = th?.messages.flatMap((m) => m.changes ?? []) ?? [];
   return (
     <>
       <div className="row" style={{ height: 46, padding: "0 16px", borderBottom: "1px solid var(--border)", gap: 8, flexShrink: 0 }}>
-        <ActionButton className="ibtn ibtn-sm" onClick={onBack} aria-label="Back">
+        <ActionButton className="ibtn ibtn-sm inbox-back" onClick={onBack} aria-label="Back">
           <Ic n="arrow-left" s={15} />
         </ActionButton>
         {p && (
@@ -261,16 +298,28 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </>
         )}
         <span className="sp" />
-        {th && (
+        {isLive() && p && n.thread ? (
+          <ActionButton
+            className="btn btn-sm btn-secondary"
+            onClick={() => {
+              const search = new URLSearchParams({ thread: n.thread! });
+              if (n.run && staysUnread(n.type)) search.set("focusRun", n.run);
+              go("project", { id: p.key, tab: "conversation" }, { search: search.toString() });
+            }}
+          >
+            <Ic n="message-square" s={14} />
+            Open Project Chat
+          </ActionButton>
+        ) : th ? (
           <ActionButton className="btn btn-sm btn-secondary" onClick={() => go("chat", {}, { search: `thread=${th.id}` })}>
             <Ic n="message-square" s={14} />
             Open the conversation
           </ActionButton>
-        )}
+        ) : null}
         {cs && (
-          <ActionButton className="btn btn-sm btn-secondary" onClick={() => go("codes", {}, { search: `session=${cs.id}` })}>
+          <ActionButton className="btn btn-sm btn-secondary" onClick={() => openCodingFromInbox(cs.id, p?.key, linkedRun?.thread_id)}>
             <Ic n="code" s={14} />
-            Open the session
+            {p && linkedRun?.thread_id ? "Open Project Chat" : "Open the session"}
           </ActionButton>
         )}
         {n.type === "stale" && p && (
@@ -296,6 +345,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
         <div className="faint" style={{ fontSize: 12, marginBottom: 16 }}>
           {ago(n.at)}
           {th && ` · in “${th.title}”`}
+          {isLive() && staysUnread(n.type) && (n.snippet || n.text) && <p className="trunc">{cleanNotifText(n.snippet || n.text)}</p>}
         </div>
         {n.type === "limit" && (
           <LimitNotice
@@ -305,7 +355,23 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
             onContinue={(w) => continueLimited({ thread: n.thread, project: n.project, run: n.run, notif: n.id }, w)}
           />
         )}
-        {th && n.type !== "limit" && (
+        {agentApprovalScope &&
+          (n.read ? (
+            <p className="muted" role="status">
+              This change no longer needs approval.
+            </p>
+          ) : agentApproval?.data && pending.length > 0 ? (
+            <RunApprovals run={{ ...agentApproval.data, approvals: pending }} scope={agentApprovalScope} />
+          ) : (
+            <p className="muted" role="status">
+              {!agentApproval || agentApproval.isPending
+                ? "Loading approval…"
+                : agentApproval.isError
+                  ? "This approval isn’t available."
+                  : "This change no longer needs approval."}
+            </p>
+          ))}
+        {th && n.type !== "limit" && !agentApprovalScope && (
           <>
             <div className="eyebrow" style={{ marginBottom: 2 }}>
               {n.type === "checkpoint" ? "The plan" : "Changes"}
@@ -347,7 +413,7 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
           </div>
         )}
         {!cs && n.codingRun && p && live.ws && <CodingDecision workspaceId={live.ws.id} projectId={p.id} runId={n.codingRun} />}
-        {!th && !cs && !n.codingRun && (
+        {!th && !cs && !n.codingRun && !agentApprovalScope && (
           <div className="alert info">
             <Ic n={TYPE_IC[n.type] ?? "bell"} s={16} />
             <div>
@@ -367,12 +433,28 @@ function AgentDetail({ n, onBack }: { n: Notif; onBack: () => void }) {
   );
 }
 
+function openCodingFromInbox(sessionId: string, projectKey?: string, threadId?: string | null) {
+  if (projectKey && threadId) {
+    go(
+      "project",
+      { id: projectKey, tab: "conversation" },
+      {
+        search: new URLSearchParams({ thread: threadId, coding: sessionId, panel: "changes" }).toString(),
+      },
+    );
+  } else {
+    go("codes", {}, { search: `session=${sessionId}` });
+  }
+}
+
 /** A turn of Kai's a notification is about, as it is now: approve it to start, or accept its changes. */
 function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string; projectId: string; runId: string }) {
+  const oneAgent = useOneAgentAcp();
   const scope = { workspaceId, projectId };
   const run = useCodingRun(scope, runId);
   const decide = useDecideCoding(scope, run.data?.issue_key ?? "");
   const r = run.data;
+  const projectKey = proj(projectId)?.key;
   if (run.isError) return <p className="muted">This coding turn isn't one you can see any more.</p>;
   if (!r) return <p className="muted">Loading the coding turn…</p>;
   const decision = (approve: boolean) => decide.mutate({ runId: r.id, decision: approve ? "approve" : "reject" });
@@ -386,8 +468,8 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
           {r.issue_key} · turn {r.turn}
         </b>
         <span className="sp" />
-        <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("codes", {}, { search: `session=${r.session_id}` })}>
-          Open the session
+        <ActionButton className="btn btn-sm btn-ghost" onClick={() => openCodingFromInbox(r.session_id, projectKey, r.thread_id)}>
+          {projectKey && r.thread_id ? "Open Project Chat" : "Open the session"}
         </ActionButton>
       </div>
       {r.note && <div className="change-b">{r.note}</div>}
@@ -413,7 +495,7 @@ function CodingDecision({ workspaceId, projectId, runId }: { workspaceId: string
             </ActionButton>
             <ActionButton className="btn btn-sm btn-primary" disabled={decide.isPending} onClick={() => decision(true)}>
               <Ic n="check" s={13} />
-              {r.status === "changes_ready" ? "Accept and push" : "Approve and start Kai"}
+              {r.status === "changes_ready" ? "Accept and push" : oneAgent ? "Approve and start Agent" : "Approve and start Kai"}
             </ActionButton>
           </>
         )}
@@ -442,7 +524,7 @@ export function Inbox() {
   const { search } = useRoute();
   const tab = tabOf(search.get("tab") || S.ui.inboxCat);
   const all = notifs.slice().sort((a, b) => b.at - a.at);
-  const inTab = (n: Notif, k: string) => typesOf(k)?.includes(n.type) ?? true;
+  const inTab = (n: Notif, k: string) => (typesOf(k)?.includes(n.type) ?? true) && (k !== "needs" || !n.read);
   const count = (k: string) => all.filter((n) => !n.read && inTab(n, k)).length;
   const unread = count("all");
   let ns = all.filter((n) => inTab(n, tab));
@@ -482,7 +564,7 @@ export function Inbox() {
   return (
     <div className="page flush">
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,440px) minmax(0,1fr)", flex: 1, minHeight: 0 }} className="inbox-grid">
-        <style>{`@media(max-width:900px){.inbox-grid{grid-template-columns:minmax(0,1fr)!important}.inbox-prev{display:${sel ? "flex" : "none"}!important;position:fixed;inset:0;z-index:48;background:var(--surface)}}`}</style>
+        <style>{`@media(min-width:901px){.inbox-back{display:none!important}}@media(max-width:900px){.inbox-grid{grid-template-columns:minmax(0,1fr)!important}.inbox-prev{display:${sel ? "flex" : "none"}!important;position:fixed;inset:0;z-index:48;background:var(--surface)}}`}</style>
         <div style={{ borderRight: "1px solid var(--border)", display: "flex", flexDirection: "column", minHeight: 0 }}>
           <div style={{ padding: "18px var(--gutter) 0" }} className="row">
             <h1 className="row" style={{ fontSize: "var(--fs-xl)", margin: 0, fontWeight: 600, letterSpacing: "-.015em", gap: 10 }}>
@@ -549,7 +631,12 @@ export function Inbox() {
                 </div>
               ))
             ) : (
-              <Empty icon="inbox" title="You're all caught up." text="Mentions, assignments, and agent approvals appear here." cls="sm">
+              <Empty
+                icon="inbox"
+                title={S.ui.inboxUnread ? "No unread notifications" : tab === "needs" ? "No pending decisions" : "All caught up"}
+                text=""
+                cls="sm"
+              >
                 {S.ui.inboxUnread && (
                   <ActionButton className="btn btn-secondary btn-sm" onClick={() => ((S.ui.inboxUnread = false), render())}>
                     Show all

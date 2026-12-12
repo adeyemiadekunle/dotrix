@@ -21,13 +21,13 @@ boundaries = load('check_boundaries')
 class AffectedTests(unittest.TestCase):
     def test_engine_reaches_python_dependants_and_bundled_desktop(self):
         result = affected.select(['packages/engine/src/dotrix_engine/agent.py'])
-        self.assertEqual(result['components'], ['backend', 'cli', 'desktop', 'engine'])
+        self.assertEqual(result['components'], ['backend', 'cli', 'desktop', 'engine', 'execution'])
         self.assertTrue(result['e2e'])
         self.assertTrue(result['contract'])
 
     def test_ui_reaches_all_consumers_but_not_python_or_desktop(self):
         result = affected.select(['packages/ui/src/components/button.tsx'])
-        self.assertEqual(result['components'], ['admin', 'ui', 'web'])
+        self.assertEqual(result['components'], ['admin', 'design-system', 'ui', 'web'])
         self.assertFalse(result['python'])
         self.assertFalse(result['desktop'])
         self.assertTrue(result['e2e'])
@@ -58,11 +58,30 @@ class AffectedTests(unittest.TestCase):
         self.assertFalse(result['python'])
         self.assertFalse(result['node'])
 
+    def test_read_only_inventory_runs_guards_only(self):
+        result = affected.select(['scripts/inventory_namespaces.py', 'docs/kunl/17-namespace-migration.md'])
+        self.assertEqual(result['components'], [])
+        for flag in ('python', 'node', 'cli', 'desktop', 'e2e', 'contract'):
+            self.assertFalse(result[flag])
+
+    def test_inventory_does_not_mask_runtime_changes(self):
+        result = affected.select(['scripts/inventory_namespaces.py', 'apps/cli/src/dotrix_cli/cli.py'])
+        self.assertEqual(result['components'], ['cli', 'desktop'])
+
+    def test_execution_reaches_backend_without_cli_or_desktop(self):
+        result = affected.select(['packages/execution/src/dotrix_execution/fences.py'])
+        self.assertEqual(result['components'], ['backend', 'execution'])
+        self.assertTrue(result['python'])
+        self.assertTrue(result['e2e'])
+        self.assertTrue(result['contract'])
+        self.assertFalse(result['cli'])
+        self.assertFalse(result['desktop'])
+
     def test_locks_workflows_unknown_paths_and_missing_history_fail_open(self):
         all_components = affected.select(None)['components']
         for files in (['.github/workflows/ci.yml'], ['new-tool.config'], ['new-resource.svg'], None):
             self.assertEqual(affected.select(files)['components'], all_components)
-        self.assertEqual(affected.select(['uv.lock'])['components'], ['backend', 'cli', 'desktop', 'engine'])
+        self.assertEqual(affected.select(['uv.lock'])['components'], ['backend', 'cli', 'desktop', 'engine', 'execution'])
         node_lock = affected.select(['pnpm-lock.yaml'])
         self.assertTrue(node_lock['node'])
         self.assertFalse(node_lock['python'])

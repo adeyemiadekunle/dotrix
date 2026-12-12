@@ -158,7 +158,7 @@ def build_web_tools(
     page_chars: int = PAGE_CHARS,
 ) -> list[Callable]:
     """The web tools for one run. Without `search`, only `fetch_page` (the model's built-in
-    search, when passed to `build_team` as `web_search`, does the searching)."""
+    search, when passed as `web_search`, does the searching)."""
     log = sources if sources is not None else SourceLog()
     used = usage if usage is not None else WebUsage()
     pages = cache if cache is not None else MemoryPageCache()

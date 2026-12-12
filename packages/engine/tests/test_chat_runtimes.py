@@ -3,20 +3,18 @@ import asyncio
 import json
 import os
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
 from dotrix_engine.runtimes import (
     AgentRuntimeConfig,
-    DeepAgentsRuntime,
     ModelPolicy,
     ModelSelection,
     RuntimeTool,
-    UnsupportedRuntimeOperation,
     fx_configuration_digest,
 )
 from dotrix_engine.runtimes.fx import _prepare_local_dir
-from dotrix_engine.testing import ScriptedChatModel
 
 
 def test_duplicate_tools_are_rejected():
@@ -26,35 +24,6 @@ def test_duplicate_tools_are_rejected():
     tool = RuntimeTool("read", "Read a document", {"type": "object"}, read)
     with pytest.raises(ValueError):
         AgentRuntimeConfig("orion", "You are Orion", (tool, tool))
-
-
-async def test_deepagents_capabilities_and_cancellation():
-    runtime = DeepAgentsRuntime(AgentRuntimeConfig("orion", "You are Orion"), ScriptedChatModel.of("Answer"))
-    session = await runtime.new_session()
-    assert runtime.capabilities.streaming and runtime.capabilities.cancellation
-    assert not runtime.capabilities.steering and not runtime.capabilities.resume
-    with pytest.raises(UnsupportedRuntimeOperation):
-        await runtime.resume(session)
-    with pytest.raises(UnsupportedRuntimeOperation):
-        await runtime.steer(session, "Change direction")
-    started = asyncio.Event()
-
-    class SlowGraph:
-        async def aget_state(self, config):
-            return SimpleNamespace(values={})
-
-        async def astream(self, *args, **kwargs):
-            started.set()
-            await asyncio.Event().wait()
-            yield None
-
-    runtime.graph = SlowGraph()
-    turn = asyncio.create_task(runtime.prompt(session, "Question"))
-    await started.wait()
-    await runtime.cancel(session)
-    with pytest.raises(asyncio.CancelledError):
-        await turn
-    await runtime.close()
 
 
 def test_model_policy_selects_host_tier_and_rejects_unknown_tiers():
@@ -123,6 +92,9 @@ def test_the_kai_runtime_is_admitted_only_as_its_own_package(tmp_path):
     assert LIBFX_ARTIFACTS["0.0.17-kai.3"] == ("0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
     assert LIBFX_ARTIFACTS["0.0.18-kai.1"] == ("0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
     assert LIBFX_ARTIFACTS["0.0.18-kai.2"] == ("0.0.18-kai.1", "0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16")
+    assert LIBFX_ARTIFACTS["0.0.19-kai.1"] == (
+        "0.0.18-kai.2", "0.0.18-kai.1", "0.0.17-kai.3", "0.0.17-kai.2", "0.0.17-kai.1", "0.0.16",
+    )
     kai = "npm:@kunemi-group/kai@0.0.17-kai.1"
     assert libfx_version(_host(tmp_path / "kai", kai)) == "0.0.17-kai.1"
     assert installed_libfx_version(_host(tmp_path / "kai-installed", kai, installed="0.0.17-kai.1")) == "0.0.17-kai.1"
@@ -142,6 +114,27 @@ async def test_the_fx_host_refuses_an_install_that_differs_from_its_pin(tmp_path
     monkeypatch.setattr(fx_module, "_HOST", _host(tmp_path, "0.0.16", installed="0.0.17"))
     with pytest.raises(RuntimeError, match="0.0.17 is installed but this host pins 0.0.16"):
         await FxRuntime.create(AgentRuntimeConfig("nova", "Answer.", ()), model="test-model")
+
+
+@pytest.mark.parametrize("meter_refused", [False, True])
+async def test_close_keeps_a_model_meter_refusal_from_being_masked(monkeypatch, meter_refused):
+    from dotrix_engine.runtimes import FxRuntime
+
+    process = SimpleNamespace(returncode=None, stdin=None, wait=AsyncMock())
+    monkeypatch.setattr(FxRuntime, "_read", AsyncMock())
+    close_request = AsyncMock(side_effect=RuntimeError("libfx operation failed"))
+    monkeypatch.setattr(FxRuntime, "_request", close_request)
+    runtime = FxRuntime(AgentRuntimeConfig("nova", "Answer."), process)
+
+    if meter_refused:
+        runtime._meter_error = ValueError("Model usage gate refused the request")
+        await runtime.close()
+    else:
+        with pytest.raises(RuntimeError, match="libfx operation failed"):
+            await runtime.close()
+
+    close_request.assert_awaited_once_with({"op": "close"})
+    process.wait.assert_awaited_once()
 
 
 def test_the_configuration_digest_names_the_pinned_artifact(monkeypatch):

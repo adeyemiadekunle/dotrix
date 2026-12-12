@@ -24,6 +24,7 @@ const STATUS_LABELS: Record<CodingRunStatus, string> = {
   running: "Coding",
   changes_ready: "Changes ready",
   pr_opened: "PR opened",
+  draft_ready: "Draft ready",
   no_changes: "No changes",
   failed: "Failed",
   recovery_required: "Needs recovery",
@@ -35,6 +36,10 @@ export function statusLabel(run: Pick<CodingRun, "status" | "location" | "runner
   if (run.location === "local" && run.status === "queued") return "Waiting for your computer";
   if (run.location === "local" && run.status === "running") return `Coding on ${run.runner_name ?? "your computer"}`;
   return STATUS_LABELS[run.status];
+}
+
+export function codingDraftHref(scope: Scope, runId: string): string {
+  return `/v1/workspaces/${encodeURIComponent(scope.workspaceId)}/projects/${encodeURIComponent(scope.projectId)}/coding/runs/${encodeURIComponent(runId)}/draft.patch`;
 }
 
 /** Where a coding session opens in Codes. */
@@ -81,6 +86,7 @@ function useCodingMutation<T, R = CodingRun>(scope: Scope | undefined, issueKey:
       void queryClient.invalidateQueries({ queryKey: ["coding-sessions"] });
       void queryClient.invalidateQueries({ queryKey: ["coding-session", scope?.projectId] });
       void queryClient.invalidateQueries({ queryKey: ["coding-run", scope?.projectId] });
+      if (scope) void queryClient.invalidateQueries({ queryKey: ["agent", scope.projectId] });
       void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       // Approving assigns the issue to the coding tool and moves it to in progress.
       if (scope) for (const queryKey of issueQueriesOf(scope)) void queryClient.invalidateQueries({ queryKey });
@@ -101,23 +107,36 @@ export function useStartCoding(
   workMode: "plan" | "build" = "build",
   effort: string | null = null,
 ) {
-  return useCodingMutation(scope, issueKey, (s, { note, baseBranch, helper }: { note: string | null; baseBranch?: string; helper?: CodingHelper | null }) => {
-    // Effort: one of the model's levels, or `default` (none sent). A worker (Code's /explore, /test, …) starts the turn.
-    const body = { approval_mode: approvalMode, location, agent, model, work_mode: workMode, effort: effort ?? "default", helper: helper ?? null };
-    return issueKey
-      ? unwrap(
-          api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/issues/{key}/runs", {
-            params: { path: { ...path(s), key: issueKey } },
-            body: { ...body, note },
-          }),
-        )
-      : unwrap(
-          api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions", {
-            params: { path: path(s) },
-            body: { ...body, note: note ?? "", base_branch: baseBranch || null },
-          }),
-        );
-  });
+  return useCodingMutation(
+    scope,
+    issueKey,
+    (s, { note, baseBranch, helper, threadId }: { note: string | null; baseBranch?: string; helper?: CodingHelper | null; threadId?: string | null }) => {
+      // Effort: one of the model's levels, or `default` (none sent). A worker (Code's /explore, /test, …) starts the turn.
+      const body = {
+        approval_mode: approvalMode,
+        location,
+        agent,
+        model,
+        work_mode: workMode,
+        effort: effort ?? "default",
+        helper: helper ?? null,
+        thread_id: threadId ?? null,
+      };
+      return issueKey
+        ? unwrap(
+            api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/issues/{key}/runs", {
+              params: { path: { ...path(s), key: issueKey } },
+              body: { ...body, note },
+            }),
+          )
+        : unwrap(
+            api.POST("/v1/workspaces/{workspace_id}/projects/{project_id}/coding/sessions", {
+              params: { path: path(s) },
+              body: { ...body, note: note ?? "", base_branch: baseBranch || null },
+            }),
+          );
+    },
+  );
 }
 
 export function useDecideCoding(scope: Scope | undefined, issueKey: string) {
@@ -305,11 +324,12 @@ export function useCodingSessionStream(scope: Scope | undefined, sessionId: stri
           if ((messages.get(turn.id) ?? count) < count || turn.status !== "running") setLive(turn.id, "");
           messages.set(turn.id, count);
         }
-        // A turn moved on: the lists that show its status follow.
-        const now = turns.map((turn) => `${turn.id}:${turn.status}`).join();
+        // A turn moved on (or its CI/PR check state changed): the lists that show its status follow.
+        const now = turns.map((turn) => `${turn.id}:${turn.status}:${turn.ci_state ?? ""}:${turn.pr_state ?? ""}`).join();
         if (statuses && statuses !== now) {
           void queryClient.invalidateQueries({ queryKey: ["coding-sessions"] });
           void queryClient.invalidateQueries({ queryKey: ["coding-runs", scope.projectId] });
+          void queryClient.invalidateQueries({ queryKey: ["agent", scope.projectId] });
           void queryClient.invalidateQueries({ queryKey: ["notifications"] });
         }
         statuses = now;

@@ -42,17 +42,16 @@ test("approve a coding run from the Inbox", async ({ page }) => {
   await expect(page.locator("#main-content").getByRole("button", { name: "Approve" })).toHaveCount(0);
 });
 
-test("the command palette finds an agent and opens Chat with it", async ({ page }) => {
+test("the command palette finds a project and opens its Chat", async ({ page }) => {
   await page.goto("/w/dotrix");
   await expect(page.getByRole("button", { name: "Search and commands", exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
-  await page.getByRole("dialog", { name: "Command menu" }).getByRole("combobox").fill("research");
-  await page.getByRole("option", { name: /Vega/ }).click();
-  await expect(page).toHaveURL(/\/chat\?new=1&agent=research/);
-  await expect(page.getByRole("button", { name: "Chat options", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Chat options", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Remove request to involve Vega" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  const palette = page.getByRole("dialog", { name: "Command menu" });
+  await palette.getByRole("combobox").fill("Website Redesign");
+  await palette.getByRole("option", { name: /^Website Redesign/ }).click();
+  await expect(page).toHaveURL(/\/p\/WEB\/chat$/);
+  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Chat history", exact: true })).toBeVisible();
 });
 
 test("the agents panel shows who needs you, and approving from it settles the change", async ({ page }) => {

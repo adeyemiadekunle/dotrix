@@ -2,7 +2,7 @@
 // "Ask in Chat" for a summary, and the agents' latest conversations about the project.
 
 import { allowed } from "../core/can";
-import { personal } from "../core/features";
+import { personal, useOneAgentAcp } from "../core/features";
 import { openPop } from "../core/actions";
 import { STATUSES } from "../core/constants";
 import { Ic } from "../core/icons";
@@ -10,14 +10,14 @@ import { editProject, share } from "../core/more";
 import { go } from "../core/nav";
 import { TODAY, ago, dayBucket, diffD, fmtDate, parse } from "../core/utils";
 import { D, isOver, mem, pColor, progressOf, task } from "../data/store";
-import { useProjectActivity } from "../data/lists";
+import { useProjectActivity, useThreads } from "../data/lists";
 import { useProjectTasks } from "../data/tasks";
 import { isLive, live, liveCommentsOf } from "../data/live";
 import type { Activity, Project } from "../data/types";
-import { ActItem, MiniRow } from "../components/TaskList";
+import { ActItem, MiniRow } from "../features/tasks";
 import { sortTasks, viewOf } from "../shell/viewEngine";
 import { Av, AvStack, Empty, PStatus, StIcon } from "../ui/helpers";
-import { ProjectReadiness } from "./ProjectReadiness";
+import { WorkspaceMemory } from "./WorkspaceMemory";
 
 function goFilteredList(p: Project, st: string) {
   const v = viewOf("p:" + p.id);
@@ -26,10 +26,12 @@ function goFilteredList(p: Project, st: string) {
   go("project", { id: p.key, tab: "list" });
 }
 
-export function ProjectOverview({ p }: { p: Project }) {
+export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?: () => void }) {
+  const oneAgent = useOneAgentAcp();
   const scope = live.ws && isLive() ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const { tasks: ts } = useProjectTasks(p.id);
   const { items: projectActs } = useProjectActivity(p.id);
+  const { items: allThreads } = useThreads();
   const pr = progressOf(p.id);
   const cnt = STATUSES.map((s) => ({ s, n: ts.filter((t) => t.status === s.id).length }));
   const over = ts.filter(isOver);
@@ -39,35 +41,32 @@ export function ProjectOverview({ p }: { p: Project }) {
   ).slice(0, 6);
   const acts = projectActs.slice(0, 6);
   const daysLeft = p.due ? diffD(parse(p.due)!, TODAY) : null;
-  const threads = D()
-    .threads.filter((t) => t.project === p.id)
-    .slice(0, 3);
+  const threads = allThreads.filter((t) => t.project === p.id).slice(0, 3);
+  const hasDesc = Boolean(p.desc?.trim() && p.desc.trim() !== "No description yet.");
   return (
     <div className="page" style={{ maxWidth: 1160, paddingTop: 22 }}>
-      <ProjectReadiness workspaceId={scope?.workspaceId} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} />
       <div className="grid2">
         <div className="stack">
           <section className="panel" id="project-purpose">
             <div className="panel-h">
               <h2>About</h2>
               <div className="acts">
-                {isLive() && live.ws && allowed("projects:manage") && (
-                  <a
-                    className="btn btn-sm btn-ghost"
-                    href={`/onboarding?${new URLSearchParams({ workspace: live.ws.id, project: p.id, mode: "project", step: "github" })}`}
-                  >
+                {onRepository && !p.repo && (
+                  <button type="button" className="btn btn-secondary btn-sm project-repo-button" onClick={onRepository}>
                     <Ic n="github" s={13} />
-                    {p.repo ? "Repository setup" : "Connect repository"}
-                  </a>
+                    Link repo
+                  </button>
                 )}
-                <button className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>
-                  <Ic n="pencil" s={13} />
-                  Edit
-                </button>
+                {hasDesc && (
+                  <button className="btn btn-sm btn-ghost" onClick={() => editProject(p.id)}>
+                    <Ic n="pencil" s={13} />
+                    Edit
+                  </button>
+                )}
               </div>
             </div>
             <div className="panel-b" style={{ fontSize: 14, lineHeight: 1.6, color: "var(--text)" }}>
-              {p.desc?.trim() && p.desc.trim() !== "No description yet." ? (
+              {hasDesc ? (
                 p.desc
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 10 }}>
@@ -84,16 +83,6 @@ export function ProjectOverview({ p }: { p: Project }) {
               )}
             </div>
           </section>
-          {isLive() && p.repo && (
-            <section className="panel" aria-label="Repository baseline">
-              <div className="panel-b">
-                <h2>Repository baseline</h2>
-                <button className="btn btn-secondary" onClick={() => go("project", { id: p.key, tab: "knowledge" }, { search: "view=coverage" })}>
-                  Review repository baseline
-                </button>
-              </div>
-            </section>
-          )}
           <section className="panel">
             <div className="panel-h">
               <h2>Progress</h2>
@@ -149,14 +138,11 @@ export function ProjectOverview({ p }: { p: Project }) {
                 </button>
               </div>
             </div>
-            {soon.length ? (
-              soon.map((t) => <MiniRow key={t.id} t={t} noProj />)
-            ) : (
-              <Empty icon="circle-check" title="Nothing scheduled" text="Tasks with due dates will show up here." cls="sm" />
-            )}
+            {soon.length ? soon.map((t) => <MiniRow key={t.id} t={t} noProj />) : <Empty icon="circle-check" title="Nothing scheduled" text="" cls="sm" />}
           </section>
         </div>
         <div className="stack">
+          {scope && <WorkspaceMemory workspaceId={scope.workspaceId} projectId={p.id} />}
           <section className="panel">
             <div className="panel-h">
               <h2>Details</h2>
@@ -219,11 +205,11 @@ export function ProjectOverview({ p }: { p: Project }) {
           </section>
           <section className="panel">
             <div className="panel-h">
-              <h2>Ask the agents</h2>
+              <h2>{oneAgent ? "Chat" : "Ask the agents"}</h2>
               <div className="acts">
-                <button className="btn btn-sm btn-secondary" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
-                  <Ic n="message-square" s={13} />
-                  Ask in Chat
+                <button className="btn btn-sm btn-secondary" onClick={() => go("project", { id: p.key })}>
+                  <Ic n="messages-square" s={13} />
+                  Open Chat
                 </button>
               </div>
             </div>
@@ -234,9 +220,9 @@ export function ProjectOverview({ p }: { p: Project }) {
                     key={t.id}
                     className="row"
                     style={{ height: 32, fontSize: 13, cursor: "pointer" }}
-                    onClick={() => go("chat", {}, { search: `thread=${t.id}` })}
+                    onClick={() => go("project", { id: p.key }, { search: `thread=${t.id}` })}
                   >
-                    <Ic n="message-square" s={13} />
+                    <Ic n="messages-square" s={13} />
                     <span className="grow trunc">{t.title}</span>
                     <span className="faint" style={{ fontSize: 11.5 }}>
                       {ago(t.at)}

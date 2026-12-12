@@ -1,8 +1,8 @@
-import { canManageIssues } from "../core/can";
+import { allowed, canManageIssues } from "../core/can";
 import { ActionButton } from "@dotrix/ui/components/action-button";
 // Project page: header and a tab per view, saved views as
 // extra tabs. dotrix adds Knowledge (the project's documents the agents read and keep current).
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { Ic } from "../core/icons";
 import { personal } from "../core/features";
@@ -14,14 +14,16 @@ import { D, canSee, projByKey } from "../data/store";
 import { isLive, live } from "../data/live";
 import { useProjectTasks } from "../data/tasks";
 import type { Project as P } from "../data/types";
-import { LCOLS, ListView } from "../components/TaskList";
+import { ProjectConversation } from "../features/chat";
+import { LCOLS, ListView } from "../features/tasks";
 import { applyView, groupTasks, viewOf, ViewToolbar } from "../shell/viewEngine";
 import { AvStack, Empty, PIcon } from "../ui/helpers";
 import { Board } from "../views/Board";
 import { ProjectActivity, ProjectOverview } from "../views/ProjectOverview";
 import { Knowledge } from "./Knowledge";
 import { GitHubIssueImport } from "../views/GitHubIssueImport";
-import { ProjectReadiness } from "../views/ProjectReadiness";
+import { ProjectRepositoryDialog } from "../features/repositories";
+import { githubRepositoryName } from "../features/repositories/repositoryLink";
 
 const PTABS: [string, string, string][] = [
   ["overview", "Overview", "layout-dashboard"],
@@ -70,27 +72,8 @@ function TaskViewBody({ type, k, p }: { type: string; k: string; p: P }) {
   const noTasks = !loading && !base.length;
   const emptyAll = (
     <div className="project-empty-shell">
-      <ProjectReadiness workspaceId={isLive() ? live.ws?.id : undefined} projectId={p.id} slug={live.ws?.slug ?? "dotrix"} projectKey={p.key} compact />
       <div className="panel">
-        <Empty
-          icon="list-checks"
-          title="No tasks here"
-          text={canAddTasks ? "Add a task to get things moving." : "Tasks will appear here when an Owner or Admin creates them."}
-        >
-          {canAddTasks && (
-            <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-              <ActionButton className="btn btn-primary btn-sm" onClick={() => newTask({ project: p.id })}>
-                <Ic n="plus" s={14} />
-                Add task
-              </ActionButton>
-              {canImport && (
-                <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("project", { id: p.key, tab: "import" })}>
-                  Import from GitHub
-                </ActionButton>
-              )}
-            </div>
-          )}
-        </Empty>
+        <Empty icon="list-checks" title="No tasks" text={canAddTasks ? "" : "Tasks will appear here when an Owner or Admin creates them."} />
       </div>
     </div>
   );
@@ -117,12 +100,25 @@ const svInit: Record<string, boolean> = {};
 export function Project() {
   const { params, search } = useRoute();
   const p = projByKey(params.id);
+  const [repoDialog, setRepoDialog] = useState<{ projectId: string; workspaceId: string; hint: string } | null>(null);
   if (!p) return <Empty icon="file-question" title="Page not found" text="That project doesn't exist or was deleted." />;
   if (!canSee(p)) return <Denied p={p} />;
   // Files moved into Knowledge: old Files links open there.
-  const tab = params.tab === "files" ? "knowledge" : params.tab || "board";
+  const tab = params.tab === "files" ? "knowledge" : params.tab || "conversation";
   const views = D().savedViews.filter((v) => v.project === p.id);
   const key = "p:" + p.id;
+  const workspaceId = isLive() && allowed("projects:manage") ? live.ws?.id : undefined;
+  const openRepository = workspaceId ? (hint = "") => setRepoDialog({ projectId: p.id, workspaceId, hint }) : undefined;
+  const repositoryFromLink = Boolean(openRepository && search.get("repository") === "1");
+  const openHere = repoDialog?.projectId === p.id && repoDialog.workspaceId === workspaceId;
+  const closeRepository = () => {
+    setRepoDialog(null);
+    if (repositoryFromLink) {
+      const rest = new URLSearchParams(search);
+      rest.delete("repository");
+      go("project", { id: p.key, tab }, { search: rest.toString(), replace: true });
+    }
+  };
   let body;
   if (tab.startsWith("v:")) {
     const sv = views.find((v) => "v:" + v.id === tab);
@@ -143,7 +139,8 @@ export function Project() {
       ) : (
         <GitHubIssueImport scope={isLive() && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined} projectKey={p.key} />
       );
-  else if (tab === "overview") body = <ProjectOverview p={p} />;
+  else if (tab === "conversation") body = <ProjectConversation key={p.id} p={p} onRepositoryLink={!p.repo ? openRepository : undefined} />;
+  else if (tab === "overview") body = <ProjectOverview p={p} onRepository={openRepository} />;
   else if (tab === "knowledge")
     body = (
       <Knowledge p={p} view={params.tab === "files" || search.get("view") === "files" ? "files" : search.get("view") === "coverage" ? "coverage" : "docs"} />
@@ -152,6 +149,9 @@ export function Project() {
   else body = <TaskViewBody type={tab} k={key} p={p} />;
   return (
     <div className="page flush">
+      {workspaceId && (openHere || repositoryFromLink) && (
+        <ProjectRepositoryDialog key={p.id} project={p} workspaceId={workspaceId} hint={openHere ? repoDialog.hint : ""} onClose={closeRepository} />
+      )}
       <div className="proj-h">
         <div className="t">
           <PIcon p={p} cls="lg" s={18} />
@@ -178,10 +178,6 @@ export function Project() {
           </button>
           <span className="sp" />
           <div className="row" style={{ gap: 4 }}>
-            <ActionButton className="btn btn-secondary btn-sm hide-m" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
-              <Ic n="message-square" s={13} />
-              Ask in Chat
-            </ActionButton>
             {!personal() && (
               <>
                 <button className="row" onClick={() => share(p.id)} aria-label="Members" style={{ gap: 0 }}>
@@ -196,6 +192,19 @@ export function Project() {
                 </ActionButton>
               </>
             )}
+            {openRepository && (
+              <ActionButton
+                className="btn btn-secondary btn-sm project-repo-button"
+                onClick={() => openRepository()}
+                data-tip={p.repo ? `Repo settings (${githubRepositoryName(p.repo) ?? p.repo})` : "Link repo"}
+                aria-label={p.repo ? `Repo settings (${githubRepositoryName(p.repo) ?? p.repo})` : "Link repo"}
+              >
+                <Ic n="github" s={15} />
+                <span className="hide-m trunc" style={{ maxWidth: 180 }}>
+                  {p.repo ? (githubRepositoryName(p.repo) ?? "Repo") : "Link repo"}
+                </span>
+              </ActionButton>
+            )}
             <ActionButton className="ibtn ibtn-sm" onClick={() => editProject(p.id)} data-tip="Project settings" aria-label="Project settings">
               <Ic n="settings" s={15} />
             </ActionButton>
@@ -205,7 +214,7 @@ export function Project() {
           </div>
         </div>
         <nav className="tabs" aria-label="Project views">
-          {PTABS.map(([k, n, i]) => (
+          {([["conversation", "Chat", "messages-square"], ...PTABS] as [string, string, string][]).map(([k, n, i]) => (
             <button
               key={k}
               aria-current={tab === k ? "page" : undefined}

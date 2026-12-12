@@ -30,6 +30,7 @@ function PromptInput({
   label = "Message",
   maxLength = 20_000,
   start,
+  end,
   footer,
   className,
   inputRef,
@@ -45,15 +46,17 @@ function PromptInput({
   hint?: React.ReactNode;
   label?: string;
   maxLength?: number;
-  /** Controls before the text, e.g. a + menu and the chips it sets. */
+  /** Leading controls inside the capsule before the text input, e.g. a circular + button. */
   start?: React.ReactNode;
-  /** A row under the box, e.g. the + menu, its chips, and the model. */
+  /** Trailing inline controls inside the capsule right before the Send/Stop button, e.g. a ghost model picker. */
+  end?: React.ReactNode;
+  /** Quiet borderless status bar under the capsule, e.g. branch, repo, mode, and context usage. */
   footer?: React.ReactNode;
   className?: string;
   inputRef?: React.Ref<HTMLTextAreaElement>;
   /** Runs first; return true when it handled the key (e.g. a suggestion list), so Enter doesn't send. */
   onKeyDown?: (event: React.KeyboardEvent<HTMLTextAreaElement>) => boolean | void;
-  /** Shown just above the box, e.g. suggestions for what's being typed. */
+  /** Shown cleanly above the capsule, e.g. suggestions or working status. */
   above?: React.ReactNode;
 }) {
   const ready = status === "ready";
@@ -73,9 +76,9 @@ function PromptInput({
         submit();
       }}
     >
-      <div className="bg-background focus-within:ring-ring/50 relative flex items-end gap-2 rounded-xl border p-1.5 pl-2 shadow-xs focus-within:ring-2">
-        {above}
-        {start && <div className="flex shrink-0 items-center gap-1 self-end pb-0.5">{start}</div>}
+      {above && <div className="mb-2.5">{above}</div>}
+      <div className="relative flex min-h-[52px] items-end gap-2 rounded-[26px] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-sm)] transition-[border-color,box-shadow] focus-within:border-[var(--border-strong)]">
+        {start && <div className="flex shrink-0 items-center gap-1 self-end">{start}</div>}
         <Textarea
           ref={inputRef}
           value={value}
@@ -93,29 +96,30 @@ function PromptInput({
           rows={1}
           maxLength={maxLength}
           aria-label={label}
-          className="max-h-40 min-h-8 flex-1 resize-none border-0 bg-transparent px-1.5 py-1 shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="max-h-40 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 text-sm leading-5 shadow-none focus:border-0 focus:shadow-none focus-visible:border-0 focus-visible:ring-0 focus-visible:shadow-none dark:bg-transparent"
         />
+        {end && <div className="flex shrink-0 items-center gap-1 self-end">{end}</div>}
         {stoppable ? (
           <Button
             type="button"
             size="icon"
             variant="secondary"
-            className="size-8 shrink-0 rounded-lg"
+            className="size-9 shrink-0 rounded-full"
             disabled={status === "stopping"}
             onClick={onStop}
             aria-label="Stop"
             title="Stop"
           >
-            {status === "stopping" ? <LoaderCircleIcon className="animate-spin" /> : <SquareIcon className="fill-current" />}
+            {status === "stopping" ? <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" /> : <SquareIcon className="fill-current" />}
           </Button>
         ) : (
-          <Button type="submit" size="icon" className="size-8 shrink-0 rounded-lg" disabled={!ready || !value.trim()} aria-label="Send" title="Send">
-            {status === "sending" ? <LoaderCircleIcon className="animate-spin" /> : <ArrowUpIcon />}
+          <Button type="submit" size="icon" className="size-9 shrink-0 rounded-full" disabled={!ready || !value.trim()} aria-label="Send" title="Send">
+            {status === "sending" ? <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" /> : <ArrowUpIcon />}
           </Button>
         )}
       </div>
-      {footer && <div className="mt-1.5 flex min-w-0 items-center gap-1.5">{footer}</div>}
-      {hint && <p className="text-muted-foreground mt-1.5 text-[11px]">{hint}</p>}
+      {footer && <div className="mt-2.5 flex min-w-0 items-center justify-between gap-3 px-2.5 text-xs text-[var(--text-3)]">{footer}</div>}
+      {hint && <p className="mt-2 px-2.5 text-[11px] text-[var(--text-3)]">{hint}</p>}
     </form>
   );
 }

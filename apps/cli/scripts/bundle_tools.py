@@ -17,13 +17,17 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
+
+from resolve_upstream_fx import resolve as resolve_upstream_fx
 
 PINS = json.loads((Path(__file__).with_name("bundled-tools.json")).read_text(encoding="utf-8"))
 
@@ -56,11 +60,8 @@ def safe_extract(archive: Path, dest: Path) -> None:
         tar.extractall(dest, filter="data")
 
 
-def bundle_fx(target: str, out: Path, work: Path) -> None:
+def fetch_fx_package(target: str, work: Path) -> Path:
     pin = PINS["kai_fx"]
-    expected = pin["sha256"].get(target)
-    if expected is None:
-        raise SystemExit(f"Kai's fx has no pinned build for {target}")
     token = os.environ.get("NODE_AUTH_TOKEN") or os.environ.get("KAI_PACKAGES_TOKEN")
     if not token:
         raise SystemExit("Set NODE_AUTH_TOKEN (or KAI_PACKAGES_TOKEN) to a token with read:packages")
@@ -72,12 +73,41 @@ def bundle_fx(target: str, out: Path, work: Path) -> None:
     npmrc = work / ".npmrc"
     host = registry.removeprefix("https://")
     npmrc.write_text(f"@kunemi-group:registry={registry}\n//{host}/:_authToken=${{NODE_AUTH_TOKEN}}\n", encoding="utf-8")
-    packed = subprocess.run([npm, "pack", f"{package}@{pin['version']}", "--userconfig", str(npmrc), "--ignore-scripts",
-                             "--silent", "--pack-destination", str(work)], cwd=work, check=True, capture_output=True,
-                            text=True, env={**os.environ, "NODE_AUTH_TOKEN": token}).stdout.strip().splitlines()[-1]
+    command = [npm, "pack", f"{package}@{pin['version']}", "--userconfig", str(npmrc), "--ignore-scripts",
+               "--json", "--pack-destination", str(work)]
+    # Report only allowlisted error categories, never raw npm output or credentials.
+    transient = ("EAI_AGAIN", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ESOCKETTIMEDOUT",
+                 "E429", "E500", "E502", "E503", "E504")
+    permanent = ("E401", "E403", "E404", "ETARGET", "ENEEDAUTH", "EOTP")
+    for attempt in range(1, 4):
+        try:
+            result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=180,
+                                    env={**os.environ, "NODE_AUTH_TOKEN": token})
+        except subprocess.TimeoutExpired:
+            category = "ETIMEDOUT"
+        else:
+            if result.returncode == 0:
+                packed = json.loads(result.stdout)[0]["filename"]
+                break
+            diagnostic = result.stderr + "\n" + result.stdout
+            category = next((code for code in permanent + transient
+                             if re.search(r"\b" + code + r"\b", diagnostic)), "UNKNOWN")
+        print(f"npm pack {package}@{pin['version']}: {category} (attempt {attempt}/3)", file=sys.stderr)
+        if category not in transient or attempt == 3:
+            raise SystemExit(f"Cannot fetch pinned Kai package: {category}")
+        time.sleep(2 ** attempt)
+    return work / packed
+
+
+def bundle_fx(target: str, out: Path, work: Path, archive: Path | None = None) -> None:
+    pin = PINS["kai_fx"]
+    expected = pin["sha256"].get(target)
+    if expected is None:
+        raise SystemExit(f"Kai's fx has no pinned build for {target}")
     unpacked = work / "fx-package"
     unpacked.mkdir()
-    safe_extract(work / packed, unpacked)
+    package = pin["package"].format(platform=target)
+    safe_extract(archive if archive is not None else fetch_fx_package(target, work), unpacked)
     binary = unpacked / "package/bin/fx"
     check(binary, expected, f"{package}@{pin['version']} bin/fx")
     (out / "bin").mkdir(parents=True, exist_ok=True)
@@ -142,12 +172,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parents[3] / "apps/desktop/resources/dotrix")
     parser.add_argument("--skip-bwrap", action="store_true", help="Linux only: leave bwrap to the system")
+    parser.add_argument("--kai-package", type=Path, help="Bundle fx from a retained Kai package archive")
+    parser.add_argument(
+        "--upstream-candidate-only", action="store_true",
+        help="Stage the official fx candidate in bin/fx-upstream for compatibility testing",
+    )
     args = parser.parse_args()
     target = host_platform()
     out = args.out.resolve()
     with tempfile.TemporaryDirectory(prefix="dotrix-bundle-") as scratch:
         work = Path(scratch)
-        bundle_fx(target, out, work)
+        if args.upstream_candidate_only:
+            if args.kai_package is not None:
+                parser.error("--upstream-candidate-only cannot be combined with --kai-package")
+            resolve_upstream_fx(work / "upstream-cache", out / "bin" / "fx-upstream")
+            return
+        bundle_fx(target, out, work, args.kai_package)
         if target.startswith("linux") and not args.skip_bwrap:
             bundle_bwrap(target, out, work)
 

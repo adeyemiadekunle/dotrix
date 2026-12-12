@@ -5,10 +5,10 @@ import json
 import uuid
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding import live as live_module
-from dotrix_backend.modules.coding.live import LiveWriter, MemoryLiveReplies
-from dotrix_backend.modules.coding.models import CodingAgent
-from dotrix_backend.modules.coding.tools import Usage, tool_for
+from dotrix_backend.modules.execution.coding import live as live_module
+from dotrix_backend.modules.execution.coding.live import LiveWriter, MemoryLiveReplies
+from dotrix_backend.modules.execution.coding.models import CodingAgent
+from dotrix_backend.modules.execution.coding.tools import Usage, tool_for
 
 
 def _settings() -> Settings:
@@ -24,24 +24,6 @@ def test_fx_streams_its_pieces_and_then_the_whole_message() -> None:
     whole = fx.parse(json.dumps({"type": "text", "text": "Looking now."}), usage)
     assert whole.live == "" and [s.kind for s in whole.steps] == ["text"]
     assert fx.parse(json.dumps({"type": "delta", "text": 3}), usage).live == ""  # not text: nothing live
-
-
-def test_claude_code_streams_kais_words_not_a_helpers() -> None:
-    claude = tool_for(CodingAgent.CLAUDE_CODE, "anthropic:claude-haiku-5-5", _settings())
-    assert "--include-partial-messages" in claude.command("anthropic:claude-haiku-5-5")
-    usage = Usage()
-
-    def event(delta: dict, parent: str | None = None) -> str:
-        return json.dumps({"type": "stream_event", "parent_tool_use_id": parent,
-                           "event": {"type": "content_block_delta", "index": 0, "delta": delta}})
-
-    assert claude.parse(event({"type": "text_delta", "text": "Fixing"}), usage).live == "Fixing"
-    assert claude.parse(event({"type": "text_delta", "text": "its words"}, parent="toolu_1"), usage).live == ""
-    assert claude.parse(event({"type": "input_json_delta", "partial_json": "{\"a\""}), usage).live == ""
-    assert claude.parse(event({"type": "thinking_delta", "thinking": "hmm"}), usage).live == ""
-    # The other partial events (message and block starts and stops) are neither steps nor live text.
-    start = claude.parse(json.dumps({"type": "stream_event", "event": {"type": "message_start"}}), usage)
-    assert start.live == "" and start.steps == []
 
 
 def test_the_writer_coalesces_pieces_and_clears_a_finished_message(monkeypatch) -> None:

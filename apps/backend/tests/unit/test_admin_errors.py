@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from dotrix_backend.modules.admin.platform import _failure_key
+from dotrix_backend.modules.operations.admin.platform import _failure_key
 
 
 @pytest.mark.parametrize(

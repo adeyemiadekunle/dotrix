@@ -96,6 +96,8 @@ class UnsupportedRuntimeOperation(RuntimeError):
 class RuntimeJournalSnapshot:
     checkpoint: tuple[str, bytes] | None
     records: tuple[tuple[str, bytes], ...]
+    empty_turns: tuple[str, ...] = ()
+    reply_only_terminal: str | None = None
 
 
 class RuntimeJournalStore(Protocol):

@@ -1,4 +1,4 @@
-# What the deploy images never need from the checkout (deploy/backend.Dockerfile, deploy/web.Dockerfile).
+# What the deploy images never need from the checkout (infra/docker/app/backend.Dockerfile, infra/docker/app/web.Dockerfile).
 **/node_modules
 **/.venv
 **/__pycache__
@@ -14,7 +14,7 @@
 **/.env.*
 !**/.env.example
 **/*.pem
-deploy/cloudflare/staging-secrets.json
+infra/cloudflare/gateway/staging-secrets.json
 .claude
 .codex
 .dotrix

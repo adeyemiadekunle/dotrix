@@ -11,9 +11,14 @@ export type ChatJumpToLatestButtonProps = Omit<ButtonProps, "children" | "size" 
 
 export function ChatJumpToLatestButton({ className, children, ...props }: ChatJumpToLatestButtonProps): ReactElement {
   return (
-    <div data-slot="chat-jump-to-latest" className="rounded-full bg-popover/90 backdrop-blur-xs">
-      <Button variant="outline" size="xs" className={cn("pointer-events-auto gap-2 rounded-full before:rounded-full", className)} {...props}>
-        <ArrowDownIcon aria-hidden="true" />
+    <div data-slot="chat-jump-to-latest" className="rounded-full bg-[var(--surface)]/95 shadow-[var(--shadow-sm)] backdrop-blur-xs">
+      <Button
+        variant="outline"
+        size="sm"
+        className={cn("pointer-events-auto h-8 gap-1.5 rounded-full px-3.5 text-xs before:rounded-full", className)}
+        {...props}
+      >
+        <ArrowDownIcon aria-hidden="true" className="size-3.5" />
         {children}
       </Button>
     </div>

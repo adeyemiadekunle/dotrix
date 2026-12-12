@@ -18,13 +18,10 @@ from pathlib import Path
 import pytest
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding.models import CodingAgent
-from dotrix_backend.modules.coding.tools import (
+from dotrix_backend.modules.execution.coding.models import CodingAgent
+from dotrix_backend.modules.execution.coding.tools import (
     FX_PROVIDERS,
-    OPENCODE_PROVIDERS,
-    TOOLS,
     Fx,
-    OpenCode,
     Usage,
     choose_agent,
     fx_models,
@@ -32,7 +29,6 @@ from dotrix_backend.modules.coding.tools import (
     models_for,
     tool_for,
 )
-from dotrix_engine.coding_helpers import AT_ONCE
 
 DRIVER = Path(__file__).resolve().parents[4] / "infra" / "coding" / "fx-acp.mjs"
 
@@ -47,9 +43,11 @@ def test_fx_is_the_default_choice_for_supported_providers() -> None:
     on = _settings(coding_fx_model="openai:gpt-6.1")
     assert "openai:gpt-6.1" in fx_models(on, {"openai"})
     assert choose_agent(on, {"openai"}) is CodingAgent.FX
-    assert choose_agent(on, {"openai"}, preferred="codex") is CodingAgent.CODEX
+    assert choose_agent(on, {"openai"}, preferred="codex") is CodingAgent.FX
     assert choose_agent(on, {"openai"}, preferred="fx") is CodingAgent.FX
     assert choose_agent(_settings(coding_agent="fx", coding_fx_model="openai:gpt-6.1"), {"openai"}) is CodingAgent.FX
+    assert tool_for(CodingAgent.CODEX, "openai:gpt-6.1", on) is None
+    assert models_for(on, CodingAgent.CLAUDE_CODE, {"anthropic"}) == []
 
 
 def test_fx_runs_on_openai_compatible_providers_only() -> None:
@@ -157,6 +155,10 @@ FAKE_FX = textwrap.dedent('''
         log.write(json.dumps({"method": msg.get("method"), "params": msg.get("params"),
                               **({"result": msg["result"]} if "result" in msg else {})}) + "\\n"); log.flush()
         method, mid = msg.get("method"), msg.get("id")
+        if method is None and mid == 905 and waiting is not None:
+            send({"jsonrpc": "2.0", "id": waiting, "result": {"stopReason": "end_turn"}})
+            waiting = None
+            continue
         if method is None and mid == 999 and waiting is not None:
             send({"jsonrpc": "2.0", "id": waiting, "result": {"stopReason": "end_turn"}})
             waiting = None
@@ -181,6 +183,19 @@ FAKE_FX = textwrap.dedent('''
             send({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": []}})
         elif method == "session/prompt":
             sid = msg["params"]["sessionId"]
+            if msg["params"]["prompt"][0]["text"] == "helper capacity":
+                waiting = mid
+                for request_id in range(901, 906):
+                    if request_id == 905:
+                        send({"jsonrpc": "2.0", "method": "libfx/hook", "params": {
+                            "type": "delegation", "data": {"callId": "helper-901", "phase": "completed"}
+                        }})
+                    send({"jsonrpc": "2.0", "id": request_id, "method": "session/request_permission", "params": {
+                        "sessionId": sid, "toolCall": {"toolCallId": f"helper-{request_id}", "name": "subagent",
+                            "rawInput": {"action": "message", "agent": f"worker-{request_id}", "message": "Read"}},
+                        "options": [{"optionId": "allow_once", "kind": "allow_once"},
+                                    {"optionId": "reject_once", "kind": "reject_once"}]}})
+                continue
             if "recovery" in msg["params"]["prompt"][0]["text"]:
                 waiting = mid
                 update(sid, {"sessionUpdate": "session_info_update", "_meta": {"fx": {
@@ -368,7 +383,7 @@ def _profile(text: str = CONTRACT) -> list[str]:
 
 def _digest(text: str = CONTRACT) -> str:
     """The profile digest the driver computes: the contract and Kai's workers, as sent."""
-    from dotrix_backend.modules.coding.workers import WORKERS
+    from dotrix_backend.modules.execution.coding.workers import WORKERS
 
     return hashlib.sha256(json.dumps({"profile": text, "workers": list(WORKERS)}, separators=(",", ":"),
                                      ensure_ascii=False).encode()).hexdigest()
@@ -500,7 +515,13 @@ def test_a_worker_s_commands_show_in_the_session_named_for_the_worker(fake_fx) -
     assert ("tool", "Ran pytest -q (tester)") in steps
     assert ("output-error", "1 failed") in steps
     settings = json.loads((Path(fake_fx["HOME"]) / ".fx" / "settings.json").read_text())
-    assert settings["max_subagents"] == AT_ONCE == 3
+    assert "max_subagents" not in settings
+
+
+def test_cloud_helper_admission_is_bounded_by_the_driver(fake_fx) -> None:
+    _drive(fake_fx, "helper capacity")
+    options = [call["result"]["outcome"]["optionId"] for call in _calls(fake_fx) if "result" in call]
+    assert options == ["allow_once", "allow_once", "allow_once", "reject_once", "allow_once"]
 
 
 def test_sigint_cancels_the_turn_and_it_still_ends_with_done(fake_fx) -> None:
@@ -525,9 +546,7 @@ def test_sigint_cancels_the_turn_and_it_still_ends_with_done(fake_fx) -> None:
 ENGINES = ("claude", "codex", "opencode", "fx")
 
 
-@pytest.mark.parametrize("tool", [
-    TOOLS[CodingAgent.CLAUDE_CODE], TOOLS[CodingAgent.CODEX], OpenCode(OPENCODE_PROVIDERS["openai"]), Fx(FX_PROVIDERS["openai"]),
-], ids=lambda tool: tool.name)
+@pytest.mark.parametrize("tool", [Fx(FX_PROVIDERS["openai"])], ids=lambda tool: tool.name)
 def test_what_people_read_never_names_the_engine(tool) -> None:
     """Steps and failures reach Codes; the engine is only on the run, in the audit log, and in logs."""
     starts = [  # each engine's first event, and a failure without its own message
@@ -597,7 +616,7 @@ for line in sys.stdin:
 
 
 def test_fx_gets_the_browser_as_claude_code_does() -> None:
-    from dotrix_backend.modules.coding.tools import BROWSER_MCP
+    from dotrix_backend.modules.execution.coding.tools import BROWSER_MCP
 
     tool = Fx(FX_PROVIDERS["openai"])
     assert tool.browser and "--mcp-config" not in tool.command("openai:gpt-6.1")
@@ -662,7 +681,7 @@ def test_the_check_codex_runs_first_says_which_servers_didnt_start(tmp_path: Pat
 
 
 def test_the_contract_is_the_end_of_the_brief_and_splits_off_whole() -> None:
-    from dotrix_backend.modules.coding.brief import (
+    from dotrix_backend.modules.execution.coding.brief import (
         CONTRACT_HEADING,
         RULES,
         kai_contract,
@@ -681,9 +700,10 @@ def test_the_contract_is_the_end_of_the_brief_and_splits_off_whole() -> None:
 
 
 def test_only_an_engine_that_takes_a_profile_gets_one_and_older_sessions_keep_their_brief() -> None:
-    from dotrix_backend.modules.coding.brief import kai_contract
-    from dotrix_backend.modules.coding.runner import _profile
-    from dotrix_backend.modules.coding.tools import ClaudeCode
+    from types import SimpleNamespace
+
+    from dotrix_backend.modules.execution.coding.brief import kai_contract
+    from dotrix_backend.modules.execution.coding.runner import _profile
 
     brief = "# Coding task\n\n" + kai_contract("You are Kai.")
     fx = Fx(FX_PROVIDERS["openai"])
@@ -692,7 +712,7 @@ def test_only_an_engine_that_takes_a_profile_gets_one_and_older_sessions_keep_th
     assert base64.b64decode(args[1]).decode() == kai_contract("You are Kai.").strip()
     assert _profile(fx, brief, resumed=True, pinned="a" * 64)[1][-2:] == ["--profile-digest", "a" * 64]
     assert _profile(fx, brief, resumed=True, pinned=None) == (brief, [])  # started before profiles
-    assert _profile(ClaudeCode(), brief, resumed=False, pinned=None) == (brief, [])
+    assert _profile(SimpleNamespace(takes_profile=False), brief, resumed=False, pinned=None) == (brief, [])
 
 
 @pytest.mark.skipif(not os.environ.get("DOTRIX_TEST_FX"), reason="Set DOTRIX_TEST_FX to the Kai runtime's fx")
@@ -759,7 +779,7 @@ def test_the_real_engine_sends_kai_s_profile_to_the_model_and_keeps_it_on_resume
 
 
 def test_a_new_session_gets_kai_s_workers_as_fx_profiles_and_a_resumed_one_keeps_them(fake_fx) -> None:
-    from dotrix_backend.modules.coding.workers import WORKERS
+    from dotrix_backend.modules.execution.coding.workers import WORKERS
 
     home = Path(fake_fx["HOME"])
     stale = home / ".fx" / "agents" / "leftover"
@@ -825,7 +845,7 @@ def test_fx_on_anthropic_speaks_the_messages_api_and_a_session_keeps_its_protoco
     # Anthropic reads the key from `x-api-key` (fx sends it from the key's variable; the sandbox writes the key there).
     assert argv[argv.index("--key-header") + 1] == "x-api-key"
     assert "--key-header" not in tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()).command("openai:gpt-6.1")
-    from dotrix_backend.modules.coding.docker_cloud import key_injection
+    from dotrix_backend.modules.execution.coding.docker_cloud import key_injection
 
     assert key_injection(tool_for(CodingAgent.FX, "anthropic:claude-opus-5-5", _settings()))["header"] == "x-api-key"
     assert key_injection(tool_for(CodingAgent.FX, "openai:gpt-6.1", _settings()))["header"] == "Authorization"
@@ -922,7 +942,7 @@ def test_with_the_real_engine_kai_hears_of_its_workers_and_one_gets_only_its_too
     import http.server
     import threading
 
-    from dotrix_backend.modules.coding.workers import WORKERS
+    from dotrix_backend.modules.execution.coding.workers import WORKERS
 
     bodies: list[dict] = []
 
@@ -1277,7 +1297,7 @@ def test_with_the_real_engine_a_command_left_running_and_a_worker_show_as_backgr
 
 def test_the_local_runner_splits_kai_s_contract_at_the_same_heading() -> None:
     """The CLI can't import the backend: its copy of the contract heading must match the brief's."""
-    from dotrix_backend.modules.coding.brief import CONTRACT_HEADING
+    from dotrix_backend.modules.execution.coding.brief import CONTRACT_HEADING
 
     local = Path(__file__).resolve().parents[3] / "cli" / "src" / "dotrix_cli" / "fx_local.py"
     assert f'CONTRACT_HEADING = "{CONTRACT_HEADING}"' in local.read_text()
@@ -1286,15 +1306,15 @@ def test_the_local_runner_splits_kai_s_contract_at_the_same_heading() -> None:
 def test_kai_s_contract_asks_for_the_shell_s_own_background_mode():
     """A command started with `&` isn't one fx keeps: it isn't listed in Codes and can't be stopped (seen on
     a live NVIDIA turn). Kai's rules say to leave commands running the shell tool's way."""
-    from dotrix_backend.modules.coding.brief import kai_contract
+    from dotrix_backend.modules.execution.coding.brief import kai_contract
 
     contract = kai_contract("You are Kai.")
     assert "never `&`, `nohup` or" in contract and "shell tool's own way" in contract
 
 
 def test_fx_plan_turn_filters_workers_sets_ask_mode_and_denies_mutations(fake_fx) -> None:
-    from dotrix_backend.modules.coding.brief import kai_contract
-    from dotrix_backend.modules.coding.runner import _profile
+    from dotrix_backend.modules.execution.coding.brief import kai_contract
+    from dotrix_backend.modules.execution.coding.runner import _profile
 
     brief = "# Coding task\n\n" + kai_contract("You are Kai.")
     tool = Fx(FX_PROVIDERS["openai"])

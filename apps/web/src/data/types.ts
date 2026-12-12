@@ -38,6 +38,7 @@ export interface Project {
   /** dotrix: the connected repo, and the agents' model */
   repo?: string;
   model?: string;
+  unifiedConversation?: boolean;
 }
 export interface Subtask {
   id: string;
@@ -123,6 +124,9 @@ export interface Notif {
   codingRun?: string;
   /** the exact session that coding turn belongs to */
   codingSession?: string;
+  /** canonical approval / tool activity ID shared across surfaces */
+  approvalId?: string;
+  activityId?: string;
   text: string;
   snippet: string;
   at: number;
@@ -234,7 +238,18 @@ export interface CodingSession {
   project: string;
   task: string;
   tool: "claude-code" | "codex" | "opencode" | "fx" | "antigravity";
-  status: "awaiting_approval" | "queued" | "running" | "changes_ready" | "pr_opened" | "no_changes" | "failed" | "recovery_required" | "stopped" | "rejected";
+  status:
+    | "awaiting_approval"
+    | "queued"
+    | "running"
+    | "changes_ready"
+    | "pr_opened"
+    | "draft_ready"
+    | "no_changes"
+    | "failed"
+    | "recovery_required"
+    | "stopped"
+    | "rejected";
   by: string;
   at: number;
   /** A name of its own (else its issue's title), pinned first, archived out of the list. */

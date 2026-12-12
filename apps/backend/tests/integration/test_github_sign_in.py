@@ -10,9 +10,9 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.github import GitHubOAuth, get_github
-from dotrix_backend.modules.auth.models import User
-from dotrix_backend.modules.auth.schemas import TermsVersion
+from dotrix_backend.modules.identity.auth.github import GitHubOAuth, get_github
+from dotrix_backend.modules.identity.auth.models import User
+from dotrix_backend.modules.identity.auth.schemas import TermsVersion
 
 
 class FakeGitHub:

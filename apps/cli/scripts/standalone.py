@@ -20,8 +20,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
-# Packages whose files beside the code (rules, templates, prompts, tokenizer data) the CLI reads.
-COLLECT = ["dotrix_engine", "dotrix_cli", "deepagents", "tiktoken_ext"]
+# Packages whose files beside the code (rules, templates and prompts) the CLI reads.
+COLLECT = ["dotrix_engine", "dotrix_cli"]
 
 
 PYINSTALLER = "pyinstaller==6.22.3"
@@ -31,6 +31,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=ROOT / "apps" / "desktop" / "resources" / "dotrix")
     parser.add_argument("--api-url", help="the server this build talks to by default, e.g. https://dotrix.example.com")
+    parser.add_argument("--with-upstream-candidate", action="store_true",
+                        help="Include the pinned official runtime on macOS and Linux")
     args = parser.parse_args()
     if args.api_url:
         parts = urlsplit(args.api_url)
@@ -68,7 +70,14 @@ def main() -> None:
             shutil.rmtree(args.out)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(work / "dist" / "dotrix", args.out, symlinks=True)
-    print(f"dotrix built into {args.out}", file=sys.stderr)
+        if args.with_upstream_candidate and sys.platform in {"darwin", "linux"}:
+            from resolve_upstream_fx import resolve
+
+            resolve(work / "upstream-cache", args.out / "bin" / "fx-upstream")
+        # Keep the original executable for desktop and existing scripts. Both use the same onedir payload.
+        suffix = ".exe" if sys.platform == "win32" else ""
+        shutil.copy2(args.out / f"dotrix{suffix}", args.out / f"kunl{suffix}")
+    print(f"Kunl CLI (with dotrix compatibility command) built into {args.out}", file=sys.stderr)
 
 
 if __name__ == "__main__":

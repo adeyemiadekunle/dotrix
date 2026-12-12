@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent, Notificat
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 
+import { PRODUCT_NAME } from "./brand";
 import { Browser } from "./browser";
 import { KaiBrowser } from "./browserKai";
 import { LocalActions, localProfile } from "./localActions";
@@ -66,7 +67,7 @@ function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    title: "dotrix",
+    title: PRODUCT_NAME,
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -194,7 +195,7 @@ function bridge(): void {
         buttons: ["Run command", "Cancel"],
         cancelId: 1,
         defaultId: 1,
-        checkboxLabel: "Allow terminal commands in this worktree until Dotrix closes",
+        checkboxLabel: `Allow terminal commands in this worktree until ${PRODUCT_NAME} closes`,
       });
       if (response !== 0) return { exitCode: null, output: "Command cancelled.", timedOut: false };
       if (checkboxChecked) trustedTerminalTrees.add(treePath);

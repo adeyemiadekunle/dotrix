@@ -1,15 +1,18 @@
-"""Agent contracts: validation, the permission policy, and teams built from contracts."""
+"""Agent contracts: validation, permission policies, tools, outputs, and role helpers."""
+import asyncio
+
 import pytest
-from deepagents.backends import CompositeBackend, StateBackend
-from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import ValidationError
 
 from dotrix_engine import permissions
-from dotrix_engine.agent import build_team, role_for_agent_name
 from dotrix_engine.builtins import BUILTIN_HANDLES, builtin, builtin_specs
+from dotrix_engine.catalog import action_for
 from dotrix_engine.contracts import AgentPolicy, AgentSpec
+from dotrix_engine.outputs import result_instructions, result_tool, stage_tool
 from dotrix_engine.permissions import Access
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_engine.pipelines import instructions as pipeline_instructions
+from dotrix_engine.prompts import role_for_agent_name
+from dotrix_engine.work_modes import planning_spec
 
 PATHS = [
     "project.md", "docs/README.md", "vision.md", "roadmap.md", "current-state.md",
@@ -91,83 +94,37 @@ def test_role_for_custom_agent_names() -> None:
     assert role_for_agent_name(None) == "project-manager"
 
 
-def _backend():
-    return CompositeBackend(default=StateBackend(), routes={"/dotrix/": StateBackend()})
-
-
-def test_custom_agents_cannot_join_the_team() -> None:
-    model = ScriptedChatModel.of("Should not run")
-    with pytest.raises(ValueError, match="fixed built-in team"):
-        build_team("Kunemi", "x", model, _backend(), agents=[*builtin_specs(), spec()])
-    assert model.received == []
-
-
-def test_custom_agents_cannot_lead() -> None:
-    with pytest.raises(ValueError, match="fixed built-in team"):
-        build_team("Kunemi", "x", ScriptedChatModel.of("unused"), _backend(),
-                   agents=[*builtin_specs(), spec()], lead="security")
-
-
-def test_general_purpose_delegation_is_denied() -> None:
-    model = ScriptedChatModel.of(
-        tool_call("task", description="Bypass the team", subagent_type="general-purpose"), "Denied.")
-    agent = build_team("Kunemi", "x", model, _backend())
-    result = agent.invoke({"messages": [{"role": "user", "content": "check it"}]})
-    denied = [m for m in result["messages"] if m.type == "tool"][0]
-    assert denied.status == "error" and "unavailable" in denied.content
-    assert len(model.received) == 2
-
-
-def test_an_unknown_lead_is_refused() -> None:
-    with pytest.raises(ValueError, match="Unknown lead agent"):
-        build_team("Kunemi", "x", ScriptedChatModel.of("hi"), _backend(), lead="security")
-
-
-def test_autonomy_shapes_tools_and_gates() -> None:
-    from dotrix_engine.agent import _gate, _toolbox, _tools_for
-
-    def create_issue(): ...
-    def comment_issue(): ...
-    def list_issues(): ...
-
-    box = _toolbox([create_issue, comment_issue, list_issues])
+def test_autonomy_shapes_policy_and_writes() -> None:
     agent = spec(tools=["board.read", "issues.create", "issues.comment", "knowledge.write"],
                  issue_types=["bug"], autonomy={"issues.comment": "allow", "issues.create": "block"})
-    names = {t.__name__ for t in _tools_for(agent, box)}
-    assert names == {"list_issues", "comment_issue"}  # blocked: no create tool at all
-    gate = _gate(agent, box)
-    assert "comment_issue" not in gate and "write_file" in gate  # allowed: no pause
     policy = AgentPolicy([agent])
     assert policy.allowed("security", "issues.comment")
     assert not policy.allowed("security", "issues.create") and not policy.can_create_issue("security", "bug")
     writer = spec(tools=["knowledge.write", "issues.update"], autonomy={"knowledge.write": "allow", "issues.update": "allow"})
-    assert "write_file" not in _gate(writer, box) and writer.allows() == ["knowledge.write", "issues.update"]
+    assert writer.allows() == ["knowledge.write", "issues.update"]
     asking = writer.asking(["knowledge.write"])
-    assert "write_file" in _gate(asking, box) and asking.allows() == ["issues.update"]
+    assert asking.allows() == ["issues.update"]
 
     blocked_writes = spec(tools=["knowledge.write"], access={"reviews/*": "write"}, autonomy={"knowledge.write": "block"})
     assert not AgentPolicy([blocked_writes]).can_write("security", "reviews/r.md")
+    assert action_for("edit_file") == "knowledge.write" and action_for("checkpoint") is None
 
 
 def test_an_agent_reports_stages_and_submits_a_result() -> None:
     results, stages = [], []
-    model = ScriptedChatModel.of(
-        tool_call("stage", current="diff"),
-        tool_call("submit_result", items=[{"severity": "high", "title": "Token in logs", "detail": "auth.py logs it",
-                                           "refs": ["auth.py"]}]),
-        "One high-severity finding.",
-    )
     reviewer = builtin("reviewer").model_copy(update={"output": "finding", "pipeline": "reviewer.commit"})
-    agent = build_team("Kunemi", "x", model, _backend(), checkpointer=InMemorySaver(), agents=[s for s in builtin_specs() if s.handle != "reviewer"] + [reviewer],
-                       lead="reviewer", result_sink=lambda schema, items: results.append((schema, items)),
-                       stage_sink=lambda handle, name: stages.append((handle, name)))
-    result = agent.invoke({"messages": [{"role": "user", "content": "review"}]}, {"configurable": {"thread_id": "o1"}})
-    assert result["messages"][-1].content == "One high-severity finding."
-    assert stages == [("reviewer", "diff")]
+    st = stage_tool(reviewer.pipeline, lambda handle, name: stages.append((handle, name)))
+    rt = result_tool(reviewer.output, lambda schema, items: results.append((schema, items)))
+    assert asyncio.run(st.ainvoke({"current": "diff"})) == "ok"
+    reply = asyncio.run(rt.ainvoke({"items": [{
+        "severity": "high", "title": "Token in logs", "detail": "auth.py logs it", "refs": ["auth.py"],
+    }]}))
+    assert "Recorded 1 finding" in reply
+    assert stages == [("reviewer.commit", "diff")]
     assert results == [("finding", [{"severity": "high", "title": "Token in logs", "detail": "auth.py logs it",
-                                     "refs": ["auth.py"], "suggested_fix": ""}])]
-    system = str(model.received[0][0].content)
-    assert "1. **diff**: " in system and "2. **blast_radius**: " in system and "call `submit_result` once" in system
+                                      "refs": ["auth.py"], "suggested_fix": ""}])]
+    prompt = pipeline_instructions(reviewer.pipeline, can_steer=True) + result_instructions(reviewer.output)
+    assert "1. **diff**: " in prompt and "2. **blast_radius**: " in prompt and "call `submit_result` once" in prompt
 
 
 def test_output_and_pipeline_names_are_checked() -> None:
@@ -177,32 +134,7 @@ def test_output_and_pipeline_names_are_checked() -> None:
         spec(pipeline="freestyle")
 
 
-def test_an_agent_is_told_what_it_may_change_without_asking() -> None:
-    from dotrix_engine.agent import autonomy_note
-
-    assert autonomy_note(spec(tools=["knowledge.write"])) == ""
-    note = autonomy_note(spec(tools=["knowledge.write", "issues.create"], issue_types=["bug"],
-                              autonomy={"knowledge.write": "allow", "issues.create": "allow"}))
-    assert "write documents, open issues without waiting" in note and "Closing an issue" in note
-    # An allow for a tool it doesn't have says nothing.
-    assert autonomy_note(spec(tools=["board.read"], autonomy={"issues.update": "allow"})) == ""
-
-
-def test_a_pause_says_which_agent_asked() -> None:
-    from dotrix_engine.agent import _gate, _toolbox
-    from dotrix_engine.approvals import agent_of
-    from dotrix_engine.catalog import action_for
-
-    def create_issue(): ...
-
-    gate = _gate(spec(tools=["knowledge.write", "issues.create"], issue_types=["bug"]), _toolbox([create_issue]))
-    assert agent_of(gate["write_file"]["description"]) == agent_of(gate["create_issue"]["description"]) == "security"
-    assert action_for("edit_file") == "knowledge.write" and action_for("checkpoint") is None
-
-
-def test_plan_mode_denies_document_writes_even_when_contract_allows_them():
-    from dotrix_engine.work_modes import planning_spec
-
+def test_plan_mode_denies_document_writes_even_when_contract_allows_them() -> None:
     original = builtin("project-manager")
     planned = planning_spec(original)
     assert planned.can("delegate") == original.can("delegate")
@@ -211,10 +143,4 @@ def test_plan_mode_denies_document_writes_even_when_contract_allows_them():
     assert not planned.can("issues.create")
     assert not planned.can("graph.link")
     assert original.can("knowledge.write")
-    model = ScriptedChatModel.of(
-        tool_call("write_file", file_path="/dotrix/notes/x.md", content="Changed"), "I will save a plan instead.",
-    )
-    graph = build_team("Demo", "Demo", model, _backend(), work_mode="plan", platform_delegation=True)
-    result = graph.invoke({"messages": [{"role": "user", "content": "Write a document while planning"}]})
-    response = next(message for message in result["messages"] if message.type == "tool")
-    assert "denied" in str(response.content).lower() or "not allowed" in str(response.content).lower()
+    assert not AgentPolicy([planned]).can_write("project-manager", "notes/x.md")

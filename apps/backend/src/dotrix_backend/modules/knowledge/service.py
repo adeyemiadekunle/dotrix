@@ -24,14 +24,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
 from dotrix_backend.core.errors import Conflict, Forbidden, NotFound, Unprocessable
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.automations.events import record_event
-from dotrix_backend.modules.automations.models import AutomationEvent
-from dotrix_backend.modules.projects.models import Project
-from dotrix_backend.modules.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspaces.models import Role, Workspace, WorkspaceKind
-from dotrix_backend.modules.workspaces.permissions import can_manage_issues
-from dotrix_backend.modules.workspaces.repository import MembershipRepository
+from dotrix_backend.core.events import (
+    AutomationEvent,
+    emit_event,
+    export_project_issues,
+    register_project_scaffolder,
+)
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.workspace.projects.models import Project
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+from dotrix_backend.modules.workspace.workspaces.models import Role, Workspace, WorkspaceKind
+from dotrix_backend.modules.workspace.workspaces.permissions import can_manage_issues
+from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
 from dotrix_engine.contracts import AgentPolicy
 from dotrix_engine.knowledge_index import describe
 from dotrix_engine.layout import MAX_FILE_BYTES, InvalidPath, normalize_path
@@ -145,10 +149,6 @@ class KnowledgeService:
     async def export_zip(self, project: Project) -> bytes:
         """Every current file under `.dotrix/`, plus a rendered config.yaml and one Markdown
         file per issue (`issues/KUN-1.md`), so leaving the platform loses nothing."""
-        from dotrix_backend.modules.issues.render import (
-            render_project_issues,  # avoid import cycle
-        )
-
         buffer = io.BytesIO()
         config = {
             "key": project.key,
@@ -160,7 +160,7 @@ class KnowledgeService:
             archive.writestr(".dotrix/config.yaml", yaml.safe_dump(config, sort_keys=False))
             for file in await self.files.list_files(project.id):
                 archive.writestr(f".dotrix/{file.path}", file.content)
-            for path, content in (await render_project_issues(self.session, project.id)).items():
+            for path, content in (await export_project_issues(self.session, project.id)).items():
                 archive.writestr(f".dotrix/{path}", content)
         return buffer.getvalue()
 
@@ -209,7 +209,7 @@ class KnowledgeService:
         self._audit(locked, "knowledge.write", file, actor, message)
         if actor.kind is AuthorType.USER and not clean.startswith("agent-rules/"):
             # A person's edit (or an upload's text) sets automations off; an agent's never does.
-            await record_event(
+            await emit_event(
                 self.session, workspace_id=locked.workspace_id, project_id=locked.id,
                 event=AutomationEvent.DOCUMENT_CHANGED,
                 summary=f"{clean} {'added' if file.version == 1 else f'edited (version {file.version})'}"
@@ -391,3 +391,10 @@ def describe_file(file: KnowledgeFile) -> None:
     described = describe(file.path, file.content)
     file.title, file.summary, file.outline = described.title, described.summary, described.outline
     file.described_version = file.version
+
+
+async def _scaffold_project(session: AsyncSession, project: Project, files: dict[str, str]) -> None:
+    await KnowledgeService(session).scaffold(project, files)
+
+
+register_project_scaffolder(_scaffold_project)

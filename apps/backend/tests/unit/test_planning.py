@@ -1,7 +1,7 @@
 """Planning rejects invalid execution graphs before accessing persistence."""
 from types import SimpleNamespace
 
-from dotrix_backend.modules.agents.work_modes import SavePlan, _save_plan
+from dotrix_backend.modules.intelligence.agents.work_modes import SavePlan, _save_plan
 
 
 async def test_plan_rejects_dependency_cycle_before_saving():
@@ -21,7 +21,7 @@ async def test_plan_rejects_unknown_dependency_before_saving():
 async def test_kai_receives_universal_custom_skills(monkeypatch):
     from unittest.mock import AsyncMock
 
-    from dotrix_backend.modules.coding import brief
+    from dotrix_backend.modules.execution.coding import brief
 
     shared = "# Shared procedure\nDescription: All agents follow this\nAlways check the agreed acceptance criteria."
     repo = SimpleNamespace(list_files=AsyncMock(return_value=[]))
@@ -39,7 +39,7 @@ def test_readonly_process_cannot_edit_repository(tmp_path):
 
     import pytest
 
-    from dotrix_backend.modules.coding.planning import readonly_command
+    from dotrix_backend.modules.execution.coding.planning import readonly_command
 
     target = tmp_path / "source.txt"
     target.write_text("original")
@@ -57,7 +57,7 @@ def test_coding_plan_rejects_invalid_dependency_graph():
 
     import pytest
 
-    from dotrix_backend.modules.coding.planning import parse_plan
+    from dotrix_backend.modules.execution.coding.planning import parse_plan
 
     with pytest.raises(ValueError, match="cycle"):
         parse_plan(json.dumps({"title": "Plan", "summary": "Summary", "acceptance_criteria": [],
@@ -67,7 +67,7 @@ def test_coding_plan_rejects_invalid_dependency_graph():
 async def test_skill_snapshot_is_stable_across_recovery(monkeypatch):
     from unittest.mock import AsyncMock
 
-    from dotrix_backend.modules.agents import skill_snapshots
+    from dotrix_backend.modules.intelligence.agents import skill_snapshots
 
     resolver = AsyncMock(return_value={"shared": "Description: Original instructions"})
     monkeypatch.setattr(skill_snapshots, "resolve", resolver)
@@ -84,7 +84,7 @@ async def test_skill_snapshot_is_stable_across_recovery(monkeypatch):
 
 
 async def test_extra_worker_slot_never_waits_for_capacity():
-    from dotrix_backend.modules.coding.slots import RunSlots
+    from dotrix_backend.modules.execution.coding.slots import RunSlots
 
     slots = RunSlots(1)
     async def no():

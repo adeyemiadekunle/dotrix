@@ -1,0 +1,26 @@
+{
+  "version": "0.0.20",
+  "status": "candidate",
+  "artifacts": {
+    "linux-x64": {
+      "sha256": "20bd61ac3d0558344d540f114d05088fc9f9f4cfeacfed394e785c9ac5af684a",
+      "executable_sha256": "8856f021ef2800962296f8771951b0582644b57d58dc7d32d4df8d0d2c66572d",
+      "archive": "fx-linux-x86_64.tar.gz"
+    },
+    "linux-arm64": {
+      "sha256": "cbe0e41a57e031d841f333a83ca18acc3dd0a33943ecbe91a428420a6adb72c8",
+      "executable_sha256": "7fc84ae39b590d58d2a4d6f854aec90b6a048c164fc2ff0279d93a68d2d57c56",
+      "archive": "fx-linux-aarch64.tar.gz"
+    },
+    "darwin-x64": {
+      "sha256": "d79075bcc168e15dcb79463dd4b067e1202809f927507f36f980a57962f76ec6",
+      "executable_sha256": "79d27edf4527ed47f3af760afcf1153c69341cf950d9e62ffab3bfb54c38005a",
+      "archive": "fx-macos-x86_64.tar.gz"
+    },
+    "darwin-arm64": {
+      "sha256": "b0a2a869349ddbbefd6d1002e2a80f14ee89ab9e9d4c310a400fbd6a23260b65",
+      "executable_sha256": "76a259490ded4102280618a0b710cfc16224197c29ca22c68afc24f070a8201c",
+      "archive": "fx-macos-aarch64.tar.gz"
+    }
+  }
+}

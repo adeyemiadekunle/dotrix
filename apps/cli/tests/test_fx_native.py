@@ -9,31 +9,6 @@ import pytest
 from dotrix_cli.fx_native import Relay, connection
 
 
-async def test_anthropic_relay_pins_endpoint_model_and_injects_only_host_auth():
-    import base64
-
-    seen, replies = [], []
-    relay = Relay(None, "https://api.anthropic.com", "host-only-key", "chosen-model", None, protocol="anthropic")
-
-    async def send(value):
-        replies.append(value)
-
-    relay.send = send
-    def respond(request):
-        seen.append(request)
-        return httpx.Response(200, json={"ok": True})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        for path, model in [("/model/v1/messages?beta=true", "chosen-model"),
-                            ("/model/v1/messages?url=evil", "chosen-model"),
-                            ("/model/v1/messages", "other-model"), ("/model/chat/completions", "chosen-model")]:
-            await relay.forward(client, {"id": 1, "path": path, "method": "POST", "headers": {
-                "x-api-key": "attacker", "Authorization": "Bearer attacker", "anthropic-version": "2023-06-01"},
-                "body": base64.b64encode(json.dumps({"model": model}).encode()).decode()})
-    assert len(seen) == 1 and str(seen[0].url) == "https://api.anthropic.com/v1/messages?beta=true"
-    assert seen[0].headers["x-api-key"] == "host-only-key" and "Authorization" not in seen[0].headers
-    assert "host-only-key" not in json.dumps(replies)
-
-
 async def test_relay_forwards_only_pinned_model_and_desktop_connection():
     seen, replies = [], []
 
@@ -132,9 +107,8 @@ def test_native_execution_runs_only_the_kai_runtime_s_fx_with_project_config_off
             require_kai_fx(str(binary))
 
 
-def test_native_execution_expects_the_kai_release_the_coding_image_and_chat_pin() -> None:
-    """Local native Code runs only the Kai release the cloud runs: the coding image's fx and Chat's libfx, so a
-    pin change that misses one of the three fails here."""
+def test_native_execution_matches_the_kai_release_in_the_coding_image() -> None:
+    """Local and cloud Code share the CLI/ACP pin; embedded Chat has its own compatibility tests."""
     import re
 
     from dotrix_cli import fx_native
@@ -142,10 +116,8 @@ def test_native_execution_expects_the_kai_release_the_coding_image_and_chat_pin(
 
     root = Path(__file__).resolve().parents[3]
     image = re.search(r"^ARG KAI_CLI_VERSION=(\S+)$", (root / "infra/coding/Dockerfile").read_text(), re.M)
-    chat = json.loads((root / "packages/engine/src/dotrix_engine/runtimes/fx_host/package.json").read_text())
     assert re.fullmatch(r"\d+\.\d+\.\d+-kai\.\d+", KAI_FX_VERSION)
     assert image is not None and image.group(1) == KAI_FX_VERSION
-    assert chat["dependencies"]["libfx"] == f"npm:@kunemi-group/kai@{KAI_FX_VERSION}"
     assert fx_native.KAI_FX_VERSION == KAI_FX_VERSION
 
 

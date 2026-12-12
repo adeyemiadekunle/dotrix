@@ -51,7 +51,7 @@ test("where you're signed in: each browser is listed, and another one can be sig
   await second.goto(`/login?next=${encodeURIComponent(workspacePath)}`);
   await second.getByLabel("Email", { exact: true }).fill(user.email);
   await second.getByLabel("Password", { exact: true }).fill(user.password);
-  await second.getByRole("button", { name: "Sign in", exact: true }).click();
+  await second.getByRole("button", { name: "Login", exact: true }).click();
   await expect(second).toHaveURL(workspacePath);
 
   await settings(page, "sessions");
@@ -101,12 +101,13 @@ test("tokens under Sessions: the CLI's sign-in is listed, a new one is shown onc
   await expect(page.locator(".srow", { hasText: "dotrix CLI on laptop" })).toBeVisible();
 
   await page.getByRole("button", { name: "New token" }).click();
-  await page.getByRole("dialog").locator("input").fill("CI");
+  const tokenName = "Browser settings test token";
+  await page.getByRole("dialog").locator("input").fill(tokenName);
   await page.getByRole("dialog").locator("input").press("Enter");
   await expect(page.getByText("copy it now, it isn't shown again")).toBeVisible();
   await expect(page.locator("code", { hasText: /^dtx_/ })).toBeVisible();
 
-  await page.locator(".srow", { hasText: "CI" }).getByRole("button", { name: "Revoke" }).click();
+  await page.locator(".srow", { hasText: tokenName }).getByRole("button", { name: "Revoke" }).click();
   await page.locator(".srow", { hasText: "dotrix CLI on laptop" }).getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText("No tokens.")).toBeVisible();
 });
@@ -128,6 +129,34 @@ test("agents: change a built-in's contract, then reset it; workspace rules are s
   await page.getByLabel("Rules", { exact: true }).fill("- Write in plain English.");
   await page.getByRole("button", { name: "Save", exact: true }).first().click();
   await expect(page.getByRole("region", { name: "Notifications" }).getByText("Rules saved (v1)")).toBeVisible();
+});
+
+test("agents: a per-run token budget is enabled by default and can be set and cleared", async ({ page }) => {
+  await signUp(page);
+  const openNova = async () => {
+    await settings(page, "agents");
+    await page.locator("#main-content .mini", { hasText: "@auto" }).click();
+  };
+  const input = page.getByRole("textbox", { name: "Token budget per run", exact: true });
+  const save = async () => {
+    const written = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/agents/project-manager"));
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    const response = await written;
+    expect(response.ok()).toBe(true);
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    return response.json();
+  };
+  await openNova();
+  await expect(input).toHaveAttribute("placeholder", "No limit");
+  await expect(input).toHaveValue("250000");
+  await input.fill("25000");
+  expect(await save()).toMatchObject({ budget_tokens: 25000 });
+  await openNova();
+  await expect(input).toHaveValue("25000");
+  await input.clear();
+  expect(await save()).toMatchObject({ budget_tokens: null });
+  await openNova();
+  await expect(input).toHaveValue("");
 });
 
 test("agents: an owner lets one write documents without asking, and the workspace can pause it", async ({ page }) => {

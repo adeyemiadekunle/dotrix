@@ -9,18 +9,19 @@ doesn't know, `test_every_scoped_route_is_covered` fails: add a value to `World.
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.coding.models import (
+from dotrix_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingRun,
     CodingRunner,
     CodingRunStatus,
 )
+from dotrix_backend.modules.intelligence.agents.models import ThreadRepoWorkspace, WorkspaceCommand
 from dotrix_engine.testing import tool_call
 
 SCOPES = ("{workspace_id}",)
@@ -183,13 +184,36 @@ def build_world(db_client: AsyncClient, signup, create_team, add_member, agent_s
         # The owner's computer that codes their local turns.
         runner = CodingRunner(
             id=uuid.uuid4(), workspace_id=uuid.UUID(team["id"]), user_id=uuid.UUID(owner.id), name="laptop",
-            tools=["claude-code"], isolation="none", project_ids=[project["id"]],
+            tools=["fx"], isolation="none", project_ids=[project["id"]],
             created_at=datetime.now(UTC), last_seen_at=datetime.now(UTC),
         )
         db_session.add(runner)
-        await db_session.flush()
+        # Give each tenant a live command so both the runner and command IDs can be swapped.
+        now = datetime.now(UTC)
+        command_scope = {
+            "workspace_id": runner.workspace_id,
+            "project_id": coding_run.project_id,
+            "owner_user_id": runner.user_id,
+            "runner_id": runner.id,
+            "repo_full_name": coding_run.repo_full_name,
+            "base_branch": coding_run.base_branch,
+            "created_at": now,
+        }
+        worktree = ThreadRepoWorkspace(
+            id=uuid.uuid4(), thread_id=uuid.UUID(run["thread_id"]), location="local",
+            updated_at=now, **command_scope,
+        )
+        command = WorkspaceCommand(
+            id=uuid.uuid4(), thread_workspace_id=worktree.id, run_id=uuid.UUID(run["id"]),
+            op="list", status="running", lease_token=1, lease_expires_at=now + timedelta(minutes=5),
+            **command_scope,
+        )
+        db_session.add_all([worktree, command])
+        # The API uses separate sessions and may lock the project referenced by these rows.
+        await db_session.commit()
         params["coding_run_id"] = params["session_id"] = str(coding_run.id)
         params["runner_id"] = str(runner.id)
+        params["command_id"] = str(command.id)
         return World(
             headers=h,
             params=params,
@@ -283,6 +307,13 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
         "lease_token": 1,
         "outcome": "no_changes",
     },
+    ("POST", "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/heartbeat"): {
+        "lease_token": 1,
+    },
+    ("POST", "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/result"): {
+        "lease_token": 1,
+        "outcome": "completed",
+    },
     ("POST", "/v1/workspaces/{workspace_id}/github/installations"): {
         "installation_id": 1,
         "code": "x",
@@ -301,6 +332,10 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
 
 # Routes that need a query string or an uploaded file to get past validation.
 QUERIES: dict[tuple[str, str], dict[str, str]] = {
+    ("GET", "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file"):
+        {"path": "README.md"},
+    ("GET", "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace/file"):
+        {"path": "README.md"},
     (
         "GET",
         "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/file",
@@ -354,6 +389,7 @@ async def test_every_scoped_route_is_covered(db_client: AsyncClient) -> None:
         "approval_id",
         "provider",
         "runner_id",
+        "command_id",
         "input_id",
     }
     routes = _scoped_routes(db_client)

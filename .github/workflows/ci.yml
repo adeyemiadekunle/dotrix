@@ -3,13 +3,16 @@ on:
   push:
     branches: [main, staging, stage]
   pull_request:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -34,7 +37,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/affected.py --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
+          args=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then args+=(--all); fi
+          python3 scripts/affected.py "${args[@]}" --github-output "$GITHUB_OUTPUT" | tee -a "$GITHUB_STEP_SUMMARY"
 
   guards:
     # Always emitted, including documentation-only PRs: no pending required checks.
@@ -96,17 +101,18 @@ jobs:
       - name: Install Python packages (run `uv lock` if this fails)
         run: uv sync --locked
       - name: Install the fx runtime's host
-        # The Kai runtime (@kunemi-group/kai) is on GitHub Packages: KAI_PACKAGES_TOKEN holds a token with read:packages.
+        if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.KAI_PACKAGES_TOKEN }}
-        run: npm ci --prefix packages/engine/src/dotrix_engine/runtimes/fx_host
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py sdk
       - run: uv run ruff check apps packages
       - name: Test affected Python packages
+        timeout-minutes: 35
         env:
           PYTHON_TARGETS: ${{ needs.changes.outputs.python_targets }}
         run: |
           read -r -a targets <<< "$PYTHON_TARGETS"
-          uv run pytest "${targets[@]}"
+          uv run pytest -v -o faulthandler_timeout=90 "${targets[@]}"
       - name: fx delegation handoff
         if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
         run: node --test packages/engine/src/dotrix_engine/runtimes/fx_host/handoff.test.mjs
@@ -139,6 +145,8 @@ jobs:
           if command -v cygpath > /dev/null; then bin="$(cygpath -u "$bin")"; fi
           export PATH="$bin:$PATH"
           dotrix --help
+          kunl --help
+          kunl issue --help > /dev/null
           dotrix issue --help > /dev/null
           out="$(dotrix whoami 2>&1 || true)"
           echo "$out"
@@ -226,6 +234,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install the fx runtime's host
+        env:
+          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
+        run: python3 scripts/ci_kai_artifact.py sdk
       - run: pnpm --filter @dotrix/api-client build
       - name: Install the browser
         # --with-deps adds fonts with apt; when Ubuntu's mirror can't be reached that fails the job before any
@@ -247,7 +259,7 @@ jobs:
   checks:
     # Use this stable aggregate as the required check in branch protection.
     if: always()
-    needs: [changes, guards, python, cli-install, node, e2e]
+    needs: [changes, guards, python, cli-install, cli-windows, node, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: All selected checks passed

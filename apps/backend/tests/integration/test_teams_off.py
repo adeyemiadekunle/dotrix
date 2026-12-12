@@ -43,9 +43,23 @@ def test_team_setting_prefers_new_name_and_accepts_legacy_environment(monkeypatc
 
 
 async def test_features_say_whether_teams_are_available(db_client: AsyncClient) -> None:
-    assert (await db_client.get("/v1/features")).json() == {"teams": True}
+    assert (await db_client.get("/v1/features")).json() == {
+        "teams": True,
+        "unified_conversation_default": False,
+        "one_agent_acp": False,
+        "one_agent_subagents": False,
+        "one_agent_max_subagents": 0,
+        "swarm": False,
+    }
     _settings(db_client).teams = False
-    assert (await db_client.get("/v1/features")).json() == {"teams": False}
+    assert (await db_client.get("/v1/features")).json() == {
+        "teams": False,
+        "unified_conversation_default": False,
+        "one_agent_acp": False,
+        "one_agent_subagents": False,
+        "one_agent_max_subagents": 0,
+        "swarm": False,
+    }
 
 
 async def test_with_teams_off_only_the_personal_workspace_works(signup, create_team, db_client: AsyncClient) -> None:

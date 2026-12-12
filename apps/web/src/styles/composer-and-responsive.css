@@ -1,0 +1,1222 @@
+/* Saved background worker activity, nested under its coding turn. */
+.background-tasks {
+  margin: 8px 0 20px;
+}
+.background-tasks-heading,
+.background-task-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.background-tasks-heading {
+  flex-wrap: wrap;
+}
+.background-task-list {
+  margin-left: 7px;
+  padding-left: 20px;
+  border-left: 1px solid var(--border);
+}
+.background-task-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.background-task-body {
+  padding: 0 0 16px 26px;
+  min-width: 0;
+}
+.background-task-paths {
+  overflow-wrap: anywhere;
+}
+.background-task-check {
+  margin-top: 10px;
+}
+.background-task-check summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.background-task-check pre {
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.background-tasks button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.turn-plan {
+  margin: 0 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface-2, var(--bg-2));
+  overflow: hidden;
+}
+.turn-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-sm);
+}
+.turn-plan-title {
+  font-weight: 600;
+}
+.turn-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 2px 12px 10px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.turn-plan-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.turn-plan-item > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.turn-plan-item.is-active {
+  color: var(--text);
+  font-weight: 500;
+}
+.turn-plan-item.is-done {
+  color: var(--text-3, var(--text-2));
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+.interactive-term {
+  margin: 0 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md, 10px);
+  background: var(--surface-2, var(--bg-2));
+  overflow: hidden;
+}
+.interactive-term-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-xs);
+}
+.interactive-term-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-2);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.interactive-term-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.interactive-term-log {
+  max-height: 240px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.interactive-term-cmd {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.interactive-term-entry.is-failed .interactive-term-cmd {
+  color: var(--err, #dc2626);
+}
+.interactive-term-out {
+  margin: 3px 0 0;
+  padding: 0;
+  text-align: left;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-2);
+}
+.interactive-term-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.interactive-term-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-xs);
+  outline: none;
+}
+
+/* Responsive compositions share the design tokens; utility classes remain available for page layout. */
+@layer components {
+  .kn-mobile-nav,
+  .set-section-picker {
+    display: none;
+  }
+  .kn-grid > section {
+    min-width: 0;
+  }
+  .document-outline {
+    margin-bottom: 16px;
+  }
+  .document-outline > summary {
+    cursor: pointer;
+    color: var(--text-2);
+    font-size: var(--fs-sm);
+    padding: 8px 0;
+  }
+  .cs-row-copy {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+  }
+  .cs-row-title {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    line-height: 1.4;
+    font-weight: 500;
+  }
+  .cs-row-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-width: 0;
+  }
+  .cs-row-meta {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    color: var(--text-2);
+    white-space: nowrap;
+  }
+  .cs-row-meta > span + span {
+    margin-left: 4px;
+  }
+  .cs-row-foot > .badge {
+    flex-shrink: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cs-demo-title {
+    min-width: 0;
+    font-weight: 600;
+  }
+  .drawer-key {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .kcard .meta > button,
+  .tabs > button[aria-label="Save view"] {
+    min-width: 24px;
+    min-height: 24px;
+    justify-content: center;
+  }
+  @media (max-width: 900px) {
+    .set-nav {
+      display: none;
+    }
+    .set-section-picker {
+      display: grid;
+      gap: 6px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .set-section-picker > select,
+    .set-section-picker > [data-slot="select-trigger"] {
+      width: 100%;
+      min-height: 40px;
+    }
+  }
+  @media (max-width: 639px) {
+    .kn-mobile-nav {
+      display: block;
+    }
+    .kn-grid:not(.browsing) > aside,
+    .kn-grid.browsing > section {
+      display: none;
+    }
+    .kn-grid .panel-h {
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .kn-grid .panel-h .acts {
+      margin-left: 0;
+      width: 100%;
+    }
+    .dotrix-task-drawer .drawer-h {
+      gap: 6px;
+      padding-inline: 12px;
+      flex-wrap: wrap;
+    }
+    .dotrix-task-drawer .drawer-h > .pillbtn {
+      max-width: 128px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .dotrix-task-drawer .drawer-b {
+      padding-inline: 16px;
+    }
+    .dotrix-modal #f-sub {
+      min-width: 0;
+      width: 100%;
+    }
+  }
+}
+/* These existing domain rules predate layers; keep their responsive overrides beside them. */
+.cs-row > .sitem {
+  height: auto;
+  padding: 10px 32px 10px 8px;
+  align-items: flex-start;
+  width: 100%;
+}
+.cs-plan-list {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
+.cs-ci-pill.passed {
+  color: var(--green);
+}
+.cs-ci-pill.failed {
+  color: var(--red);
+}
+@media (min-width: 901px) {
+  .cs-back {
+    display: none;
+  }
+}
+/* The session bar lines up with the sidebar's top row and the lists' headers: 44px, content centred. */
+.cs-head {
+  min-height: 44px;
+  height: auto;
+  padding-block: 0;
+}
+@media (max-width: 640px) {
+  .cs-head {
+    padding-block: 6px;
+  }
+  .tabs {
+    padding-right: 20px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+}
+.agents-launcher.inline {
+  position: static;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 6px;
+  gap: 5px;
+  border: 1px solid var(--border);
+  box-shadow: none;
+  flex: none;
+}
+.agents-launcher.inline:hover {
+  transform: none;
+  background: var(--surface-2);
+}
+.agents-launcher.inline .al-faces > span:not(:first-child) {
+  display: none;
+}
+.agents-launcher.inline .al-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+}
+:root:has(.agents-launcher.inline) {
+  --launcher-h: 0px;
+}
+.workspace-switcher {
+  justify-content: flex-start;
+  min-width: 0;
+}
+.workspace-switcher-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.workspace-topbar .workspace-switcher {
+  width: 36px;
+  padding: 4px;
+}
+.workspace-topbar .workspace-switcher-name,
+.workspace-topbar .workspace-switcher-caret {
+  display: none;
+}
+.workspace-switcher > span:first-child,
+.workspace-switcher > span:first-child > span {
+  width: 100%;
+  min-width: 0;
+}
+.workspace-switcher-content {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.workspace-switcher-name {
+  flex: 1;
+}
+.composer-model {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(220px, 42vw);
+}
+.composer-model > *,
+.composer-model [role="combobox"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Align trailing header tooltips inward. A centered avatar or Copy link tooltip
+   can extend past the chat scroller and create a horizontal bar by the composer. */
+.cs-pane-toggle[data-tip]::after,
+.cs-head.cs-meta > [data-tip="Copy link"]::after,
+.cs-head.cs-meta .chat-faces > [data-tip]::after {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.dotrix-chat-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.dotrix-chat-layout > .chat-scroll {
+  flex: 1;
+  min-height: 0;
+}
+/* Shared Chat & Code composer: always-2-row editor, calm toolbar pills, and single-scroll + options popover. */
+.dotrix-composer,
+.compact-composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: visible;
+  transition:
+    border-color var(--dur),
+    box-shadow var(--dur);
+}
+.dotrix-composer:focus-within,
+.compact-composer:focus-within {
+  border-color: var(--border-strong);
+  box-shadow:
+    var(--shadow-sm),
+    0 6px 20px -12px rgba(0, 0, 0, 0.12);
+}
+.cmp-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px 0;
+}
+.cmp-header .cmp-chip {
+  max-width: 100%;
+  background: var(--surface-2);
+  border-color: var(--border);
+  font-size: 12px;
+}
+.cmp-body {
+  padding: 12px 14px 4px;
+  min-width: 0;
+}
+.cmp-header + .cmp-body {
+  padding-top: 8px;
+}
+.dotrix-composer .composer-textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 200px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text);
+  resize: none;
+  outline: none;
+  overflow-y: auto;
+}
+.dotrix-composer .composer-textarea::placeholder {
+  color: var(--text-3);
+}
+.dotrix-composer .composer-textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.cmp-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 8px;
+  min-width: 0;
+  overflow: visible;
+}
+.cmp-toolbar-left,
+.cmp-footer-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: visible;
+}
+.cmp-toolbar-left {
+  flex: 1;
+}
+.dotrix-composer .cmp-controls-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.dotrix-composer .cmp-plus-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+.dotrix-composer .cmp-plus-btn:hover:not(:disabled),
+.dotrix-composer .cmp-plus-btn[aria-expanded="true"] {
+  background: var(--surface-3);
+  border-color: transparent;
+  color: var(--text);
+}
+.cmp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  min-width: 0;
+  transition:
+    background var(--dur),
+    border-color var(--dur),
+    color var(--dur);
+}
+.cmp-status-pill > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmp-status-pill:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+}
+.cmp-status-pill:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.cmp-status-pill.accent {
+  border-color: color-mix(in srgb, var(--acc) 28%, var(--border));
+  background: color-mix(in srgb, var(--acc) 8%, transparent);
+  color: var(--acc);
+}
+.cmp-status-pill.amber {
+  border-color: color-mix(in srgb, var(--amber) 34%, var(--border));
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+  color: var(--amber);
+}
+.cmp-status-pill.mono {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.cmp-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  flex-shrink: 0;
+}
+.cmp-status-badge > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmp-status-badge.accent {
+  border-color: color-mix(in srgb, var(--acc) 22%, transparent);
+  background: color-mix(in srgb, var(--acc) 9%, transparent);
+  color: var(--acc);
+}
+.cmp-status-badge.amber {
+  border-color: color-mix(in srgb, var(--amber) 28%, transparent);
+  background: color-mix(in srgb, var(--amber) 11%, transparent);
+  color: var(--amber);
+}
+.cmp-status-badge.mono {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+.cmp-approval-wrap {
+  display: inline-flex;
+  min-width: 0;
+}
+.dotrix-composer .cmp-approval-trigger {
+  height: 28px;
+  padding: 0 8px;
+  gap: 5px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  max-width: 148px;
+}
+.dotrix-composer .cmp-approval-trigger:hover:not(:disabled),
+.dotrix-composer .cmp-approval-trigger[data-state="open"] {
+  background: var(--surface-2);
+  border-color: transparent;
+  color: var(--text);
+}
+.dotrix-composer .cmp-approval-trigger.amber {
+  border-color: color-mix(in srgb, var(--amber) 34%, var(--border));
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+  color: var(--amber);
+}
+.dotrix-composer .cmp-approval-trigger.amber:hover:not(:disabled),
+.dotrix-composer .cmp-approval-trigger.amber[data-state="open"] {
+  border-color: color-mix(in srgb, var(--amber) 50%, var(--border));
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+  color: var(--amber);
+}
+.compact-composer .composer-model {
+  max-width: min(200px, 36vw);
+}
+.dotrix-composer .cmp-model-static {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dotrix-composer .kt-send {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+}
+@container (max-width: 440px) {
+  .cmp-pill-label-compact {
+    display: none;
+  }
+  .cmp-toolbar {
+    gap: 6px;
+  }
+  .cmp-toolbar-left,
+  .cmp-footer-left {
+    gap: 3px;
+  }
+  .dotrix-composer .cmp-plus-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .cmp-status-pill,
+  .cmp-status-badge {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .cmp-status-pill > span,
+  .cmp-status-badge > span {
+    max-width: 60px;
+  }
+  .dotrix-composer .cmp-approval-trigger {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
+    gap: 3px;
+    max-width: 106px;
+  }
+  .compact-composer .composer-model {
+    max-width: min(124px, 34vw);
+  }
+  .dotrix-composer .composer-model [data-slot="select-trigger"],
+  .dotrix-composer .composer-model .cmp-select-trigger {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+  .dotrix-composer .kt-send {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-width: 480px) {
+  .cmp-pill-label-compact {
+    display: none;
+  }
+  /* The effort picker keeps only its gauge; its menu still names every level. */
+  .dotrix-composer .cmp-effort-trigger [data-slot="select-value"] {
+    display: none;
+  }
+  /* With it, the mode chip keeps only its icon too (Build's hammer, Plan's list), so the row still fits. */
+  .dotrix-composer:has(.cmp-effort-trigger) .cmp-footer-left > .cmp-status-badge.accent > span {
+    display: none;
+  }
+  .cmp-toolbar {
+    gap: 6px;
+  }
+  .cmp-toolbar-left,
+  .cmp-footer-left {
+    gap: 3px;
+  }
+  .dotrix-composer .cmp-plus-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .cmp-status-pill,
+  .cmp-status-badge {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
+    gap: 3px;
+  }
+  .cmp-status-pill > span,
+  .cmp-status-badge > span {
+    max-width: 60px;
+  }
+  .dotrix-composer .cmp-approval-trigger {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
+    gap: 3px;
+    max-width: 106px;
+  }
+  .compact-composer .composer-model {
+    max-width: min(124px, 34vw);
+  }
+  .dotrix-composer .composer-model [data-slot="select-trigger"],
+  .dotrix-composer .composer-model .cmp-select-trigger {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11.5px;
+  }
+  .dotrix-composer .kt-send {
+    width: 28px;
+    height: 28px;
+  }
+}
+.dotrix-composer-wrap {
+  position: relative;
+}
+.new-conversation {
+  flex-direction: column;
+}
+.code-start .ns-mid {
+  padding-block: 24px 16px;
+}
+.code-start .ns-bottom,
+.project-code-chat.new-conversation .ns-bottom {
+  /* Keep the full composer in the scrollable area when the draft grows. */
+  flex-shrink: 0;
+}
+.project-code-chat.new-conversation .ns-bottom {
+  max-width: 760px;
+  padding: 8px var(--gutter, 24px) 18px;
+}
+
+@keyframes cmpPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+:root[data-motion="reduce"] .cmp-menu-pop {
+  animation-name: fadeOnly !important;
+  animation-duration: 0.12s !important;
+}
+.cmp-menu-pop {
+  min-width: 248px;
+  max-width: min(296px, calc(100vw - 24px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: cmpPopIn 140ms var(--ease);
+}
+.composer-options-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  max-height: min(360px, 50dvh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color-scheme: light dark;
+}
+[data-theme="dark"] .composer-options-menu,
+[data-theme="dark"] .cmp-select-scroll {
+  color-scheme: dark;
+}
+.composer-environment-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.composer-menu-heading {
+  padding: 6px 8px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-3);
+}
+.composer-menu-note {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.composer-menu-sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--divider);
+  flex-shrink: 0;
+}
+.composer-options-menu .composer-menu-option {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--text);
+}
+.composer-options-menu .composer-menu-option:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.composer-options-menu .composer-menu-option[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--acc) 9%, transparent);
+  color: var(--text);
+  font-weight: 500;
+}
+.composer-menu-check {
+  margin-left: auto;
+  color: var(--acc);
+  flex-shrink: 0;
+}
+.composer-menu-chevron {
+  margin-left: auto;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.composer-menu-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 4px;
+  border-bottom: 1px solid var(--divider);
+  margin-bottom: 4px;
+}
+.composer-menu-subhead-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.composer-menu-search {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+.composer-menu-search:focus {
+  border-color: var(--acc);
+}
+.composer-menu-option-meta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-3);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-slash-pop {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 280px;
+  max-width: min(380px, 100%);
+  max-height: 280px;
+  overflow-y: auto;
+  z-index: 80;
+  text-align: left;
+}
+.composer-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 3px 4px 3px 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+.composer-menu-row-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.composer-menu-row [data-slot="select-trigger"],
+.composer-menu-row .cmp-select-trigger {
+  min-width: 116px;
+  max-width: 156px;
+}
+.composer-options-menu .cmp-chip {
+  max-width: 100%;
+  justify-content: space-between;
+}
+
+.cmp-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  transition:
+    background var(--dur),
+    border-color var(--dur),
+    box-shadow var(--dur);
+}
+.cmp-select-trigger.sm {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+.cmp-select-trigger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--border-strong) 55%, var(--text-3));
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+}
+.cmp-select-trigger:focus-visible {
+  outline: none;
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.cmp-select-trigger[aria-expanded="true"]:not(.ghost) {
+  border-color: var(--acc);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.cmp-select-trigger.ghost {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.cmp-select-trigger.ghost:hover:not(:disabled),
+.cmp-select-trigger.ghost[aria-expanded="true"] {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+.cmp-select-chev {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform 150ms var(--ease);
+}
+.cmp-select-trigger[aria-expanded="true"] .cmp-select-chev {
+  transform: rotate(180deg);
+}
+.cmp-select-pop {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: popIn 140ms var(--ease);
+}
+.cmp-select-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--divider);
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.cmp-select-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.cmp-select-search input::placeholder {
+  color: var(--text-3);
+}
+.cmp-select-scroll {
+  padding: 6px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color-scheme: light dark;
+}
+.cmp-select-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur);
+}
+.cmp-select-item:hover,
+.cmp-select-item.hl {
+  background: var(--surface-2);
+}
+.cmp-select-item[aria-selected="true"] {
+  background: color-mix(in srgb, var(--acc) 8%, transparent);
+  font-weight: 500;
+}
+
+/* What a command Kai left running printed once it finished (the end of it). */
+.background-task-output {
+  margin: 0 0 12px 26px;
+  max-height: 160px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+/* BoardUI-inspired 2-tier floating capsule composer: full-width borderless prompt on top,
+   quiet ghost action bar below so controls never collide with the input. */
+.project-code-chat.new-conversation .ns {
+  justify-content: flex-start;
+  gap: 20px;
+  padding-block: 24px 20px;
+}
+.project-code-chat.new-conversation .ns-mid {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 0 16px;
+}
+.project-code-composer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 6px;
+  padding: 12px 12px 9px;
+  border-radius: 24px;
+}
+
+.project-code-composer .cmp-body {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  padding: 2px 6px 2px;
+  align-self: stretch;
+}
+
+.project-code-composer .composer-textarea {
+  min-height: 28px;
+  font-size: 14.5px;
+  line-height: 22px;
+}
+
+.project-code-composer .cmp-leading {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.project-code-composer .cmp-toolbar {
+  grid-column: 2;
+  grid-row: 2;
+  justify-content: space-between;
+  padding: 0;
+}
+
+@container (max-width: 560px) {
+  .project-code-composer .cmp-toolbar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+
+.project-chat-dock {
+  max-height: min(270px, 34dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+
+.project-chat-approvals {
+  padding: 8px;
+}
+
+.project-chat-approvals-title,
+.project-chat-approval-agent {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.project-chat-approvals-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-chat-approvals-title svg {
+  color: var(--amber);
+}
+
+.project-chat-approval-agent {
+  margin-top: 8px;
+}
+
+.project-chat-dock > .agent-queue {
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.project-chat-approvals + .agent-queue {
+  border-top: 1px solid var(--divider);
+}
+
+.project-code-composer .cmp-controls-right {
+  gap: 5px;
+}

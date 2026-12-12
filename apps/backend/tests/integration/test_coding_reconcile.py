@@ -1,15 +1,18 @@
 """The coding reconciler judges a run only by its current, non-discarded dispatch."""
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.modules.agents.queue import RunQueue
-from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
 from dotrix_backend.modules.execution.models import RunDispatch
 from dotrix_backend.modules.execution.service import RunDispatcher
+from dotrix_backend.modules.intelligence.agents.queue import RunQueue
+from dotrix_backend.worker import coding_run
 
 from .test_observe import _coding_run, _personal_ws
 
@@ -76,3 +79,28 @@ async def test_the_current_dispatch_whose_job_is_gone_still_flags_the_run(
     await db_session.commit()
     assert await dispatcher.reconcile_coding() == 1
     assert await _status(factory, run) is CodingRunStatus.RECOVERY_REQUIRED
+
+
+async def test_pre_outbox_coding_job_adopts_queued_work_but_never_restarts_running_work(
+    signup, db_client: AsyncClient, db_session: AsyncSession, redis, monkeypatch,
+) -> None:
+    run, _, dispatcher, factory = await _setup(signup, db_client, db_session, redis, dispatch_generation=0)
+    monkeypatch.setattr("dotrix_backend.worker.RunQueue", lambda _: dispatcher.queue)
+    ctx = {"jobs": SimpleNamespace(session_factory=factory, coding=None), "redis": redis}
+    operations = select(RunDispatch).where(RunDispatch.coding_run_id == run.id)
+
+    await coding_run(ctx, run_id=str(run.id))
+    assert await db_session.scalar(operations) is None
+
+    run.status = CodingRunStatus.QUEUED
+    await db_session.commit()
+    await coding_run(ctx, run_id=str(run.id))
+    await coding_run(ctx, run_id=str(run.id))
+    [dispatch] = list(await db_session.scalars(operations))
+    assert dispatch.generation == 1 and dispatch.accepted_at is None
+    assert await _status(factory, run) is CodingRunStatus.QUEUED
+
+    await coding_run(ctx, run_id=str(run.id), workspace_id=str(run.workspace_id), dispatch_id=str(dispatch.id))
+    assert await _status(factory, run) is CodingRunStatus.FAILED
+    await db_session.refresh(dispatch)
+    assert dispatch.accepted_at is not None

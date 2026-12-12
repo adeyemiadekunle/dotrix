@@ -2,7 +2,7 @@
 import pytest
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.research.service import build_web_research
+from dotrix_backend.modules.intelligence.research.service import build_web_research
 
 
 def settings(**values):

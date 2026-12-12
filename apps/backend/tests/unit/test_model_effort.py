@@ -9,8 +9,8 @@ import httpx
 from dotrix_backend.core import model_effort
 from dotrix_backend.core.model_effort import Effort, efforts
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.coding.models import CodingAgent
-from dotrix_backend.modules.coding.tools import takes_effort, tool_for
+from dotrix_backend.modules.execution.coding.models import CodingAgent
+from dotrix_backend.modules.execution.coding.tools import takes_effort, tool_for
 
 
 def _settings(**values) -> Settings:
@@ -92,25 +92,9 @@ def test_fetch_reads_every_page_with_the_persons_key_and_a_failure_keeps_nothing
 
 def test_each_engine_sends_the_level_its_own_way() -> None:
     settings = _settings()
-    claude = tool_for(CodingAgent.CLAUDE_CODE, "anthropic:claude-opus-5-5", settings)
-    assert claude.command("anthropic:claude-opus-5-5", effort="xhigh")[-2:] == ["--effort", "xhigh"]
-    assert "--effort" not in claude.command("anthropic:claude-opus-5-5")
-    codex = tool_for(CodingAgent.CODEX, "openai:gpt-5.5", settings)
-    argv = codex.command("openai:gpt-5.5", effort="high")
-    assert argv[argv.index("model_reasoning_effort=\"high\"") - 1] == "-c"
-    assert not any("reasoning_effort" in part for part in codex.command("openai:gpt-5.5"))
-
-    def opencode_options(model: str, effort: str | None) -> dict:
-        argv = tool_for(CodingAgent.OPENCODE, model, settings).command(model, effort=effort)
-        config = json.loads(next(p for p in argv if p.startswith("OPENCODE_CONFIG_CONTENT=")).partition("=")[2])
-        provider = next(iter(config["provider"].values()))
-        return next(iter(provider["models"].values()))
-
-    assert opencode_options("anthropic:claude-opus-5-5", "max") == {"options": {"effort": "max"}}
-    assert opencode_options("google_genai:gemini-3.8-flash", "low") == {"options": {"thinkingConfig": {"thinkingLevel": "low"}}}
-    assert opencode_options("openrouter:openai/gpt-5.5", "high") == {"options": {"reasoning": {"effort": "high"}}}
-    assert opencode_options("groq:openai/gpt-oss-120b", "low") == {"options": {"reasoningEffort": "low"}}
-    assert opencode_options("groq:openai/gpt-oss-120b", None) == {}
+    assert tool_for(CodingAgent.CLAUDE_CODE, "anthropic:claude-opus-5-5", settings) is None
+    assert tool_for(CodingAgent.CODEX, "openai:gpt-5.5", settings) is None
+    assert tool_for(CodingAgent.OPENCODE, "openrouter:openai/gpt-5.5", settings) is None
 
     fx = tool_for(CodingAgent.FX, "openrouter:openai/gpt-5.5", settings).command("openrouter:openai/gpt-5.5", effort="high")
     assert json.loads(base64.b64decode(fx[fx.index("--efforts") + 1]))["high"] == {"reasoning": {"effort": "high"}}
@@ -118,8 +102,9 @@ def test_each_engine_sends_the_level_its_own_way() -> None:
 
 
 def test_which_engines_can_send_effort_to_which_providers() -> None:
-    assert takes_effort(CodingAgent.CLAUDE_CODE, "anthropic") and not takes_effort(CodingAgent.CODEX, "anthropic")
-    assert takes_effort(CodingAgent.OPENCODE, "anthropic")
+    assert not takes_effort(CodingAgent.CLAUDE_CODE, "anthropic")
+    assert not takes_effort(CodingAgent.CODEX, "openai")
+    assert not takes_effort(CodingAgent.OPENCODE, "anthropic")
     # fx speaks Anthropic's own Messages API, which takes the level (its OpenAI-compatible endpoint ignores it).
     assert takes_effort(CodingAgent.FX, "anthropic") and takes_effort(CodingAgent.FX, "openai")
     assert not any(takes_effort(agent, "nvidia") or takes_effort(agent, "mistral") for agent in CodingAgent)

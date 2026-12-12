@@ -3,7 +3,7 @@ import json
 
 import httpx
 
-from dotrix_backend.modules.repo_knowledge import advisories as adv
+from dotrix_backend.modules.knowledge.repo_knowledge import advisories as adv
 from dotrix_engine.dependencies import Dependency
 
 

@@ -32,7 +32,7 @@ async def execute(client, base, headers, run):
 
 
 async def test_administrator_version_checks_and_pinned_approval(db_client, coding, db_session):  # noqa: F811
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
 
     ada, cat, ws, project, _, _ = coding
     base = f"{ws}/projects/{project['id']}"
@@ -96,7 +96,7 @@ async def test_profile_refuses_unisolated_cloud_process(db_client, coding, claud
 
 
 async def test_native_sessions_do_not_receive_cloud_setup(db_client, coding, checkout, tmp_path, db_session):  # noqa: F811
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
 
     ada, _, ws, project, _, _ = coding
     base = f"{ws}/projects/{project['id']}"
@@ -150,7 +150,7 @@ async def test_resolved_image_is_pinned_and_used_for_worker_execution(db_client,
     claude.edits = {"src/payments.py": "def refund(amount):\n    return amount\n"}
     asked = await ask(db_client, base, ada.headers)
     if already_resolved:
-        from dotrix_backend.modules.coding.models import CodingRun
+        from dotrix_backend.modules.execution.coding.models import CodingRun
 
         stored = await db_session.get(CodingRun, asked["id"])
         stored.environment_image_id = sandbox.image
@@ -168,7 +168,7 @@ async def test_followups_preserve_environment_without_a_published_branch(
     db_client, coding, db_session, mode, published, disable,  # noqa: F811
 ):
     """Real admission/history; terminal execution metadata is simulated, with no model/container calls."""
-    from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus, PrState
+    from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus, PrState
 
     ada, _, ws, project, _, _ = coding
     base = f"{ws}/projects/{project['id']}"
@@ -192,7 +192,7 @@ async def test_followups_preserve_environment_without_a_published_branch(
 
 
 async def test_a_session_without_a_profile_does_not_adopt_a_later_project_profile(db_client, coding, db_session):  # noqa: F811
-    from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus
+    from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
 
     ada, _, ws, project, _, _ = coding
     base = f"{ws}/projects/{project['id']}"
@@ -208,7 +208,7 @@ async def test_a_session_without_a_profile_does_not_adopt_a_later_project_profil
 
 
 async def test_a_later_resolution_survives_local_intermediate_turns(db_client, coding, checkout, tmp_path, db_session):  # noqa: F811
-    from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus
+    from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
 
     ada, _, ws, project, _, _ = coding
     base = f"{ws}/projects/{project['id']}"
@@ -221,7 +221,7 @@ async def test_a_later_resolution_survives_local_intermediate_turns(db_client, c
     assert second.status_code == 201, second.text
     identity = "sha256:" + "c" * 64
     await _set_run(db_client, second.json()["id"], status=CodingRunStatus.NO_CHANGES, environment_image_id=identity)
-    runner = _local_runner(db_client, coding, checkout, tmp_path, "true", tool="claude-code")
+    runner = _local_runner(db_client, coding, checkout, tmp_path, "true", tool="fx")
     await runner.register()
     local = await db_client.post(path, headers=ada.headers, json={"message": "Check locally", "location": "local"})
     assert local.status_code == 201, local.text
@@ -237,7 +237,7 @@ async def test_a_later_resolution_survives_local_intermediate_turns(db_client, c
 async def test_variables_are_checked_pinned_and_set_for_setup_kai_and_verification(
     db_client, coding, claude, github, db_session,  # noqa: F811
 ):
-    from dotrix_backend.modules.coding.models import CodingRun
+    from dotrix_backend.modules.execution.coding.models import CodingRun
 
     ada, _, ws, project, _, sandbox = coding
     sandbox.kind = "openshell"  # Scripted transport only; this does not claim real container isolation.
@@ -268,7 +268,7 @@ async def test_variables_are_checked_pinned_and_set_for_setup_kai_and_verificati
 async def test_the_environment_form_saves_the_network_policy_with_it(db_client, coding, db_session):  # noqa: F811
     from sqlalchemy import select
 
-    from dotrix_backend.modules.audit.models import AuditEvent
+    from dotrix_backend.modules.governance.audit.models import AuditEvent
 
     ada, cat, ws, project, _, _ = coding
     base = f"{ws}/projects/{project['id']}"

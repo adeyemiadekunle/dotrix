@@ -25,11 +25,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.modules.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.agents.queue import RunQueue
-from dotrix_backend.modules.audit.models import AuthorType
-from dotrix_backend.modules.audit.service import AuditLog
-from dotrix_backend.modules.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
+from dotrix_backend.modules.governance.audit.models import AuthorType
+from dotrix_backend.modules.governance.audit.service import AuditLog
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.intelligence.agents.queue import RunQueue
 
 from .models import RunDispatch
 
@@ -111,8 +111,8 @@ async def accept_operation(
 ) -> bool:
     """Called with the run locked, in the transaction setting it to RUNNING.
 
-    Legacy jobs can execute generation zero only. An old start/resume job cannot
-    consume a newer approval round. Only arq retries of the same agent operation
+    Only direct local or inline execution can run without an operation. An old
+    start/resume job cannot consume a newer approval round. Only arq retries of the same agent operation
     can re-enter an already accepted RUNNING run; coding never does so.
     """
     if operation is None:
@@ -285,7 +285,7 @@ class RunDispatcher:
                         return False
                     if row.agent_run_id is not None:
                         await self.queue.enqueue(
-                            row.agent_run_id, None, operation_id=row.id, workspace_id=workspace_id,
+                            row.agent_run_id, operation_id=row.id, workspace_id=workspace_id,
                             delivery_generation=row.delivery_generation,
                         )
                     else:

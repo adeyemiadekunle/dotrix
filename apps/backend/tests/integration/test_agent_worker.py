@@ -5,20 +5,21 @@ Needs Redis (the `redis` fixture; skipped if unreachable). Each test gets its ow
 key prefix."""
 import asyncio
 import uuid
-from typing import Any
 
 import pytest
 from arq import func
 from arq.worker import Worker
 from httpx import AsyncClient
-from pydantic import Field
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.agents.llm import ModelChoice
-from dotrix_backend.modules.agents.queue import RunQueue
-from dotrix_backend.modules.agents.runner import AgentRunner
-from dotrix_backend.modules.agents.streams import RedisRunStreams
+from dotrix_backend.modules.execution.models import RunDispatch
+from dotrix_backend.modules.intelligence.agents.models import AgentRun
+from dotrix_backend.modules.intelligence.agents.queue import RunQueue
+from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
+from dotrix_backend.modules.intelligence.agents.streams import RedisRunStreams
 from dotrix_backend.worker import run_agent
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_engine.testing import ScriptedModel, tool_call
 
 
 @pytest.fixture
@@ -31,17 +32,17 @@ def worker_mode(db_client: AsyncClient, redis, create_team, signup, agent_script
         inline = app.state.runner
         streams = RedisRunStreams(redis, prefix=f"{name}:stream")
         app.state.runner = AgentRunner(
-            session_factory=inline.session_factory,
-            checkpointer=inline.checkpointer,
+            session_factory=inline.session_factory, secrets=inline.secrets, settings=inline.settings,
+
             model_factory=agent_script.factory,
             queue=RunQueue(redis, queue_name=name),
             streams=streams,
         )
 
-        def make_worker(model_factory=agent_script.factory, burst: bool = True) -> Worker:
+        def make_worker(model_factory=agent_script.factory, burst: bool = True, max_jobs: int = 10) -> Worker:
             executor = AgentRunner(
-                session_factory=inline.session_factory,
-                checkpointer=inline.checkpointer,
+                session_factory=inline.session_factory, secrets=inline.secrets, settings=inline.settings,
+
                 model_factory=model_factory,
                 inline=True,
                 stop_reasons=RunQueue(redis, queue_name=name),
@@ -56,6 +57,7 @@ def worker_mode(db_client: AsyncClient, redis, create_team, signup, agent_script
                 handle_signals=False,
                 allow_abort_jobs=True,
                 poll_delay=0.05,
+                max_jobs=max_jobs,
                 ctx={"runner": executor},
             )
 
@@ -94,6 +96,33 @@ async def test_the_api_enqueues_and_the_worker_runs(worker_mode, db_client: Asyn
     assert "Phase 1." in roadmap["content"]
 
 
+async def test_pre_outbox_agent_job_is_claimed_once_through_durable_dispatch(
+    worker_mode, db_client: AsyncClient, db_session: AsyncSession, agent_script, redis,
+) -> None:
+    ada, _, base, make_worker = await worker_mode()
+    agent_script.say("One reply.")
+    queued = await db_client.post(f"{base}/agent/runs", json={"message": "Hello"}, headers=ada.headers)
+    assert queued.status_code == 202, queued.text
+    run_id = uuid.UUID(queued.json()["id"])
+    run = await db_session.get(AgentRun, run_id)
+    assert run is not None
+    await db_session.execute(delete(RunDispatch).where(RunDispatch.agent_run_id == run_id))
+    run.dispatch_generation = 0
+    await db_session.commit()
+
+    worker = make_worker(max_jobs=1)
+    for _ in range(2):
+        await redis.enqueue_job("run_agent", str(run_id), {"kind": "start", "message": "Hello"},
+                                _queue_name=worker.queue_name)
+    await worker.main()
+
+    done = await db_client.get(f"{base}/agent/runs/{run_id}", headers=ada.headers)
+    assert done.json()["status"] == "completed" and done.json()["reply"] == "One reply.", done.text
+    dispatches = await db_session.scalars(select(RunDispatch).where(RunDispatch.agent_run_id == run_id))
+    [dispatch] = list(dispatches)
+    assert dispatch.generation == 1 and dispatch.accepted_at is not None
+
+
 async def test_redis_streams_give_late_followers_the_text_so_far(redis) -> None:
     streams = RedisRunStreams(redis, prefix=f"dotrix:test:{uuid.uuid4().hex[:8]}")
     run_id = uuid.uuid4()
@@ -123,15 +152,12 @@ async def test_redis_streams_give_late_followers_the_text_so_far(redis) -> None:
     assert [e async for e in streams.follow(run_id)] == [("end", "")]
 
 
-class GatedModel(ScriptedChatModel):
-    started: Any = Field(default=None, exclude=True)
-    gate: Any = Field(default=None, exclude=True)
+class GatedModel(ScriptedModel):
+    def reply_for(self, request):
+        from dataclasses import replace
 
-    async def _astream(self, messages, *args, **kwargs):  # type: ignore[override]
-        self.started.set()
-        await self.gate.wait()
-        async for chunk in super()._astream(messages, *args, **kwargs):
-            yield chunk
+        return replace(super().reply_for(request), started=self.started, gate=self.gate)
+
 
 
 async def test_stop_aborts_the_job_in_the_worker(worker_mode, db_client: AsyncClient, agent_script) -> None:
@@ -139,7 +165,8 @@ async def test_stop_aborts_the_job_in_the_worker(worker_mode, db_client: AsyncCl
     agent_script.say("unused")  # the API checks a model is configured before it enqueues
     model = GatedModel.of("A long report…")
     model.started, model.gate = asyncio.Event(), asyncio.Event()
-    worker = make_worker(model_factory=lambda _p, _m=None, **_: ModelChoice(model=model, web_search=None), burst=False)
+    agent_script.model = model
+    worker = make_worker(burst=False)
     running = asyncio.create_task(worker.async_run())
     try:
         created = await db_client.post(f"{base}/agent/runs", json={"message": "Write a long report"}, headers=ada.headers)
@@ -172,7 +199,7 @@ async def test_a_retried_step_does_not_resend_the_message(db_client: AsyncClient
 
     # Pretend the first attempt's outcome was never saved, then retry the job.
     runner: AgentRunner = db_client._transport.app.state.runner  # type: ignore[attr-defined]
-    from dotrix_backend.modules.agents.models import AgentRun, RunStatus
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 
     async with runner.session_factory() as session:
         row = await session.get(AgentRun, uuid.UUID(run["id"]))
@@ -190,8 +217,8 @@ async def test_a_run_whose_worker_stopped_goes_on_in_another(worker_mode, db_cli
 
     from sqlalchemy import update
 
-    from dotrix_backend.modules.agents.models import AgentRun, RunStatus
     from dotrix_backend.modules.execution.service import RunDispatcher, expire_agent_leases
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 
     ada, _, base, make_worker = await worker_mode()
     app = db_client._transport.app  # type: ignore[attr-defined]
@@ -220,9 +247,9 @@ async def test_a_follow_up_delivered_in_the_worker_gets_its_own_dispatch(
 ) -> None:
     from sqlalchemy import select
 
-    from dotrix_backend.modules.agents.models import AgentRun
     from dotrix_backend.modules.execution.models import RunDispatch
     from dotrix_backend.modules.execution.service import RunDispatcher
+    from dotrix_backend.modules.intelligence.agents.models import AgentRun
 
     ada, _, base, make_worker = await worker_mode()
     agent_script.say("First answer.", "Second answer.")

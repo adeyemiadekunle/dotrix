@@ -16,6 +16,7 @@ from .db import models as _models  # noqa: F401
 # isort: split
 
 from .api import health, v1
+from .api import wiring as _wiring  # noqa: F401
 from .core.crypto import Secrets
 from .core.email import build_email_sender
 from .core.errors import register_exception_handlers
@@ -36,18 +37,16 @@ from .jobs import (
     INDEX_INTERVAL_SECONDS,
     JOBS,
 )
-from .modules.admin.growth import GrowthMetrics
-from .modules.agents.checkpoints import open_checkpointer
-from .modules.agents.llm import settings_model_factory
-from .modules.agents.queue import RunQueue
-from .modules.agents.runner import AgentRunner, mark_interrupted_runs
-from .modules.agents.streams import RedisRunStreams
-from .modules.code.checkouts import build_checkouts
-from .modules.coding.runner import build_coding_worker, end_cut_off_runs
-from .modules.documents.service import mark_interrupted_conversions
-from .modules.research.service import build_web_research
-from .modules.search.embeddings import build_embedder
-from .modules.web import router as web_session
+from .modules.execution.coding.runner import build_coding_worker, end_cut_off_runs
+from .modules.identity.web import router as web_session
+from .modules.intelligence.agents.queue import RunQueue
+from .modules.intelligence.agents.runner import AgentRunner, mark_interrupted_runs
+from .modules.intelligence.agents.streams import RedisRunStreams
+from .modules.intelligence.research.service import build_web_research
+from .modules.knowledge.code.checkouts import build_checkouts
+from .modules.knowledge.documents.service import mark_interrupted_conversions
+from .modules.knowledge.search.embeddings import build_embedder
+from .modules.operations.admin.growth import GrowthMetrics
 
 API_VERSION = "0.4.0"
 logger = logging.getLogger(__name__)
@@ -110,20 +109,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 else:
                     app.state.jobs = local_jobs = LocalJobs(job_context, JOBS)
             app.state.email_sender = QueuedEmailSender(app.state.jobs)
+            from dotrix_execution.providers import build_sandbox
+
             app.state.runner = runner = AgentRunner(
                 session_factory=sessionmaker,
-                checkpointer=await open_checkpointer(settings.database_url, stack),
-                model_factory=settings_model_factory(settings),
                 embedder=app.state.embedder,
                 web=build_web_research(settings),
                 checkouts=app.state.checkouts,
-                summarize_after_tokens=settings.summarize_after_tokens,
                 unattended_limits=(settings.unattended_changes_per_run, settings.unattended_changes_per_day),
                 secrets=app.state.secrets,
                 settings=settings,
                 inline=settings.jobs == "inline",
                 queue=queue,
                 streams=streams,
+                sandbox=build_sandbox(settings),
             )
             runner.jobs = app.state.jobs
             if isinstance(app.state.jobs, InlineJobs | LocalJobs):
@@ -206,4 +205,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(v1.router)
     app.include_router(web_session.router)
     return app
-

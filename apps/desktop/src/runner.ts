@@ -1,11 +1,9 @@
 // The desktop app codes local turns itself: it runs `dotrix runner` in the background for each folder
 // a person picks (a checkout of a project's repo), with the dotrix CLI bundled in the app
 // (resources/dotrix, built by apps/cli/scripts/standalone.py). Each turn codes in a git worktree of
-// its own: in a Docker sandbox (a microVM, `sbx`) when Docker Sandboxes is installed, where the tool may run
-// commands. Native Codex uses its workspace-write OS sandbox. Native Claude Code and fx can run
-// commands in a verified Linux namespace with API keys; other native paths permit file edits and the app browser. Like the CLI's runner, the
-// coding tool is the one signed in on this computer; the platform never sends a provider key or
-// GitHub token here. The CLI signs in with a device code the
+// its own using Kai's native fx sandbox (Linux Bubblewrap, macOS Seatbelt, or Windows WSL/AppContainer)
+// with the app browser. Like the CLI's runner, the coding connection stays on this computer; the
+// platform never sends a provider key or GitHub token here. The CLI signs in with a device code the
 // person approves in the app's own window (where they're already signed in), and keeps its token in
 // the OS keychain: the app never sees it.
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -16,6 +14,7 @@ import readline from "node:readline";
 
 import { app, BrowserWindow, dialog, shell } from "electron";
 
+import { PRODUCT_NAME } from "./brand";
 import { opensOutside } from "./links";
 
 type RunnerState = "starting" | "waiting" | "coding" | "stopped" | "failed";
@@ -141,7 +140,7 @@ export class Runners {
   /** Sign the CLI in: a device code, approved in a window of this app (already signed in there). */
   signIn(parent: BrowserWindow | null): Promise<void> {
     return new Promise((resolve, reject) => {
-      const child = spawn(cliCommand(), ["login", "--json", "--client-name", `dotrix desktop (${os.hostname()})`, "--api-url", this.apiUrl], {
+      const child = spawn(cliCommand(), ["login", "--json", "--client-name", `${PRODUCT_NAME} desktop (${os.hostname()})`, "--api-url", this.apiUrl], {
         env: this.env(),
         windowsHide: true,
       });
@@ -156,7 +155,7 @@ export class Runners {
         else resolve();
       };
       // The CLI can't start (missing from the bundle, not executable): say so, rather than throw in here.
-      child.on("error", (error) => settle(new Error(`The dotrix CLI couldn't start: ${error.message}`)));
+      child.on("error", (error) => settle(new Error(`The ${PRODUCT_NAME} CLI couldn't start: ${error.message}`)));
       child.stderr?.on("data", (chunk) => (errors += String(chunk)));
       readline.createInterface({ input: child.stdout! }).on("line", (line) => {
         const event = parse(line);
@@ -234,7 +233,16 @@ export class Runners {
     const status = this.statuses.get(folder);
     if (!status || this.processes.has(folder)) return;
     Object.assign(status, { state: "starting", message: undefined, turns: [] });
-    const child = spawn(cliCommand(), ["runner", "--json", "--project", folder], { cwd: folder, env: this.env(folder), windowsHide: true });
+    const cli = cliCommand();
+    const env = this.env(folder);
+    if ((process.platform === "darwin" || process.platform === "linux") && path.isAbsolute(cli)) {
+      const candidate = path.join(path.dirname(cli), "bin", "fx-upstream", "fx");
+      if (!env.DOTRIX_LOCAL_FX_UPSTREAM_BIN && fs.existsSync(candidate)) {
+        // The CLI verifies the executable against the pinned release before using it.
+        env.DOTRIX_LOCAL_FX_UPSTREAM_BIN = candidate;
+      }
+    }
+    const child = spawn(cli, ["runner", "--json", "--project", folder], { cwd: folder, env, windowsHide: true });
     this.processes.set(folder, child);
     let errors = "";
     child.stderr?.on("data", (chunk) => (errors = (errors + String(chunk)).slice(-4000)));

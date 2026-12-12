@@ -8,6 +8,7 @@ import { useId, useState } from "react";
 import { useGraphNeighbors } from "@/lib/graph";
 import { openTask } from "../core/actions";
 
+import { oneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
 import { go } from "../core/nav";
 import { ago, uid } from "../core/utils";
@@ -143,9 +144,9 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
           <div className="panel">
             <Empty icon="book-open" title="No documents yet" text="Upload files or create documents in Chat.">
               <div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-                <ActionButton className="btn btn-primary btn-sm" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
-                  <Ic n="message-square" s={13} />
-                  Ask in Chat
+                <ActionButton className="btn btn-primary btn-sm" onClick={() => go("project", { id: p.key })}>
+                  <Ic n="messages-square" s={13} />
+                  Open Chat
                 </ActionButton>
                 <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("project", { id: p.key, tab: "knowledge" }, { search: "view=files" })}>
                   <Ic n="upload" s={13} />
@@ -184,7 +185,7 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
               ))}
               {Object.entries(t.dirs).map(([dir, list]) => {
                 const key = `${p.id}/${dir}`;
-                const expanded = !collapsed[key];
+                const expanded = collapsed[key] === undefined ? dir !== "agent-rules" : !collapsed[key];
                 const id = `${folderId}-${encodeURIComponent(dir)}`;
                 return (
                   <div key={dir}>
@@ -233,9 +234,9 @@ export function Knowledge({ p, view = "docs" }: { p: Project; view?: "docs" | "f
                       </>
                     ) : (
                       <>
-                        <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("chat", {}, { search: `project=${p.key}` })}>
+                        <ActionButton className="btn btn-sm btn-ghost" onClick={() => go("project", { id: p.key })}>
                           <Ic n="sparkles" s={13} />
-                          Ask an agent to update
+                          {oneAgentAcp() ? "Ask Agent to update" : "Ask an agent to update"}
                         </ActionButton>
                         <ActionButton
                           className="btn btn-sm btn-secondary"

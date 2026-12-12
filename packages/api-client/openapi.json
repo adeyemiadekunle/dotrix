@@ -2976,6 +2976,80 @@
         }
       }
     },
+    "/v1/admin/observe/legacy-drain": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Observe Legacy Drain",
+        "description": "Aggregate rollout and legacy-drain inventory across chat runtimes, specialist runs, ACP subagents, and retired roles.",
+        "operationId": "observe_legacy_drain",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "How many days back",
+              "default": 7,
+              "title": "Days"
+            },
+            "description": "How many days back"
+          },
+          {
+            "name": "dtx_admin_access",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dtx Admin Access"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegacyDrainInventory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/observe/workspaces": {
       "get": {
         "tags": [
@@ -6074,6 +6148,165 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/memory": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Get Project Memory",
+        "description": "Read your private note and the repository facts for this project.",
+        "operationId": "get_project_memory",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemoryRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Save Project Memory",
+        "description": "Replace your private project note. An empty note forgets it.",
+        "operationId": "save_project_memory",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemoryUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/readiness": {
@@ -9387,6 +9620,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -9967,6 +10210,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -10441,6 +10694,16 @@
               }
             }
           },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Request body or parameters failed validation",
             "content": {
@@ -10495,6 +10758,204 @@
           },
           "401": {
             "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-suggestions": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List Chat Suggestions",
+        "description": "Read this person's recent Nova suggestions for the project without starting a model.",
+        "operationId": "list_chat_suggestions",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/chat-defaults": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Chat Defaults",
+        "description": "Effective defaults for a new Nova chat without an explicit model; no model calls or writes.",
+        "operationId": "get_chat_defaults",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatDefaultsRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10621,7 +11082,7 @@
           "agents"
         ],
         "summary": "Create Run",
-        "description": "Send a message to the project's agents: `agent` picks who answers (`auto`, the Project\nManager with the specialists it needs, or one specialist, who leads and may ask the others).\nIt runs in the background: poll the run until `status` is `completed`, `failed`, or\n`awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write\npauses for approval. Pass `thread_id` to continue a conversation; a new one may pick its\n`model` from its requester's connected providers. A conversation keeps that model\n(409 `model_locked` for a different model on follow-up). A model outside the requester's\navailable choices returns 422 `model_not_available`.",
+        "description": "Send a message to the project's agents: `agent` picks who answers (`auto`, the Project\nManager with the specialists it needs, or one specialist, who leads and may ask the others).\nIt runs in the background: poll the run until `status` is `completed`, `failed`, or\n`awaiting_approval`. Agents stay in Chat Mode unless you instruct a change, and every write\npauses for approval. Pass `thread_id` to continue a conversation. FX project chat can select\na new `model` on a follow-up; legacy conversations retain their model. A model outside the\nrequester's available choices returns 422 `model_not_available`.",
         "operationId": "create_run",
         "security": [
           {
@@ -11400,7 +11861,7 @@
           "agents"
         ],
         "summary": "Stop Run",
-        "description": "Stop a run that's still working (queued or running). Whoever asked can stop it, and so\ncan owners and admins. Changes already approved stay; the conversation can continue. A run\nwaiting for approval isn't stopped: reject its actions instead. Returns only the run ID\nand status; reading its conversation requires the usual run access.",
+        "description": "Stop a run that's still working or waiting for approval. Whoever asked can stop it, and so\ncan owners and admins. Pending approvals are cancelled and invalidated; changes already approved\nstay, and the conversation can continue. Returns only the run ID and status; reading its\nconversation requires the usual run access.",
         "operationId": "stop_run",
         "security": [
           {
@@ -11571,6 +12032,16 @@
               "default": 200,
               "title": "Limit"
             }
+          },
+          {
+            "name": "trace_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Trace Only"
+            }
           }
         ],
         "responses": {
@@ -11633,7 +12104,7 @@
           "agents"
         ],
         "summary": "Stream Run",
-        "description": "The Project Manager's reply as it's written, as server-sent events: `text` (everything so\nfar, first), then `delta` (each new piece), then `end`. `activity` says what the PM is doing\nmeanwhile (\"Reading roadmap.md\"); each replaces the last. If the run isn't working right\nnow it's just `end`: read the run for its saved reply. `ping` events keep the connection open.",
+        "description": "The Project Manager's reply as it's written, as server-sent events: `text` (everything so\nfar, first), then `delta` (each new piece), then `end`. `activity` says what the PM is doing\nmeanwhile (\"Reading roadmap.md\"); each replaces the last. `tool` carries a saved tool\nstatus with a call ID and sequence number for reconnects. If the run isn't working right\nnow it's just `end`: read the run for its saved reply. `ping` events keep the connection open.",
         "operationId": "stream_run",
         "security": [
           {
@@ -11778,6 +12249,105 @@
                     "$ref": "#/components/schemas/PlanRead"
                   },
                   "title": "Response List Thread Plans"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/runs": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List Thread Runs",
+        "description": "All conversation and coding runs in a thread under one typed lifecycle summary, with active escalations.",
+        "operationId": "list_thread_runs",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnifiedConversationRunsRead"
                 }
               }
             }
@@ -12052,6 +12622,523 @@
           },
           "503": {
             "description": "A dependency (such as file storage) is unavailable or not configured",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/tree": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Scratch Tree",
+        "description": "List files in the viewer's private repo-less scratch workspace for this thread without allocating one.",
+        "operationId": "get_thread_scratch_tree",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchTreeRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/file": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Scratch File",
+        "description": "Read one file from the viewer's private repo-less scratch workspace for this thread.",
+        "operationId": "get_thread_scratch_file",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchFileRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/scratch/diff": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Scratch Diff",
+        "description": "Inspect unified diff of the viewer's private repo-less scratch workspace without allocating one.",
+        "operationId": "get_thread_scratch_diff",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchDiffRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Workspace",
+        "description": "Inspect the viewer's private repo or scratch workspace (diff, files, terminal, self-review) without allocating.",
+        "operationId": "get_thread_workspace",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadWorkspaceRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/threads/{thread_id}/workspace/file": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Get Thread Workspace File",
+        "description": "Read one file from the viewer's private repo or scratch workspace without allocating.",
+        "operationId": "get_thread_workspace_file",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240,
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScratchFileRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14117,6 +15204,330 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm": {
+      "get": {
+        "tags": [
+          "swarm"
+        ],
+        "summary": "Get Thread Swarm",
+        "description": "Read the caller's Swarm roster and public message board for this thread.",
+        "operationId": "get_thread_swarm",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SwarmStateRead"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Thread Swarm"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm/stop": {
+      "post": {
+        "tags": [
+          "swarm"
+        ],
+        "summary": "Stop Thread Swarm",
+        "description": "Stop an active Swarm on this thread.",
+        "operationId": "stop_thread_swarm",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwarmStateRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/threads/{thread_id}/swarm/members/{name}/kill": {
+      "post": {
+        "tags": [
+          "swarm"
+        ],
+        "summary": "Kill Swarm Member",
+        "description": "Permanently terminate a Swarm worker in this thread.",
+        "operationId": "kill_swarm_member",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwarmMemberRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/models": {
       "get": {
         "tags": [
@@ -14279,7 +15690,7 @@
           "agents"
         ],
         "summary": "List Workspace Threads",
-        "description": "The workspace's conversations with the agents, most recently active first, each with its\nproject, title, and whether it waits for a decision. Only projects you can see. Read one\nwith `GET .../projects/{project_id}/agent/runs?thread_id=`.",
+        "description": "The workspace's conversations with the agents, most recently active first, each with its\nproject, title, and whether it waits for a decision. A project-scoped list reserves the\nfirst slot for your primary conversation. Only projects you can see. Read one\nwith `GET .../projects/{project_id}/agent/runs?thread_id=`.",
         "operationId": "list_workspace_threads",
         "security": [
           {
@@ -14307,6 +15718,23 @@
               "minimum": 1,
               "default": 100,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
             }
           }
         ],
@@ -22770,6 +24198,91 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/draft.patch": {
+      "get": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Export Coding Draft",
+        "description": "Download the exact Git patch for an unpublished draft. Only its requester may export it.",
+        "operationId": "export_coding_draft",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "coding_run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Coding Run Id"
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Private draft patch",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/projects/{project_id}/coding/runs/{coding_run_id}/tree": {
       "get": {
         "tags": [
@@ -26162,6 +27675,326 @@
           },
           "422": {
             "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/claim": {
+      "post": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Claim Workspace Command",
+        "description": "Claim the oldest queued repository workspace command for this registered runner.",
+        "operationId": "claim_workspace_command",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Runner Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCommandClaimed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/heartbeat": {
+      "post": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Heartbeat Workspace Command",
+        "description": "Renew a running repository command lease and signal cancellation if stopped.",
+        "operationId": "heartbeat_workspace_command",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Runner Id"
+            }
+          },
+          {
+            "name": "command_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Command Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCommandHeartbeat"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCommandHeartbeatRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/coding/runners/{runner_id}/commands/{command_id}/result": {
+      "post": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Report Workspace Command Result",
+        "description": "Report completion, failure, or cancellation of a held repository workspace command.",
+        "operationId": "report_workspace_command_result",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "runner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Runner Id"
+            }
+          },
+          {
+            "name": "command_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Command Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceCommandResult"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29978,6 +31811,12 @@
             ],
             "title": "Reply"
           },
+          "has_trace": {
+            "type": "boolean",
+            "title": "Has Trace",
+            "description": "Whether this run has kept activity or thinking events",
+            "default": false
+          },
           "error": {
             "anyOf": [
               {
@@ -30079,6 +31918,21 @@
             "description": "The approval mode in effect when it was sent",
             "default": "manual"
           },
+          "coding_location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "$ref": "#/components/schemas/CodingLocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coding Location"
+          },
           "conversation_model": {
             "anyOf": [
               {
@@ -30178,6 +32032,14 @@
               }
             ],
             "description": "Where the tokens went: by agent, by tool, and the files read. Owners and admins only (null otherwise)"
+          },
+          "tool_receipts": {
+            "items": {
+              "$ref": "#/components/schemas/ToolReceipt"
+            },
+            "type": "array",
+            "title": "Tool Receipts",
+            "description": "Typed tool execution receipts persisted by the runtime"
           },
           "created_at": {
             "type": "string",
@@ -30548,10 +32410,22 @@
             "type": "integer",
             "title": "Position"
           },
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id",
+            "description": "Canonical timeline activity ID matching this approval decision"
+          },
           "tool": {
             "type": "string",
             "title": "Tool",
-            "description": "e.g. write_file, edit_file"
+            "description": "e.g. write_file, edit_file, scratch_patch"
           },
           "agent": {
             "anyOf": [
@@ -30694,6 +32568,74 @@
         },
         "type": "object",
         "title": "ArchitectureDraftRequest"
+      },
+      "ArtifactRef": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "scratch_file",
+              "scratch_patch",
+              "repo_file",
+              "command_output",
+              "document",
+              "issue",
+              "graph_link",
+              "plan"
+            ],
+            "title": "Kind"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "ArtifactRef",
+        "description": "Reference to an artifact produced or touched by a tool execution."
       },
       "AttachmentRead": {
         "properties": {
@@ -31530,6 +33472,53 @@
         ],
         "title": "Body_upload_document"
       },
+      "ChatDefaultsRead": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/ModelDefault"
+          },
+          "model_listed_available": {
+            "type": "boolean",
+            "title": "Model Listed Available"
+          },
+          "project_model": {
+            "type": "string",
+            "title": "Project Model"
+          },
+          "specialist_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Model"
+          },
+          "automatic_model_routing": {
+            "type": "boolean",
+            "title": "Automatic Model Routing"
+          },
+          "approval_default": {
+            "$ref": "#/components/schemas/ApprovalMode"
+          },
+          "approval_workspace_cap": {
+            "$ref": "#/components/schemas/ApprovalMode"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "model_listed_available",
+          "project_model",
+          "specialist_model",
+          "automatic_model_routing",
+          "approval_default",
+          "approval_workspace_cap"
+        ],
+        "title": "ChatDefaultsRead"
+      },
       "ChatInputCreate": {
         "properties": {
           "client_id": {
@@ -31558,6 +33547,22 @@
           "approval_mode": {
             "$ref": "#/components/schemas/ApprovalMode",
             "default": "manual"
+          },
+          "coding_location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "$ref": "#/components/schemas/CodingLocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coding Location",
+            "description": "Environment for a queued follow-up, not active steering"
           }
         },
         "type": "object",
@@ -31752,7 +33757,8 @@
         "type": "string",
         "enum": [
           "deepagents",
-          "fx"
+          "fx",
+          "fx_acp"
         ],
         "title": "ChatRuntime"
       },
@@ -31778,6 +33784,25 @@
           "fx_providers"
         ],
         "title": "ChatRuntimeOptions"
+      },
+      "ChatSuggestions": {
+        "properties": {
+          "prompts": {
+            "items": {
+              "type": "string",
+              "maxLength": 160,
+              "minLength": 4
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Prompts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompts"
+        ],
+        "title": "ChatSuggestions"
       },
       "ChecklistItem": {
         "properties": {
@@ -31940,7 +33965,7 @@
           "antigravity"
         ],
         "title": "CodingAgent",
-        "description": "The coding tools we wrap; which one runs follows the model key the server has."
+        "description": "The coding engine identifiers; new sessions use Kai's built-in runtime (`fx`), while\nretired enum values remain readable for historical runs and audit logs."
       },
       "CodingAvailability": {
         "properties": {
@@ -31957,7 +33982,7 @@
                 "type": "null"
               }
             ],
-            "description": "Your compatible default tool: Codex with OpenAI, Claude Code with Anthropic, or OpenCode with another connected provider"
+            "description": "Kai's active coding engine (`fx`) when a compatible personal model provider key is connected"
           },
           "sandbox": {
             "anyOf": [
@@ -31982,6 +34007,18 @@
             ],
             "title": "Reason",
             "description": "Why not, when it isn't available"
+          },
+          "cloud_environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cloud Environment Name",
+            "description": "Name of the project's enabled cloud environment"
           },
           "local_available": {
             "type": "boolean",
@@ -32974,6 +35011,19 @@
             ],
             "title": "Helper",
             "description": "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read"
+          },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id",
+            "description": "Optional conversation thread in this project to link this coding session to"
           }
         },
         "type": "object",
@@ -33090,6 +35140,12 @@
           },
           "status": {
             "$ref": "#/components/schemas/CodingRunStatus"
+          },
+          "draft_workspace": {
+            "type": "boolean",
+            "title": "Draft Workspace",
+            "description": "Private workspace from an empty Git tree; not publishable",
+            "default": false
           },
           "brief": {
             "type": "string",
@@ -33454,6 +35510,47 @@
             "title": "Thread Id",
             "description": "The conversation it was started from (Build mode)"
           },
+          "origin_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Run Id",
+            "description": "Originating chat run ID (only to whoever asked for it)"
+          },
+          "spawn_context_refs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Spawn Context Refs",
+            "description": "Validated context references attached when spawned"
+          },
+          "escalation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "approval.required",
+                  "ready_for_review",
+                  "recovery_required",
+                  "check.failed",
+                  "question.asked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalation",
+            "description": "Typed human escalation state for conversation and Inbox surfaces"
+          },
           "approval_mode": {
             "$ref": "#/components/schemas/ApprovalMode",
             "description": "The approval mode it was asked in",
@@ -33629,6 +35726,7 @@
           "queued",
           "running",
           "changes_ready",
+          "draft_ready",
           "pr_opened",
           "no_changes",
           "failed",
@@ -34000,6 +36098,12 @@
           },
           "status": {
             "$ref": "#/components/schemas/CodingRunStatus"
+          },
+          "draft_workspace": {
+            "type": "boolean",
+            "title": "Draft Workspace",
+            "description": "Private workspace from an empty Git tree; not publishable",
+            "default": false
           },
           "turns": {
             "type": "integer",
@@ -34805,13 +36909,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "claude-code",
-                  "codex",
-                  "opencode",
-                  "fx",
-                  "antigravity"
-                ]
+                "const": "fx"
               },
               {
                 "type": "null"
@@ -34971,7 +37069,7 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Client Name",
-            "default": "dotrix CLI"
+            "default": "Kunl CLI"
           },
           "scopes": {
             "items": {
@@ -35328,17 +37426,23 @@
             "title": "Token"
           },
           "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Display Name"
           }
         },
         "type": "object",
         "required": [
           "terms_version",
-          "token",
-          "display_name"
+          "token"
         ],
         "title": "EmailSignupFinish"
       },
@@ -35750,6 +37854,36 @@
             "type": "boolean",
             "title": "Teams",
             "description": "Team workspaces (invites, roles, members) can be created and opened. When false, only personal workspaces are listed and the API refuses teams."
+          },
+          "unified_conversation_default": {
+            "type": "boolean",
+            "title": "Unified Conversation Default",
+            "description": "Whether newly created projects enable the unified project conversation experience by default.",
+            "default": false
+          },
+          "one_agent_acp": {
+            "type": "boolean",
+            "title": "One Agent Acp",
+            "description": "Whether new Project Chat sessions use the unified fx ACP single-agent flow.",
+            "default": false
+          },
+          "one_agent_subagents": {
+            "type": "boolean",
+            "title": "One Agent Subagents",
+            "description": "Whether on-demand bounded subagents are enabled for unified fx ACP Project Chat.",
+            "default": false
+          },
+          "one_agent_max_subagents": {
+            "type": "integer",
+            "title": "One Agent Max Subagents",
+            "description": "Maximum concurrent active subagents per primary Project Chat session (0-5).",
+            "default": 0
+          },
+          "swarm": {
+            "type": "boolean",
+            "title": "Swarm",
+            "description": "Whether /swarm multi-worker coordination is enabled in Project Chat.",
+            "default": false
           }
         },
         "type": "object",
@@ -37673,6 +39807,94 @@
         "title": "IssueUpdate",
         "description": "Only the fields you send change. Send `null` to clear a field."
       },
+      "LegacyDrainInventory": {
+        "properties": {
+          "one_agent_acp_enabled": {
+            "type": "boolean",
+            "title": "One Agent Acp Enabled"
+          },
+          "one_agent_subagents_enabled": {
+            "type": "boolean",
+            "title": "One Agent Subagents Enabled"
+          },
+          "effective_one_agent_max_subagents": {
+            "type": "integer",
+            "title": "Effective One Agent Max Subagents"
+          },
+          "active_chat_runs_by_runtime": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Active Chat Runs By Runtime"
+          },
+          "recent_chat_runs_by_runtime": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Recent Chat Runs By Runtime"
+          },
+          "active_legacy_non_chat_runs": {
+            "type": "integer",
+            "title": "Active Legacy Non Chat Runs"
+          },
+          "active_specialist_runs": {
+            "type": "integer",
+            "title": "Active Specialist Runs"
+          },
+          "active_acp_subagents": {
+            "type": "integer",
+            "title": "Active Acp Subagents"
+          },
+          "queued_acp_subagents": {
+            "type": "integer",
+            "title": "Queued Acp Subagents"
+          },
+          "active_automations_on_retired_roles": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Active Automations On Retired Roles"
+          },
+          "active_legacy_automations": {
+            "type": "integer",
+            "title": "Active Legacy Automations"
+          },
+          "custom_agent_definitions": {
+            "type": "integer",
+            "title": "Custom Agent Definitions"
+          },
+          "retired_role_preferences": {
+            "type": "integer",
+            "title": "Retired Role Preferences"
+          },
+          "ready_to_retire_legacy_chat": {
+            "type": "boolean",
+            "title": "Ready To Retire Legacy Chat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "one_agent_acp_enabled",
+          "one_agent_subagents_enabled",
+          "effective_one_agent_max_subagents",
+          "active_chat_runs_by_runtime",
+          "recent_chat_runs_by_runtime",
+          "active_legacy_non_chat_runs",
+          "active_specialist_runs",
+          "active_acp_subagents",
+          "queued_acp_subagents",
+          "active_automations_on_retired_roles",
+          "active_legacy_automations",
+          "custom_agent_definitions",
+          "retired_role_preferences",
+          "ready_to_retire_legacy_chat"
+        ],
+        "title": "LegacyDrainInventory",
+        "description": "Aggregate rollout & legacy-drain readiness counts across the platform (no user content)."
+      },
       "Link": {
         "properties": {
           "kind": {
@@ -38135,6 +40357,20 @@
         ],
         "title": "MemberRoleUpdate"
       },
+      "MemoryUpdate": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1200,
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note"
+        ],
+        "title": "MemoryUpdate"
+      },
       "ModelAccessRead": {
         "properties": {
           "ready": {
@@ -38168,6 +40404,29 @@
           "can_store_keys"
         ],
         "title": "ModelAccessRead"
+      },
+      "ModelDefault": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "project",
+              "personal_default",
+              "personal_agent_preference"
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "source"
+        ],
+        "title": "ModelDefault"
       },
       "ModelEffortRead": {
         "properties": {
@@ -38340,6 +40599,17 @@
             "title": "Source",
             "description": "Your own key; test is reserved for the isolated test model",
             "default": "personal"
+          },
+          "effort": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelEffortRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Thinking/reasoning effort levels supported by this model, lowest first"
           }
         },
         "type": "object",
@@ -38633,6 +40903,31 @@
               }
             ],
             "title": "Run Id"
+          },
+          "approval_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id",
+            "description": "Specific pending approval ID when linked to one approval decision"
+          },
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id",
+            "description": "Canonical timeline activity ID matching this approval decision"
           },
           "thread_id": {
             "anyOf": [
@@ -39142,6 +41437,26 @@
               }
             ],
             "title": "First Nova Event Mean Ms Today"
+          },
+          "run_dispatches_published_today": {
+            "type": "integer",
+            "title": "Run Dispatches Published Today",
+            "default": 0
+          },
+          "conversation_leases_expired_today": {
+            "type": "integer",
+            "title": "Conversation Leases Expired Today",
+            "default": 0
+          },
+          "coding_leases_expired_today": {
+            "type": "integer",
+            "title": "Coding Leases Expired Today",
+            "default": 0
+          },
+          "coding_runs_reconciled_today": {
+            "type": "integer",
+            "title": "Coding Runs Reconciled Today",
+            "default": 0
           }
         },
         "type": "object",
@@ -39400,13 +41715,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "claude-code",
-                  "codex",
-                  "opencode",
-                  "fx",
-                  "antigravity"
-                ]
+                "const": "fx"
               },
               {
                 "type": "null"
@@ -40414,6 +42723,30 @@
         ],
         "title": "ProjectMemberRead"
       },
+      "ProjectMemoryRead": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "repository_fact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoMemoryFact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "note",
+          "repository_fact"
+        ],
+        "title": "ProjectMemoryRead"
+      },
       "ProjectMove": {
         "properties": {
           "workspace_id": {
@@ -40479,6 +42812,12 @@
             "type": "boolean",
             "title": "Automatic Model Routing",
             "description": "Host-owned task routing is enabled"
+          },
+          "unified_conversation": {
+            "type": "boolean",
+            "title": "Unified Conversation",
+            "description": "Unified project conversation workflow is enabled for this project.",
+            "default": false
           },
           "specialist_model": {
             "anyOf": [
@@ -40849,6 +43188,18 @@
             ],
             "title": "Archived",
             "description": "true archives it (out of the sidebar and Projects, kept as it is), false restores it"
+          },
+          "unified_conversation": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unified Conversation",
+            "description": "Enable the unified project Conversation tab with inline Kai coding run cards."
           }
         },
         "type": "object",
@@ -41424,6 +43775,32 @@
         "type": "object",
         "title": "RepoExplainRequest"
       },
+      "RepoMemoryFact": {
+        "properties": {
+          "package_manager": {
+            "type": "string",
+            "title": "Package Manager"
+          },
+          "lockfiles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lockfiles"
+          },
+          "commit_sha": {
+            "type": "string",
+            "title": "Commit Sha"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package_manager",
+          "lockfiles",
+          "commit_sha"
+        ],
+        "title": "RepoMemoryFact"
+      },
       "RepoOption": {
         "properties": {
           "installation_ref": {
@@ -41787,6 +44164,11 @@
               }
             ],
             "title": "Reason"
+          },
+          "empty": {
+            "type": "boolean",
+            "title": "Empty",
+            "default": false
           }
         },
         "type": "object",
@@ -42004,7 +44386,13 @@
               }
             ],
             "title": "Thread Id",
-            "description": "Continue a conversation. Omit to start a new thread."
+            "description": "Continue a conversation. Omit to use the project home when unified chat is enabled, or start a new thread."
+          },
+          "new_thread": {
+            "type": "boolean",
+            "title": "New Thread",
+            "description": "Start a separate private Project Chat; do not include a thread ID",
+            "default": false
           },
           "agent": {
             "type": "string",
@@ -42024,7 +44412,7 @@
               }
             ],
             "title": "Model",
-            "description": "For a new conversation only: the model it runs on (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). Fixed for the conversation. Omit to use your preference or the project default."
+            "description": "The model for this turn (one of `GET /v1/workspaces/{id}/models`; available through your connected provider). FX project chat can switch between turns without changing threads. Omit to keep the last model or use your preference or the project default on the first turn."
           },
           "chat_runtime": {
             "anyOf": [
@@ -42035,7 +44423,7 @@
                 "type": "null"
               }
             ],
-            "description": "For a new project conversation: `fx` (the default for compatible providers) or `deepagents`. A conversation keeps its runtime; omit on follow-up."
+            "description": "New project conversations use `fx`. Historical `deepagents` conversations are read-only. A conversation keeps its runtime; omit on follow-up."
           },
           "work_mode": {
             "anyOf": [
@@ -42058,6 +44446,22 @@
               }
             ],
             "description": "How much goes through without waiting: `manual` (every change waits for a yes; the default), `accept_edits` (what you ask for goes through, recorded as approved by you, and coding starts at once), `auto` (the same, and checkpoints don't pause). Never above the workspace's cap, and Manual for people who may not approve agent changes"
+          },
+          "coding_location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "auto"
+              },
+              {
+                "$ref": "#/components/schemas/CodingLocation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coding Location",
+            "description": "Where Kai may run if this turn hands off coding: auto, local or cloud. This does not start a coding run or change where Nova answers."
           },
           "plan_id": {
             "anyOf": [
@@ -42936,6 +45340,150 @@
         ],
         "title": "Scope"
       },
+      "ScratchDiffFileRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Status"
+          },
+          "additions": {
+            "type": "integer",
+            "title": "Additions",
+            "default": 0
+          },
+          "deletions": {
+            "type": "integer",
+            "title": "Deletions",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "status"
+        ],
+        "title": "ScratchDiffFileRead"
+      },
+      "ScratchDiffRead": {
+        "properties": {
+          "allocated": {
+            "type": "boolean",
+            "title": "Allocated"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 0
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff",
+            "default": ""
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ScratchDiffFileRead"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allocated"
+        ],
+        "title": "ScratchDiffRead"
+      },
+      "ScratchFileRead": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "content",
+          "sha256",
+          "size_bytes"
+        ],
+        "title": "ScratchFileRead"
+      },
+      "ScratchTreeEntry": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "added",
+              "modified",
+              "deleted"
+            ],
+            "title": "Status",
+            "default": "added"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ScratchTreeEntry"
+      },
+      "ScratchTreeRead": {
+        "properties": {
+          "allocated": {
+            "type": "boolean",
+            "title": "Allocated"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 0
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ScratchTreeEntry"
+            },
+            "type": "array",
+            "title": "Files"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allocated"
+        ],
+        "title": "ScratchTreeRead"
+      },
       "SearchHit": {
         "properties": {
           "source": {
@@ -43326,9 +45874,16 @@
             "title": "Password"
           },
           "display_name": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Display Name"
           }
         },
@@ -43336,8 +45891,7 @@
         "required": [
           "terms_version",
           "email",
-          "password",
-          "display_name"
+          "password"
         ],
         "title": "SignupRequest"
       },
@@ -43973,6 +46527,19 @@
             "title": "Helper",
             "description": "Start the turn with one of Kai's workers (Code's /explore, /test, /triage, /review): Kai hands it the request and reports what it found. A Plan turn takes only those that read"
           },
+          "thread_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id",
+            "description": "Optional conversation thread in this project to link this coding session to"
+          },
           "base_branch": {
             "anyOf": [
               {
@@ -44154,6 +46721,240 @@
         "title": "SubgraphRead",
         "description": "What's near something, to draw: the closest first, up to a limit."
       },
+      "SwarmMemberRead": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role_kind": {
+            "type": "string",
+            "title": "Role Kind"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "brief": {
+            "type": "string",
+            "title": "Brief"
+          },
+          "owned_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owned Paths"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "wakeup_count": {
+            "type": "integer",
+            "title": "Wakeup Count",
+            "default": 0
+          },
+          "last_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Summary"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "last_active_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Active At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role_kind",
+          "model",
+          "brief",
+          "state"
+        ],
+        "title": "SwarmMemberRead"
+      },
+      "SwarmMessageRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "sender": {
+            "type": "string",
+            "title": "Sender"
+          },
+          "mentions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mentions"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seq",
+          "sender",
+          "kind",
+          "body",
+          "created_at"
+        ],
+        "title": "SwarmMessageRead"
+      },
+      "SwarmStateRead": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Session Id"
+          },
+          "thread_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Thread Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "goal": {
+            "type": "string",
+            "title": "Goal"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "wakeup_count": {
+            "type": "integer",
+            "title": "Wakeup Count"
+          },
+          "max_wakeups": {
+            "type": "integer",
+            "title": "Max Wakeups"
+          },
+          "max_active_workers": {
+            "type": "integer",
+            "title": "Max Active Workers"
+          },
+          "stall_notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stall Notice"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/SwarmMemberRead"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/SwarmMessageRead"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "thread_id",
+          "title",
+          "goal",
+          "status",
+          "wakeup_count",
+          "max_wakeups",
+          "max_active_workers",
+          "members",
+          "messages",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SwarmStateRead"
+      },
       "TaskLifecycle": {
         "properties": {
           "task_id": {
@@ -44270,6 +47071,65 @@
         "type": "object",
         "title": "ThreadCompactRequest"
       },
+      "ThreadPrivateReviewRead": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "needs_changes",
+              "incomplete"
+            ],
+            "title": "Verdict",
+            "default": "incomplete"
+          },
+          "independent": {
+            "type": "boolean",
+            "title": "Independent",
+            "default": false
+          },
+          "reviewer_note": {
+            "type": "string",
+            "title": "Reviewer Note",
+            "default": "Private assistant self-review (not an independent review)"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ThreadReviewFindingRead"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ThreadReviewCheckRead"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary"
+        ],
+        "title": "ThreadPrivateReviewRead"
+      },
       "ThreadRead": {
         "properties": {
           "thread_id": {
@@ -44303,6 +47163,314 @@
           "title"
         ],
         "title": "ThreadRename"
+      },
+      "ThreadReviewCheckRead": {
+        "properties": {
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "unrun"
+            ],
+            "title": "Status",
+            "default": "unrun"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command"
+        ],
+        "title": "ThreadReviewCheckRead"
+      },
+      "ThreadReviewFindingRead": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Severity",
+            "default": "medium"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "title": "ThreadReviewFindingRead"
+      },
+      "ThreadTerminalEntryRead": {
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "title": "Command Id"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "stdout": {
+            "type": "string",
+            "title": "Stdout",
+            "default": ""
+          },
+          "stderr": {
+            "type": "string",
+            "title": "Stderr",
+            "default": ""
+          },
+          "timed_out": {
+            "type": "boolean",
+            "title": "Timed Out",
+            "default": false
+          },
+          "cancelled": {
+            "type": "boolean",
+            "title": "Cancelled",
+            "default": false
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "command_id",
+          "command"
+        ],
+        "title": "ThreadTerminalEntryRead"
+      },
+      "ThreadWorkspaceRead": {
+        "properties": {
+          "allocated": {
+            "type": "boolean",
+            "title": "Allocated"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "none",
+              "scratch",
+              "repo"
+            ],
+            "title": "Kind",
+            "default": "none"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "cloud",
+                  "local"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "runner_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runner Name"
+          },
+          "repo_full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repo Full Name"
+          },
+          "base_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Branch"
+          },
+          "base_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Sha"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "default": 0
+          },
+          "diff": {
+            "type": "string",
+            "title": "Diff",
+            "default": ""
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ScratchDiffFileRead"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "tree": {
+            "items": {
+              "$ref": "#/components/schemas/ScratchTreeEntry"
+            },
+            "type": "array",
+            "title": "Tree"
+          },
+          "terminal": {
+            "items": {
+              "$ref": "#/components/schemas/ThreadTerminalEntryRead"
+            },
+            "type": "array",
+            "title": "Terminal"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThreadPrivateReviewRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "allocated"
+        ],
+        "title": "ThreadWorkspaceRead"
       },
       "TokenPair": {
         "properties": {
@@ -44378,6 +47546,85 @@
         ],
         "title": "ToolOption"
       },
+      "ToolReceipt": {
+        "properties": {
+          "activity_id": {
+            "type": "string",
+            "title": "Activity Id"
+          },
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "rejected",
+              "awaiting_approval"
+            ],
+            "title": "Status"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactRef"
+            },
+            "type": "array",
+            "title": "Artifacts"
+          },
+          "check_status": {
+            "type": "string",
+            "enum": [
+              "unrun",
+              "passed",
+              "failed"
+            ],
+            "title": "Check Status",
+            "default": "unrun"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "publication_result": {
+            "type": "string",
+            "enum": [
+              "unpublished",
+              "published",
+              "not_applicable"
+            ],
+            "title": "Publication Result",
+            "default": "unpublished"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "activity_id",
+          "tool",
+          "status"
+        ],
+        "title": "ToolReceipt",
+        "description": "Typed, authoritative record of a tool execution (never inferred from model prose)."
+      },
       "ToolUsage": {
         "properties": {
           "tool": {
@@ -44417,6 +47664,255 @@
           "report"
         ],
         "title": "TriageRequest"
+      },
+      "UnifiedConversationRunsRead": {
+        "properties": {
+          "thread_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Thread Id"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/UnifiedRunSummary"
+            },
+            "type": "array",
+            "title": "Runs"
+          },
+          "active_escalations": {
+            "items": {
+              "$ref": "#/components/schemas/UnifiedRunSummary"
+            },
+            "type": "array",
+            "title": "Active Escalations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thread_id",
+          "runs",
+          "active_escalations"
+        ],
+        "title": "UnifiedConversationRunsRead"
+      },
+      "UnifiedRunSummary": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "parent_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Run Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "agent": {
+            "type": "string",
+            "title": "Agent"
+          },
+          "executor_kind": {
+            "type": "string",
+            "enum": [
+              "conversation",
+              "coding"
+            ],
+            "title": "Executor Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "waiting_for_approval",
+              "waiting_children",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "recovery_required"
+            ],
+            "title": "Status"
+          },
+          "raw_status": {
+            "type": "string",
+            "title": "Raw Status"
+          },
+          "escalation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "approval.required",
+                  "ready_for_review",
+                  "recovery_required",
+                  "check.failed",
+                  "question.asked"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Escalation"
+          },
+          "redacted": {
+            "type": "boolean",
+            "title": "Redacted",
+            "default": false
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt",
+            "default": 1
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Mode"
+          },
+          "approval_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Mode"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "issue_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Key"
+          },
+          "pr_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Number"
+          },
+          "pr_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr Url"
+          },
+          "pr_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pr State"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "agent",
+          "executor_kind",
+          "status",
+          "raw_status",
+          "created_at"
+        ],
+        "title": "UnifiedRunSummary"
       },
       "UnreadFile": {
         "properties": {
@@ -45119,10 +48615,22 @@
             "type": "integer",
             "title": "Position"
           },
+          "activity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activity Id",
+            "description": "Canonical timeline activity ID matching this approval decision"
+          },
           "tool": {
             "type": "string",
             "title": "Tool",
-            "description": "e.g. write_file, edit_file"
+            "description": "e.g. write_file, edit_file, scratch_patch"
           },
           "agent": {
             "anyOf": [
@@ -45274,6 +48782,200 @@
         ],
         "title": "WorkspaceApprovalRead",
         "description": "A pending action with where it's from, for the workspace's approvals queue."
+      },
+      "WorkspaceCommandClaim": {
+        "properties": {
+          "command_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Command Id"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Project Id"
+          },
+          "thread_workspace_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Thread Workspace Id"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "lease_token": {
+            "type": "integer",
+            "title": "Lease Token"
+          },
+          "lease_seconds": {
+            "type": "integer",
+            "title": "Lease Seconds"
+          },
+          "repo_full_name": {
+            "type": "string",
+            "title": "Repo Full Name"
+          },
+          "base_branch": {
+            "type": "string",
+            "title": "Base Branch"
+          },
+          "base_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Sha"
+          },
+          "op": {
+            "type": "string",
+            "enum": [
+              "list",
+              "read",
+              "patch",
+              "diff",
+              "exec"
+            ],
+            "title": "Op"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Payload"
+          }
+        },
+        "type": "object",
+        "required": [
+          "command_id",
+          "project_id",
+          "thread_workspace_id",
+          "run_id",
+          "lease_token",
+          "lease_seconds",
+          "repo_full_name",
+          "base_branch",
+          "op"
+        ],
+        "title": "WorkspaceCommandClaim",
+        "description": "One bounded workspace command leased by a `dotrix runner`."
+      },
+      "WorkspaceCommandClaimed": {
+        "properties": {
+          "command": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceCommandClaim"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "WorkspaceCommandClaimed"
+      },
+      "WorkspaceCommandHeartbeat": {
+        "properties": {
+          "lease_token": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Lease Token"
+          },
+          "base_sha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Sha"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lease_token"
+        ],
+        "title": "WorkspaceCommandHeartbeat"
+      },
+      "WorkspaceCommandHeartbeatRead": {
+        "properties": {
+          "stop": {
+            "type": "boolean",
+            "title": "Stop",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "WorkspaceCommandHeartbeatRead"
+      },
+      "WorkspaceCommandResult": {
+        "properties": {
+          "lease_token": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Lease Token"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Outcome"
+          },
+          "base_sha": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Sha"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lease_token",
+          "outcome"
+        ],
+        "title": "WorkspaceCommandResult"
       },
       "WorkspaceConversation": {
         "properties": {
@@ -45845,6 +49547,18 @@
             "type": "boolean",
             "title": "Waiting",
             "description": "A run in it waits for a decision"
+          },
+          "is_primary": {
+            "type": "boolean",
+            "title": "Is Primary",
+            "description": "The viewer's home on a project-scoped list",
+            "default": false
+          },
+          "can_resume": {
+            "type": "boolean",
+            "title": "Can Resume",
+            "description": "A private FX project chat the viewer can keep using",
+            "default": false
           }
         },
         "type": "object",
@@ -46168,6 +49882,10 @@
     {
       "name": "agents",
       "description": "Talk to the Project Manager agent and its team, and change who the agents are (contracts per workspace, with per-project overrides). Runs happen in the background; every write pauses for a person to approve or reject it, unless an owner allowed that low-risk action."
+    },
+    {
+      "name": "swarm",
+      "description": "Read the thread owner\u2019s Swarm roster and message board, stop a Swarm, or terminate a worker."
     },
     {
       "name": "activity",

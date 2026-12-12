@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectComposerMode, pickSelect, signUp } from "./helpers";
+import { pickSelect, signUp } from "./helpers";
 
 test("an idea needs only a working title and opens an editable Nova discussion without GitHub", async ({ page }) => {
   await signUp(page);
@@ -14,43 +14,37 @@ test("an idea needs only a working title and opens an editable Nova discussion w
   for (const name of ["Explore an idea", "Start a new codebase", "Connect an existing repository"])
     await expect(page.getByRole("radio", { name, exact: true })).toBeVisible();
   await page.getByRole("radio", { name: "Explore an idea", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("Booking concept");
   await page.getByLabel("Project key", { exact: true }).fill("IDEA");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect your model", exact: true })).toBeVisible();
-  const savedUrl = page.url();
-  const saved = new URL(savedUrl);
-  expect(saved.searchParams.get("intent")).toBe("idea");
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Connect your model", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click();
-  await expect(page.getByRole("heading", { name: "Your idea has a home", exact: true })).toBeVisible();
-  const href = await page.getByRole("link", { name: "Explore with Nova", exact: true }).getAttribute("href");
-  expect(href).not.toContain("Booking");
-  const project = await page.evaluate(async ({ workspace, project }) => (await fetch(`/v1/workspaces/${workspace}/projects/${project}`)).json(), {
-    workspace: saved.searchParams.get("workspace"),
-    project: saved.searchParams.get("project"),
-  });
-  expect(project).toMatchObject({ name: "Booking concept", source: "docs_only", description: "", repo_url: null });
-  await page.getByRole("link", { name: "Explore with Nova", exact: true }).click();
-  await expect(page.getByLabel("Message", { exact: true })).toHaveText(/clarifying the problem, intended users, constraints and uncertainties/);
-  await expect(page.getByRole("button", { name: "Chat options", exact: true })).toBeVisible();
-  await expectComposerMode(page, "Discuss");
+  await expect(page).toHaveURL(/\/p\/IDEA\/(chat|overview)$/);
   expect(githubRequests).toEqual([]);
   expect(agentRequests).toEqual([]);
   const slug = new URL(page.url()).pathname.split("/")[2]!;
+  const project = await page.evaluate(async (wsSlug) => {
+    const workspaces = await (await fetch("/v1/workspaces")).json();
+    const ws = workspaces.find((item: { slug: string }) => item.slug === wsSlug);
+    const projects = await (await fetch(`/v1/workspaces/${ws.id}/projects`)).json();
+    return projects.find((item: { key: string }) => item.key === "IDEA");
+  }, slug);
+  expect(project).toMatchObject({ name: "Booking concept", source: "docs_only", description: "", repo_url: null });
   await page.goto(`/w/${slug}/p/IDEA/overview`);
-  await page.getByRole("link", { name: "Connect repository", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("project")).toBe(project.id);
+  await page.locator("#project-purpose").getByRole("button", { name: "Link repo", exact: true }).click();
+  const connection = page.getByRole("dialog", { name: "Connect repository", exact: true });
+  await expect(connection).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/IDEA\/overview$/);
+  await connection.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.goto(`/w/${slug}/p/IDEA/overview?repository=1`);
+  await expect(connection).toBeVisible();
+  await expect(page).toHaveURL(/\/p\/IDEA\/overview\?repository=1$/);
+  await connection.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/IDEA\/overview$/);
 });
 
 test("new codebases require a goal before repository setup and restore their saved intention", async ({ page }) => {
   await signUp(page);
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "New project", exact: true }).click();
   await page.getByRole("radio", { name: "Start a new codebase", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("New booking app");
   await page.getByLabel("Project key", { exact: true }).fill("NEW");
   await expect(page.getByRole("button", { name: "Create project", exact: true })).toBeDisabled();
@@ -69,15 +63,12 @@ test("new codebases require a goal before repository setup and restore their sav
   await page.getByRole("button", { name: "Continue setup", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue with documents only" }).click();
-  await page.getByRole("button", { name: /^(Continue|Set up models later)$/ }).click();
-  const href = await page.getByRole("link", { name: "Plan with Nova", exact: true }).getAttribute("href");
-  expect(href).not.toContain("consultants");
+  await expect(page).toHaveURL(/\/p\/NEW\/(chat|overview)$/);
   const project = await page.evaluate(async ({ workspace, project }) => (await fetch(`/v1/workspaces/${workspace}/projects/${project}`)).json(), {
     workspace: saved.searchParams.get("workspace"),
     project: saved.searchParams.get("project"),
   });
   expect(project).toMatchObject({ source: "new_repo", description: "Help independent consultants schedule bookings.", repo_url: null });
-  await expect(page.getByRole("region", { name: "Project readiness", exact: true })).toContainText("Connect a GitHub repository before implementation");
 });
 
 test("existing repositories start with GitHub selection and require confirmation before attachment", async ({ page }) => {
@@ -100,7 +91,6 @@ test("existing repositories start with GitHub selection and require confirmation
   );
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "New project", exact: true }).click();
   await page.getByRole("radio", { name: "Connect an existing repository", exact: true }).check();
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
   await page.getByLabel("Project name", { exact: true }).fill("Existing system");
   await page.getByLabel("Project key", { exact: true }).fill("EXIST");
   await page.getByRole("button", { name: "Create project", exact: true }).click();

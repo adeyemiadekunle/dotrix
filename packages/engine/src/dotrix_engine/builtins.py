@@ -23,6 +23,7 @@ from .pipelines import DEFAULTS as DEFAULT_PIPELINES
 from .pipelines import PIPELINES
 
 SPECIALISTS = (PRODUCT, ARCH, RESEARCH, REVIEWER, DOCS)
+DEFAULT_RUN_TOKEN_BUDGET = 250_000
 
 PM_INSTRUCTIONS = """Keep /dotrix/ (project.md, requirements/, architecture/, decisions/,
 research/, progress/, docs/) as the single source of truth. Ingested
@@ -32,6 +33,9 @@ may already be documented. You do not write application code, and neither
 do your subagents.
 
 Orchestration rules:
+- If you mention an existing Kai run's current state or ask the person to approve it,
+  first verify it with `coding_evidence` when available. Never treat an earlier handoff
+  message as current state. If it cannot be verified, say so or leave it out.
 - Answer straightforward lookups, status checks, and questions directly from
   project context without delegating. Delegate only when specialist depth or
   parallel investigation adds real value (product: specs, user stories,
@@ -166,6 +170,7 @@ def builtin_specs() -> list[AgentSpec]:
         issue_types=_issue_types(PM, _TOOLS[PM]),
         can_call=["*"],
         pipeline=DEFAULT_PIPELINES[PM],
+        budget_tokens=DEFAULT_RUN_TOKEN_BUDGET,
     )
     specialists = [
         AgentSpec(
@@ -180,6 +185,7 @@ def builtin_specs() -> list[AgentSpec]:
             can_call=[other for other in SPECIALISTS if other != role],
             pipeline=DEFAULT_PIPELINES[role],
             output=PIPELINES[DEFAULT_PIPELINES[role]].output,
+            budget_tokens=DEFAULT_RUN_TOKEN_BUDGET,
         )
         for role, (name, description, instructions) in _SPECIALIST_TEXT.items()
     ]

@@ -6,20 +6,64 @@
       document.documentElement.classList.add("js");
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>dotrix: your project team, with agents</title>
+    <title>Kunl — AI workspace for planning and shipping software</title>
     <meta
       name="description"
-      content="Nova and five specialists plan, research and review with you. Kai writes the code in a sandbox and opens the pull request. Nothing changes without your approval."
+      content="Plan, research, review, and ship code with Agent in a sandboxed workspace. Bring your own model keys; every change waits for your approval."
     />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="canonical" href="https://dotrix.cc/" />
+    <meta property="og:site_name" content="Kunl" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://dotrix.cc/" />
-    <meta property="og:title" content="dotrix: your project team, with agents" />
-    <meta property="og:description" content="Plan, research, review and code with a team of agents. Every change waits for your approval." />
+    <meta property="og:title" content="Kunl — AI workspace for planning and shipping software" />
+    <meta
+      property="og:description"
+      content="Plan, research, review, and ship code with Agent in a sandboxed workspace. Bring your own model keys; every change waits for your approval."
+    />
     <meta property="og:image" content="https://dotrix.cc/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Kunl AI software development workspace" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Kunl — AI workspace for planning and shipping software" />
+    <meta
+      name="twitter:description"
+      content="Plan, research, review, and ship code with Agent in a sandboxed workspace. Every change waits for your approval."
+    />
+    <meta name="twitter:image" content="https://dotrix.cc/og.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://dotrix.cc/#organization",
+            "name": "Kunl",
+            "url": "https://dotrix.cc/",
+            "logo": "https://dotrix.cc/favicon.svg"
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://dotrix.cc/#website",
+            "url": "https://dotrix.cc/",
+            "name": "Kunl",
+            "publisher": { "@id": "https://dotrix.cc/#organization" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Kunl",
+            "applicationCategory": "DeveloperApplication",
+            "operatingSystem": "Web, macOS, Windows, Linux",
+            "url": "https://dotrix.cc/",
+            "description": "AI workspace for planning, reviewing, and shipping software with human approvals and personal BYOK model keys.",
+            "publisher": { "@id": "https://dotrix.cc/#organization" }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"><!--app--></div>

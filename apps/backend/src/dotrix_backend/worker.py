@@ -12,7 +12,6 @@ import asyncio
 import logging
 import sys
 import uuid
-from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,6 +19,7 @@ from arq import cron, func
 from arq.worker import Function, Retry, run_worker
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .api import wiring as _wiring  # noqa: F401
 from .core.crypto import Secrets
 from .core.email import build_email_sender
 from .core.jobs import QUEUE_NAME, JobContext, JobFunction, QueuedJobs
@@ -37,25 +37,18 @@ from .jobs import (
     index_knowledge,
     run_automations,
 )
-from .modules.agents.checkpoints import open_checkpointer
-from .modules.agents.llm import settings_model_factory
-from .modules.agents.queue import RunQueue
-from .modules.agents.runner import AgentRunner
-from .modules.agents.streams import RedisRunStreams
-from .modules.code.checkouts import build_checkouts
-from .modules.coding.inputs import deliver_for_job
-from .modules.coding.models import CodingRun
-from .modules.coding.recovery import recover_uncertain_runs
-from .modules.coding.runner import build_coding_worker, needs_worker
-from .modules.execution.service import (
-    RunDispatcher,
-    expire_agent_leases,
-    expire_coding_leases,
-    load_operation,
-    record_dispatch,
-)
-from .modules.research.service import build_web_research
-from .modules.search.embeddings import build_embedder
+from .modules.execution.coding.inputs import deliver_for_job
+from .modules.execution.coding.models import CodingRun
+from .modules.execution.coding.recovery import recover_uncertain_runs
+from .modules.execution.coding.runner import build_coding_worker, needs_worker
+from .modules.execution.coordinator import RunCoordinator
+from .modules.execution.service import load_operation
+from .modules.intelligence.agents.queue import RunQueue
+from .modules.intelligence.agents.runner import AgentRunner
+from .modules.intelligence.agents.streams import RedisRunStreams
+from .modules.intelligence.research.service import build_web_research
+from .modules.knowledge.code.checkouts import build_checkouts
+from .modules.knowledge.search.embeddings import build_embedder
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +62,6 @@ JOB_MAX_TRIES = 5  # e.g. the email provider is briefly down: retried after 10s,
 async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     configure_logging(settings.log_level, settings.log_json)
-    stack = ctx["stack"] = AsyncExitStack()
     engine = ctx["engine"] = create_engine(settings.database_url, echo=settings.database_echo)
     redis = ctx["redis"]
     operations = ctx["operations"] = Operations(redis)
@@ -77,11 +69,10 @@ async def startup(ctx: dict[str, Any]) -> None:
     sessionmaker = create_sessionmaker(engine)
     embedder = build_embedder(settings)
     checkouts = build_checkouts(settings)
-    checkpointer = await open_checkpointer(settings.database_url, stack)
     # Jobs that start runs (automations) queue them, as the API does, rather than running them
     # inside a job that has to finish within a minute.
     dispatcher = AgentRunner(
-        session_factory=sessionmaker, checkpointer=checkpointer, model_factory=settings_model_factory(settings),
+        session_factory=sessionmaker, settings=settings,
         queue=RunQueue(redis), secrets=Secrets.from_settings(settings),
     )
     storage = build_storage(settings)
@@ -94,14 +85,13 @@ async def startup(ctx: dict[str, Any]) -> None:
         jobs=QueuedJobs(redis, session_factory=sessionmaker),
     )
     runs = RunQueue(redis)
+    from dotrix_execution.providers import build_sandbox
+
     ctx["runner"] = AgentRunner(
         session_factory=sessionmaker,
-        checkpointer=checkpointer,
-        model_factory=settings_model_factory(settings),
         embedder=embedder,
         web=build_web_research(settings),
         checkouts=checkouts,
-        summarize_after_tokens=settings.summarize_after_tokens,
         unattended_limits=(settings.unattended_changes_per_run, settings.unattended_changes_per_day),
         secrets=Secrets.from_settings(settings),
         settings=settings,
@@ -109,6 +99,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         stop_reasons=runs,
         outbox=runs,  # follow-ups it delivers are dispatched like the API's runs
         streams=RedisRunStreams(redis, operations=operations),
+        sandbox=build_sandbox(settings),
     )
     # A coding run asked for from a conversation that starts at once: dispatched like any other.
     ctx["runner"].jobs = QueuedJobs(redis, session_factory=sessionmaker)
@@ -125,7 +116,6 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     if task := ctx.get("process_stats_task"):
         task.cancel()
         await ctx["process_stats"].withdraw(ctx["redis"])
-    await ctx["stack"].aclose()
     await ctx["engine"].dispose()
 
 
@@ -137,7 +127,8 @@ async def run_agent(
     if dispatch_id is None:
         if payload is None:
             raise ValueError("A legacy agent job requires a payload")
-        await runner.execute(uuid.UUID(run_id), payload)
+        queue = runner.outbox or RunQueue(ctx["redis"])
+        await RunCoordinator.adopt_queued_job(runner.session_factory, queue, uuid.UUID(run_id), "agent", payload)
         return
     if workspace_id is None:
         raise ValueError("A durable agent job requires its workspace")
@@ -171,6 +162,11 @@ def job_function(name: str, job: JobFunction, backoff_seconds: float = 10) -> Fu
 async def coding_run(
     ctx: dict[str, Any], *, run_id: str, workspace_id: str | None = None, dispatch_id: str | None = None,
 ) -> None:
+    if dispatch_id is None:
+        await RunCoordinator.adopt_queued_job(
+            ctx["jobs"].session_factory, RunQueue(ctx["redis"]), uuid.UUID(run_id), "coding", {},
+        )
+        return
     await JOBS["run_coding"](
         ctx["jobs"], run_id=run_id, workspace_id=workspace_id, dispatch_id=dispatch_id,
     )
@@ -182,27 +178,25 @@ async def dispatch_runs(ctx: dict[str, Any]) -> None:
     runner: AgentRunner = ctx["runner"]
     if operations := ctx.get("operations"):
         await operations.heartbeat(ctx.get("deployment_revision"))
-    from .modules.agents.coding_outcomes import sweep_team
+    from .modules.intelligence.agents.coding_outcomes import sweep_team
     await sweep_team(runner)
     queue = RunQueue(ctx["redis"])
-    await expire_agent_leases(runner.session_factory, queue_name=queue.queue_name)
-    await RunDispatcher(runner.session_factory, queue).sweep()
+    await RunCoordinator.reconcile_agent_tick(runner.session_factory, queue, operations=ctx.get("operations"))
     # Messages people sent coding sessions while Kai worked, whose turn ended (here or on another worker).
     await deliver_for_job(ctx["jobs"])
 
 
 async def reconcile_coding_runs(ctx: dict[str, Any]) -> None:
-    """Surface coding runs whose worker ended without a result (its queue job ended, or its lease ran
-    out), then settle each from what GitHub shows, once; the rest wait for a person's Recover."""
+    """Settle interrupted coding runs once their lease ends. Private drafts can retry directly.
+    Runs that could have published are reconciled with GitHub."""
     runner: AgentRunner = ctx["runner"]
     queue = RunQueue(ctx["redis"])
-    await RunDispatcher(runner.session_factory, queue).reconcile_coding()
-    await expire_coding_leases(runner.session_factory)
+    await RunCoordinator.reconcile_coding_tick(runner.session_factory, queue, operations=ctx.get("operations"))
     coding = ctx["jobs"].coding
-    if coding is not None and coding.app is not None:
+    if coding is not None:
         async def requeue(session: AsyncSession, run: CodingRun) -> None:
             if needs_worker(run):  # a local turn waits for its runner to claim it again
-                record_dispatch(session, run, {}, queue_name=queue.queue_name)  # the dispatch sweep publishes it
+                RunCoordinator.prepare_dispatch(session, run, {}, queue_name=queue.queue_name)  # the dispatch sweep publishes it
 
         await recover_uncertain_runs(runner.session_factory, coding.app, coding.settings, requeue)
 
@@ -270,9 +264,6 @@ def main() -> None:
         # arq's job log lines use arrows and bullets that Windows' console codepage can't encode.
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")  # type: ignore[union-attr]
-    if sys.platform == "win32":
-        # psycopg (the Postgres checkpointer) can't run on Windows' default Proactor loop.
-        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     run_worker(WorkerSettings, redis_settings=redis_connection_settings(get_settings()))  # type: ignore[arg-type]
 
 

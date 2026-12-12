@@ -34,7 +34,7 @@ These already exist. They skip unless given what they need.
 
 | Test | Covers | Run it |
 | --- | --- | --- |
-| [`test_live_chat.py`](../apps/backend/tests/integration/test_live_chat.py) | Nova on DeepAgents and fx, per provider: knowledge read and follow-up, a Build change through approval, a general question answered without reading, the activity line | `DOTRIX_LIVE_<PROVIDER>_API_KEY` (ANTHROPIC, OPENAI, NVIDIA); fx tests also need the optional fx host. `uv run pytest apps/backend/tests/integration/test_live_chat.py` |
+| [`test_live_chat.py`](../apps/backend/tests/integration/test_live_chat.py) | Nova on fx: knowledge read and follow-up, a Build change through approval, and a general question answered without reading. Google checks Gemini streaming and tool calls using a synthetic sample. | `DOTRIX_LIVE_<PROVIDER>_API_KEY` (ANTHROPIC, OPENAI, NVIDIA, GOOGLE); fx tests also need the optional fx host. `uv run pytest apps/backend/tests/integration/test_live_chat.py` |
 | [`test_live_coding.py`](../apps/backend/tests/integration/test_live_coding.py) | Kai on Claude Code, Codex, OpenCode and fx: issue to PR in a real sandbox, skills following the change, an unclear issue never reaching main, a pinned skill resource, NVIDIA bug fix with the browser | A provider key plus `DOTRIX_LIVE_CODING_SANDBOX=docker-cloud` (with the Docker Cloud settings and `DOTRIX_LIVE_CODING_IMAGE`) or `openshell`. Paid |
 | [`test_live_scripts.py`](../apps/backend/tests/integration/test_live_scripts.py) | Code Mode on real models, with and without `run_script`; the opt-in benchmark | A provider key; `DOTRIX_LIVE_SCRIPT_BENCHMARK=1` for the benchmark ([Code Mode benchmark](code-mode-benchmark.md)) |
 | [Live models workflow](../.github/workflows/live.yml) | The two live suites above on a picked provider, Kai in Docker Cloud | Actions → Live models → Run workflow (provider, suite). Keys and Docker Cloud secrets live in the `live-models` environment |
@@ -49,7 +49,7 @@ Roadmap: [Kai by default](product.md#1-before-the-beta). Needed before the beta.
 
 - [ ] **fx chat on paid models.** `test_live_chat.py` passes for fx on Anthropic and OpenAI (live model). It has passed on NVIDIA (2026-11-21) only.
 - [ ] **fx coding on paid models.** `test_live_coding.py` passes for fx on Anthropic and OpenAI in Docker Cloud (real sandbox). This is also the first fx turn through the platform's own sandbox.
-- [ ] **Google on fx chat.** Either a live pass on Google with the kai.2 runtime, or keep Google listed as unsupported for fx.
+- [ ] **Google on fx chat.** Run the real Gemini API streaming and tool-call smoke test with `DOTRIX_LIVE_GOOGLE_API_KEY` and `uv run pytest apps/backend/tests/integration/test_live_chat.py -k live_gemini_on_fx`. The mocked SSE/tool test in `test_fx_runs.py` is separate.
 - [ ] **Comparison against the earlier defaults.** Set the acceptance thresholds first, then run fixed tasks on fx and on DeepAgents, Claude Code, Codex and OpenCode. Record task success, latency, cost, recovery and how often a person stepped in.
 - [ ] **The full journey on fx** (production): Nova → Kai → Juno, with a denied action, a Stop, a worker restart, and a pending approval kept across that restart.
 - [ ] **Rollback rehearsal** (production): `DOTRIX_CHAT_DEFAULT_RUNTIME=deepagents` and `DOTRIX_CODING_AGENT=legacy` route new work back. Active runs drain or recover on their recorded runtime, per the [runbook](runbooks/kai-runtime-rollback.md).
@@ -78,7 +78,7 @@ The policy and profiles follow OpenShell's schema reference (v0.1.10) and haven'
 new Claude Code session has `.claude/settings.json` rules for the `openshell` CLI. Once these pass,
 remove the broad `docker run *` rule from that file.
 
-- [ ] **Provider profiles.** Each `infra/coding/dotrix-*.yaml` lints and imports (`openshell provider profile lint -f`, then `import`), and a turn on each engine reaches its model through its provider.
+- [ ] **Provider profiles.** Each `infra/coding/policies/dotrix-*.yaml` lints and imports (`openshell provider profile lint -f`, then `import`), and a turn on each engine reaches its model through its provider.
 - [ ] **Project hosts.** The policy's `tls: skip` endpoints, `**.domain` wildcards and the `/**` binary rule let any program reach the session's hosts and nothing else.
 - [ ] **Host secrets.** The per-turn secret profile imports. `auth_style: bearer` and `auth_style: header` with `header_name` each put the real value in the header. An inspected endpoint (`protocol: rest`) for a secret's host works beside relayed `**.domain` endpoints, including one that covers it.
 - [ ] **Setup-only secrets.** `openshell sandbox provider detach <sandbox> <provider>` is the right command and takes effect for processes started afterwards. If the command is different, fix `OpenShellSession.drop_secrets`. Until then every turn with a setup-only secret stops safely before Kai runs. Also confirm the expected limitation: the secret's host is unreachable after setup.
@@ -152,12 +152,12 @@ on a disposable repository.
 - [ ] `GET /health/ready` answers from the deployed API; a redeploy of the API while a chat run works loses nothing (the worker finishes it).
 - [ ] The GitHub App's callback and webhook URLs point at `DOTRIX_APP_URL`; a push to a connected repository reaches the webhook (the audit log records the sync).
 - [ ] Outgoing email delivers: a verification email, a password reset and a sign-in link each arrive from `DOTRIX_EMAIL_FROM`.
-- [ ] Backups: a snapshot of `pgdata` and `storagedata` taken and restored once; `deploy/migrate.sh backup` taken and restored once into a scratch database.
-- [ ] Migrations: `deploy/migrate.sh check` passes after the deploy; one recovery rehearsed (a failed `migrate`, then `IMAGE=dotrix-backend:<version> deploy/migrate.sh`).
-- [ ] Storage: the usage query in `deploy/README.md` run before the first deploy with the limit; no workspace over it.
+- [ ] Backups: a snapshot of `pgdata` and `storagedata` taken and restored once; `infra/deployment/dokploy/migrate.sh backup` taken and restored once into a scratch database.
+- [ ] Migrations: `infra/deployment/dokploy/migrate.sh check` passes after the deploy; one recovery rehearsed (a failed `migrate`, then `IMAGE=dotrix-backend:<version> infra/deployment/dokploy/migrate.sh`).
+- [ ] Storage: the usage query in `infra/deployment/dokploy/README.md` run before the first deploy with the limit; no workspace over it.
 - [ ] Admin console: the first owner created, two-factor set up, `DOTRIX_ADMIN_BOOTSTRAP_TOKEN` removed; a second admin invited by email and signed in; the Overview shows every dependency OK.
 - [ ] Alerts: stopping the worker sends one alert email to `DOTRIX_ALERT_EMAILS` on the second check, and one "cleared" email after it's back.
-- [ ] Resources: the admin console's Resources page lists every API replica and worker of the deployment with memory, CPU and start time, and a stopped worker drops off within 90 seconds. Compare its figures with the [measured footprint](../deploy/README.md#measured-footprint-2026-11-28) to size the host.
+- [ ] Resources: the admin console's Resources page lists every API replica and worker of the deployment with memory, CPU and start time, and a stopped worker drops off within 90 seconds. Compare its figures with the [measured footprint](../infra/deployment/dokploy/README.md#measured-footprint-2026-11-28) to size the host.
 
 ### Sandbox isolation (production)
 

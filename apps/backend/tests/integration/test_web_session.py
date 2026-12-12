@@ -9,9 +9,9 @@ import pytest
 from httpx import AsyncClient
 
 from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.auth.github import GitHubOAuth, get_github
-from dotrix_backend.modules.auth.schemas import TermsVersion
-from dotrix_backend.modules.web.session import SharedRefresh
+from dotrix_backend.modules.identity.auth.github import GitHubOAuth, get_github
+from dotrix_backend.modules.identity.auth.schemas import TermsVersion
+from dotrix_backend.modules.identity.web.session import SharedRefresh
 
 WEB = {"X-Requested-With": "dotrix-web"}
 PASSWORD = "correct horse battery"
@@ -198,7 +198,11 @@ async def test_github_sign_in_sets_the_session(db_client: AsyncClient, github: F
     state_without_terms = await start(db_client)
     rejected = await db_client.get(f"/api/auth/github/callback?code=good-code&state={state_without_terms}")
     destination = urlparse(rejected.headers["location"])
-    assert destination.path == "/signup" and parse_qs(destination.query)["next"] == ["/w/x"]
+    params = parse_qs(destination.query)
+    assert destination.path == "/login"
+    assert params["next"] == ["/w/x"]
+    assert "No Dotrix account matches" in params["error"][0]
+    assert "dx_access" not in set_cookies(rejected)
     assert (await db_client.get("/v1/me")).status_code == 401
 
     github.codes.add("signup-code")
@@ -210,7 +214,14 @@ async def test_github_sign_in_sets_the_session(db_client: AsyncClient, github: F
     res = await db_client.get(f"/api/auth/github/callback?code=signup-code&state={state}")
     assert res.status_code == 303 and res.headers["location"] == "/w/x"
     assert "dx_access" in set_cookies(res)
-    assert (await db_client.get("/v1/me")).json()["email"] == "ada@example.com"
+    user = (await db_client.get("/v1/me")).json()
+    assert user["email"] == "ada@example.com"
+    db_client.cookies.clear()
+    github.codes.add("login-code")
+    state = await start(db_client)
+    res = await db_client.get(f"/api/auth/github/callback?code=login-code&state={state}")
+    assert res.headers["location"] == "/w/x"
+    assert (await db_client.get("/v1/me")).json()["id"] == user["id"]
 
 
 async def test_github_sign_in_refuses_another_browsers_state(db_client: AsyncClient, github: FakeGitHub) -> None:

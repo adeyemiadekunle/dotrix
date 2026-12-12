@@ -3,7 +3,6 @@ model keys and default model, their touches to the agents, and continuing a run 
 its model's limit."""
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 import pytest
 from cryptography.fernet import Fernet
@@ -11,9 +10,9 @@ from httpx import AsyncClient
 from sqlalchemy import update
 
 from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.workspaces.models import Role
-from dotrix_engine.testing import ScriptedChatModel, tool_call
+from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from dotrix_backend.modules.workspace.workspaces.models import Role
+from dotrix_engine.testing import ScriptedModel, tool_call
 
 ANTHROPIC = "sk-ant-team-" + "t" * 30 + "TEAM"
 BOBS = "sk-ant-bob-" + "b" * 30 + "BOB1"
@@ -23,9 +22,12 @@ class RateLimitError(Exception):
     status_code = 429
 
 
-class RateLimited(ScriptedChatModel):
-    def _generate(self, *args: Any, **kwargs: Any) -> Any:
-        raise RateLimitError("429 rate_limit_error: too many tokens per minute. Please try again in 30s.")
+class RateLimited(ScriptedModel):
+    def reply_for(self, request):
+        from dotrix_engine.testing import ScriptedReply
+
+        return ScriptedReply(status_code=429, retry_after="30", error_body={"error": {"message": "Too many tokens per minute. Please try again in 30s.", "type": "rate_limit_error"}})
+
 
 
 @pytest.fixture
@@ -57,10 +59,11 @@ async def test_approval_queues_follow_conversation_privacy(
     world, db_client: AsyncClient, db_session, agent_script
 ) -> None:
     ada, bob, ws, base = await world()
-    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="Ada's private proposal"))
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="Ada's private proposal"), "Done.")
     private = await _ask(db_client, base, ada.headers, "Ada's private instruction")
-    agent_script.say(tool_call("write_file", file_path="/dotrix/vision.md", content="Bob's proposal"))
+    agent_script.say(tool_call("write_file", file_path="/dotrix/roadmap.md", content="Bob's proposal"), "Done.")
     own = await _ask(db_client, base, bob.headers, "Bob's instruction")
+    assert private["status"] == own["status"] == "awaiting_approval", (private, own)
     urls = [f"{base}/agent/approvals", f"{ws}/approvals"]
     private_id, own_id = private["approvals"][0]["id"], own["approvals"][0]["id"]
 

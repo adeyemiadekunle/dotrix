@@ -36,7 +36,10 @@ function ChatScroller({
 
   const scrollToBottom = React.useCallback((behavior: ScrollBehavior = "auto") => {
     const el = viewport.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior });
+    if (!el) return;
+    const resolvedBehavior =
+      behavior === "smooth" && typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : behavior;
+    el.scrollTo({ top: el.scrollHeight, behavior: resolvedBehavior });
   }, []);
 
   React.useEffect(() => {
@@ -73,7 +76,7 @@ function ChatScroller({
   return (
     <div data-slot="chat-scroller" className={cn("relative min-h-0 flex-1", className)}>
       <div ref={viewport} className="h-full overflow-y-auto overscroll-contain">
-        <div ref={content} className={contentClassName}>
+        <div ref={content} className={cn(contentClassName, showJump && "pb-12")}>
           {children}
         </div>
       </div>

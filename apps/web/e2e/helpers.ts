@@ -40,14 +40,18 @@ async function verifyEmail(page: Page) {
 export async function signUp(page: Page, user = newUser()) {
   // Independent workspace tests opt out of first-account setup; onboarding has its own flow tests.
   await page.goto("/signup");
-  await page.getByLabel("Name", { exact: true }).fill(user.name);
   await page.getByLabel("Email", { exact: true }).fill(user.email);
   await page.getByLabel("Password", { exact: true }).fill(user.password);
-  await page.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
-  await page.getByRole("button", { name: "Create account" }).click();
+  await page.getByLabel("Confirm Password", { exact: true }).fill(user.password);
+  await page.getByRole("button", { name: "Create Account", exact: true }).click();
+  const termsDialog = page.getByRole("dialog", { name: "Accept Terms & Privacy" });
+  await termsDialog.getByRole("checkbox", { name: /I accept the Terms of Service/ }).check();
+  await termsDialog.getByRole("button", { name: "Accept and continue", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding$/);
   await expect(page.getByRole("heading", { name: "Verify your email", exact: true })).toBeVisible();
   await verifyEmail(page);
+  const renamed = await page.request.patch("/v1/me", { headers: WRITE, data: { display_name: user.name } });
+  expect(renamed.ok()).toBe(true);
   const workspaces = (await (await page.request.get("/v1/workspaces")).json()) as { slug: string }[];
   await page.goto(`/w/${workspaces[0]!.slug}`);
   await expect(page).toHaveURL(/\/w\/[^/]+$/);

@@ -1,15 +1,12 @@
 """Validate measurement boundaries without model calls or a database."""
-import uuid
 from types import SimpleNamespace
 
 import pytest
-from langchain_core.messages import ToolMessage
 
 from apps.backend.tests.integration import test_live_scripts as benchmark
 from apps.backend.tests.integration.test_live_scripts import LARGE_FILES, MATCHES, RECORDS
 from apps.backend.tests.script_benchmark import instrument, result_bytes
-from dotrix_backend.modules.agents import scripts
-from dotrix_backend.modules.agents.usage import TokenUsage
+from dotrix_backend.modules.intelligence.agents import scripts
 from dotrix_engine.runtimes.fx import FxRuntime
 
 
@@ -25,34 +22,31 @@ def test_corpus_requires_both_predicates_and_contains_large_distractors():
 
 
 def test_result_bytes_counts_utf8_content_without_retaining_a_message():
-    message = ToolMessage(content="évidence", tool_call_id="read-1")
-    assert result_bytes(message) == len("évidence".encode())
+    assert result_bytes("évidence") == len("évidence".encode())
     assert result_bytes({"rows": [1, 2]}) == len(b'{"rows": [1, 2]}')
 
 
-async def test_scripts_count_inner_reads_but_only_outer_result_reaches_deepagents(monkeypatch):
-    usage = TokenUsage()
+async def test_scripts_count_inner_reads_but_only_outer_result_reaches_fx(monkeypatch):
+    async def send(self, payload):
+        pass
+
+    monkeypatch.setattr(FxRuntime, "_send", send)
     measured = instrument(monkeypatch)
+    runtime = object.__new__(FxRuntime)
     data = {"rows": ["noise" * 1000, "keep"]}
 
     async def read(args):
-        # A nested LangChain tool callback must not count as a separate model-visible result.
-        usage.on_tool_end(data, run_id=uuid.uuid4())
         return data
 
     functions = {"read": scripts.ScriptFunctionSpec("read", "read", {}, read)}
     result = await scripts.run_script("value = await read()\nvalue['rows'][1]", functions)
-    usage.on_tool_end(result, run_id=uuid.uuid4())
+    assert measured.model_visible_results == 0
+    await runtime._send({"op": "tool_reply", "id": "script", "ok": True, "result": result})
     assert measured.script_invocations == measured.script_read_calls == 1
     assert measured.script_read_result_bytes == result_bytes(data)
     assert measured.model_visible_results == 1
     assert measured.model_visible_result_bytes == result_bytes(result)
     assert measured.model_visible_result_bytes < measured.script_read_result_bytes
-    # Reset the script context, including after sandbox errors; ordinary reads still count.
-    await scripts.run_script("missing_function()", functions)
-    usage.on_tool_end("ordinary", run_id=uuid.uuid4())
-    usage.on_tool_end(ToolMessage(content="refused", tool_call_id="failed", status="error"), run_id=uuid.uuid4())
-    assert measured.model_visible_results == 2
 
 
 @pytest.mark.parametrize("strategy", ["natural", "requested"])
@@ -91,7 +85,7 @@ async def test_benchmark_balances_fresh_trials_and_preserves_failed_quality_repo
     monkeypatch.setattr(benchmark, "_live", live)
     with pytest.raises(AssertionError):
         await benchmark.test_live_script_benchmark(
-            (None, None, None), None, None, None, None, None, "deepagents", "nvidia", "test:model",
+            (None, None, None), None, None, None, None, "fx", "nvidia", "test:model",
             "filter", benchmark.FILTER, MATCHES, strategy, monkeypatch, tmp_path,
         )
     assert [enabled for enabled, _ in requests] == [True, False, False, True]

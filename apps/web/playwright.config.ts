@@ -2,8 +2,9 @@
 // deterministic model (apps/backend/scripts/e2e_server.py). Run with `pnpm --filter @dotrix/web e2e`.
 import { defineConfig, devices } from "@playwright/test";
 
-const API = "http://127.0.0.1:8100";
-const WEB = "http://localhost:3100";
+const API = `http://127.0.0.1:${process.env.DOTRIX_E2E_PORT ?? "8100"}`;
+const WEB = process.env.DOTRIX_E2E_WEB_URL ?? "http://localhost:3100";
+const webPort = new URL(WEB).port || "3100";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -31,12 +32,12 @@ export default defineConfig({
     {
       // A production build: what users run, served beside a `vite` dev server on :3000, and
       // forwarding the API's paths to the test backend (vite.config.ts).
-      command: "pnpm exec vite build && pnpm exec vite preview --port 3100",
+      command: `pnpm exec vite build && pnpm exec vite preview --strictPort --port ${webPort}`,
       url: `${WEB}/login`,
       timeout: 300_000,
       reuseExistingServer: !process.env.CI,
       // Its own build folder, so a `vite build` for :3000 doesn't overwrite it mid-run.
-      env: { DOTRIX_API_URL: API, DOTRIX_WEB_OUT_DIR: "dist-e2e" },
+      env: { DOTRIX_API_URL: API, DOTRIX_WEB_OUT_DIR: webPort === "3100" ? "dist-e2e" : `dist-e2e-${webPort}` },
     },
   ],
 });

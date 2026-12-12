@@ -81,7 +81,7 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
         )}
       </div>
       <div className="page wide" style={{ paddingTop: 16 }}>
-        <BaselineReview scope={scope} projectKey={proj(pid)?.key ?? ""} />
+        {c?.snapshot && <BaselineReview scope={scope} projectKey={proj(pid)?.key ?? ""} />}
         {coverage.isError && (
           <p role="alert">
             Couldn’t load repository coverage. <button onClick={() => void coverage.refetch()}>Try again</button>
@@ -126,7 +126,7 @@ export function Coverage({ pid, lead, openPage }: { pid: string; lead?: ReactNod
               ))}
             </div>
             {pages.length > 0 && (
-              <div className="panel" style={{ marginTop: 12 }} aria-label="Wiki pages">
+              <div className="panel" style={{ marginTop: 12 }} aria-label="Knowledge pages">
                 {pages.map((p) => (
                   <div key={p.path} className="row" style={{ padding: "8px 14px", gap: 10, borderTop: "1px solid var(--border)" }}>
                     <div className="grow">
