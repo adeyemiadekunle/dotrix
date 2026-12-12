@@ -3336,3 +3336,41 @@ async def test_missing_or_unverified_branch_does_not_fall_back_to_private_draft(
     })
     assert asked.status_code == 409, asked.text
     assert sandbox.opened == 0 and not github.pulls
+
+
+async def test_session_audit_distinguishes_project_issue_and_repository_evidence(
+    db_client, coding, db_session, claude, agent_script,
+) -> None:
+    ada, _, ws, project, _, _ = coding
+    base = f"{ws}/projects/{project['id']}"
+    audit = (Path(__file__).resolve().parents[2] / "scripts/audit_code_sessions.sql").read_text()
+    task = await db_client.post(
+        f"{base}/issues", json={"type": "task", "title": "Private issue"}, headers=ada.headers,
+    )
+    issue_run = await db_client.post(
+        f"{base}/coding/issues/{task.json()['key']}/runs", json={}, headers=ada.headers,
+    )
+    assert issue_run.status_code == 201, issue_run.text
+    response = await db_client.post(
+        f"{base}/coding/sessions", headers=ada.headers,
+        json={"note": "Private prompt", "base_branch": "main", "approval_mode": "manual", "location": "cloud"},
+    )
+    assert response.status_code == 201, response.text
+    connection = await db_session.connection()
+    report = await connection.exec_driver_sql(audit)
+    assert report.all() == [("missing_session_row", 2)]
+
+    agent_script.say("Reviewed.", "Reviewed.")
+    for index, pending in enumerate((issue_run, response)):
+        claude.edits = {f"src/change{index}.py": "value = 1\n"}
+        approved = await _approve(db_client, base, pending.json(), ada.headers)
+        assert approved["status"] in {"pr_opened", "changes_ready"}, approved["status"]
+    report = await connection.exec_driver_sql(audit)
+    assert report.all() == [("consistent_history", 1), ("missing_source", 1)]
+
+    await db_session.execute(
+        update(ConnectedRepo).where(ConnectedRepo.project_id == uuid.UUID(project["id"]))
+        .values(github_repo_id=ConnectedRepo.github_repo_id + 10000)
+    )
+    report = await connection.exec_driver_sql(audit)
+    assert report.all() == [("missing_source", 1), ("repository_changed_or_removed", 1)]
