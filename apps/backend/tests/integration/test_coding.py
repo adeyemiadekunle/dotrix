@@ -3341,6 +3341,26 @@ async def test_missing_or_unverified_branch_does_not_fall_back_to_private_draft(
     assert sandbox.opened == 0 and not github.pulls
 
 
+async def test_legacy_follow_up_after_rejection_before_session_creation(
+    db_client, coding, db_session, claude, agent_script,
+) -> None:
+    ada, cat, *_ = coding
+    base, first = await _asked(db_client, coding)
+    rejected = await db_client.post(
+        f"{base}/coding/runs/{first['id']}/decision", headers=ada.headers, json={"decision": "reject"},
+    )
+    assert rejected.json()["status"] == "rejected"
+    assert await db_session.get(CodingSession, uuid.UUID(first["session_id"])) is None
+    turns = f"{base}/coding/sessions/{first['session_id']}/turns"
+    assert (await db_client.post(turns, headers=cat.headers, json={"message": "Retry"})).status_code == 404
+    retry = await db_client.post(turns, headers=ada.headers, json={"message": "Retry"})
+    assert retry.status_code == 201, retry.text
+    claude.edits = {"src/change.py": "value = 1\n"}
+    agent_script.say("Reviewed.")
+    approved = await _approve(db_client, base, retry.json(), ada.headers)
+    assert approved["status"] == "pr_opened", approved
+
+
 async def test_bound_session_rechecks_owner_source_and_revocation_before_approval(
     db_client, coding, db_session, claude, agent_script,
 ) -> None:

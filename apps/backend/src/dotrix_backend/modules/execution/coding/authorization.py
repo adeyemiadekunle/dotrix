@@ -71,7 +71,19 @@ async def valid_project_binding(session: AsyncSession, run: CodingRun) -> bool:
         .where(CodingSession.id == run.session_id)
     )).one_or_none()
     if row is None:
-        return run.id == run.session_id and run.turn == 1
+        if run.turn == 1:
+            return run.id == run.session_id
+        # A rejected or stopped first turn can leave only the run ledger.
+        first = await session.scalar(select(CodingRun).where(
+            CodingRun.id == run.session_id, CodingRun.session_id == run.session_id, CodingRun.turn == 1,
+            CodingRun.workspace_id == run.workspace_id, CodingRun.project_id == run.project_id,
+            CodingRun.requested_by_id == run.requested_by_id,
+        ))
+        if first is None or run.turn < 2:
+            return False
+        if first.source_repo_id is not None:
+            return first.source_repo_id == run.source_repo_id
+        return first.repo_full_name.casefold() == run.repo_full_name.casefold()
     if row.workspace_id != run.workspace_id or row.project_id != run.project_id:
         return False
     if row.owner_user_id is None and row.binding_id is None:
