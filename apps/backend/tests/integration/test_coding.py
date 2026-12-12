@@ -19,6 +19,7 @@ from pydantic import SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from apps.backend.scripts.reconcile_code_sessions import reconcile
 from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401 (fixture)
 )
@@ -3362,6 +3363,7 @@ async def test_session_audit_distinguishes_project_issue_and_repository_evidence
     connection = await db_session.connection()
     report = await connection.exec_driver_sql(audit)
     assert report.all() == [("missing_session_row", 2)]
+    assert await reconcile(connection) == {"missing_session_row": 2}
 
     agent_script.say("Reviewed.", "Reviewed.")
     for index, pending in enumerate((issue_run, response)):
@@ -3377,6 +3379,11 @@ async def test_session_audit_distinguishes_project_issue_and_repository_evidence
     )
     report = await connection.exec_driver_sql(audit)
     assert report.all() == [("missing_source", 1), ("repository_changed_or_removed", 1)]
+    assert await reconcile(connection, apply=True) == {
+        "missing_source": 1, "repository_changed_or_removed": 1, "updated": 0,
+    }
+    assert await db_session.scalar(select(CodingRepositoryBinding)) is None
+
 
 async def test_code_binding_is_workspace_scoped_and_legacy_sessions_stay_unbound(
     db_client, coding, db_session, claude, agent_script, signup,
@@ -3408,3 +3415,52 @@ async def test_code_binding_is_workspace_scoped_and_legacy_sessions_stay_unbound
     await db_session.flush()
     await db_session.refresh(session)
     assert session.binding_id == local.id and str(session.owner_user_id) == str(ada.id)
+
+async def test_reconcile_code_history_is_opt_in_retryable_and_preserves_conflicts(
+    db_client, coding, db_session, claude, agent_script,
+) -> None:
+    ada, cat, ws, project, _, _ = coding
+    base = f"{ws}/projects/{project['id']}"
+    agent_script.say("Reviewed.", "Reviewed.")
+    ids = []
+    for index in range(2):
+        response = await db_client.post(
+            f"{base}/coding/sessions", headers=ada.headers,
+            json={"note": f"Private prompt {index}", "base_branch": "main", "approval_mode": "manual", "location": "cloud"},
+        )
+        assert response.status_code == 201, response.text
+        claude.edits = {f"src/change{index}.py": "value = 1\n"}
+        await _approve(db_client, base, response.json(), ada.headers)
+        ids.append(uuid.UUID(response.json()["session_id"]))
+
+    connection = await db_session.connection()
+    assert await reconcile(connection) == {"eligible": 2}
+    async with connection.begin_nested() as reconnected:
+        await connection.execute(
+            update(ConnectedRepo).where(ConnectedRepo.project_id == uuid.UUID(project["id"]))
+            .values(connected_at=datetime.now(UTC) + timedelta(days=1))
+        )
+        assert await reconcile(connection, apply=True) == {"unverified_installation": 2, "updated": 0}
+        await reconnected.rollback()
+    assert await db_session.scalar(select(CodingRepositoryBinding)) is None
+    async with connection.begin_nested() as savepoint:
+        assert await reconcile(connection, apply=True) == {"updated": 2}
+        await savepoint.rollback()
+    assert await reconcile(connection) == {"eligible": 2}
+    assert await reconcile(connection, apply=True) == {"updated": 2}
+    assert await reconcile(connection, apply=True) == {"already_bound": 2, "updated": 0}
+    binding = (await db_session.scalars(select(CodingRepositoryBinding))).one()
+    sessions = (await db_session.scalars(select(CodingSession).where(CodingSession.id.in_(ids)))).all()
+    assert len(sessions) == 2
+    assert all(s.binding_id == binding.id and str(s.owner_user_id) == str(ada.id) for s in sessions)
+
+    sessions[0].owner_user_id = uuid.UUID(str(cat.id))
+    await db_session.flush()
+    assert await reconcile(connection, apply=True) == {
+        "already_bound": 1, "existing_provenance_conflict": 1, "updated": 0,
+    }
+    await db_session.refresh(sessions[0])
+    assert str(sessions[0].owner_user_id) == str(cat.id)
+    binding.revoked_at = datetime.now(UTC)
+    await db_session.flush()
+    assert await reconcile(connection, apply=True) == {"revoked_binding": 2, "updated": 0}
