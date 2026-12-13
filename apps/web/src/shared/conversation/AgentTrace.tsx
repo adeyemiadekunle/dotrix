@@ -786,7 +786,7 @@ export function ContextUsage({ usage }: { usage: Usage }) {
             <dd className="mono">{input.toLocaleString()}</dd>
             {usage.cached ? (
               <>
-                <dt>Of which cached</dt>
+                <dt>Cached</dt>
                 <dd className="mono">{usage.cached.toLocaleString()}</dd>
               </>
             ) : null}

@@ -15,9 +15,15 @@ MAX_FILES_LISTED = 50
 
 
 class TokenBudgetExceeded(Exception):  # noqa: N818 - reads better where it's caught
-    def __init__(self, used: int, budget: int) -> None:
+    def __init__(self, used: int, budget: int, *, partial_reply: str | None = None) -> None:
         super().__init__(f"Token budget reached: {used:,} of {budget:,} tokens used")
         self.used, self.budget = used, budget
+        self.partial_reply = partial_reply
+
+
+def billable_tokens(input_tokens: int, output_tokens: int, cached_input_tokens: int = 0) -> int:
+    """Uncached input + output tokens counted toward a run's token budget."""
+    return max(0, (input_tokens or 0) - (cached_input_tokens or 0)) + (output_tokens or 0)
 
 
 class TokenUsage:
@@ -59,7 +65,7 @@ class TokenUsage:
 
     @property
     def used(self) -> int:
-        return self.used_before + self.input_tokens + self.output_tokens
+        return self.used_before + billable_tokens(self.input_tokens, self.output_tokens, self.cached_input_tokens)
 
     # -- model calls -------------------------------------------------------------------
 
@@ -89,7 +95,7 @@ class TokenUsage:
         """The totals and the breakdown so far, starting again from zero, so what's already
         recorded on the run isn't added twice."""
         details, breakdown = self.details(), self.breakdown()
-        self.used_before += self.input_tokens + self.output_tokens
+        self.used_before += billable_tokens(self.input_tokens, self.output_tokens, self.cached_input_tokens)
         self._reset()
         return details, breakdown
 

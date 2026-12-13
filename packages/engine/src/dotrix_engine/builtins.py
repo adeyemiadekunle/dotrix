@@ -23,7 +23,7 @@ from .pipelines import DEFAULTS as DEFAULT_PIPELINES
 from .pipelines import PIPELINES
 
 SPECIALISTS = (PRODUCT, ARCH, RESEARCH, REVIEWER, DOCS)
-DEFAULT_RUN_TOKEN_BUDGET = 250_000
+DEFAULT_RUN_TOKEN_BUDGET = 2_000_000
 
 PM_INSTRUCTIONS = """Keep /dotrix/ (project.md, requirements/, architecture/, decisions/,
 research/, progress/, docs/) as the single source of truth. Ingested

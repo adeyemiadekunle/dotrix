@@ -738,7 +738,7 @@ function ContextUsage({ usage, className }: ContextUsageProps) {
             <dd className="m-0 font-mono text-[var(--text)]">{usage.input.toLocaleString()}</dd>
             {usage.cached ? (
               <>
-                <dt>Of which cached</dt>
+                <dt>Cached</dt>
                 <dd className="m-0 font-mono text-[var(--text)]">{usage.cached.toLocaleString()}</dd>
               </>
             ) : null}

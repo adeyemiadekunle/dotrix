@@ -24,7 +24,7 @@ from dotrix_engine.runtimes.contracts import RuntimeJournalSnapshot, validate_se
 from .models import AgentRun, AgentRuntimeBinding, AgentRuntimeCheckpoint, AgentRuntimeJournal
 from .runtime_sessions import RuntimeIdentity, admit_runtime_run, admit_workspace_runtime_run
 from .storage_backend import SessionFactory
-from .usage import TokenBudgetExceeded, merge_breakdown
+from .usage import TokenBudgetExceeded, billable_tokens, merge_breakdown
 
 MAX_RECORD_BYTES = 2 * 1024 * 1024
 MAX_CHECKPOINT_BYTES = 8 * 1024 * 1024
@@ -116,7 +116,7 @@ class RuntimeJournal:
             if operation == "model_begin":
                 if call_id in (meter.get("pending"), meter.get("last")):
                     raise Conflict("This model request has already been reserved")
-                used = (run.input_tokens or 0) + (run.output_tokens or 0)
+                used = billable_tokens(run.input_tokens or 0, run.output_tokens or 0, run.cached_input_tokens or 0)
                 if run.token_budget and used >= run.token_budget:
                     raise TokenBudgetExceeded(used, run.token_budget)
                 if run.token_budget and (meter.get("pending") or meter["incomplete"]):
