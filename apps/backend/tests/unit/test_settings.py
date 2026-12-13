@@ -150,3 +150,40 @@ def test_one_agent_fx_upstream_enabled_defaults_and_rollback(tmp_path) -> None:
         one_agent_fx_upstream_bin=str(missing),
         one_agent_fx_upstream_for_new=True,
     ).one_agent_fx_upstream_enabled is True
+
+
+def test_kunl_env_prefix_works_and_wins_over_legacy_dotrix(tmp_path, monkeypatch) -> None:
+    from dotrix_backend.core.settings import Settings
+
+    empty_env = tmp_path / "empty.env"
+    empty_env.write_text("")
+    monkeypatch.setitem(Settings.model_config, "env_file", empty_env)
+    for var in (
+        "DOTRIX_DATABASE_URL",
+        "DOTRIX_JWT_SECRET",
+        "DOTRIX_APP_URL",
+        "DOTRIX_ONE_AGENT_ACP",
+        "KUNL_DATABASE_URL",
+        "KUNL_JWT_SECRET",
+        "KUNL_APP_URL",
+        "KUNL_ONE_AGENT_ACP",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    # Pure KUNL_* works without any DOTRIX_* variables.
+    monkeypatch.setenv("KUNL_DATABASE_URL", "postgresql+asyncpg://kunl/db")
+    monkeypatch.setenv("KUNL_JWT_SECRET", "k" * 40)
+    monkeypatch.setenv("KUNL_APP_URL", "https://app.kunl.cc")
+    monkeypatch.setenv("KUNL_ONE_AGENT_ACP", "true")
+    loaded = Settings()
+    assert loaded.database_url == "postgresql+asyncpg://kunl/db"
+    assert loaded.app_url == "https://app.kunl.cc"
+    assert loaded.one_agent_acp is True
+
+    # KUNL_* takes precedence over legacy DOTRIX_* when both are present.
+    monkeypatch.setenv("DOTRIX_APP_URL", "https://app.dotrix.cc")
+    assert Settings().app_url == "https://app.kunl.cc"
+
+    # Falling back to legacy DOTRIX_* still works when KUNL_* is unset.
+    monkeypatch.delenv("KUNL_APP_URL")
+    assert Settings().app_url == "https://app.dotrix.cc"

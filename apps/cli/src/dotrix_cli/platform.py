@@ -31,7 +31,7 @@ CLIENT_NAME = f"{PRODUCT_NAME} CLI"
 
 
 def api_url(value: str | None = None) -> str:
-    return (value or os.environ.get("DOTRIX_API_URL") or DEFAULT_API_URL).rstrip("/")
+    return (value or os.environ.get("KUNL_API_URL") or os.environ.get("DOTRIX_API_URL") or DEFAULT_API_URL).rstrip("/")
 
 
 class PlatformError(Exception):
@@ -137,7 +137,7 @@ class MemoryStore:
 
 
 def load_credential(url: str, store: CredentialStore | None = None) -> Credential | None:
-    if token := os.environ.get("DOTRIX_TOKEN"):
+    if token := (os.environ.get("KUNL_TOKEN") or os.environ.get("DOTRIX_TOKEN")):
         return Credential(token)
     return (store or KeyringStore()).get(url)
 

@@ -20,7 +20,7 @@ from .sync import LinkState
 
 def web_base_url(api_url: str, override: str | None = None) -> str:
     """Derive the Dotrix Web origin from the linked API URL, unless overridden."""
-    explicit = (override or os.environ.get("DOTRIX_WEB_URL") or "").strip().rstrip("/")
+    explicit = (override or os.environ.get("KUNL_WEB_URL") or os.environ.get("DOTRIX_WEB_URL") or "").strip().rstrip("/")
     if explicit:
         return explicit
     parsed = urlsplit(api_url.strip())

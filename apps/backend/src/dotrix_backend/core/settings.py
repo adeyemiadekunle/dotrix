@@ -6,7 +6,14 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    EnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 # Never load a .env from whichever app happens to be the working directory.
 # An explicit backend file is exclusive; the root file is a legacy fallback for
@@ -34,6 +41,24 @@ class DatabaseSettings(BaseSettings):
     # Required, no default: credentials only ever come from the environment / .env.
     database_url: str
     database_echo: bool = False
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Prefer `KUNL_*` environment variables while preserving legacy `DOTRIX_*` fallback."""
+        kunl_env = EnvSettingsSource(settings_cls, env_prefix="KUNL_")
+        kunl_dotenv = DotEnvSettingsSource(
+            settings_cls,
+            env_file=settings_cls.model_config.get("env_file"),
+            env_prefix="KUNL_",
+        )
+        return (init_settings, kunl_env, env_settings, kunl_dotenv, dotenv_settings, file_secret_settings)
 
 
 class Settings(DatabaseSettings):
@@ -87,28 +112,32 @@ class Settings(DatabaseSettings):
     # Disabling rolls back defaults without touching existing runs or history.
     unified_conversation_default: bool | None = Field(
         default=None,
-        validation_alias=AliasChoices("DOTRIX_UNIFIED_CONVERSATION_DEFAULT", "unified_conversation_default"),
+        validation_alias=AliasChoices(
+            "KUNL_UNIFIED_CONVERSATION_DEFAULT", "DOTRIX_UNIFIED_CONVERSATION_DEFAULT", "unified_conversation_default"
+        ),
     )
 
     # Pause new Nova-to-Kai handoffs without changing direct coding or admitted runs.
     nova_kai_handoffs_enabled: bool = True
 
-    # Unified single-agent Project Chat over Kai Runtime `fx acp` + on-demand bounded subagents.
+    # Unified single-agent Project Chat over official `fx acp` + on-demand bounded subagents.
     one_agent_acp: bool | None = Field(
-        default=None, validation_alias=AliasChoices("DOTRIX_ONE_AGENT_ACP", "one_agent_acp")
+        default=None, validation_alias=AliasChoices("KUNL_ONE_AGENT_ACP", "DOTRIX_ONE_AGENT_ACP", "one_agent_acp")
     )
     one_agent_subagents_enabled: bool = False
     one_agent_fx_bin: str = "fx"
     one_agent_fx_upstream_for_new: bool | None = Field(
         default=None,
-        validation_alias=AliasChoices("DOTRIX_ONE_AGENT_FX_UPSTREAM_FOR_NEW", "one_agent_fx_upstream_for_new"),
+        validation_alias=AliasChoices(
+            "KUNL_ONE_AGENT_FX_UPSTREAM_FOR_NEW", "DOTRIX_ONE_AGENT_FX_UPSTREAM_FOR_NEW", "one_agent_fx_upstream_for_new"
+        ),
     )
     one_agent_fx_upstream_bin: str = "/opt/kunl/fx-upstream/fx"
     one_agent_max_subagents: int = Field(default=5, ge=0, le=5)
 
     # Multi-worker `/swarm` coordination on top of unified `fx acp` Project Chat.
     swarm_enabled: bool | None = Field(
-        default=None, validation_alias=AliasChoices("DOTRIX_SWARM_ENABLED", "swarm_enabled")
+        default=None, validation_alias=AliasChoices("KUNL_SWARM_ENABLED", "DOTRIX_SWARM_ENABLED", "swarm_enabled")
     )
     swarm_max_active_workers: int = Field(default=5, ge=1, le=5)
     swarm_max_wakeups: int = Field(default=30, ge=1, le=200)
