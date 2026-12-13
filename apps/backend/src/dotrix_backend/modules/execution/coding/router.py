@@ -492,6 +492,27 @@ async def private_read_turn(
     return await private_sessions.read_turn(coding, member, session_id, run_id)
 
 
+@workspace_router.get("/private-sessions/{session_id}/turns/{run_id}/events")
+async def private_turn_events(
+    session_id: uuid.UUID,
+    run_id: uuid.UUID,
+    member: Instructor,
+    coding: Coding,
+    after: Annotated[int, Query(ge=-1, description="Events after this `seq` (-1: from the start)")] = -1,
+    limit: Annotated[int, Query(ge=1, le=500)] = 300,
+) -> CodingEventPage:
+    """Durable event log for one private coding turn, oldest first, paged by `after`."""
+    return await private_sessions.turn_events(coding, member, session_id, run_id, after=after, limit=limit)
+
+
+@workspace_router.post("/private-sessions/{session_id}/turns/{run_id}/recover", responses=errors(409))
+async def private_recover_turn(
+    session_id: uuid.UUID, run_id: uuid.UUID, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateTurnRead:
+    """Settle a private coding turn stuck in `recovery_required` after its worker lease expires."""
+    return await private_sessions.recover_turn(coding, member, session_id, run_id)
+
+
 @workspace_router.post("/private-sessions/{session_id}/turns/{run_id}/decision")
 async def private_follow_up_decision(
     session_id: uuid.UUID, run_id: uuid.UUID, data: CodingDecision, member: Instructor, coding: Coding,

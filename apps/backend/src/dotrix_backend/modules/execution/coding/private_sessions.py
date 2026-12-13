@@ -35,7 +35,8 @@ from .models import (
     CodingSession,
     CodingSessionState,
 )
-from .schemas import CodingDecision
+from .recovery import lease_live, recover
+from .schemas import CodingDecision, CodingEventPage
 from .service import CodingService, CodingUnavailable
 
 
@@ -237,16 +238,45 @@ class PrivateTurnSummary(BaseModel):
     model: str
     message: str
     summary: str | None
+    error: str | None = None
+    stop_requested: bool = False
+    event_count: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
 
 
 class PrivateTurnRead(PrivateTurnSummary):
     diff: str | None
 
 
+def _summary_fields(run: CodingRun) -> dict:
+    return dict(
+        turn=run.turn,
+        run_id=run.id,
+        status=run.status,
+        model=run.model or "",
+        message=run.note or "",
+        summary=run.summary,
+        error=run.error,
+        stop_requested=run.stop_requested,
+        event_count=run.event_count,
+        input_tokens=run.input_tokens,
+        output_tokens=run.output_tokens,
+        cost_usd=run.cost_usd,
+        created_at=run.created_at,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+    )
+
+
 def _receipt(run: CodingRun) -> PrivateTurnRead:
     return PrivateTurnRead(
-        turn=run.turn, run_id=run.id, status=run.status, model=run.model, message=run.note,
-        summary=run.summary, diff=run.diff if run.status == CodingRunStatus.DRAFT_READY else None,
+        **_summary_fields(run),
+        diff=run.diff if run.status == CodingRunStatus.DRAFT_READY else None,
     )
 
 
@@ -275,11 +305,7 @@ async def turn_history(
     if before is not None:
         stmt = stmt.where(CodingRun.turn < before)
     rows = await coding.session.scalars(stmt.order_by(CodingRun.turn.desc()).limit(50))
-    return [
-        PrivateTurnSummary(
-            run_id=row.id, turn=row.turn, status=row.status, model=row.model, message=row.note, summary=row.summary,
-        ) for row in rows
-    ]
+    return [PrivateTurnSummary(**_summary_fields(row)) for row in rows]
 
 
 async def read_turn(
@@ -386,3 +412,29 @@ async def stop_turn(
         actor_type=AuthorType.USER, actor_user_id=member.user_id,
     )
     await coding.session.commit()
+
+
+async def turn_events(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, run_id: uuid.UUID,
+    *, after: int = -1, limit: int = 300,
+) -> CodingEventPage:
+    await _authorized(coding, member, session_id)
+    run = await _turn(coding, member, session_id, run_id)
+    return await coding.events_for_run(run, after, limit)
+
+
+async def _no_requeue(_session: AsyncSession, _run: CodingRun) -> None:
+    return None
+
+
+async def recover_turn(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, run_id: uuid.UUID,
+) -> PrivateTurnRead:
+    # Revoking repository access must never trap a stuck recovery_required turn.
+    run = await _turn(coding, member, session_id, run_id, lock=True)
+    if run.status != CodingRunStatus.RECOVERY_REQUIRED:
+        raise Conflict("Only a turn that needs recovery can be recovered")
+    if lease_live(run):
+        raise Conflict("The turn's worker lease is still active")
+    await recover(coding.session, None, coding.settings, run, _no_requeue, by=member.user_id)
+    return _receipt(run)

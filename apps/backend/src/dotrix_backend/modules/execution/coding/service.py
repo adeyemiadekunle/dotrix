@@ -1094,9 +1094,8 @@ class CodingService:
     async def get(self, access: ProjectAccess, run_id: uuid.UUID) -> CodingRunRead:
         return self._read(await self._get(access, run_id), access)
 
-    async def events(self, access: ProjectAccess, run_id: uuid.UUID, after: int, limit: int) -> CodingEventPage:
+    async def events_for_run(self, run: CodingRun, after: int, limit: int) -> CodingEventPage:
         """A run's events after `seq` `after` (-1: from the start), oldest first, a page at a time."""
-        run = await self._get(access, run_id)
         rows = (await self.session.scalars(
             select(CodingRunEvent)
             .where(CodingRunEvent.workspace_id == run.workspace_id, CodingRunEvent.run_id == run.id, CodingRunEvent.seq > after)
@@ -1107,6 +1106,10 @@ class CodingService:
             events=[CodingEventRead(seq=e.seq, at=e.at, kind=e.kind, text=e.text, ref=e.ref) for e in page],
             next=page[-1].seq if len(rows) > limit else None,
         )
+
+    async def events(self, access: ProjectAccess, run_id: uuid.UUID, after: int, limit: int) -> CodingEventPage:
+        """A run's events after `seq` `after` (-1: from the start), oldest first, a page at a time."""
+        return await self.events_for_run(await self._get(access, run_id), after, limit)
 
     async def close_session(self, access: ProjectAccess, session_id: uuid.UUID) -> None:
         """Close a session: its sandbox kept between turns goes (the worker drops it); its transcript,
