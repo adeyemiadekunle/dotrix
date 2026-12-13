@@ -1109,5 +1109,6 @@ async def test_acp_slice2_runner_enforces_token_budget(monkeypatch: pytest.Monke
 def test_one_agent_guide_requires_clarifying_questions_on_vague_requests() -> None:
     guide = acp_host._ONE_AGENT_GUIDE.lower()
     assert "vague, broad, or underspecified" in guide
+    assert "if neither exists yet, skip probing and ask right away" in guide
     assert "clarifying questions" in guide
     assert "before recommending a stack, architecture, or plan" in guide
