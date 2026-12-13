@@ -419,7 +419,7 @@ async def test_private_code_events_replay_metering_and_recovery(db_client, signu
 
     # Other workspace members cannot read events or recover private turns
     bob = await signup(email="bob-e05@example.com")
-    await add_member(workspace_id, bob, Role.ADMIN)
+    await add_member(str(workspace_id), bob.id, Role.ADMIN)
     assert (await db_client.get(events_url, headers=bob.headers)).status_code == 404
     assert (await db_client.post(recover_url, headers=bob.headers)).status_code == 404
 
