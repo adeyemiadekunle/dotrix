@@ -1,10 +1,10 @@
 # uv workspace root (virtual: not itself a package).
 # Members: the agent engine, the `dotrix` CLI, and the platform backend.
 [project]
-name = "dotrix-workspace"
+name = "kunl-workspace"
 version = "0.0.0"
 requires-python = ">=3.11"
-dependencies = ["dotrix-engine", "dotrix-execution", "dotrix", "dotrix-backend"]
+dependencies = ["kunl-engine", "kunl-execution", "kunl", "kunl-backend"]
 
 [tool.uv]
 package = false
@@ -13,10 +13,10 @@ package = false
 members = ["packages/engine", "packages/execution", "apps/cli", "apps/backend"]
 
 [tool.uv.sources]
-dotrix-engine = { workspace = true }
-dotrix-execution = { workspace = true }
-dotrix = { workspace = true }
-dotrix-backend = { workspace = true }
+kunl-engine = { workspace = true }
+kunl-execution = { workspace = true }
+kunl = { workspace = true }
+kunl-backend = { workspace = true }
 
 [dependency-groups]
 dev = [

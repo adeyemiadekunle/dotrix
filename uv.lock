@@ -16,11 +16,11 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "dotrix",
-    "dotrix-backend",
-    "dotrix-engine",
-    "dotrix-execution",
-    "dotrix-workspace",
+    "kunl",
+    "kunl-backend",
+    "kunl-engine",
+    "kunl-execution",
+    "kunl-workspace",
 ]
 
 [[package]]
@@ -806,167 +806,6 @@ wheels = [
 ]
 
 [[package]]
-name = "dotrix"
-version = "0.4.0"
-source = { editable = "apps/cli" }
-dependencies = [
-    { name = "dotrix-engine" },
-    { name = "httpx" },
-    { name = "keyring" },
-    { name = "mcp" },
-    { name = "typer" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "dotrix-engine", editable = "packages/engine" },
-    { name = "httpx", specifier = ">=0.28.1" },
-    { name = "keyring", specifier = ">=25" },
-    { name = "mcp", specifier = ">=1.2" },
-    { name = "typer" },
-]
-
-[[package]]
-name = "dotrix-backend"
-version = "0.4.0"
-source = { editable = "apps/backend" }
-dependencies = [
-    { name = "aioboto3" },
-    { name = "alembic" },
-    { name = "argon2-cffi" },
-    { name = "arq" },
-    { name = "asyncpg" },
-    { name = "cryptography" },
-    { name = "dotrix-engine" },
-    { name = "dotrix-execution" },
-    { name = "email-validator" },
-    { name = "fastapi" },
-    { name = "httpx" },
-    { name = "pgvector" },
-    { name = "pydantic-monty" },
-    { name = "pydantic-settings" },
-    { name = "pyjwt" },
-    { name = "pyotp" },
-    { name = "python-multipart" },
-    { name = "sqlalchemy", extra = ["asyncio"] },
-    { name = "uuid-utils" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aioboto3", specifier = ">=15.5.0" },
-    { name = "alembic", specifier = ">=1.20.0" },
-    { name = "argon2-cffi", specifier = ">=25.1.0" },
-    { name = "arq", specifier = ">=0.28" },
-    { name = "asyncpg", specifier = ">=0.31.0" },
-    { name = "cryptography", specifier = ">=44" },
-    { name = "dotrix-engine", editable = "packages/engine" },
-    { name = "dotrix-execution", editable = "packages/execution" },
-    { name = "email-validator", specifier = ">=2" },
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "pgvector", specifier = ">=0.5.0" },
-    { name = "pydantic-monty", specifier = "==1.4.0" },
-    { name = "pydantic-settings", specifier = ">=2.4" },
-    { name = "pyjwt", specifier = ">=2.15.0" },
-    { name = "pyotp", specifier = ">=2.9.0" },
-    { name = "python-multipart", specifier = ">=0.0.32" },
-    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
-    { name = "uuid-utils", specifier = ">=0.17.1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
-]
-
-[[package]]
-name = "dotrix-engine"
-version = "0.4.0"
-source = { editable = "packages/engine" }
-dependencies = [
-    { name = "beautifulsoup4" },
-    { name = "charset-normalizer" },
-    { name = "defusedxml" },
-    { name = "filelock" },
-    { name = "httpx" },
-    { name = "lxml" },
-    { name = "mammoth" },
-    { name = "markdownify" },
-    { name = "openpyxl" },
-    { name = "pdfminer-six" },
-    { name = "pdfplumber" },
-    { name = "pydantic" },
-    { name = "python-pptx" },
-    { name = "pyyaml" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "beautifulsoup4", specifier = ">=4.12" },
-    { name = "charset-normalizer", specifier = ">=3" },
-    { name = "defusedxml", specifier = ">=0.7" },
-    { name = "filelock" },
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "lxml", specifier = ">=5" },
-    { name = "mammoth", specifier = "~=1.11.0" },
-    { name = "markdownify", specifier = ">=1.1" },
-    { name = "openpyxl", specifier = ">=3.1" },
-    { name = "pdfminer-six", specifier = ">=20251230" },
-    { name = "pdfplumber", specifier = ">=0.11.9" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "python-pptx", specifier = ">=1.0" },
-    { name = "pyyaml" },
-]
-
-[[package]]
-name = "dotrix-execution"
-version = "0.4.0"
-source = { editable = "packages/execution" }
-dependencies = [
-    { name = "dotrix-engine" },
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "dotrix-engine", editable = "packages/engine" },
-    { name = "httpx", specifier = ">=0.27" },
-]
-
-[[package]]
-name = "dotrix-workspace"
-version = "0.0.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "dotrix" },
-    { name = "dotrix-backend" },
-    { name = "dotrix-engine" },
-    { name = "dotrix-execution" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "httpx" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "dotrix", editable = "apps/cli" },
-    { name = "dotrix-backend", editable = "apps/backend" },
-    { name = "dotrix-engine", editable = "packages/engine" },
-    { name = "dotrix-execution", editable = "packages/execution" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "pytest-asyncio", specifier = ">=1.4.0" },
-    { name = "ruff", specifier = "==0.16.9" },
-]
-
-[[package]]
 name = "email-validator"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1519,6 +1358,167 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/43/4b/674af6ef2f97d56f0ab5153bf0bfa28ccb6c3ed4d1babf4305449668807b/keyring-25.7.0.tar.gz", hash = "sha256:fe01bd85eb3f8fb3dd0405defdeac9a5b4f6f0439edbb3149577f244a2e8245b", size = 63516, upload-time = "2025-11-16T16:26:09.482Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/81/db/e655086b7f3a705df045bf0933bdd9c2f79bb3c97bfef1384598bb79a217/keyring-25.7.0-py3-none-any.whl", hash = "sha256:be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f", size = 39160, upload-time = "2025-11-16T16:26:08.402Z" },
+]
+
+[[package]]
+name = "kunl"
+version = "0.4.0"
+source = { editable = "apps/cli" }
+dependencies = [
+    { name = "httpx" },
+    { name = "keyring" },
+    { name = "kunl-engine" },
+    { name = "mcp" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "keyring", specifier = ">=25" },
+    { name = "kunl-engine", editable = "packages/engine" },
+    { name = "mcp", specifier = ">=1.2" },
+    { name = "typer" },
+]
+
+[[package]]
+name = "kunl-backend"
+version = "0.4.0"
+source = { editable = "apps/backend" }
+dependencies = [
+    { name = "aioboto3" },
+    { name = "alembic" },
+    { name = "argon2-cffi" },
+    { name = "arq" },
+    { name = "asyncpg" },
+    { name = "cryptography" },
+    { name = "email-validator" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "kunl-engine" },
+    { name = "kunl-execution" },
+    { name = "pgvector" },
+    { name = "pydantic-monty" },
+    { name = "pydantic-settings" },
+    { name = "pyjwt" },
+    { name = "pyotp" },
+    { name = "python-multipart" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "uuid-utils" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aioboto3", specifier = ">=15.5.0" },
+    { name = "alembic", specifier = ">=1.20.0" },
+    { name = "argon2-cffi", specifier = ">=25.1.0" },
+    { name = "arq", specifier = ">=0.28" },
+    { name = "asyncpg", specifier = ">=0.31.0" },
+    { name = "cryptography", specifier = ">=44" },
+    { name = "email-validator", specifier = ">=2" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "kunl-engine", editable = "packages/engine" },
+    { name = "kunl-execution", editable = "packages/execution" },
+    { name = "pgvector", specifier = ">=0.5.0" },
+    { name = "pydantic-monty", specifier = "==1.4.0" },
+    { name = "pydantic-settings", specifier = ">=2.4" },
+    { name = "pyjwt", specifier = ">=2.15.0" },
+    { name = "pyotp", specifier = ">=2.9.0" },
+    { name = "python-multipart", specifier = ">=0.0.32" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
+    { name = "uuid-utils", specifier = ">=0.17.1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+]
+
+[[package]]
+name = "kunl-engine"
+version = "0.4.0"
+source = { editable = "packages/engine" }
+dependencies = [
+    { name = "beautifulsoup4" },
+    { name = "charset-normalizer" },
+    { name = "defusedxml" },
+    { name = "filelock" },
+    { name = "httpx" },
+    { name = "lxml" },
+    { name = "mammoth" },
+    { name = "markdownify" },
+    { name = "openpyxl" },
+    { name = "pdfminer-six" },
+    { name = "pdfplumber" },
+    { name = "pydantic" },
+    { name = "python-pptx" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "beautifulsoup4", specifier = ">=4.12" },
+    { name = "charset-normalizer", specifier = ">=3" },
+    { name = "defusedxml", specifier = ">=0.7" },
+    { name = "filelock" },
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "lxml", specifier = ">=5" },
+    { name = "mammoth", specifier = "~=1.11.0" },
+    { name = "markdownify", specifier = ">=1.1" },
+    { name = "openpyxl", specifier = ">=3.1" },
+    { name = "pdfminer-six", specifier = ">=20251230" },
+    { name = "pdfplumber", specifier = ">=0.11.9" },
+    { name = "pydantic", specifier = ">=2" },
+    { name = "python-pptx", specifier = ">=1.0" },
+    { name = "pyyaml" },
+]
+
+[[package]]
+name = "kunl-execution"
+version = "0.4.0"
+source = { editable = "packages/execution" }
+dependencies = [
+    { name = "httpx" },
+    { name = "kunl-engine" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "kunl-engine", editable = "packages/engine" },
+]
+
+[[package]]
+name = "kunl-workspace"
+version = "0.0.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "kunl" },
+    { name = "kunl-backend" },
+    { name = "kunl-engine" },
+    { name = "kunl-execution" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "kunl", editable = "apps/cli" },
+    { name = "kunl-backend", editable = "apps/backend" },
+    { name = "kunl-engine", editable = "packages/engine" },
+    { name = "kunl-execution", editable = "packages/execution" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-asyncio", specifier = ">=1.4.0" },
+    { name = "ruff", specifier = "==0.16.9" },
 ]
 
 [[package]]
