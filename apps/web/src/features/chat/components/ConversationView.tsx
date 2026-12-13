@@ -1626,7 +1626,7 @@ export function ConversationView({
                 </div>
               ))}
               {betweenMessagesAndComposer}
-              {active && !stream.text && !(dockApprovals && awaitingApproval) && (
+              {active && !stream.text && !(dockApprovals && awaitingApproval) && (stream.activity || stream.thinking || stream.tools.length === 0) && (
                 <ChatMessage
                   side="incoming"
                   bubble={false}
@@ -1647,6 +1647,7 @@ export function ConversationView({
                   }
                   avatar={singleProjectThread ? undefined : <Face c={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"} size={24} mood="working" />}
                 >
+                  {stream.thinking && <Reasoning text={stream.thinking} live />}
                   {stream.activity ? (
                     <Trace className="agent-trace" aria-live="polite">
                       <TraceLine status="running">
@@ -1656,7 +1657,7 @@ export function ConversationView({
                         <TraceTitle>{stream.activity}</TraceTitle>
                       </TraceLine>
                     </Trace>
-                  ) : (
+                  ) : !stream.thinking && stream.tools.length === 0 ? (
                     <ChatTypingIndicator
                       label={
                         chatInitLabel({
@@ -1664,11 +1665,10 @@ export function ConversationView({
                           submitting: send.isPending || sendCross.isPending,
                           queued: working?.status === "queued",
                           hasRuns: runs.length > 0,
-                        }) ?? `${agentName(agent)} is thinking…`
+                        }) ?? (oneAgentMode ? "Thinking…" : `${agentName(agent)} is thinking…`)
                       }
                     />
-                  )}
-                  {stream.thinking && <Reasoning text={stream.thinking} live />}
+                  ) : null}
                 </ChatMessage>
               )}
               {active && stream.connection !== "live" && (
