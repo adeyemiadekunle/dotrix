@@ -89,4 +89,4 @@ export const GUIDE_URL = `${SITE_URL}/#start`;
 export const TERMS_URL = `${SITE_URL}/terms`;
 export const PRIVACY_URL = `${SITE_URL}/privacy`;
 /** Where "Report a problem" goes: the repository's issues (it's public). */
-export const ISSUES_URL = "https://github.com/adeyemiadekunle/dotrix/issues/new";
+export const ISSUES_URL = "https://github.com/adeyemiadekunle/kunl/issues/new";
