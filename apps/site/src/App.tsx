@@ -34,22 +34,22 @@ import { Face, Mark } from "./Face";
 
 const SIGN_IN = `${APP_URL}/login`;
 const SIGN_UP = `${APP_URL}/signup`;
-const ISSUES_NEW_URL = "https://github.com/adeyemiadekunle/dotrix/issues/new";
-const GITHUB_URL = "https://github.com/adeyemiadekunle/dotrix";
+const ISSUES_NEW_URL = "https://github.com/adeyemiadekunle/kunl/issues/new";
+const GITHUB_URL = "https://github.com/adeyemiadekunle/kunl";
 const LEGAL_UPDATED = "November 2026";
 
 const TEAM = [
-  { name: "Nova", role: "Lead", c: "#E0A92E", text: "Plans the work, brings in the right agent, and pulls it together." },
+  { name: "Agent", role: "Lead", c: "#E0A92E", text: "Plans the work, brings in the right specialist, and pulls it together." },
   { name: "Lyra", role: "Product", c: "#3D9E6A", text: "Requirements, user stories, and acceptance criteria." },
   { name: "Orion", role: "Architecture", c: "#3B82C4", text: "Weighs the options and records the decisions." },
   { name: "Vega", role: "Research", c: "#5AA9D6", text: "Reads the web and your documents, with sources." },
   { name: "Juno", role: "Review", c: "#D0628B", text: "Checks work against the requirements, and reviews every PR." },
   { name: "Echo", role: "Documentation", c: "#8C6FD6", text: "Keeps your documents and the repo wiki current." },
-  { name: "Kai", role: "Coding", c: "#5C95C4", text: "Writes the code in a sandbox and opens the pull request." },
+  { name: "Kunl Code", role: "Coding", c: "#5C95C4", text: "Writes the code in a sandbox and opens the pull request." },
 ];
 
 const PROVIDERS = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek", "Mistral", "Groq", "OpenRouter", "NVIDIA"];
-const ENGINES = ["Claude Code", "Codex", "OpenCode", "fx"];
+const ENGINES = ["Cloud sandbox", "Local worktree", "Managed approvals"];
 
 const SHOWCASE_TABS = [
   {
@@ -63,21 +63,21 @@ const SHOWCASE_TABS = [
     id: "chat",
     label: "Chat",
     src: "/shots/chat.webp",
-    alt: `${PRODUCT_NAME} Chat with Nova planning work and delegating to specialists`,
-    caption: "Chat · Work with Nova across Discuss, Plan, Build, and Review modes.",
+    alt: `${PRODUCT_NAME} Chat with Agent planning work and delegating to specialists`,
+    caption: "Chat · Work with Agent across Discuss, Plan, Build, and Review modes.",
   },
   {
     id: "board",
     label: "Board",
     src: "/shots/board.webp",
     alt: `A ${PRODUCT_NAME} project board with tasks and agent assignments`,
-    caption: "Board · Issues, milestones, and Kai assignments on the board your team already knows.",
+    caption: "Board · Issues, milestones, and coding assignments on the board your team already knows.",
   },
   {
     id: "inbox",
     label: "Inbox",
     src: "/shots/inbox.webp",
-    alt: `The ${PRODUCT_NAME} Inbox, with Kai waiting for approval to start coding`,
+    alt: `The ${PRODUCT_NAME} Inbox, with Agent waiting for approval to start coding`,
     caption: "Inbox · Every approval, plan, and PR review waiting on you across all projects.",
   },
 ] as const;
@@ -351,7 +351,8 @@ function Hero() {
           <span className="serif">with a team of agents</span>
         </h1>
         <p className="lead hero-anim" style={{ ["--d" as string]: "140ms" }}>
-          Nova and five specialists plan, research and review with you. Kai writes the code and opens the pull request. Nothing changes without your approval.
+          Agent and five specialists plan, research and review with you. Kunl Code writes the code and opens the pull request. Nothing changes without your
+          approval.
         </p>
         <div className="cta-row hero-anim" style={{ ["--d" as string]: "210ms" }}>
           <a href={SIGN_UP} className="btn btn-ink btn-lg">
@@ -414,7 +415,7 @@ function Mission() {
           ))}
         </div>
         <p className="mission-statement">
-          {PRODUCT_NAME} is an agent-first workspace where Nova leads five specialists, Kai writes the code, and every change waits for your approval.
+          {PRODUCT_NAME} is an agent-first workspace where Agent leads five specialists, Kunl Code writes the code, and every change waits for your approval.
         </p>
       </div>
     </section>
@@ -428,7 +429,7 @@ function Team() {
         <h2>
           Meet the team. <span className="serif dim">Seven agents, one lead.</span>
         </h2>
-        <p className="sub">You talk to Nova. Nova brings in the specialist the work needs, and Kai takes the build when you ask for one.</p>
+        <p className="sub">You talk to Agent. Agent brings in the specialist the work needs, and Kunl Code takes the build when you ask for one.</p>
       </div>
       <div className="team">
         {TEAM.map((agent, i) => (
@@ -459,14 +460,14 @@ function ApprovalCard() {
       <div className="mock-h">
         <Face c="#5C95C4" size={26} />
         <div>
-          <b>Kai</b> <span className="mock-muted">· WEB-139 Build hero component</span>
+          <b>Agent</b> <span className="mock-muted">· WEB-139 Build hero component</span>
         </div>
         <span className="badge">
           <i className="badge-dot" aria-hidden="true" />
           Changes ready
         </span>
       </div>
-      <div className="mock-branch mono">dotrix/web-139-build-hero → main · 3 files · checks passed</div>
+      <div className="mock-branch mono">kunl/web-139-build-hero → main · 3 files · checks passed</div>
       <div className="mock-files">
         {files.map(([path, plus, minus]) => (
           <div key={path} className="mock-file mono">
@@ -511,7 +512,7 @@ function Approvals() {
               <>
                 <b>Manual, Accept edits, or Auto</b>, the same for chat and code
               </>,
-              <>Kai works on a branch; the PR stays your review point</>,
+              <>Agent works on a branch; the PR stays your review point</>,
               <>Juno reviews every PR and reads failed CI for you</>,
               <>Every write is in the audit log, with who approved it</>,
             ]}
@@ -546,7 +547,7 @@ function Inbox() {
             Decide from <span className="serif">one inbox.</span>
           </h2>
           <p className="sub">
-            Approvals, plans and questions from every project come to you in one place. Approve Kai&apos;s turn, accept a change, or open the conversation.
+            Approvals, plans and questions from every project come to you in one place. Approve a coding turn, accept a change, or open the conversation.
           </p>
           <Bullets
             items={[
@@ -557,7 +558,7 @@ function Inbox() {
           />
         </div>
         <div className="showcase-card showcase-aura">
-          <Window src="/shots/inbox.webp" alt={`The ${PRODUCT_NAME} Inbox, with Kai waiting for approval to start coding`} />
+          <Window src="/shots/inbox.webp" alt={`The ${PRODUCT_NAME} Inbox, with Agent waiting for approval to start coding`} />
         </div>
       </div>
     </Section>
@@ -608,7 +609,7 @@ function Board() {
             Your board, <span className="serif">with agents on it.</span>
           </h2>
         </div>
-        <p className="sub">Issues, epics and checklists your team already knows. Assign one to Kai, or ask Nova about it from the project.</p>
+        <p className="sub">Issues, epics and checklists your team already knows. Assign one to Agent, or ask about it from the project.</p>
       </div>
       <div className="pair">
         <div className="showcase-card showcase-surface">
@@ -635,15 +636,14 @@ function Terminal() {
             Or stay in <span className="serif">your terminal.</span>
           </h2>
           <p className="sub">
-            The CLI links a checkout to its project. Run Kai&apos;s turns on your own machine, chat with Nova, or work the board, all through the same
-            approvals.
+            The CLI links a checkout to its project. Run coding turns on your own machine, chat with Agent, or work the board, all through the same approvals.
           </p>
           <Bullets
             items={[
               <>
                 <span className="mono code-chip">kunl runner</span> codes your local turns
               </>,
-              "An MCP server for Claude Code and Codex",
+              "Works across Web, Desktop, and CLI",
               "The desktop app bundles it for you",
             ]}
           />
@@ -673,7 +673,7 @@ function Terminal() {
                 <span className="p">$</span> kunl code WEB-139
               </span>
               <span className="term-line" style={{ ["--i" as string]: 5 }}>
-                <span className="term-dim">▲ Kai is coding on this computer…</span>
+                <span className="term-dim">▲ Agent is coding on this computer…</span>
               </span>
               <span className="term-line" style={{ ["--i" as string]: 6 }}>
                 <span className="ok">✓</span> <span className="term-dim">3 files changed · changes ready to accept</span>
@@ -704,8 +704,8 @@ function Keys() {
             </h2>
           </div>
           <p className="sub">
-            {PRODUCT_NAME} doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kai
-            codes with the engine that fits the model.
+            {PRODUCT_NAME} doesn&apos;t resell tokens. Each person connects their own provider key, encrypted at rest, and picks the model for each agent. Kunl
+            Code runs your chosen model in an isolated sandbox or local worktree.
           </p>
         </div>
         <div className="providers">
@@ -718,7 +718,7 @@ function Keys() {
         </div>
         <div className="keys-foot">
           <div className="engines">
-            <span className="muted">Kai codes with</span>
+            <span className="muted">Runs in</span>
             {ENGINES.map((name) => (
               <span key={name} className="engine mono">
                 {name}
@@ -823,7 +823,7 @@ function GettingStarted() {
         ))}
       </ol>
       <div className="facts">
-        {["BYOK across 9 model providers", "Kai codes in a sandbox or on your computer", "Desktop app for Windows", "No team workspaces yet"].map((fact) => (
+        {["BYOK across 9 model providers", "Agent codes in a sandbox or on your computer", "Desktop app for Windows", "No team workspaces yet"].map((fact) => (
           <span key={fact}>
             <CheckIcon size={14} />
             {fact}
@@ -880,7 +880,7 @@ function Download() {
             <SquareTerminalIcon size={22} />
           </span>
           <h3>CLI</h3>
-          <p>Link a checkout, run Kai locally, and connect Claude Code or Codex.</p>
+          <p>Link a checkout, run coding turns locally, and manage sessions from your terminal.</p>
           <a href={DOWNLOADS_URL} className="btn btn-soft">
             Download for Windows
           </a>
@@ -903,7 +903,7 @@ function Final() {
             <h2>
               Build with <span className="serif">your agents.</span>
             </h2>
-            <p className="final-sub">Start with a project, connect a repository, and ask Nova where to begin.</p>
+            <p className="final-sub">Start with a project, connect a repository, and ask Agent where to begin.</p>
             <div className="cta-row">
               <a href={SIGN_UP} className="btn btn-white btn-lg">
                 Open {PRODUCT_NAME}
@@ -1014,8 +1014,8 @@ function PrivacyPage() {
       <section>
         <h2>1. Private conversations vs. shared workspace items</h2>
         <p>
-          Your individual chat threads with Nova and coding agent transcripts remain private to your account unless you explicitly publish an outcome, document,
-          or pull request metadata to your shared project.
+          Your individual chat threads with Agent and coding transcripts remain private to your account unless you explicitly publish an outcome, document, or
+          pull request metadata to your shared project.
         </p>
       </section>
       <section>
@@ -1028,8 +1028,8 @@ function PrivacyPage() {
       <section>
         <h2>3. Code and execution environments</h2>
         <p>
-          When Kai runs in a cloud sandbox or locally through the desktop app or CLI runner, {PRODUCT_NAME} accesses only the workspace repository you selected
-          and records session summaries, changed files, commands, and audit events needed to review and recover runs.
+          When {PRODUCT_NAME} runs in a cloud sandbox or locally through the desktop app or CLI runner, {PRODUCT_NAME} accesses only the workspace repository
+          you selected and records session summaries, changed files, commands, and audit events needed to review and recover runs.
         </p>
       </section>
       <section id="cookies">

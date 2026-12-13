@@ -80,7 +80,7 @@ def show(
     offline: bool = typer.Option(False, "--offline", help="Only show local metadata, not live defaults."),
     as_json: bool = typer.Option(False, "--json", help="Print JSON."),
 ) -> None:
-    """Show the source of defaults for a fresh Nova chat; never read a repository defaults file."""
+    """Show the source of defaults for a fresh Agent chat; never read a repository defaults file."""
     try:
         _emit(_read_settings(project, offline), as_json)
     except (OSError, ValueError, TypeError, PlatformError) as exc:

@@ -291,7 +291,7 @@ def _wait_for_conversion(client: PlatformClient, url: str, doc: dict) -> dict:
 # ---------------------------------------------------------------------------
 @app.command()
 def brief(project: str = ProjectOpt):
-    """One-shot: ask Nova for a read-only project briefing on the platform."""
+    """One-shot: ask Agent for a read-only project briefing on the platform."""
     _platform_brief(project)
 
 
@@ -318,7 +318,7 @@ def chat(
     mode: str | None = typer.Option(
         None,
         "--mode",
-        help="Work mode: discuss, plan, build (Nova can hand an issue to Kai) or review. Default: the "
+        help="Work mode: discuss, plan, build (Agent can start a coding session) or review. Default: the "
         "conversation's last, else discuss. Change it in the chat with /mode NAME.",
     ),
     approvals: str | None = typer.Option(
@@ -699,14 +699,14 @@ def code_command(
     cloud: bool = typer.Option(False, "--cloud", help="Code in the platform's sandbox instead of on this computer"),
     approvals: str | None = typer.Option(None, "--approvals", help="Approval mode: manual, accept-edits or auto"),
     model: str | None = typer.Option(None, "--model", help="The provider:model to code on (default: your default model)"),
-    plan_only: bool = typer.Option(False, "--plan-only", help="Ask for a Plan turn: Kai reads the repository and returns a plan, changing nothing (needs --cloud)"),
+    plan_only: bool = typer.Option(False, "--plan-only", help="Ask for a Plan turn: Agent reads the repository and returns a plan, changing nothing (needs --cloud)"),
     wait: bool = typer.Option(False, "--wait", help="Wait here for the turn, printing its steps"),
     project: str = ProjectOpt,
 ):
-    """Ask Kai to code an issue: on this computer (run `dotrix runner` here), or with --cloud on the
+    """Ask Agent to code an issue: on this computer (run `kunl runner` here), or with --cloud on the
     platform. It waits for an approval unless your approval mode lets it start at once. With
-    --plan-only Kai makes a plan first, without changing anything; build from it later with
-    `dotrix codes follow KEY "..." --plan TURN`. Then `dotrix codes show KEY` shows the session."""
+    --plan-only Agent makes a plan first, without changing anything; build from it later with
+    `kunl codes follow KEY "..." --plan TURN`. Then `kunl codes show KEY` shows the session."""
     if plan_only and not cloud:
         _fail("A Plan turn runs in the platform's sandbox: add --cloud")
     approval_mode = _approval_mode(approvals) if approvals else None
@@ -724,7 +724,7 @@ def code_command(
     run = _platform_call(lambda: client.post(f"{base}/issues/{key.strip().upper()}/runs", body))
     where = "the platform" if cloud else "your computer"
     waiting = "waits for an approval" if run["status"] == "awaiting_approval" else "is queued"
-    typer.echo(f"{run['issue_key']}: Kai's {'Plan ' if plan_only else ''}turn on {where} {waiting} (run {run['id']})")
+    typer.echo(f"{run['issue_key']}: Agent's {'Plan ' if plan_only else ''}turn on {where} {waiting} (run {run['id']})")
     if wait and run["status"] != "awaiting_approval":
         from . import codes
 
@@ -1443,7 +1443,7 @@ class _ChatSession:
             self.sessions.add(session_id)
             key = session.get("issue_key") or session_id[:8]
             status = CODING_STATUS.get(session.get("status") or "", session.get("status") or "")
-            typer.secho(f"Kai is on {key} ({status}): dotrix codes show {key}", fg=typer.colors.CYAN)
+            typer.secho(f"Agent is on {key} ({status}): kunl codes show {key}", fg=typer.colors.CYAN)
 
 
 def _platform_chat(

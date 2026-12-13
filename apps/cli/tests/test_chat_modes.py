@@ -111,7 +111,7 @@ def test_build_names_the_session_kai_started(platform: FakePlatform, linked_repo
     platform.coding_session_lists = [[older, elsewhere], [older, started, elsewhere]]
     result = chat(linked_repo, "build it\n/quit\n", "--mode", "build", "--thread", "thread-1")
     assert result.exit_code == 0, result.output
-    assert "Kai is on KUN-7 (Waiting for approval): dotrix codes show KUN-7" in result.output
+    assert "Agent is on KUN-7 (Waiting for approval): kunl codes show KUN-7" in result.output
     assert "KUN-3" not in result.output and "KUN-9" not in result.output
 
 
