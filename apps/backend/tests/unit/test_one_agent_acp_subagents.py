@@ -324,7 +324,9 @@ async def test_slice4_switchover_rollback_and_retirement(monkeypatch: pytest.Mon
     assert Settings(env="staging", jwt_secret="x" * 32, email_backend="sendly", sendly_api_key="k",
                     rate_limits="redis", coding_sandbox="off").one_agent_acp_enabled is True
     assert Settings(env="development", jwt_secret="x" * 32).one_agent_acp_enabled is True
-    assert Settings(env="development", jwt_secret="x" * 32).effective_one_agent_max_subagents == 0
+    assert Settings(env="development", jwt_secret="x" * 32).effective_one_agent_max_subagents == 5
+    assert Settings(env="development", jwt_secret="x" * 32, one_agent_subagents_enabled=False).effective_one_agent_max_subagents == 0
+    assert Settings(env="test", jwt_secret="x" * 32).effective_one_agent_max_subagents == 0
     assert Settings(env="development", jwt_secret="x" * 32, one_agent_subagents_enabled=True).effective_one_agent_max_subagents == 5
     assert Settings(env="test", jwt_secret="x" * 32).one_agent_acp_enabled is False
 

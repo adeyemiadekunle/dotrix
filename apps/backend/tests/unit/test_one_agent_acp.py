@@ -1112,3 +1112,5 @@ def test_one_agent_guide_requires_clarifying_questions_on_vague_requests() -> No
     assert "if neither exists yet, skip probing and ask right away" in guide
     assert "clarifying questions" in guide
     assert "before recommending a stack, architecture, or plan" in guide
+    assert "before creating board issues or making broad edits" in guide
+    assert "wait for the person to agree, then create agreed issues and start work" in guide
