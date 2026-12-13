@@ -363,7 +363,7 @@ async def test_private_code_events_replay_metering_and_recovery(db_client, signu
     ada, app, factory, ws, url, personal, data, create = linked_account
     workspace_id = uuid.UUID(ws.split("/")[-1])
     github.branch_heads = lambda repo, branch: "a" * 40 if (repo, branch) == ("kunemi/api", "main") else None
-    assert (await db_client.put("/v1/me/model-keys/openai", headers=ada.headers, json={"api_key": "sk-test-e05"})).status_code == 200
+    assert (await db_client.put("/v1/me/model-keys/openai", headers=ada.headers, json={"api_key": "test-private-openai-key-123456789"})).status_code == 200
     data.update(model="openai:gpt-5.5")
     session = (await create()).json()
     session_id = uuid.UUID(session["session_id"])
