@@ -124,7 +124,7 @@ class Settings(DatabaseSettings):
     one_agent_acp: bool | None = Field(
         default=None, validation_alias=AliasChoices("KUNL_ONE_AGENT_ACP", "DOTRIX_ONE_AGENT_ACP", "one_agent_acp")
     )
-    one_agent_subagents_enabled: bool = False
+    one_agent_subagents_enabled: bool = True
     one_agent_fx_bin: str = "fx"
     one_agent_fx_upstream_for_new: bool | None = Field(
         default=None,
