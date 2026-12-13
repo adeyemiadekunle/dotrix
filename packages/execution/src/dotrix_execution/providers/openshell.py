@@ -59,8 +59,8 @@ def sandbox_policy(allow: list[str] | tuple = (), secret_hosts: list[str] | tupl
         "version": 1,
         "filesystem_policy": {
             "include_workdir": True,
-            "read_only": ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc", "/opt"],
-            "read_write": ["/tmp"],
+            "read_only": ["/usr", "/lib", "/lib64", "/bin", "/sbin", "/etc", "/opt", "/dev/urandom"],
+            "read_write": ["/tmp", "/dev/null"],
         },
         "landlock": {"compatibility": "hard_requirement"},
         "process": {"run_as_user": "sandbox", "run_as_group": "sandbox"},

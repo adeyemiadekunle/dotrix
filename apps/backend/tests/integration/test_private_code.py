@@ -1,5 +1,8 @@
+import http.server
 import json
+import os
 import subprocess
+import threading
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -13,14 +16,21 @@ from dotrix_backend.core.types import Role
 from dotrix_backend.modules.execution.coding.models import (
     CodingRepositoryBinding,
     CodingRun,
+    CodingRunStatus,
     CodingSession,
 )
+from dotrix_backend.modules.execution.coding.recovery import recover
 from dotrix_backend.modules.execution.coding.runner import CodingWorker
-from dotrix_backend.modules.execution.coding.sandbox import ExecResult, LocalSandbox
+from dotrix_backend.modules.execution.coding.sandbox import (
+    ExecResult,
+    LocalSandbox,
+    OpenShellSandbox,
+)
 from dotrix_backend.modules.execution.coding.service import CodingService
 from dotrix_backend.modules.identity.auth.models import OAuthAccount
 from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
+from dotrix_execution.engines.fx import Fx
 
 
 @pytest.fixture
@@ -166,7 +176,59 @@ async def test_private_code_lifecycle(db_client, signup, linked_account, github,
     assert (await create()).status_code == 404
 
 
-async def test_private_patch(db_client, linked_account, github, monkeypatch, tmp_path, storage):
+@pytest.fixture
+def private_provider(monkeypatch):
+    """Use the real pinned executable with a loopback Chat Completions provider when configured."""
+    binary = os.environ.get("DOTRIX_TEST_UPSTREAM_FX")
+    if not binary:
+        yield None
+        return
+    requests = []
+
+    class Provider(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append(body)
+            index = len(requests)
+            if index in (1, 3):
+                name = next(tool["function"]["name"] for tool in body["tools"]
+                            if tool["function"]["name"].endswith("repo_exec"))
+                command = ("echo 'Private change' > README.md" if index == 1 else
+                           "grep -q 'Private change' README.md && echo 'Follow-up' >> README.md")
+                delta = {"role": "assistant", "tool_calls": [{
+                    "index": 0, "id": f"private-{index}", "type": "function",
+                    "function": {"name": name, "arguments": json.dumps({"command": command})},
+                }]}
+                finish = "tool_calls"
+            else:
+                delta = {"role": "assistant", "content": "README updated"}
+                finish = "stop"
+            base = {"id": "fixture", "object": "chat.completion.chunk", "created": 1, "model": body["model"]}
+            chunks = [
+                {**base, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
+                {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]},
+            ]
+            response = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(response.encode())
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        monkeypatch.setattr(Fx, "_base_url", lambda self: f"http://127.0.0.1:{server.server_port}/v1")
+        try:
+            yield binary, requests
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+async def test_private_patch(db_client, linked_account, github, monkeypatch, tmp_path, storage, private_provider):
     ada, app, factory, _, url, _, data, create = linked_account
     settings = app.state.settings
     settings.coding_fx_upstream_for_new = True
@@ -202,13 +264,30 @@ async def test_private_patch(db_client, linked_account, github, monkeypatch, tmp
     async def scripted_turn(box, tool, **kwargs):
         await kwargs["authorize"]()
         assert kwargs["key"] == key
-        (box.root / "repo" / "README.md").write_text("Private change\n")
+        if kwargs["bundle"] is None:
+            command = "echo 'Private change' > README.md"
+            bundle = b"session-one"
+        else:
+            assert kwargs["bundle"] == b"session-one"
+            command = "grep -q 'Private change' README.md && echo 'Follow-up' >> README.md"
+            bundle = b"session-two"
+        result = await box.exec(["sh", "-c", command], timeout=30)
+        assert result.code == 0, result.stderr
+        await kwargs["save"](bundle)
         await kwargs["on_line"](json.dumps({"type": "done", "final": "Added README", "stopReason": "end_turn"}))
         return ExecResult(code=0, stdout="", stderr="")
 
-    monkeypatch.setattr("dotrix_backend.modules.execution.coding.upstream.run_upstream", scripted_turn)
+    if private_provider:
+        settings.one_agent_fx_upstream_bin = private_provider[0]
+    else:
+        monkeypatch.setattr("dotrix_backend.modules.execution.coding.upstream.run_upstream", scripted_turn)
+    sandbox = ScriptedSandbox()
+    if image := os.environ.get("KUNL_TEST_PRIVATE_OPENSHELL_IMAGE"):
+        settings.coding_image = image
+        settings.coding_sandbox = "openshell"
+        sandbox = OpenShellSandbox(settings)
     worker = CodingWorker(
-        factory, settings, ScriptedSandbox(), app.dependency_overrides[get_github_app](),
+        factory, settings, sandbox, app.dependency_overrides[get_github_app](),
         repo_url=AsyncMock(return_value=str(tmp_path)), storage=storage, secrets=Secrets.from_settings(settings),
     )
     run_id = uuid.UUID(saved["session_id"])
@@ -225,5 +304,55 @@ async def test_private_patch(db_client, linked_account, github, monkeypatch, tmp
         assert run.status.value == "draft_ready", run.error
     receipt = (await db_client.get(turn, headers=ada.headers)).json()
     assert "Private change" in receipt["diff"]
+    turns = f"{url}/{run_id}/turns"
+
+    async def follow(parent, message):
+        data = {"message": message, "after_run_id": str(parent)}
+        pending = await db_client.post(turns, headers=ada.headers, json=data)
+        assert pending.status_code == 200, pending.text
+        assert (await db_client.post(turns, headers=ada.headers, json=data)).json() == pending.json()
+        path = f"{turns}/{pending.json()['run_id']}"
+        approved = await db_client.post(f"{path}/decision", headers=ada.headers, json={"decision": "approve"})
+        assert approved.json()["status"] == "queued", approved.text
+        return uuid.UUID(pending.json()["run_id"])
+
+    interrupted = await follow(run_id, "Interrupted turn")
+    blocked = await db_client.post(turns, headers=ada.headers, json={"after_run_id": str(interrupted), "message": "New"})
+    assert blocked.status_code == 409
+    async with factory() as db:
+        lost = await db.get(CodingRun, interrupted, with_for_update=True)
+        lost.status = CodingRunStatus.RECOVERY_REQUIRED
+        lost.lease_token = 1
+        requeue = AsyncMock()
+        await recover(db, worker.app, settings, lost, requeue, by=None)
+        requeue.assert_not_awaited()
+        assert lost.status == CodingRunStatus.FAILED
+    next_run = await follow(interrupted, "Continue the README")
+    await worker.execute(next_run)
+    async with factory() as db:
+        result = await db.get(CodingRun, next_run)
+        assert result.status == CodingRunStatus.DRAFT_READY, result.error
+    final = (await db_client.get(f"{turns}/{next_run}", headers=ada.headers)).json()
+    assert final["turn"] == 3
+    assert "Private change" in final["diff"] and "Follow-up" in final["diff"]
+    assert (await db_client.get(turn, headers=ada.headers)).json() == receipt
+    history = (await db_client.get(turns, headers=ada.headers)).json()
+    assert [item["turn"] for item in history] == [3, 2, 1]
+    assert all("diff" not in item for item in history)
+    assert (await db_client.get(f"{turns}?before=2", headers=ada.headers)).json() == history[-1:]
+    async with factory() as db:
+        session = await db.get(CodingSession, run_id)
+        assert "session-two" not in str(storage.objects[session.transcript_key])
+        storage.objects[session.transcript_key] = b"corrupted"
+    corrupt_run = await follow(next_run, "Must fail closed")
+    await worker.execute(corrupt_run)
+    async with factory() as db:
+        failed = await db.get(CodingRun, corrupt_run)
+        assert failed.status == CodingRunStatus.FAILED
+        assert "restore the coding conversation" in failed.error
+    if private_provider:
+        requests = private_provider[1]
+        assert len(requests) == 4
+        assert "Add README" in json.dumps(requests[2]["messages"])
     assert git("branch", "--format=%(refname:short)") == "main"
     assert git("rev-parse", "HEAD") == sha

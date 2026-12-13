@@ -451,7 +451,7 @@ async def private_first_turn(
     session_id: uuid.UUID, member: Instructor, coding: Coding,
 ) -> private_sessions.PrivateTurnRead:
     """Read your first turn and its checked private changes."""
-    return await private_sessions.first_turn(coding, member, session_id)
+    return await private_sessions.read_turn(coding, member, session_id)
 
 
 @workspace_router.post("/private-sessions/{session_id}/first-turn/decision")
@@ -466,6 +466,44 @@ async def private_decide_turn(
 async def stop_private_turn(session_id: uuid.UUID, member: Instructor, coding: Coding) -> None:
     """Stop your private cloud turn without publishing."""
     await private_sessions.stop_turn(coding, member, session_id)
+
+
+@workspace_router.get("/private-sessions/{session_id}/turns")
+async def private_turn_history(
+    session_id: uuid.UUID, member: Instructor, coding: Coding, before: int | None = None,
+) -> list[private_sessions.PrivateTurnSummary]:
+    """List up to 50 private turns, newest first, before an optional turn number."""
+    return await private_sessions.turn_history(coding, member, session_id, before)
+
+
+@workspace_router.post("/private-sessions/{session_id}/turns")
+async def private_follow_up(
+    session_id: uuid.UUID, data: private_sessions.PrivateFollowUp, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateTurnRead:
+    """Request a follow-up after a specific turn, with a new approval."""
+    return await private_sessions.request_turn(coding, member, session_id, data)
+
+
+@workspace_router.get("/private-sessions/{session_id}/turns/{run_id}")
+async def private_read_turn(
+    session_id: uuid.UUID, run_id: uuid.UUID, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateTurnRead:
+    """Read one of your turns and its cumulative private diff."""
+    return await private_sessions.read_turn(coding, member, session_id, run_id)
+
+
+@workspace_router.post("/private-sessions/{session_id}/turns/{run_id}/decision")
+async def private_follow_up_decision(
+    session_id: uuid.UUID, run_id: uuid.UUID, data: CodingDecision, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateTurnRead:
+    """Approve or reject one specific private turn."""
+    return await private_sessions.decide_turn(coding, member, session_id, data, run_id)
+
+
+@workspace_router.post("/private-sessions/{session_id}/turns/{run_id}/stop", status_code=204)
+async def stop_private_follow_up(session_id: uuid.UUID, run_id: uuid.UUID, member: Instructor, coding: Coding) -> None:
+    """Cancel one specific private turn."""
+    await private_sessions.stop_turn(coding, member, session_id, run_id)
 
 
 @workspace_router.post("/runners", responses=errors(403, 422))

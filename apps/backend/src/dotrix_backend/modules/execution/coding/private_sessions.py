@@ -24,6 +24,7 @@ from dotrix_backend.modules.workspace.workspaces.permissions import Permission, 
 from .authorization import repository_scope
 from .brief import coding_contract
 from .models import (
+    ACTIVE,
     DRAFT_SANDBOXES,
     CodingAgent,
     CodingLocation,
@@ -221,36 +222,67 @@ class PrivateTurnCreate(BaseModel):
     message: str = Field(min_length=1, max_length=5000)
 
 
-class PrivateTurnRead(BaseModel):
+class PrivateFollowUp(PrivateTurnCreate):
+    after_run_id: uuid.UUID
+
+
+class PrivateTurnSummary(BaseModel):
+    turn: int
     run_id: uuid.UUID
     status: CodingRunStatus
     model: str
     message: str
     summary: str | None
+
+
+class PrivateTurnRead(PrivateTurnSummary):
     diff: str | None
 
 
 def _receipt(run: CodingRun) -> PrivateTurnRead:
     return PrivateTurnRead(
-        run_id=run.id, status=run.status, model=run.model, message=run.note,
+        turn=run.turn, run_id=run.id, status=run.status, model=run.model, message=run.note,
         summary=run.summary, diff=run.diff if run.status == CodingRunStatus.DRAFT_READY else None,
     )
 
 
-async def _first_run(coding: CodingService, member: Membership, session_id: uuid.UUID, *, lock: bool = False):
-    stmt = select(CodingRun).options(undefer(CodingRun.diff)).where(
-        CodingRun.id == session_id, CodingRun.session_id == session_id, CodingRun.project_id.is_(None),
+def _turns(member: Membership, session_id: uuid.UUID):
+    return select(CodingRun).where(
+        CodingRun.session_id == session_id, CodingRun.project_id.is_(None),
         CodingRun.workspace_id == member.workspace_id, CodingRun.requested_by_id == member.user_id,
     )
-    return await coding.session.scalar(stmt.with_for_update() if lock else stmt)
 
 
-async def first_turn(coding: CodingService, member: Membership, session_id: uuid.UUID) -> PrivateTurnRead:
-    await _authorized(coding, member, session_id)
-    run = await _first_run(coding, member, session_id)
+async def _turn(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, run_id: uuid.UUID | None, *, lock: bool = False,
+) -> CodingRun:
+    stmt = _turns(member, session_id).options(undefer(CodingRun.diff)).where(CodingRun.id == (run_id or session_id))
+    run = await coding.session.scalar(stmt.with_for_update() if lock else stmt)
     if run is None:
         raise NotFound("Turn not found")
-    return _receipt(run)
+    return run
+
+
+async def turn_history(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, before: int | None,
+) -> list[PrivateTurnSummary]:
+    await _authorized(coding, member, session_id)
+    stmt = _turns(member, session_id)
+    if before is not None:
+        stmt = stmt.where(CodingRun.turn < before)
+    rows = await coding.session.scalars(stmt.order_by(CodingRun.turn.desc()).limit(50))
+    return [
+        PrivateTurnSummary(
+            run_id=row.id, turn=row.turn, status=row.status, model=row.model, message=row.note, summary=row.summary,
+        ) for row in rows
+    ]
+
+
+async def read_turn(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, run_id: uuid.UUID | None = None,
+) -> PrivateTurnRead:
+    await _authorized(coding, member, session_id)
+    return _receipt(await _turn(coding, member, session_id, run_id))
 
 
 def _cloud_enabled(coding: CodingService) -> None:
@@ -272,24 +304,37 @@ async def request_turn(
     if match is None:
         raise NotFound("Session not found")
     row, repo_id, _ = match
-    previous = await _first_run(coding, member, session_id)
-    if previous:
-        if previous.note == data.message:
-            return _receipt(previous)
-        raise Conflict("This session already has a first turn")
+    latest = await db.scalar(_turns(member, session_id).order_by(CodingRun.turn.desc()).limit(1))
+    after = data.after_run_id if isinstance(data, PrivateFollowUp) else None
+    if after is not None:
+        previous = await _turn(coding, member, session_id, after)
+        number = previous.turn + 1
+    else:
+        number = 1
+    if latest is not None and latest.turn >= number:
+        existing = await db.scalar(_turns(member, session_id).options(undefer(CodingRun.diff)).where(
+            CodingRun.turn == number,
+        ))
+        if existing and existing.note == data.message:
+            return _receipt(existing)
+        raise Conflict("A different turn already follows this request")
+    if latest and (latest.status in ACTIVE or latest.id != after):
+        raise Conflict("Wait for the current turn to finish")
+    run_id = uuid7() if after else session_id
     contract = await coding_contract(db, member.workspace_id, None, member.user_id)
     now = datetime.now(UTC)
     row.private_model, row.last_active_at = ready.model, now
     run = CodingRun(
-        id=session_id, session_id=session_id, workspace_id=member.workspace_id, requested_by_id=member.user_id,
-        project_id=None, issue_key="", origin=CodingOrigin.START, agent=CodingAgent.FX, location=CodingLocation.CLOUD,
+        id=run_id, session_id=session_id, turn=number, workspace_id=member.workspace_id, requested_by_id=member.user_id,
+        project_id=None, issue_key="", origin=CodingOrigin.FOLLOW_UP if after else CodingOrigin.START,
+        agent=CodingAgent.FX, location=CodingLocation.CLOUD,
         status=CodingRunStatus.AWAITING_APPROVAL, model=ready.model, approval_mode=ApprovalMode.MANUAL.value,
         note=data.message, brief=f"{data.message}\n\n{contract}", base_branch=ready.base_branch,
         source_sha=ready.base_sha, source_repo_id=repo_id, repo_full_name=ready.repository,
         network_snapshot=[], created_at=now,
     )
     db.add(run)
-    AuditLog(db).record(workspace_id=member.workspace_id, action="coding.requested", target=str(session_id),
+    AuditLog(db).record(workspace_id=member.workspace_id, action="coding.requested", target=str(run.id),
                         actor_type=AuthorType.USER, actor_user_id=member.user_id)
     await db.commit()
     return _receipt(run)
@@ -297,6 +342,7 @@ async def request_turn(
 
 async def decide_turn(
     coding: CodingService, member: Membership, session_id: uuid.UUID, data: CodingDecision,
+    run_id: uuid.UUID | None = None,
 ) -> PrivateTurnRead:
     if not can(member, Permission.APPROVE_ACTIONS):
         raise Forbidden("Approval permission required")
@@ -306,9 +352,7 @@ async def decide_turn(
         ready = await cloud_readiness(coding, member, session_id)
     else:
         await _authorized(coding, member, session_id)
-    run = await _first_run(coding, member, session_id, lock=True)
-    if run is None:
-        raise NotFound("Turn not found")
+    run = await _turn(coding, member, session_id, run_id, lock=True)
     if run.status != CodingRunStatus.AWAITING_APPROVAL:
         raise Conflict("This turn is no longer waiting for approval")
     if approve and (ready.model != run.model or ready.base_sha != run.source_sha or ready.repository != run.repo_full_name):
@@ -320,7 +364,7 @@ async def decide_turn(
         run.finished_at = run.decided_at
     AuditLog(coding.session).record(
         workspace_id=member.workspace_id, action="coding.approved" if approve else "coding.rejected",
-        target=str(session_id), actor_type=AuthorType.USER, actor_user_id=member.user_id,
+        target=str(run.id), actor_type=AuthorType.USER, actor_user_id=member.user_id,
     )
     dispatch = coding._dispatch(coding.session, run) if approve else None
     await coding.session.commit()
@@ -329,14 +373,14 @@ async def decide_turn(
     return _receipt(run)
 
 
-async def stop_turn(coding: CodingService, member: Membership, session_id: uuid.UUID) -> None:
+async def stop_turn(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, run_id: uuid.UUID | None = None,
+) -> None:
     # Revoking repository access must never take away the ability to stop work.
-    run = await _first_run(coding, member, session_id, lock=True)
-    if run is None:
-        raise NotFound("Turn not found")
+    run = await _turn(coding, member, session_id, run_id, lock=True)
     await coding.stop_locked_run(run)
     AuditLog(coding.session).record(
-        workspace_id=member.workspace_id, action="coding.stop_requested", target=str(session_id),
+        workspace_id=member.workspace_id, action="coding.stop_requested", target=str(run.id),
         actor_type=AuthorType.USER, actor_user_id=member.user_id,
     )
     await coding.session.commit()

@@ -158,6 +158,10 @@ def _review_skills_line(change: str) -> str:
 RepoUrl = Callable[[RepoRef], Awaitable[str]]
 
 
+def _private_transcript(workspace: uuid.UUID, session: uuid.UUID, run: uuid.UUID, lease: int) -> str:
+    return f"coding/{workspace}/sessions/{session}/{run}/{lease}/upstream-transcript"
+
+
 async def github_url(ref: RepoRef) -> str:
     return f"https://github.com/{ref.full_name}.git"
 
@@ -437,7 +441,7 @@ class CodingWorker:
         if (
             not self.settings.standalone_code_enabled or not self.settings.coding_fx_upstream_for_new
             or self.app is None or self.sandbox is None or self.sandbox.kind not in DRAFT_SANDBOXES
-            or run.project_id is not None or run.issue_id or run.id != run.session_id or run.turn != 1
+            or run.project_id is not None or run.issue_id or run.turn < 1 or (run.turn == 1) != (run.id == run.session_id)
             or run.agent != CodingAgent.FX or run.location != CodingLocation.CLOUD or run.work_mode != "build"
             or not run.model or not run.source_sha or not run.source_repo_id or not run.requested_by_id
             or run.requested_by_id != run.decided_by_id or not run.decided_at
@@ -548,6 +552,24 @@ class CodingWorker:
             publish_only = accepted is not None or revert is not None
             checkpoint = await session.scalar(select(CodingRun.cloud_checkpoint).where(CodingRun.id == run_id)) \
                 if not publish_only and run.lease_token > 1 else None
+            prior_patch = None
+            if private:
+                previous = (await session.execute(select(
+                    CodingRun.id, CodingRun.draft_patch, CodingRun.status, CodingRun.lease_token,
+                ).where(
+                    CodingRun.session_id == run.session_id, CodingRun.workspace_id == run.workspace_id,
+                    CodingRun.requested_by_id == run.requested_by_id, CodingRun.project_id.is_(None),
+                    CodingRun.turn < run.turn,
+                    CodingRun.status.in_([CodingRunStatus.DRAFT_READY, CodingRunStatus.NO_CHANGES]),
+                ).order_by(CodingRun.turn.desc()).limit(1))).first()
+                expected = None
+                if previous:
+                    expected = _private_transcript(run.workspace_id, run.session_id, previous.id, previous.lease_token)
+                    prior_patch = previous.draft_patch
+                    if previous.status == CodingRunStatus.DRAFT_READY and not prior_patch:
+                        raise RunFailed("The previous private changes are missing")
+                if transcript_key != expected:
+                    raise RunFailed("The saved conversation does not match the private changes")
             is_upstream_resume = bool(transcript_key and transcript_key.endswith("/upstream-transcript"))
             tool = tool_for(agent, model, self.settings, upstream=is_upstream_resume)
             # People see Kai; the engine underneath is kept here, on the run, and in the audit log.
@@ -556,7 +578,7 @@ class CodingWorker:
             upstream = not publish_only and (
                 is_upstream_resume
                 or (isinstance(tool, Fx) and self.settings.coding_fx_upstream_for_new
-                    and transcript_key is None and run.turn == 1)
+                    and transcript_key is None and (private or run.turn == 1))
             )
             if private and not upstream:
                 raise RunFailed(AUTHORITY_LOST)
@@ -650,7 +672,8 @@ class CodingWorker:
                 raise RunFailed("This coding configuration is unavailable in the official runtime preview")
             if self.storage is None or not self.secrets.configured:
                 raise RunFailed("This coding runtime requires encrypted session storage")
-            upstream_transcript = f"coding/{workspace_id}/sessions/{session_id}/upstream-transcript"
+            upstream_transcript = (transcript_key if private else
+                                   f"coding/{workspace_id}/sessions/{session_id}/upstream-transcript")
             if transcript_key is not None:
                 try:
                     upstream_bundle = base64.b64decode(
@@ -718,6 +741,8 @@ class CodingWorker:
             credential = hashlib.sha256((credential + json.dumps(environment, sort_keys=True) + (environment_image_id or "")).encode()).hexdigest()
         restored_patch = (self._checkpoint_patch(checkpoint, run_id, github_repo_id, base_sha, key)
                           if checkpoint and github_repo_id is not None and not draft else None)
+        if private and checkpoint is None:
+            restored_patch = prior_patch
         if restored_patch:
             # Validate against the real Git checkout before applying inside the replacement sandbox.
             await _stage(work, host, restored_patch)
@@ -792,9 +817,11 @@ class CodingWorker:
                                          stdin=restored_patch, timeout=60)
                 if applied.code != 0:
                     raise RunFailed("The saved cloud checkpoint did not apply in the replacement sandbox")
-                await self._update(run_id, step="Restored unpublished changes from the cloud checkpoint")
-                brief = with_task(brief, "## Recovered turn\nThe workspace contains edits from this turn's interrupted attempt. "
-                                  "Inspect the existing changes and continue the original request.")
+                if private and checkpoint is None:
+                    await self._update(run_id, step="Restored private changes from the previous turn")
+                else:
+                    await self._update(run_id, step="Restored unpublished changes from the cloud checkpoint")
+                    brief = with_task(brief, "## Recovered turn\nInspect the restored edits and continue the request.")
             where = ("woken from the last turn" if woken else "kept from the last turn") if warm else self.sandbox.kind
             await self._update(run_id, step=f"Sandbox ready ({where}); {CODING_AGENT_NAME} is "
                                + ("continuing the session" if resumed else "working"))
@@ -803,11 +830,17 @@ class CodingWorker:
                 brief = planning_brief(brief, ref.full_name, base_sha)
                 resumed = False
                 claude_session = uuid.uuid4()
+            pending_bundle: bytes | None = None
             upstream_turn = None
             if upstream:
                 from .upstream import run_upstream
 
                 async def save_bundle(bundle: bytes) -> None:
+                    nonlocal pending_bundle
+                    if private:
+                        # Advance the conversation only when the matching checked patch commits.
+                        pending_bundle = bundle
+                        return
                     assert self.storage is not None and upstream_transcript is not None
                     async with self.session_factory() as session:
                         active = await session.get(CodingRun, run_id, with_for_update=True)
@@ -888,15 +921,19 @@ class CodingWorker:
             if changes.truncated or len(patch) > guard.MAX_PATCH_BYTES:
                 raise RunFailed(f"The changes are larger than {guard.MAX_PATCH_BYTES // 1_000_000} MB")
             if not patch.strip():
+                if private:
+                    _refuse_leaked_key(key, patch, summary)
+                    await self._save_draft(run_id, b"", [], summary, bundle=pending_bundle)
+                    return
                 await self._end(run_id, CodingRunStatus.NO_CHANGES, summary=summary)
-                keep = not draft and not private
+                keep = not draft
                 return
 
             # 3. Apply to our checkout and check, before anything leaves this machine.
             _refuse_leaked_key(key, patch, summary)
             paths, files = await _stage(work, host, patch)
             if draft or private:
-                await self._save_draft(run_id, patch, files, summary)
+                await self._save_draft(run_id, patch, files, summary, bundle=pending_bundle)
                 return
 
             async def sandbox_moves_on(heading: str) -> None:
@@ -1011,6 +1048,7 @@ class CodingWorker:
 
     async def _save_draft(
         self, run_id: uuid.UUID, patch: bytes, files: list[dict[str, Any]], summary: str | None,
+        *, bundle: bytes | None = None,
     ) -> None:
         """Persist the checked binary patch privately under the current lease; never publish drafts."""
         async with self.session_factory() as session:
@@ -1021,6 +1059,17 @@ class CodingWorker:
                 raise _Stopped("Stopped before saving the private draft")
             if run.project_id is None:
                 await self._private_source(session, run)
+                row = await session.get(CodingSession, run.session_id, with_for_update=True)
+                if not bundle or self.storage is None or row is None:
+                    raise RunFailed("Could not save the private coding conversation")
+                row.transcript_key = _private_transcript(run.workspace_id, run.session_id, run.id, run.lease_token)
+                await self.storage.put(
+                    row.transcript_key, self.secrets.encrypt(base64.b64encode(bundle).decode()).encode(),
+                    "application/octet-stream",
+                )
+                if not patch:
+                    await self._finish(session, run, CodingRunStatus.NO_CHANGES, summary=summary)
+                    return
             elif not run.draft_workspace or await authorized_project(session, run) is None:
                 raise RunFailed(AUTHORITY_LOST)
             run.files_changed = files
