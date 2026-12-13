@@ -2,7 +2,7 @@
 app to bundle and start `dotrix runner` with: `python apps/cli/scripts/standalone.py` (`pnpm
 --filter @dotrix/desktop bundle-cli`).
 
-It installs the CLI with only its own dependencies (`uv export --package dotrix`, never the
+It installs the CLI with only its own dependencies (`uv export --package kunl`, never the
 backend's) into a scratch environment with PyInstaller, and writes a folder
 (`apps/desktop/resources/dotrix/`, or `--out`) holding `dotrix` (`dotrix.exe` on Windows) and what
 it loads. Built on each platform for that platform: PyInstaller doesn't cross-compile. The desktop
@@ -47,7 +47,7 @@ def main() -> None:
         venv = work / "venv"
         python = venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
         requirements = work / "requirements.txt"
-        subprocess.run([uv, "export", "--package", "dotrix", "--no-dev", "--no-hashes", "--no-emit-workspace",
+        subprocess.run([uv, "export", "--package", "kunl", "--no-dev", "--no-hashes", "--no-emit-workspace",
                         "--frozen", "--output-file", str(requirements)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         subprocess.run([uv, "venv", "--quiet", str(venv)], cwd=ROOT, check=True)
         cli = ROOT / "apps" / "cli"

@@ -1,10 +1,10 @@
 [project]
-name = "dotrix"
+name = "kunl"
 version = "0.4.0"
 description = "dotrix terminal client and MCP server for Claude Code / Codex."
 requires-python = ">=3.11"
 dependencies = [
-    "dotrix-engine",
+    "kunl-engine",
     "typer",
     "mcp>=1.2",
     "httpx>=0.28.1",
@@ -16,7 +16,7 @@ dotrix = "dotrix_cli.cli:app"
 kunl = "dotrix_cli.cli:app"
 
 [tool.uv.sources]
-dotrix-engine = { workspace = true }
+kunl-engine = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

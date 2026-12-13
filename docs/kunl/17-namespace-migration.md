@@ -1,6 +1,6 @@
 # Namespace migration
 
-Status: preparation; no package names changed. Baseline staging 625615c7a473837074e7b06c0ed650cb53831d1d. Tracks #479.
+Status: active migration — non-desktop JS packages (`@kunl/*`, PR #517) and Python workspace distributions (`kunl-workspace`, `kunl-engine`, `kunl-execution`, `kunl-backend`, `kunl`) are migrated; `@dotrix/desktop` and Python import modules (`dotrix_*`) remain gated. Baseline staging 625615c7a473837074e7b06c0ed650cb53831d1d. Tracks #479.
 
 ## NPM workspace
 
