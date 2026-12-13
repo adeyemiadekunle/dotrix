@@ -6,19 +6,35 @@ from datetime import UTC, datetime
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import undefer
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.core.errors import NotFound
+from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
 from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import OAuthAccount
+from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp
 from dotrix_backend.modules.integrations.connectors.models import GitHubInstallation
 from dotrix_backend.modules.integrations.connectors.service import ConnectorService
 from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode, effective
 from dotrix_backend.modules.workspace.workspaces.models import Membership
+from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
 
 from .authorization import repository_scope
-from .models import CodingAgent, CodingRepositoryBinding, CodingSession, CodingSessionState
+from .brief import coding_contract
+from .models import (
+    DRAFT_SANDBOXES,
+    CodingAgent,
+    CodingLocation,
+    CodingOrigin,
+    CodingRepositoryBinding,
+    CodingRun,
+    CodingRunStatus,
+    CodingSession,
+    CodingSessionState,
+)
+from .schemas import CodingDecision
 from .service import CodingService, CodingUnavailable
 
 
@@ -64,18 +80,18 @@ def _eligible(coding: CodingService, member: Membership):
     )
 
 
-async def _grants(coding: CodingService, member: Membership, installation_id: int) -> set[int]:
+async def repository_grants(db: AsyncSession, github: GitHubApp, member: Membership, installation_id: int) -> set[int]:
     """An app token alone cannot prove the requester owns the personal installation."""
-    live = await coding.github.installation(installation_id)
+    live = await github.installation(installation_id)
     if live.id != installation_id or live.suspended or live.account_type != "User" or not live.account_id:
         return set()
-    linked = await coding.session.scalar(select(OAuthAccount.id).where(
+    linked = await db.scalar(select(OAuthAccount.id).where(
         OAuthAccount.user_id == member.user_id, OAuthAccount.provider == "github",
         OAuthAccount.provider_user_id == str(live.account_id),
     ))
     if linked is None:
         return set()
-    return {repo.id for repo in await coding.github.repositories(installation_id)}
+    return {repo.id for repo in await github.repositories(installation_id)}
 
 
 async def create(coding: CodingService, member: Membership, data: PrivateSessionCreate) -> PrivateSessionRead:
@@ -84,7 +100,7 @@ async def create(coding: CodingService, member: Membership, data: PrivateSession
         *_eligible(coding, member), GitHubInstallation.id == data.installation_ref,
     )
     installation_id = await db.scalar(installation)
-    if installation_id is None or data.github_repo_id not in await _grants(coding, member, installation_id):
+    if installation_id is None or data.github_repo_id not in await repository_grants(coding.session, coding.github, member, installation_id):
         raise NotFound("Repository not found")
     source = await ConnectorService(db, coding.github).repository_readiness(installation_id, data.github_repo_id)
     if not source.ready or not source.default_branch or len(source.default_branch) > 255 or not re.fullmatch(
@@ -142,7 +158,7 @@ async def history(coding: CodingService, member: Membership) -> list[PrivateSess
     result = []
     for row, repo_id, installation_id in rows:
         if installation_id not in grants:
-            grants[installation_id] = await _grants(coding, member, installation_id)
+            grants[installation_id] = await repository_grants(coding.session, coding.github, member, installation_id)
         if repo_id in grants[installation_id]:
             result.append(_read(row, repo_id))
     return result
@@ -159,8 +175,8 @@ async def _authorized(
         coding.session, workspace_id=member.workspace_id, requester_id=member.user_id,
         session_id=session_id, project_id=None, source_repo_id=repo_id,
     )
-    if scope is None or scope.installation_id != installation_id or repo_id not in await _grants(
-        coding, member, installation_id,
+    if scope is None or scope.installation_id != installation_id or repo_id not in await repository_grants(
+        coding.session, coding.github, member, installation_id,
     ):
         raise NotFound("Session not found")
     return row, repo_id, installation_id
@@ -172,6 +188,7 @@ async def open_session(coding: CodingService, member: Membership, session_id: uu
 
 
 class CloudTurnReadiness(BaseModel):
+    repository: str
     model: str
     approval_mode: ApprovalMode
     base_branch: str
@@ -186,7 +203,7 @@ async def cloud_readiness(coding: CodingService, member: Membership, session_id:
     source = await ConnectorService(coding.session, coding.github).repository_readiness(
         installation_id, repo_id, branch=row.initial_branch,
     )
-    if not source.ready or source.commit_sha != row.initial_sha:
+    if not source.ready or not source.full_name or source.commit_sha != row.initial_sha:
         raise CodingUnavailable("The starting branch changed. Start a new session.")
     _, model = await coding.cloud_selection(
         member.workspace_id, member.user_id, model=row.private_model, fixed=row.private_model is not None,
@@ -194,6 +211,132 @@ async def cloud_readiness(coding: CodingService, member: Membership, session_id:
     if not model or not all(model.partition(":")[::2]):
         raise CodingUnavailable("Choose a provider and model before coding")
     return CloudTurnReadiness(
-        model=model, approval_mode=effective(ApprovalMode(row.private_approval_mode or "manual"), member),
+        repository=source.full_name, model=model, approval_mode=effective(ApprovalMode(row.private_approval_mode or "manual"), member),
         base_branch=row.initial_branch, base_sha=row.initial_sha,
     )
+
+
+class PrivateTurnCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    message: str = Field(min_length=1, max_length=5000)
+
+
+class PrivateTurnRead(BaseModel):
+    run_id: uuid.UUID
+    status: CodingRunStatus
+    model: str
+    message: str
+    summary: str | None
+    diff: str | None
+
+
+def _receipt(run: CodingRun) -> PrivateTurnRead:
+    return PrivateTurnRead(
+        run_id=run.id, status=run.status, model=run.model, message=run.note,
+        summary=run.summary, diff=run.diff if run.status == CodingRunStatus.DRAFT_READY else None,
+    )
+
+
+async def _first_run(coding: CodingService, member: Membership, session_id: uuid.UUID, *, lock: bool = False):
+    stmt = select(CodingRun).options(undefer(CodingRun.diff)).where(
+        CodingRun.id == session_id, CodingRun.session_id == session_id, CodingRun.project_id.is_(None),
+        CodingRun.workspace_id == member.workspace_id, CodingRun.requested_by_id == member.user_id,
+    )
+    return await coding.session.scalar(stmt.with_for_update() if lock else stmt)
+
+
+async def first_turn(coding: CodingService, member: Membership, session_id: uuid.UUID) -> PrivateTurnRead:
+    await _authorized(coding, member, session_id)
+    run = await _first_run(coding, member, session_id)
+    if run is None:
+        raise NotFound("Turn not found")
+    return _receipt(run)
+
+
+def _cloud_enabled(coding: CodingService) -> None:
+    if not coding.settings.coding_fx_upstream_for_new or coding.settings.coding_sandbox not in DRAFT_SANDBOXES:
+        raise CodingUnavailable("Private cloud coding is unavailable")
+
+
+async def request_turn(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, data: PrivateTurnCreate,
+) -> PrivateTurnRead:
+    _cloud_enabled(coding)
+    if not can(member, Permission.APPROVE_ACTIONS):
+        raise Forbidden("Approval permission required")
+    ready = await cloud_readiness(coding, member, session_id)
+    db = coding.session
+    match = (await db.execute(
+        _owned(coding, member).where(CodingSession.id == session_id).with_for_update(of=CodingSession)
+    )).one_or_none()
+    if match is None:
+        raise NotFound("Session not found")
+    row, repo_id, _ = match
+    previous = await _first_run(coding, member, session_id)
+    if previous:
+        if previous.note == data.message:
+            return _receipt(previous)
+        raise Conflict("This session already has a first turn")
+    contract = await coding_contract(db, member.workspace_id, None, member.user_id)
+    now = datetime.now(UTC)
+    row.private_model, row.last_active_at = ready.model, now
+    run = CodingRun(
+        id=session_id, session_id=session_id, workspace_id=member.workspace_id, requested_by_id=member.user_id,
+        project_id=None, issue_key="", origin=CodingOrigin.START, agent=CodingAgent.FX, location=CodingLocation.CLOUD,
+        status=CodingRunStatus.AWAITING_APPROVAL, model=ready.model, approval_mode=ApprovalMode.MANUAL.value,
+        note=data.message, brief=f"{data.message}\n\n{contract}", base_branch=ready.base_branch,
+        source_sha=ready.base_sha, source_repo_id=repo_id, repo_full_name=ready.repository,
+        network_snapshot=[], created_at=now,
+    )
+    db.add(run)
+    AuditLog(db).record(workspace_id=member.workspace_id, action="coding.requested", target=str(session_id),
+                        actor_type=AuthorType.USER, actor_user_id=member.user_id)
+    await db.commit()
+    return _receipt(run)
+
+
+async def decide_turn(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, data: CodingDecision,
+) -> PrivateTurnRead:
+    if not can(member, Permission.APPROVE_ACTIONS):
+        raise Forbidden("Approval permission required")
+    approve = data.decision == "approve"
+    if approve:
+        _cloud_enabled(coding)
+        ready = await cloud_readiness(coding, member, session_id)
+    else:
+        await _authorized(coding, member, session_id)
+    run = await _first_run(coding, member, session_id, lock=True)
+    if run is None:
+        raise NotFound("Turn not found")
+    if run.status != CodingRunStatus.AWAITING_APPROVAL:
+        raise Conflict("This turn is no longer waiting for approval")
+    if approve and (ready.model != run.model or ready.base_sha != run.source_sha or ready.repository != run.repo_full_name):
+        raise Conflict("The approved source or model changed")
+    run.decided_by_id, run.decided_at = member.user_id, datetime.now(UTC)
+    run.decision_reason = data.reason
+    run.status = CodingRunStatus.QUEUED if approve else CodingRunStatus.REJECTED
+    if not approve:
+        run.finished_at = run.decided_at
+    AuditLog(coding.session).record(
+        workspace_id=member.workspace_id, action="coding.approved" if approve else "coding.rejected",
+        target=str(session_id), actor_type=AuthorType.USER, actor_user_id=member.user_id,
+    )
+    dispatch = coding._dispatch(coding.session, run) if approve else None
+    await coding.session.commit()
+    if approve:
+        await coding._send(run, dispatch)
+    return _receipt(run)
+
+
+async def stop_turn(coding: CodingService, member: Membership, session_id: uuid.UUID) -> None:
+    # Revoking repository access must never take away the ability to stop work.
+    run = await _first_run(coding, member, session_id, lock=True)
+    if run is None:
+        raise NotFound("Turn not found")
+    await coding.stop_locked_run(run)
+    AuditLog(coding.session).record(
+        workspace_id=member.workspace_id, action="coding.stop_requested", target=str(session_id),
+        actor_type=AuthorType.USER, actor_user_id=member.user_id,
+    )
+    await coding.session.commit()

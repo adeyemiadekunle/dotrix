@@ -119,10 +119,7 @@ async def build_brief(
             clipped = content if len(content) <= DOCUMENT_CHARS else content[:DOCUMENT_CHARS] + "\n…(cut)"
             note = f" (stale: {', '.join(stale[:5])})" if stale else ""
             parts.append(fence(f"{path}{note}", clipped.strip()))
-    kai = (await AgentDefinitionRepository(session).coding_configuration(project.workspace_id, project.id)).spec
-    if user_id:
-        kai = with_preferences([kai], await preferences_for(session, project.workspace_id, user_id), "the person")[0]
-    contract = kai_contract(role_instructions(kai))
+    contract = await coding_contract(session, project.workspace_id, project.id, user_id)
     # What the work is about: the issue, the request, and for a follow-up the files earlier turns changed
     # (their "(changed: …)" line; not their prose, which repeats the definition of done's words).
     touched = [line for _, summary in earlier or [] for line in summary.splitlines() if line.startswith("(changed: ")]
@@ -132,6 +129,15 @@ async def build_brief(
     # (`split_contract`), the rest read it here.
     parts += ["", contract]
     return "\n".join(parts)
+
+
+async def coding_contract(
+    session: AsyncSession, workspace_id: uuid.UUID, project_id: uuid.UUID | None, user_id: uuid.UUID | None,
+) -> str:
+    kai = (await AgentDefinitionRepository(session).coding_configuration(workspace_id, project_id)).spec
+    if user_id:
+        kai = with_preferences([kai], await preferences_for(session, workspace_id, user_id), "the person")[0]
+    return kai_contract(role_instructions(kai))
 
 
 def kai_contract(role: str) -> str:

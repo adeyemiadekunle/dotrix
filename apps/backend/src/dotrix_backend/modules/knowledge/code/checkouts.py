@@ -34,7 +34,7 @@ class RepoRef:
     """What a sync needs to know about a connected repo."""
 
     workspace_id: uuid.UUID
-    project_id: uuid.UUID
+    project_id: uuid.UUID | None
     installation_id: int  # GitHub's
     full_name: str
     default_branch: str
@@ -78,6 +78,8 @@ class CodeCheckouts:
         """Fetch the default branch's latest commit and swap it in; returns its sha."""
         if self.remote is None:
             raise CheckoutError("Reading code isn't set up here (the GitHub App isn't configured)")
+        if ref.project_id is None:
+            raise CheckoutError("A private coding session cannot populate a project checkout")
         lock = self._locks.setdefault(ref.project_id, asyncio.Lock())
         async with lock:
             url, token = await self.remote(ref)

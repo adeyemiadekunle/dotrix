@@ -427,16 +427,61 @@ class CodingWorker:
         except Exception:
             logger.warning("coding run %s: preserving workspace after cleanup was uncertain", run_id, exc_info=True)
 
+    async def _private_source(self, session: AsyncSession, run: CodingRun) -> RepoRef:
+        from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
+        from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+
+        from .authorization import repository_scope
+        from .private_sessions import repository_grants
+
+        if (
+            not self.settings.standalone_code_enabled or not self.settings.coding_fx_upstream_for_new
+            or self.app is None or self.sandbox is None or self.sandbox.kind not in DRAFT_SANDBOXES
+            or run.project_id is not None or run.issue_id or run.id != run.session_id or run.turn != 1
+            or run.agent != CodingAgent.FX or run.location != CodingLocation.CLOUD or run.work_mode != "build"
+            or not run.model or not run.source_sha or not run.source_repo_id or not run.requested_by_id
+            or run.requested_by_id != run.decided_by_id or not run.decided_at
+            or run.branch or run.pr_number or run.accepted_at or run.revert_of or run.draft_workspace
+            or run.environment_snapshot or run.environment_image_id or run.execution_plan or run.secret_snapshot
+            or run.network_snapshot != [] or run.workers_snapshot
+        ):
+            raise RunFailed(AUTHORITY_LOST)
+        member = await MembershipRepository(session).get(run.workspace_id, run.requested_by_id)
+        if member is None or not can(member, Permission.APPROVE_ACTIONS):
+            raise RunFailed(AUTHORITY_LOST)
+        scope = await repository_scope(
+            session, workspace_id=run.workspace_id, requester_id=run.requested_by_id, session_id=run.session_id,
+            project_id=None, source_repo_id=run.source_repo_id,
+        )
+        row = await session.get(CodingSession, run.session_id)
+        if (scope is None or row is None or row.initial_sha != run.source_sha or row.initial_branch != run.base_branch
+                or row.private_model != run.model or row.agent != run.agent):
+            raise RunFailed(AUTHORITY_LOST)
+        installed = await session.scalar(select(GitHubInstallation.id).where(
+            GitHubInstallation.workspace_id == run.workspace_id, GitHubInstallation.installed_by_id == member.user_id,
+            GitHubInstallation.installation_id == scope.installation_id, GitHubInstallation.account_type == "User",
+        ))
+        if not installed or run.source_repo_id not in await repository_grants(session, self.app, member, scope.installation_id):
+            raise RunFailed(AUTHORITY_LOST)
+        repo = await self.app.repository(scope.installation_id, run.source_repo_id)
+        if repo.id != run.source_repo_id or repo.full_name != run.repo_full_name:
+            raise RunFailed(AUTHORITY_LOST)
+        return RepoRef(run.workspace_id, None, scope.installation_id, repo.full_name, run.base_branch)
+
     async def _run(self, run_id: uuid.UUID, work: Path, publication: _Publication) -> None:
         async with self.session_factory() as session:
             run = await session.get(CodingRun, run_id)
             assert run is not None
-            if await authorized_project(session, run) is None:
+            private = run.project_id is None
+            if not private and await authorized_project(session, run) is None:
                 raise RunFailed(AUTHORITY_LOST)
             draft = run.draft_workspace
             ref: RepoRef | None = None
             github_repo_id: int | None = None
-            if draft:
+            if private:
+                ref = await self._private_source(session, run)
+                github_repo_id = run.source_repo_id
+            elif draft:
                 if (run.location is not CodingLocation.CLOUD or run.work_mode != "build"
                         or self.sandbox is None or self.sandbox.kind not in DRAFT_SANDBOXES
                         or run.branch or run.pr_number or run.accepted_at or run.revert_of or run.execution_plan):
@@ -468,13 +513,18 @@ class CodingWorker:
             sleeping, slept_at = (dict(sess.sandbox_handle) if sess.sandbox_handle else None), sess.sandbox_slept_at
             # The hosts its sandbox may reach besides the model API: what its session pinned, within the
             # workspace's limit as it is now (network.py).
-            allow = for_run(await session.get(Workspace, run.workspace_id), await session.get(Project, run.project_id),
-                            run.network_snapshot)
-            # The session's host secrets this turn may send (secrets.py): their values as they are now.
+            from .secrets import TurnSecrets
             from .secrets import for_turn as secrets_for_turn
 
-            turn_secrets = await secrets_for_turn(session, self.secrets, await session.get(Project, run.project_id),
-                                                  None if draft else run.secret_snapshot, allow)
+            workspace = await session.get(Workspace, run.workspace_id)
+            if private:
+                allow, turn_secrets = for_run(workspace, None, []), TurnSecrets([], [])
+            else:
+                project = await session.get(Project, run.project_id)
+                allow = for_run(workspace, project, run.network_snapshot)
+                turn_secrets = await secrets_for_turn(
+                    session, self.secrets, project, None if draft else run.secret_snapshot, allow,
+                )
             sess.last_active_at = datetime.now(UTC)
             await session.commit()
             # A follow-up builds on its session's branch and PR (carried over when it was asked for).
@@ -508,6 +558,8 @@ class CodingWorker:
                 or (isinstance(tool, Fx) and self.settings.coding_fx_upstream_for_new
                     and transcript_key is None and run.turn == 1)
             )
+            if private and not upstream:
+                raise RunFailed(AUTHORITY_LOST)
             key: str | None = None
             tuning = dict(run.workers_snapshot or {})  # the session's own models and levels for Kai's workers
             if not publish_only:
@@ -536,9 +588,9 @@ class CodingWorker:
             # owner, the branch goes to the app's fork: the PR's CI then gets none of the repo's secrets,
             # and this token may only read the repo and open the PR.
             assert self.app is not None and ref is not None and github_repo_id is not None
-            fork_owner = self.settings.coding_fork_owner
+            fork_owner = None if private else self.settings.coding_fork_owner
             token = await self.app.access_token(ref.installation_id, repository_id=github_repo_id,
-                                                write=fork_owner is None, pull_requests=fork_owner is not None)
+                                                write=not private and fork_owner is None, pull_requests=fork_owner is not None)
             url = await self.repo_url(ref)
             env = auth_env(url, token)
             push = await self._fork(ref, fork_owner) if fork_owner else _PushTarget(ref, url, env)
@@ -782,7 +834,7 @@ class CodingWorker:
                             model=model.partition(":")[2] or model, key=key, task=task,
                             instructions=contract or "Use authorized repository tools to complete the coding task.",
                             bundle=upstream_bundle, timeout=self.settings.coding_timeout_minutes * 60,
-                            cancel=cancel, effort=effort, authorize=lambda: self._ensure_running(run_id),
+                            cancel=cancel, effort=effort, authorize=lambda: self._ensure_running(run_id, tool_call=True),
                             save=save_bundle, on_line=on_line,
                         )
                     except (OSError, ValueError, RuntimeError) as exc:
@@ -837,13 +889,13 @@ class CodingWorker:
                 raise RunFailed(f"The changes are larger than {guard.MAX_PATCH_BYTES // 1_000_000} MB")
             if not patch.strip():
                 await self._end(run_id, CodingRunStatus.NO_CHANGES, summary=summary)
-                keep = not draft
+                keep = not draft and not private
                 return
 
             # 3. Apply to our checkout and check, before anything leaves this machine.
             _refuse_leaked_key(key, patch, summary)
             paths, files = await _stage(work, host, patch)
-            if draft:
+            if draft or private:
                 await self._save_draft(run_id, patch, files, summary)
                 return
 
@@ -963,11 +1015,13 @@ class CodingWorker:
         """Persist the checked binary patch privately under the current lease; never publish drafts."""
         async with self.session_factory() as session:
             run = await session.scalar(select(CodingRun).where(CodingRun.id == run_id).with_for_update())
-            if run is None or run.status is not CodingRunStatus.RUNNING or not self._holds(run) or not run.draft_workspace:
+            if run is None or run.status is not CodingRunStatus.RUNNING or not self._holds(run):
                 raise _ReconciliationRequired()
             if run.stop_requested:
                 raise _Stopped("Stopped before saving the private draft")
-            if await authorized_project(session, run) is None:
+            if run.project_id is None:
+                await self._private_source(session, run)
+            elif not run.draft_workspace or await authorized_project(session, run) is None:
                 raise RunFailed(AUTHORITY_LOST)
             run.files_changed = files
             run.draft_patch = patch
@@ -1609,15 +1663,17 @@ class CodingWorker:
                 CodingRun.id == run_id,
             )) is CodingRunStatus.RECOVERY_REQUIRED
 
-    async def _ensure_running(self, run_id: uuid.UUID) -> None:
-        """Check authority immediately before irreversible GitHub side effects."""
+    async def _ensure_running(self, run_id: uuid.UUID, *, tool_call: bool = False) -> None:
+        """Check the active lease and distinguish tool authorization from publication."""
         async with self.session_factory() as session:
             run = await session.get(CodingRun, run_id)
             if run is None or run.status is not CodingRunStatus.RUNNING or not self._holds(run):
                 raise _ReconciliationRequired()
             if run.stop_requested:
                 raise _Stopped("Stopped before publishing changes")
-            if await authorized_project(session, run) is None:
+            if tool_call and run.project_id is None:
+                await self._private_source(session, run)
+            elif await authorized_project(session, run) is None:
                 raise RunFailed(AUTHORITY_LOST)
 
     async def _prepare_publication(
@@ -1874,7 +1930,7 @@ def finish_run(session: AsyncSession, run: CodingRun, status: CodingRunStatus, *
         workspace_id=run.workspace_id, project_id=run.project_id, action=f"coding.{status.value}",
         target=run.issue_key, actor_type=AuthorType.AGENT, agent=run.agent.value,
         instructed_by_id=run.requested_by_id, approved_by_id=run.decided_by_id,
-        details={"run_id": str(run.id), "pr_url": run.pr_url, "error": run.error,
+        details={"run_id": str(run.id), "pr_url": run.pr_url, "error": run.error if run.project_id else None,
                  "tokens": run.input_tokens + run.output_tokens},
     )
     turn_ended(session, run)
@@ -1884,7 +1940,7 @@ def turn_ended(session: AsyncSession, run: CodingRun, *, by: uuid.UUID | None = 
     """Tell whoever asked for a turn how it ended, as Claude Code does when a background task finishes:
     its PR, nothing changed, or why it didn't finish. Not for a turn they stopped or discarded themselves
     (`by`), nor one still waiting on a person (that has its own notification). Not committed."""
-    if run.requested_by_id is None or (by is not None and by == run.requested_by_id):
+    if run.project_id is None or run.requested_by_id is None or (by is not None and by == run.requested_by_id):
         return
     key = run.issue_key or run.task_title or "the coding session"
     if run.status is CodingRunStatus.PR_OPENED:

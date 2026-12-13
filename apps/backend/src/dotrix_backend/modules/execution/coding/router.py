@@ -438,6 +438,36 @@ async def private_cloud_readiness(
     return await private_sessions.cloud_readiness(coding, member, session_id)
 
 
+@workspace_router.post("/private-sessions/{session_id}/first-turn")
+async def private_request_turn(
+    session_id: uuid.UUID, data: private_sessions.PrivateTurnCreate, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateTurnRead:
+    """Request a first private cloud turn for explicit approval."""
+    return await private_sessions.request_turn(coding, member, session_id, data)
+
+
+@workspace_router.get("/private-sessions/{session_id}/first-turn")
+async def private_first_turn(
+    session_id: uuid.UUID, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateTurnRead:
+    """Read your first turn and its checked private changes."""
+    return await private_sessions.first_turn(coding, member, session_id)
+
+
+@workspace_router.post("/private-sessions/{session_id}/first-turn/decision")
+async def private_decide_turn(
+    session_id: uuid.UUID, data: CodingDecision, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateTurnRead:
+    """Approve or reject your pending private cloud turn."""
+    return await private_sessions.decide_turn(coding, member, session_id, data)
+
+
+@workspace_router.post("/private-sessions/{session_id}/first-turn/stop", status_code=204)
+async def stop_private_turn(session_id: uuid.UUID, member: Instructor, coding: Coding) -> None:
+    """Stop your private cloud turn without publishing."""
+    await private_sessions.stop_turn(coding, member, session_id)
+
+
 @workspace_router.post("/runners", responses=errors(403, 422))
 async def register_coding_runner(data: CodingRunnerCreate, member: Instructor, runners: Runners) -> CodingRunnerRead:
     """Register this computer to code your local turns (`dotrix runner`), or update it (the same name):

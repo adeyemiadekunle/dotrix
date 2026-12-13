@@ -1044,6 +1044,13 @@ class CodingService:
         run = await self._get(access, run_id, for_update=True)
         if not self._can_stop(run, access):
             raise Forbidden("Only whoever asked for this run, or an owner or admin, can stop it")
+        await self.stop_locked_run(run)
+        self._audit(access.project, access, "coding.stop_requested", run)
+        await self.session.commit()
+        return self._read(run, access)
+
+    async def stop_locked_run(self, run: CodingRun) -> None:
+        """Caller has authorized Stop and holds the run row until commit."""
         if run.status is CodingRunStatus.RECOVERY_REQUIRED:
             raise Conflict("Its outcome is uncertain: recover it (check GitHub, or discard it) instead")
         if run.status not in ACTIVE:
@@ -1059,9 +1066,6 @@ class CodingService:
         from dotrix_backend.modules.execution.coordinator import RunCoordinator
 
         await RunCoordinator.discard_pending_dispatches(self.session, run, reason="stopped")
-        self._audit(access.project, access, "coding.stop_requested", run)
-        await self.session.commit()
-        return self._read(run, access)
 
     async def list(self, access: ProjectAccess, issue_key: str | None) -> list[CodingRunRead]:
         query = select(CodingRun).where(CodingRun.project_id == access.project.id, visible_runs(access.member))
