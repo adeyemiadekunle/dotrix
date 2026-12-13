@@ -303,6 +303,9 @@ class CodingSession(WorkspaceScopedMixin, Base):
 
     __tablename__ = "coding_sessions"
     __table_args__ = (
+        CheckConstraint(
+            "project_id IS NOT NULL OR (binding_id IS NOT NULL AND issue_id IS NULL)", name="private_source",
+        ),
         ForeignKeyConstraint(
             ["workspace_id", "binding_id"],
             ["coding_repository_bindings.workspace_id", "coding_repository_bindings.id"],
@@ -318,7 +321,7 @@ class CodingSession(WorkspaceScopedMixin, Base):
     binding_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     issue_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"), index=True)
     agent: Mapped[CodingAgent] = mapped_column(str_enum(CodingAgent, 16))
     state: Mapped[CodingSessionState] = mapped_column(str_enum(CodingSessionState, 16), default=CodingSessionState.IDLE)
