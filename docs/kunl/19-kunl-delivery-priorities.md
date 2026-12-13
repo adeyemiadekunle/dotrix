@@ -17,12 +17,12 @@ The official fx migration is paused while the product contract work proceeds. Di
 | Work | Status |
 |---|---|
 | Engineering specifications 01–14 | Present in staging |
-| Display rebranding | #480–484 merged into staging |
+| Display rebranding | #480–484 and #512 merged into staging (Web, Desktop, CLI, marketing site, and legal pages use Kunl / Kunl Code / Agent) |
 | Brand consistency guard | #485 merged to a feature branch. Restored in this change and covered by the CI script test suite. |
 | Installer compatibility baseline | #486 merged; actual upgrade rehearsal outstanding |
 | Namespace preparation | #488 merged; coordinated renames outstanding |
 | Runtime migration spec and artifact resolver | #490–491 merged |
-| Hosted upstream ACP candidate | #492 merged into staging after the PR checks passed. Official fx passed hosted smoke checks on Linux and macOS, on x64 and ARM64. |
+| Hosted upstream ACP candidate | #492 and #511 merged into staging. Official fx v0.0.20 passed hosted smoke checks on Linux/macOS (x64/ARM64) and live Kiri preview multi-turn MCP + resume + caching checks on Anthropic and native Google Gemini. New hosted Project Chat sessions now default to official fx v0.0.20 when packaged (rollback via `DOTRIX_ONE_AGENT_FX_UPSTREAM_FOR_NEW=false`). |
 | Selective CI | #489 merged into staging. Dependency-based job selection and verified legacy artifact setup are active. |
 | CLI alias distribution | #487 merged into staging. The standalone CLI ships `kunl` and the `dotrix` alias. Installer upgrade rehearsal is still open. |
 | M0 contract trace and R0 | Source trace and local baseline recorded in [M0](M0.md); R0 approved 12 December 2026, deployment evidence outstanding |

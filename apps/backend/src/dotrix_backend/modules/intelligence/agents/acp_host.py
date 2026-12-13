@@ -1849,7 +1849,13 @@ async def run_fx_acp_turn(
         existing_bundle=saved_bundle,
         current_bin=getattr(settings, "one_agent_fx_bin", "fx") or "fx",
         upstream_bin=getattr(settings, "one_agent_fx_upstream_bin", "/opt/kunl/fx-upstream/fx"),
-        upstream_for_new=getattr(settings, "one_agent_fx_upstream_for_new", False),
+        upstream_for_new=bool(
+            getattr(
+                settings,
+                "one_agent_fx_upstream_enabled",
+                getattr(settings, "one_agent_fx_upstream_for_new", False),
+            )
+        ),
     )
 
     read_scope = RuntimeRunScope(

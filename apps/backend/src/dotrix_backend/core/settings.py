@@ -98,7 +98,10 @@ class Settings(DatabaseSettings):
     )
     one_agent_subagents_enabled: bool = False
     one_agent_fx_bin: str = "fx"
-    one_agent_fx_upstream_for_new: bool = False
+    one_agent_fx_upstream_for_new: bool | None = Field(
+        default=None,
+        validation_alias=AliasChoices("DOTRIX_ONE_AGENT_FX_UPSTREAM_FOR_NEW", "one_agent_fx_upstream_for_new"),
+    )
     one_agent_fx_upstream_bin: str = "/opt/kunl/fx-upstream/fx"
     one_agent_max_subagents: int = Field(default=5, ge=0, le=5)
 
@@ -417,6 +420,13 @@ class Settings(DatabaseSettings):
         if not self.one_agent_acp_enabled or not self.one_agent_subagents_enabled:
             return 0
         return max(0, min(5, int(self.one_agent_max_subagents)))
+
+    @property
+    def one_agent_fx_upstream_enabled(self) -> bool:
+        """Use official fx v0.0.20 for new hosted Project Chat sessions by default when packaged."""
+        if self.one_agent_fx_upstream_for_new is not None:
+            return self.one_agent_fx_upstream_for_new
+        return self.env != "test" and Path(self.one_agent_fx_upstream_bin).is_file()
 
     @property
     def swarm_available(self) -> bool:
