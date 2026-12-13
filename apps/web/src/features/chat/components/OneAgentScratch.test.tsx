@@ -451,7 +451,7 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     const el = mount(<ConversationView id="thread-1" projectId="proj-1" embeddedInProject singleProjectThread oneAgent />);
 
     expect(el.textContent).not.toContain("Past conversation · read only");
-    expect(el.querySelector(".project-reply-author b")?.textContent).toBe("Nova");
+    expect(el.querySelector(".project-reply-author")).toBeNull();
     expect(el.querySelector("textarea")?.getAttribute("placeholder")).toBe("Ask Nova about One Agent");
     expect(el.querySelector("textarea")).not.toBeNull();
 
@@ -464,10 +464,15 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     expect(el.textContent).not.toContain("View changes");
     expect(el.textContent).not.toContain("Download patch");
 
-    // Collapsed-by-default tool disclosure: trigger shows summary, list stays collapsed initially.
+    // Collapsed-by-default tool disclosure: trigger shows summary, list stays collapsed initially, and appears before reply text.
     const trigger = el.querySelector<HTMLButtonElement>(".agent-trace button[aria-expanded]");
     expect(trigger).not.toBeNull();
     expect(trigger!.getAttribute("aria-expanded")).toBe("false");
+    const trace = el.querySelector(".agent-trace");
+    const reply = el.querySelector(".project-code-reply");
+    expect(trace).not.toBeNull();
+    expect(reply).not.toBeNull();
+    expect(Boolean(trace!.compareDocumentPosition(reply!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(trigger!.textContent).toContain("1 tool call");
   });
 
