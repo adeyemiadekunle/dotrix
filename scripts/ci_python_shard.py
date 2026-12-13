@@ -18,9 +18,15 @@ def select_shard(group: str, targets: list[str], *, root: Path = ROOT) -> list[s
     if group == "unit":
         for target in targets:
             if target == BACKEND_TARGET:
-                unit_dir = root / BACKEND_TARGET / "unit"
+                backend_dir = root / BACKEND_TARGET
+                unit_dir = backend_dir / "unit"
                 if unit_dir.is_dir():
                     selected.append(f"{BACKEND_TARGET}/unit")
+                if backend_dir.is_dir():
+                    for path in sorted(backend_dir.rglob("test_*.py")):
+                        rel = path.relative_to(backend_dir)
+                        if rel.parts[0] not in {"unit", "integration"}:
+                            selected.append(path.relative_to(root).as_posix())
             elif target:
                 selected.append(target)
         return selected
@@ -29,8 +35,8 @@ def select_shard(group: str, targets: list[str], *, root: Path = ROOT) -> list[s
     if BACKEND_TARGET not in targets:
         return []
     integration_dir = root / BACKEND_TARGET / "integration"
-    files = sorted(integration_dir.glob("test_*.py"))
-    return [f"{BACKEND_TARGET}/integration/{path.name}" for idx, path in enumerate(files) if idx % INTEGRATION_SHARDS == shard_index]
+    files = sorted(integration_dir.rglob("test_*.py"))
+    return [path.relative_to(root).as_posix() for idx, path in enumerate(files) if idx % INTEGRATION_SHARDS == shard_index]
 
 
 def main() -> int:
