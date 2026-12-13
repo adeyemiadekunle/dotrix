@@ -64,6 +64,10 @@ jobs:
   python:
     needs: changes
     if: needs.changes.outputs.python == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [unit, integration-1, integration-2, integration-3]
 
     runs-on: ubuntu-latest
     services:
@@ -106,18 +110,23 @@ jobs:
           GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py sdk
       - run: uv run ruff check apps packages
-      - name: Test affected Python packages
-        timeout-minutes: 35
+        if: matrix.group == 'unit'
+      - name: Test affected Python packages (${{ matrix.group }})
+        timeout-minutes: 25
         env:
           PYTHON_TARGETS: ${{ needs.changes.outputs.python_targets }}
         run: |
-          read -r -a targets <<< "$PYTHON_TARGETS"
-          uv run pytest -v -o faulthandler_timeout=90 "${targets[@]}"
+          mapfile -t shard_targets < <(python3 scripts/ci_python_shard.py --group "${{ matrix.group }}" --targets "$PYTHON_TARGETS")
+          if [ "${#shard_targets[@]}" -eq 0 ]; then
+            echo "No Python targets for ${{ matrix.group }}"
+            exit 0
+          fi
+          uv run pytest -v -o faulthandler_timeout=90 "${shard_targets[@]}"
       - name: fx delegation handoff
-        if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
+        if: matrix.group == 'unit' && (contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend'))
         run: node --test packages/engine/src/dotrix_engine/runtimes/fx_host/handoff.test.mjs
       - name: Migrations apply cleanly and match the models
-        if: contains(fromJSON(needs.changes.outputs.components), 'backend')
+        if: matrix.group == 'unit' && contains(fromJSON(needs.changes.outputs.components), 'backend')
         working-directory: apps/backend
         run: |
           uv run alembic upgrade head
