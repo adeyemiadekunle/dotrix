@@ -1104,3 +1104,10 @@ async def test_acp_slice2_runner_enforces_token_budget(monkeypatch: pytest.Monke
     assert "token budget" in runner._fail.call_args.args[1].lower()
     assert runner._fail.call_args.args[2].used == 13
     assert runner._fail.call_args.args[2].budget == 10
+
+
+def test_one_agent_guide_requires_clarifying_questions_on_vague_requests() -> None:
+    guide = acp_host._ONE_AGENT_GUIDE.lower()
+    assert "vague, broad, or underspecified" in guide
+    assert "clarifying questions" in guide
+    assert "before recommending a stack, architecture, or plan" in guide
