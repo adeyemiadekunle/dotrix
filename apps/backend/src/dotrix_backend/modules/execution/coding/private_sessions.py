@@ -196,9 +196,13 @@ class CloudTurnReadiness(BaseModel):
     base_sha: str
 
 
-async def cloud_readiness(coding: CodingService, member: Membership, session_id: uuid.UUID) -> CloudTurnReadiness:
+async def cloud_readiness(
+    coding: CodingService, member: Membership, session_id: uuid.UUID, *, require_execution: bool = False,
+) -> CloudTurnReadiness:
     """A fresh check for the first turn. This result never grants execution authority."""
     row, repo_id, installation_id = await _authorized(coding, member, session_id)
+    if require_execution:
+        _cloud_enabled(coding)
     if not row.initial_branch or not row.initial_sha or row.agent != CodingAgent.FX:
         raise CodingUnavailable("Session source unavailable")
     source = await ConnectorService(coding.session, coding.github).repository_readiness(
@@ -293,10 +297,9 @@ def _cloud_enabled(coding: CodingService) -> None:
 async def request_turn(
     coding: CodingService, member: Membership, session_id: uuid.UUID, data: PrivateTurnCreate,
 ) -> PrivateTurnRead:
-    _cloud_enabled(coding)
     if not can(member, Permission.APPROVE_ACTIONS):
         raise Forbidden("Approval permission required")
-    ready = await cloud_readiness(coding, member, session_id)
+    ready = await cloud_readiness(coding, member, session_id, require_execution=True)
     db = coding.session
     match = (await db.execute(
         _owned(coding, member).where(CodingSession.id == session_id).with_for_update(of=CodingSession)
@@ -348,8 +351,7 @@ async def decide_turn(
         raise Forbidden("Approval permission required")
     approve = data.decision == "approve"
     if approve:
-        _cloud_enabled(coding)
-        ready = await cloud_readiness(coding, member, session_id)
+        ready = await cloud_readiness(coding, member, session_id, require_execution=True)
     else:
         await _authorized(coding, member, session_id)
     run = await _turn(coding, member, session_id, run_id, lock=True)

@@ -248,6 +248,18 @@ def _fill(template: str, params: dict[str, str]) -> str:
 # up. Routes resolve the workspace and project in dependencies, before the body; these look
 # their resource up in the service, after it.
 BODIES: dict[tuple[str, str], dict[str, Any]] = {
+    ("POST", "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/first-turn"): {
+        "message": "Check the README",
+    },
+    ("POST", "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/first-turn/decision"): {
+        "decision": "approve",
+    },
+    ("POST", "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns"): {
+        "message": "Continue", "after_run_id": "01a0e000-0000-7000-8000-000000000022",
+    },
+    ("POST", "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/decision"): {
+        "decision": "approve",
+    },
     ("POST", "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs/{run_id}/publications"): {
         "request_id": "01a0e000-0000-7000-8000-000000000011",
         "destination": "task", "title": "Selected outcome", "content": "Only selected shared content",
