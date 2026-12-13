@@ -5462,6 +5462,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/cloud-readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Private Cloud Readiness
+         * @description Check the initial source, personal model key and approval mode without starting a turn.
+         */
+        get: operations["private_cloud_readiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/coding/runners": {
         parameters: {
             query?: never;
@@ -7680,6 +7700,16 @@ export interface components {
             key?: string | null;
             /** @description Claim for this agent (e.g. claude-code) instead of yourself */
             as_agent?: components["schemas"]["AgentAssignee"] | null;
+        };
+        /** CloudTurnReadiness */
+        CloudTurnReadiness: {
+            /** Model */
+            model: string;
+            approval_mode: components["schemas"]["ApprovalMode"];
+            /** Base Branch */
+            base_branch: string;
+            /** Base Sha */
+            base_sha: string;
         };
         /** CodeModeRead */
         CodeModeRead: {
@@ -11329,6 +11359,10 @@ export interface components {
             installation_ref: string;
             /** Github Repo Id */
             github_repo_id: number;
+            /** Model */
+            model?: string | null;
+            /** @default manual */
+            approval_mode: components["schemas"]["ApprovalMode"];
             /** Title */
             title?: string | null;
         };
@@ -11352,6 +11386,9 @@ export interface components {
             initial_branch: string | null;
             /** Initial Sha */
             initial_sha: string | null;
+            /** Model */
+            model: string | null;
+            approval_mode: components["schemas"]["ApprovalMode"];
             state: components["schemas"]["CodingSessionState"];
             /**
              * Last Active At
@@ -31921,6 +31958,74 @@ export interface operations {
             };
             /** @description Not found, or not visible to you */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    private_cloud_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudTurnReadiness"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Signed in, but your role or token scope doesn't allow this */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

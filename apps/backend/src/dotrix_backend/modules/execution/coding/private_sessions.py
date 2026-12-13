@@ -14,6 +14,7 @@ from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import OAuthAccount
 from dotrix_backend.modules.integrations.connectors.models import GitHubInstallation
 from dotrix_backend.modules.integrations.connectors.service import ConnectorService
+from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode, effective
 from dotrix_backend.modules.workspace.workspaces.models import Membership
 
 from .authorization import repository_scope
@@ -25,6 +26,8 @@ class PrivateSessionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     installation_ref: uuid.UUID
     github_repo_id: int = Field(strict=True, gt=0, le=2**63 - 1)
+    model: str | None = Field(default=None, min_length=1, max_length=100)
+    approval_mode: ApprovalMode = ApprovalMode.MANUAL
     title: str | None = Field(default=None, max_length=200)
 
 
@@ -35,6 +38,8 @@ class PrivateSessionRead(BaseModel):
     title: str | None
     initial_branch: str | None
     initial_sha: str | None
+    model: str | None
+    approval_mode: ApprovalMode
     state: CodingSessionState
     last_active_at: datetime
 
@@ -43,6 +48,7 @@ def _read(row: CodingSession, repo_id: int) -> PrivateSessionRead:
     return PrivateSessionRead(
         session_id=row.id, workspace_id=row.workspace_id, github_repo_id=repo_id,
         initial_branch=row.initial_branch, initial_sha=row.initial_sha,
+        model=row.private_model, approval_mode=ApprovalMode(row.private_approval_mode or "manual"),
         title=row.title, state=row.state, last_active_at=row.last_active_at,
     )
 
@@ -85,6 +91,8 @@ async def create(coding: CodingService, member: Membership, data: PrivateSession
         r"[0-9a-f]{40}", source.commit_sha or "",
     ):
         raise CodingUnavailable("Choose a repository with a committed default branch.")
+    if data.model is not None:
+        await coding.cloud_selection(member.workspace_id, member.user_id, model=data.model)
     if await db.scalar(installation.with_for_update()) != installation_id:
         raise NotFound("Repository not found")
 
@@ -99,6 +107,7 @@ async def create(coding: CodingService, member: Membership, data: PrivateSession
     row = CodingSession(
         id=uuid7(), workspace_id=member.workspace_id, owner_user_id=member.user_id, binding_id=binding.id,
         project_id=None, issue_id=None, agent=CodingAgent.FX, state=CodingSessionState.IDLE,
+        private_model=data.model, private_approval_mode=effective(data.approval_mode, member).value,
         initial_branch=source.default_branch, initial_sha=source.commit_sha,
         claude_session=uuid.uuid4(), title=data.title, created_at=now, last_active_at=now,
     )
@@ -139,7 +148,9 @@ async def history(coding: CodingService, member: Membership) -> list[PrivateSess
     return result
 
 
-async def open_session(coding: CodingService, member: Membership, session_id: uuid.UUID) -> PrivateSessionRead:
+async def _authorized(
+    coding: CodingService, member: Membership, session_id: uuid.UUID,
+) -> tuple[CodingSession, int, int]:
     match = (await coding.session.execute(_owned(coding, member).where(CodingSession.id == session_id))).one_or_none()
     if match is None:
         raise NotFound("Session not found")
@@ -152,4 +163,37 @@ async def open_session(coding: CodingService, member: Membership, session_id: uu
         coding, member, installation_id,
     ):
         raise NotFound("Session not found")
+    return row, repo_id, installation_id
+
+
+async def open_session(coding: CodingService, member: Membership, session_id: uuid.UUID) -> PrivateSessionRead:
+    row, repo_id, _ = await _authorized(coding, member, session_id)
     return _read(row, repo_id)
+
+
+class CloudTurnReadiness(BaseModel):
+    model: str
+    approval_mode: ApprovalMode
+    base_branch: str
+    base_sha: str
+
+
+async def cloud_readiness(coding: CodingService, member: Membership, session_id: uuid.UUID) -> CloudTurnReadiness:
+    """A fresh check for the first turn. This result never grants execution authority."""
+    row, repo_id, installation_id = await _authorized(coding, member, session_id)
+    if not row.initial_branch or not row.initial_sha or row.agent != CodingAgent.FX:
+        raise CodingUnavailable("Session source unavailable")
+    source = await ConnectorService(coding.session, coding.github).repository_readiness(
+        installation_id, repo_id, branch=row.initial_branch,
+    )
+    if not source.ready or source.commit_sha != row.initial_sha:
+        raise CodingUnavailable("The starting branch changed. Start a new session.")
+    _, model = await coding.cloud_selection(
+        member.workspace_id, member.user_id, model=row.private_model, fixed=row.private_model is not None,
+    )
+    if not model or not all(model.partition(":")[::2]):
+        raise CodingUnavailable("Choose a provider and model before coding")
+    return CloudTurnReadiness(
+        model=model, approval_mode=effective(ApprovalMode(row.private_approval_mode or "manual"), member),
+        base_branch=row.initial_branch, base_sha=row.initial_sha,
+    )

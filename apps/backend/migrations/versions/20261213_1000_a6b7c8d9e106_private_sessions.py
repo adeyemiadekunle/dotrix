@@ -10,6 +10,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.add_column("coding_sessions", sa.Column("private_model", sa.String(100)))
+    op.add_column("coding_sessions", sa.Column("private_approval_mode", sa.String(16)))
     op.add_column("coding_sessions", sa.Column("initial_branch", sa.String(255)))
     op.add_column("coding_sessions", sa.Column("initial_sha", sa.String(40)))
     op.create_check_constraint(
@@ -27,3 +29,5 @@ def downgrade() -> None:
     op.drop_constraint("private_source", "coding_sessions", type_="check")
     op.drop_column("coding_sessions", "initial_sha")
     op.drop_column("coding_sessions", "initial_branch")
+    op.drop_column("coding_sessions", "private_model")
+    op.drop_column("coding_sessions", "private_approval_mode")

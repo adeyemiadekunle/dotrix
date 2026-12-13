@@ -427,6 +427,14 @@ async def open_private_session(
     return await private_sessions.open_session(coding, member, session_id)
 
 
+@workspace_router.get("/private-sessions/{session_id}/cloud-readiness", responses=errors(403, 409))
+async def private_cloud_readiness(
+    session_id: uuid.UUID, member: Instructor, coding: Coding,
+) -> private_sessions.CloudTurnReadiness:
+    """Check the initial source, personal model key and approval mode without starting a turn."""
+    return await private_sessions.cloud_readiness(coding, member, session_id)
+
+
 @workspace_router.post("/runners", responses=errors(403, 422))
 async def register_coding_runner(data: CodingRunnerCreate, member: Instructor, runners: Runners) -> CodingRunnerRead:
     """Register this computer to code your local turns (`dotrix runner`), or update it (the same name):

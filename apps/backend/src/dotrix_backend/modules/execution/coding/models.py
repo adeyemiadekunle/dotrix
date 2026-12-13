@@ -317,6 +317,8 @@ class CodingSession(WorkspaceScopedMixin, Base):
     )
 
     # Initial private session snapshot, never a substitute for authorization at turn admission.
+    private_model: Mapped[str | None] = mapped_column(String(100))
+    private_approval_mode: Mapped[str | None] = mapped_column(String(16))
     initial_branch: Mapped[str | None] = mapped_column(String(255))
     initial_sha: Mapped[str | None] = mapped_column(String(40))
 

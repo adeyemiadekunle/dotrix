@@ -27350,6 +27350,105 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/cloud-readiness": {
+      "get": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Private Cloud Readiness",
+        "description": "Check the initial source, personal model key and approval mode without starting a turn.",
+        "operationId": "private_cloud_readiness",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudTurnReadiness"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but your role or token scope doesn't allow this",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/coding/runners": {
       "post": {
         "tags": [
@@ -34148,6 +34247,33 @@
         },
         "type": "object",
         "title": "ClaimRequest"
+      },
+      "CloudTurnReadiness": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "approval_mode": {
+            "$ref": "#/components/schemas/ApprovalMode"
+          },
+          "base_branch": {
+            "type": "string",
+            "title": "Base Branch"
+          },
+          "base_sha": {
+            "type": "string",
+            "title": "Base Sha"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "approval_mode",
+          "base_branch",
+          "base_sha"
+        ],
+        "title": "CloudTurnReadiness"
       },
       "CodeModeRead": {
         "properties": {
@@ -42487,6 +42613,23 @@
             "exclusiveMinimum": 0.0,
             "title": "Github Repo Id"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "approval_mode": {
+            "$ref": "#/components/schemas/ApprovalMode",
+            "default": "manual"
+          },
           "title": {
             "anyOf": [
               {
@@ -42557,6 +42700,20 @@
             ],
             "title": "Initial Sha"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "approval_mode": {
+            "$ref": "#/components/schemas/ApprovalMode"
+          },
           "state": {
             "$ref": "#/components/schemas/CodingSessionState"
           },
@@ -42574,6 +42731,8 @@
           "title",
           "initial_branch",
           "initial_sha",
+          "model",
+          "approval_mode",
           "state",
           "last_active_at"
         ],
