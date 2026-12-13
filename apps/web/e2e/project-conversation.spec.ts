@@ -51,8 +51,7 @@ test("Project Chat stays in one place, with private history you can resume", asy
 
   await expect(reply("What is the mobile release plan?")).toHaveCount(0);
   const chatTab = page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true });
-  await expect(chatTab).toBeVisible();
-  await expect(chatTab.locator("svg path")).toHaveCount(2); // Two overlapping Lucide chat bubbles.
+  await expect(chatTab).toHaveCount(0);
   await expect(mainNav.getByRole("button", { name: /^(Expand|Collapse) sidebar$/ }).locator("svg path")).toHaveAttribute("d", "M7 16V8");
   await expect(page.getByRole("button", { name: "Show work panel" }).locator("svg path")).toHaveAttribute("d", "M17 16V8");
   await expect(mainNav.getByRole("button", { name: /^Code$/ })).toHaveCount(0);

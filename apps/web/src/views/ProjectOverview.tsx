@@ -1,16 +1,13 @@
-// Project overview and activity. dotrix adds
-// "Ask in Chat" for a summary, and the agents' latest conversations about the project.
-
 import { allowed } from "../core/can";
-import { personal, useOneAgentAcp } from "../core/features";
+import { personal } from "../core/features";
 import { openPop } from "../core/actions";
 import { STATUSES } from "../core/constants";
 import { Ic } from "../core/icons";
 import { editProject, share } from "../core/more";
 import { go } from "../core/nav";
-import { TODAY, ago, dayBucket, diffD, fmtDate, parse } from "../core/utils";
+import { TODAY, dayBucket, diffD, fmtDate, parse } from "../core/utils";
 import { D, isOver, mem, pColor, progressOf, task } from "../data/store";
-import { useProjectActivity, useThreads } from "../data/lists";
+import { useProjectActivity } from "../data/lists";
 import { useProjectTasks } from "../data/tasks";
 import { isLive, live, liveCommentsOf } from "../data/live";
 import type { Activity, Project } from "../data/types";
@@ -27,11 +24,9 @@ function goFilteredList(p: Project, st: string) {
 }
 
 export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?: () => void }) {
-  const oneAgent = useOneAgentAcp();
   const scope = live.ws && isLive() ? { workspaceId: live.ws.id, projectId: p.id } : undefined;
   const { tasks: ts } = useProjectTasks(p.id);
   const { items: projectActs } = useProjectActivity(p.id);
-  const { items: allThreads } = useThreads();
   const pr = progressOf(p.id);
   const cnt = STATUSES.map((s) => ({ s, n: ts.filter((t) => t.status === s.id).length }));
   const over = ts.filter(isOver);
@@ -41,7 +36,6 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
   ).slice(0, 6);
   const acts = projectActs.slice(0, 6);
   const daysLeft = p.due ? diffD(parse(p.due)!, TODAY) : null;
-  const threads = allThreads.filter((t) => t.project === p.id).slice(0, 3);
   const hasDesc = Boolean(p.desc?.trim() && p.desc.trim() !== "No description yet.");
   return (
     <div className="page" style={{ maxWidth: 1160, paddingTop: 22 }}>
@@ -201,37 +195,6 @@ export function ProjectOverview({ p, onRepository }: { p: Project; onRepository?
                   </>
                 )}
               </dl>
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panel-h">
-              <h2>{oneAgent ? "Chat" : "Ask the agents"}</h2>
-              <div className="acts">
-                <button className="btn btn-sm btn-secondary" onClick={() => go("project", { id: p.key })}>
-                  <Ic n="messages-square" s={13} />
-                  Open Chat
-                </button>
-              </div>
-            </div>
-            <div className="panel-b">
-              {threads.length ? (
-                threads.map((t) => (
-                  <div
-                    key={t.id}
-                    className="row"
-                    style={{ height: 32, fontSize: 13, cursor: "pointer" }}
-                    onClick={() => go("project", { id: p.key }, { search: `thread=${t.id}` })}
-                  >
-                    <Ic n="messages-square" s={13} />
-                    <span className="grow trunc">{t.title}</span>
-                    <span className="faint" style={{ fontSize: 11.5 }}>
-                      {ago(t.at)}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <span className="faint">No conversations yet.</span>
-              )}
             </div>
           </section>
           <section className="panel">

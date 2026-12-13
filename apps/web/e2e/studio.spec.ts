@@ -50,7 +50,7 @@ test("the command palette finds a project and opens its Chat", async ({ page }) 
   await palette.getByRole("combobox").fill("Website Redesign");
   await palette.getByRole("option", { name: /^Website Redesign/ }).click();
   await expect(page).toHaveURL(/\/p\/WEB\/chat$/);
-  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Chat history", exact: true })).toBeVisible();
 });
 
