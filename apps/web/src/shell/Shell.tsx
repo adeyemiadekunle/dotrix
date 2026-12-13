@@ -566,6 +566,7 @@ function BottomNav({ openNavigation }: { openNavigation: (e: MouseEvent<HTMLButt
   return (
     <nav className="bottomnav" aria-label="Primary">
       {b("home", "Home", "house")}
+      {b("chat", "Chat", "messages-square")}
       {b("mytasks", tasksLabel(), "circle-check")}
       {b("projects", "Projects", "folder-kanban")}
       {b("inbox", "Inbox", "inbox", unread ? <span className="bdot" /> : null)}

@@ -574,6 +574,44 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     }
   });
 
+  it("opens the Open a pane chooser from ScratchWorkPanel and adds the picked pane", () => {
+    const onAdd = vi.fn();
+    const el = mount(
+      <ScratchWorkPanel
+        scope={{ workspaceId: "ws-1", projectId: "proj-1" }}
+        threadId="thread-1"
+        active="changes"
+        views={["changes"]}
+        onAdd={onAdd}
+        onSelect={vi.fn()}
+        onClose={vi.fn()}
+        onCloseAll={vi.fn()}
+      />,
+    );
+
+    const openPaneBtn = el.querySelector<HTMLButtonElement>('button[aria-label="Open a pane"]');
+    expect(openPaneBtn).not.toBeNull();
+    act(() => {
+      openPaneBtn!.click();
+    });
+
+    const body = el.querySelector(".ptabs-content-body");
+    expect(body?.hasAttribute("hidden")).toBe(true);
+    const chooser = el.querySelector("section.ptabs-chooser");
+    expect(chooser).not.toBeNull();
+    expect(chooser?.textContent).toContain("Open a pane");
+
+    const terminalChoice = chooser!.querySelector<HTMLButtonElement>('button[aria-label="Terminal"]');
+    expect(terminalChoice).not.toBeNull();
+    act(() => {
+      terminalChoice!.click();
+    });
+
+    expect(onAdd).toHaveBeenCalledWith("terminal");
+    expect(el.querySelector("section.ptabs-chooser")).toBeNull();
+    expect(el.querySelector(".ptabs-content-body")?.hasAttribute("hidden")).toBe(false);
+  });
+
   it("shows environment picker in oneAgent ProjectConversation without inline cards", () => {
     mockRouteState.route = "project";
     mockRouteState.params = { id: "ONE", tab: "conversation" };
