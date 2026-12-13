@@ -23,7 +23,7 @@ from dotrix_backend.modules.workspace.projects.deps import (
 from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission
 
-from . import inputs
+from . import inputs, private_sessions
 from .environments import EnvironmentRead, EnvironmentSave, profile, require_approved_image
 from .files import TurnFiles
 from .live import live_replies
@@ -406,6 +406,36 @@ def get_local_runners(
 
 Runners = Annotated[LocalRunners, Depends(get_local_runners)]
 Instructor = Annotated[Membership, Depends(require_permission(Permission.INSTRUCT_CODING_AGENT))]
+
+
+@workspace_router.post("/private-sessions", status_code=201)
+async def create_private_session(
+    data: private_sessions.PrivateSessionCreate, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateSessionRead:
+    """Create a private, requester-owned coding session in this workspace without creating a project."""
+    return await private_sessions.create(coding, member, data)
+
+
+@workspace_router.get("/private-sessions")
+async def private_session_history(member: Instructor, coding: Coding) -> list[private_sessions.PrivateSessionRead]:
+    """List your private, project-free coding sessions in this workspace, newest first."""
+    return await private_sessions.history(coding, member)
+
+
+@workspace_router.get("/private-sessions/{session_id}")
+async def open_private_session(
+    session_id: uuid.UUID, member: Instructor, coding: Coding,
+) -> private_sessions.PrivateSessionRead:
+    """Open one of your private coding sessions in this workspace."""
+    return await private_sessions.open_session(coding, member, session_id)
+
+
+@workspace_router.get("/private-sessions/{session_id}/cloud-readiness", responses=errors(403, 409))
+async def private_cloud_readiness(
+    session_id: uuid.UUID, member: Instructor, coding: Coding,
+) -> private_sessions.CloudTurnReadiness:
+    """Check the initial source, personal model key and approval mode without starting a turn."""
+    return await private_sessions.cloud_readiness(coding, member, session_id)
 
 
 @workspace_router.post("/runners", responses=errors(403, 422))

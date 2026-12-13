@@ -25,6 +25,7 @@ WITH evidence AS (
     LEFT JOIN connected_repos repo ON repo.project_id = s.project_id AND repo.workspace_id = s.workspace_id
     LEFT JOIN github_installations installation
         ON installation.id = repo.installation_ref AND installation.workspace_id = s.workspace_id
+    WHERE s.project_id IS NOT NULL  -- Only legacy project sessions require first-run reconciliation.
     GROUP BY s.id, s.workspace_id, s.project_id, first_run.id, first_run.requested_by_id,
              first_run.source_repo_id, p.workspace_id, repo.github_repo_id, installation.id, installation.suspended_at
     UNION ALL

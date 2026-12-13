@@ -218,15 +218,14 @@ class CodingService:
             raise Unprocessable(f"Choose one of this model's effort levels: {', '.join(levels.levels)}")
         return effort
 
-    async def _keys(self, project: Project, user_id: uuid.UUID | None) -> dict[str, str]:
-        keys = await run_keys(self.session, self.secrets, project.workspace_id, user_id)
+    async def _keys(self, workspace_id: uuid.UUID, user_id: uuid.UUID | None) -> dict[str, str]:
+        keys = await run_keys(self.session, self.secrets, workspace_id, user_id)
         return keys.keys
 
     async def _selection(
         self, project: Project, user_id: uuid.UUID, location: CodingLocation, *,
         agent: CodingAgent | None = None, model: str | None = None, fixed: bool = False,
     ) -> tuple[CodingAgent, str | None]:
-        user = await self.session.get(User, user_id)
         if agent in RETIRED_CODING_AGENTS:
             if fixed:
                 raise CodingUnavailable("This session used a retired coding engine; start a new session to continue with Kai")
@@ -239,7 +238,14 @@ class CodingService:
             if selected is not CodingAgent.FX:
                 raise Unprocessable("Only Kai's built-in coding runtime is supported for new sessions")
             return selected, model if fixed else None
-        keys = await self._keys(project, user_id)
+        return await self.cloud_selection(project.workspace_id, user_id, agent=agent, model=model, fixed=fixed)
+
+    async def cloud_selection(
+        self, workspace_id: uuid.UUID, user_id: uuid.UUID, *,
+        agent: CodingAgent | None = None, model: str | None = None, fixed: bool = False,
+    ) -> tuple[CodingAgent, str | None]:
+        user = await self.session.get(User, user_id)
+        keys = await self._keys(workspace_id, user_id)
         # A new session codes on the model picked, else the person's default model.
         if agent is None and not fixed:
             choices = kai_models(self.settings, set(keys))
@@ -267,7 +273,7 @@ class CodingService:
 
     async def availability(self, project: Project, user_id: uuid.UUID | None) -> CodingAvailability:
         """Whether `user_id` (who asks for the run, and whose own key it may use) can code here."""
-        keys = await self._keys(project, user_id)
+        keys = await self._keys(project.workspace_id, user_id)
         providers = set(keys)
         user = await self.session.get(User, user_id) if user_id else None
         agent = choose_agent(self.settings, providers, preferred_model=user.default_model if user else None)

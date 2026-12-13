@@ -45,6 +45,7 @@ class Installation:
     account_login: str
     account_type: str  # "User" or "Organization"
     suspended: bool
+    account_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,7 @@ class GitHubAppClient:
         data = await self._get(f"/app/installations/{installation_id}", self._app_token())
         return Installation(
             id=int(data["id"]),
+            account_id=data["account"].get("id"),
             account_login=str(data["account"]["login"]),
             account_type=str(data["account"].get("type") or "User"),
             suspended=data.get("suspended_at") is not None,

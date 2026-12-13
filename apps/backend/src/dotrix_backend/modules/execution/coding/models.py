@@ -303,6 +303,9 @@ class CodingSession(WorkspaceScopedMixin, Base):
 
     __tablename__ = "coding_sessions"
     __table_args__ = (
+        CheckConstraint(
+            "project_id IS NOT NULL OR (binding_id IS NOT NULL AND issue_id IS NULL)", name="private_source",
+        ),
         ForeignKeyConstraint(
             ["workspace_id", "binding_id"],
             ["coding_repository_bindings.workspace_id", "coding_repository_bindings.id"],
@@ -313,12 +316,18 @@ class CodingSession(WorkspaceScopedMixin, Base):
         Index("ix_coding_sessions_binding_id", "binding_id", postgresql_where=text("binding_id IS NOT NULL")),
     )
 
+    # Initial private session snapshot, never a substitute for authorization at turn admission.
+    private_model: Mapped[str | None] = mapped_column(String(100))
+    private_approval_mode: Mapped[str | None] = mapped_column(String(16))
+    initial_branch: Mapped[str | None] = mapped_column(String(255))
+    initial_sha: Mapped[str | None] = mapped_column(String(40))
+
     # Legacy sessions retain their existing authorization until reconciliation.
     owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     binding_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     issue_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"), index=True)
     agent: Mapped[CodingAgent] = mapped_column(str_enum(CodingAgent, 16))
     state: Mapped[CodingSessionState] = mapped_column(str_enum(CodingSessionState, 16), default=CodingSessionState.IDLE)

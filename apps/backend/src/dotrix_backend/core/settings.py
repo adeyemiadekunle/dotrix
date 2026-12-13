@@ -37,6 +37,7 @@ class DatabaseSettings(BaseSettings):
 
 
 class Settings(DatabaseSettings):
+    standalone_code_enabled: bool = False
     model_config = _CONFIG
 
     @model_validator(mode="before")
