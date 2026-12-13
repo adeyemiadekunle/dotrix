@@ -156,13 +156,13 @@ function RunMessages({
           })}
         />
       )}
-      {beforeReply}
-      {shows && (reply.text || (!oneAgent && hasApprovals) || limited || broke) ? (
+      {(shows && (reply.text || (!oneAgent && hasApprovals) || limited || broke)) || beforeReply ? (
         <Message
           m={reply}
           codeLayout={codeLayout}
           hideRole={oneAgent}
           oneAgent={oneAgent}
+          beforeBody={beforeReply}
           footerActions={!oneAgent && codeLayout ? publication : undefined}
           projectId={projectId}
           sources={stream ? undefined : run.sources}
@@ -1632,12 +1632,14 @@ export function ConversationView({
                   className={singleProjectThread ? "chat-msg project-reply" : "chat-msg"}
                   author={
                     singleProjectThread ? (
-                      <ProjectReplyAuthor
-                        name={agentName(agent)}
-                        role={oneAgentMode ? undefined : agents.find((a) => a.handle === agent)?.role}
-                        color={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"}
-                        working
-                      />
+                      oneAgentMode ? undefined : (
+                        <ProjectReplyAuthor
+                          name={agentName(agent)}
+                          role={agents.find((a) => a.handle === agent)?.role}
+                          color={agents.find((a) => a.handle === agent)?.c ?? "#E0A92E"}
+                          working
+                        />
+                      )
                     ) : (
                       agentName(agent)
                     )

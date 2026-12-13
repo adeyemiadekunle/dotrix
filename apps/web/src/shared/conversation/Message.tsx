@@ -85,6 +85,7 @@ export function Message({
   codeLayout = false,
   hideRole = false,
   oneAgent = false,
+  beforeBody,
   footerActions,
   children,
 }: {
@@ -99,6 +100,7 @@ export function Message({
   codeLayout?: boolean;
   hideRole?: boolean;
   oneAgent?: boolean;
+  beforeBody?: ReactNode;
   footerActions?: ReactNode;
   children?: ReactNode;
 }) {
@@ -155,7 +157,9 @@ export function Message({
       avatar={codeLayout ? undefined : <Face c={displayColor ?? "#57544E"} size={24} mood="idle" />}
       author={
         codeLayout ? (
-          <ProjectReplyAuthor name={displayName} role={hideRole ? undefined : agent?.role} color={displayColor} />
+          oneAgent ? undefined : (
+            <ProjectReplyAuthor name={displayName} role={hideRole ? undefined : agent?.role} color={displayColor} />
+          )
         ) : (
           <div className="who">
             <b>{displayName}</b>
@@ -170,7 +174,14 @@ export function Message({
           </div>
         )
       }
-      beforeBody={m.activity?.length ? <ChainOfThought steps={m.activity} /> : undefined}
+      beforeBody={
+        m.activity?.length || beforeBody ? (
+          <>
+            {m.activity?.length ? <ChainOfThought steps={m.activity} /> : null}
+            {beforeBody}
+          </>
+        ) : undefined
+      }
       bubbleProps={{ className: codeLayout ? "md kt-markdown project-code-reply" : "md" }}
       body={
         m.text ? (
