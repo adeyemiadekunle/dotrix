@@ -4,7 +4,7 @@ import os
 import subprocess
 import threading
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -16,6 +16,7 @@ from dotrix_backend.core.types import Role
 from dotrix_backend.modules.execution.coding.models import (
     CodingRepositoryBinding,
     CodingRun,
+    CodingRunEvent,
     CodingRunStatus,
     CodingSession,
 )
@@ -356,3 +357,88 @@ async def test_private_patch(db_client, linked_account, github, monkeypatch, tmp
         assert "Add README" in json.dumps(requests[2]["messages"])
     assert git("branch", "--format=%(refname:short)") == "main"
     assert git("rev-parse", "HEAD") == sha
+
+
+async def test_private_code_events_replay_metering_and_recovery(db_client, signup, linked_account, github, add_member):
+    ada, app, factory, ws, url, personal, data, create = linked_account
+    workspace_id = uuid.UUID(ws.split("/")[-1])
+    github.branch_heads = lambda repo, branch: "a" * 40 if (repo, branch) == ("kunemi/api", "main") else None
+    assert (await db_client.put("/v1/me/model-keys/openai", headers=ada.headers, json={"api_key": "sk-test-e05"})).status_code == 200
+    data.update(model="openai:gpt-5.5")
+    session = (await create()).json()
+    session_id = uuid.UUID(session["session_id"])
+
+    app.state.settings.coding_fx_upstream_for_new = True
+    app.state.settings.coding_sandbox = "docker-cloud"
+    pending = (await db_client.post(f"{url}/{session_id}/first-turn", headers=ada.headers, json={"message": "Add tests"})).json()
+    run_id = uuid.UUID(pending["run_id"])
+    assert pending["input_tokens"] == 0
+    assert pending["output_tokens"] == 0
+    assert pending["event_count"] == 0
+    assert pending["stop_requested"] is False
+    assert pending["created_at"]
+
+    now = datetime.now(UTC)
+    async with factory() as db:
+        run = await db.get(CodingRun, run_id, with_for_update=True)
+        run.status = CodingRunStatus.RECOVERY_REQUIRED
+        run.lease_token = 1
+        run.lease_expires_at = now + timedelta(minutes=2)
+        run.started_at = now - timedelta(minutes=1)
+        run.input_tokens = 1234
+        run.output_tokens = 567
+        run.cost_usd = 0.0425
+        run.event_count = 3
+        for seq, kind, text in [(0, "step", "Starting"), (1, "tool", "Read README.md"), (2, "text", "Working")]:
+            db.add(CodingRunEvent(workspace_id=workspace_id, run_id=run_id, seq=seq, at=now, kind=kind, text=text))
+        await db.commit()
+
+    events_url = f"{url}/{session_id}/turns/{run_id}/events"
+    recover_url = f"{url}/{session_id}/turns/{run_id}/recover"
+
+    # Durable cursor-paged event replay
+    page1 = await db_client.get(events_url, params={"after": -1, "limit": 2}, headers=ada.headers)
+    assert page1.status_code == 200, page1.text
+    p1 = page1.json()
+    assert [e["seq"] for e in p1["events"]] == [0, 1]
+    assert p1["next"] == 1
+    page2 = await db_client.get(events_url, params={"after": p1["next"], "limit": 2}, headers=ada.headers)
+    assert page2.status_code == 200
+    assert [e["seq"] for e in page2.json()["events"]] == [2]
+    assert page2.json()["next"] is None
+
+    # Metering & lifecycle fields on both summary and detail
+    detail = (await db_client.get(f"{url}/{session_id}/turns/{run_id}", headers=ada.headers)).json()
+    summary = (await db_client.get(f"{url}/{session_id}/turns", headers=ada.headers)).json()[0]
+    for payload in (detail, summary):
+        assert payload["input_tokens"] == 1234
+        assert payload["output_tokens"] == 567
+        assert payload["cost_usd"] == pytest.approx(0.0425)
+        assert payload["event_count"] == 3
+        assert payload["started_at"] is not None
+
+    # Other workspace members cannot read events or recover private turns
+    bob = await signup(email="bob-e05@example.com")
+    await add_member(workspace_id, bob, Role.ADMIN)
+    assert (await db_client.get(events_url, headers=bob.headers)).status_code == 404
+    assert (await db_client.post(recover_url, headers=bob.headers)).status_code == 404
+
+    # Recovery refuses while lease is still active
+    assert (await db_client.post(recover_url, headers=ada.headers)).status_code == 409
+
+    # Once lease expires and repo access is revoked, events fail closed (404) while recover still settles the stuck turn
+    async with factory() as db:
+        run = await db.get(CodingRun, run_id, with_for_update=True)
+        run.lease_expires_at = now - timedelta(seconds=5)
+        await db.commit()
+    personal["repos"] = []
+
+    assert (await db_client.get(events_url, headers=ada.headers)).status_code == 404
+    settled = await db_client.post(recover_url, headers=ada.headers)
+    assert settled.status_code == 200, settled.text
+    settled_json = settled.json()
+    assert settled_json["status"] == "failed"
+    assert "Private turn interrupted" in settled_json["error"]
+    assert settled_json["finished_at"] is not None
+    # Settled turn can no longer be recovered again
+    assert (await db_client.post(recover_url, headers=ada.headers)).status_code == 409
