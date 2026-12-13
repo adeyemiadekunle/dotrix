@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const SITE_URL = (process.env.VITE_SITE_URL || "https://dotrix.cc").replace(/\/$/, "");
+const SITE_URL = (process.env.VITE_SITE_URL || "https://kunl.cc").replace(/\/$/, "");
 const template = fs.readFileSync(path.join(root, "dist/index.html"), "utf8");
 const { render } = await import(pathToFileURL(path.join(root, "dist-ssr/entry-server.js")).href);
 if (!template.includes("<!--app-->")) throw new Error("dist/index.html has no <!--app--> placeholder");
@@ -38,10 +38,10 @@ for (const { route, out, title, description } of ROUTES) {
   const url = `${SITE_URL}${route === "/" ? "/" : route}`;
   let html = template
     .replace("<!--app-->", render(route))
-    .replace('<link rel="canonical" href="https://dotrix.cc/" />', `<link rel="canonical" href="${url}" />`)
-    .replace('<meta property="og:url" content="https://dotrix.cc/" />', `<meta property="og:url" content="${url}" />`)
-    .replaceAll("https://dotrix.cc/og.png", `${SITE_URL}/og.png`)
-    .replaceAll("https://dotrix.cc/favicon.svg", `${SITE_URL}/favicon.svg`);
+    .replace('<link rel="canonical" href="https://kunl.cc/" />', `<link rel="canonical" href="${url}" />`)
+    .replace('<meta property="og:url" content="https://kunl.cc/" />', `<meta property="og:url" content="${url}" />`)
+    .replaceAll("https://kunl.cc/og.png", `${SITE_URL}/og.png`)
+    .replaceAll("https://kunl.cc/favicon.svg", `${SITE_URL}/favicon.svg`);
   if (title) {
     html = html
       .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
