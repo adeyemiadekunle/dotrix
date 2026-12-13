@@ -417,7 +417,7 @@
 .composer-model {
   display: inline-flex;
   min-width: 0;
-  max-width: min(220px, 42vw);
+  max-width: min(300px, 46vw);
 }
 .composer-model > *,
 .composer-model [role="combobox"] {

@@ -696,3 +696,36 @@ async def test_legacy_google_falls_back_to_openai_chat_completions(tmp_path: Pat
         assert out.turn.text == "Answer: Hello"
     finally:
         await rt.close()
+
+
+async def test_fx_acp_inserts_paragraph_break_between_thought_chunks_across_tool_call(tmp_path: Path) -> None:
+    fake_fx = _write_fake_fx(tmp_path)
+    script = fake_fx.read_text().replace(
+        'elif prompt_text == "use-tool":',
+        'elif prompt_text == "thought-breaks":\n'
+        '            send({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "First thought."}}}})\n'
+        '            send({"method": "session/update", "params": {"update": {"sessionUpdate": "tool_call", "toolCallId": "tc-thought-1", "name": "mcp_dotrix_echo"}}})\n'
+        '            send({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "Second thought."}}}})\n'
+        '            send({"method": "session/update", "params": {"update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done."}}}})\n'
+        '            send({"id": rpc_id, "result": {"stopReason": "end_turn"}})\n'
+        '        elif prompt_text == "use-tool":',
+    )
+    fake_fx.write_text(script)
+    cfg = AgentRuntimeConfig("dotrix", "Help the user.")
+    rt = await FxAcpRuntime.create(
+        cfg,
+        model="gpt-5",
+        base_url="https://api.openai.com/v1",
+        api_key="sk-test",
+        fx_bin=str(fake_fx),
+    )
+    thoughts: list[str] = []
+    try:
+        out = await rt.prompt(
+            "thought-breaks",
+            on_event=lambda e: asyncio.sleep(0, thoughts.append(e.text) if e.type == "reasoning_delta" else None),
+        )
+        assert out.turn.text == "Done."
+        assert "".join(thoughts) == "First thought.\n\nSecond thought."
+    finally:
+        await rt.close()

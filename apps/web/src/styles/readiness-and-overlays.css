@@ -207,7 +207,7 @@
 .session-tab-popup .chat-list {
   max-height: min(50vh, 360px);
   overflow: auto;
-  padding: 2px;
+  padding: 4px;
 }
 .session-list-empty {
   color: var(--text-3);

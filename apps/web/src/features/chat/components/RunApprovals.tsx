@@ -196,11 +196,14 @@ function Checkpoint({ a, onAnswer, busy }: { a: Approval; onAnswer: (c: Choice) 
 export function RunApprovals({ run, scope, show = "all" }: { run: Run; scope: Scope | undefined; show?: "all" | "pending" | "decided" }) {
   const decide = useDecide(scope);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const approvals = (run.approvals ?? []).filter(
-    (approval) => show === "all" || (show === "pending" ? approval.status === "pending" : approval.status !== "pending"),
-  );
+  const canDecide = run.status === "awaiting_approval";
+  const approvals = (run.approvals ?? []).filter((approval) => {
+    if (show === "pending") return canDecide && approval.status === "pending";
+    if (show === "decided") return approval.status !== "pending";
+    return canDecide || approval.status !== "pending";
+  });
   if (!approvals.length) return null;
-  const waiting = approvals.filter((a) => a.status === "pending" && a.tool !== CHECKPOINT);
+  const waiting = canDecide ? approvals.filter((a) => a.status === "pending" && a.tool !== CHECKPOINT) : [];
   const send = (decisions: Record<string, Choice>) =>
     decide.mutate(
       { runId: run.id, decisions: Object.entries(decisions).map(([id, c]) => ({ approval_id: id, decision: c.decision, reason: c.reason.trim() || null })) },
