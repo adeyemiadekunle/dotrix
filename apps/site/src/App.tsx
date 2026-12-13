@@ -38,14 +38,14 @@ const ISSUES_NEW_URL = "https://github.com/adeyemiadekunle/kunl/issues/new";
 const GITHUB_URL = "https://github.com/adeyemiadekunle/kunl";
 const LEGAL_UPDATED = "November 2026";
 
-const TEAM = [
-  { name: "Agent", role: "Lead", c: "#E0A92E", text: "Plans the work, brings in the right specialist, and pulls it together." },
-  { name: "Lyra", role: "Product", c: "#3D9E6A", text: "Requirements, user stories, and acceptance criteria." },
-  { name: "Orion", role: "Architecture", c: "#3B82C4", text: "Weighs the options and records the decisions." },
-  { name: "Vega", role: "Research", c: "#5AA9D6", text: "Reads the web and your documents, with sources." },
-  { name: "Juno", role: "Review", c: "#D0628B", text: "Checks work against the requirements, and reviews every PR." },
-  { name: "Echo", role: "Documentation", c: "#8C6FD6", text: "Keeps your documents and the repo wiki current." },
-  { name: "Kunl Code", role: "Coding", c: "#5C95C4", text: "Writes the code in a sandbox and opens the pull request." },
+const SKILLS = [
+  { name: "Planning & specs", role: "Skill", c: "#3D9E6A", text: "Requirements, user stories, tasks, and acceptance criteria." },
+  { name: "Architecture & decisions", role: "Skill", c: "#3B82C4", text: "Weighs options and records versioned architecture decisions." },
+  { name: "Research & citations", role: "Tool", c: "#5AA9D6", text: "Reads the web, repositories, and workspace documents with sources." },
+  { name: "Code & pull requests", role: "Kunl Code", c: "#5C95C4", text: "Edits code in an isolated sandbox or local worktree and opens the PR." },
+  { name: "Review & CI checks", role: "Skill", c: "#D0628B", text: "Reviews diffs against requirements and inspects failed CI runs." },
+  { name: "Docs & knowledge", role: "Tool", c: "#8C6FD6", text: "Keeps project documents and cited repository guides current." },
+  { name: "Custom workspace skills", role: "Extensible", c: "#E0A92E", text: "Reusable markdown skills and tools shared across Chat and Code." },
 ];
 
 const PROVIDERS = ["Anthropic", "OpenAI", "Google", "xAI", "DeepSeek", "Mistral", "Groq", "OpenRouter", "NVIDIA"];
@@ -63,7 +63,7 @@ const SHOWCASE_TABS = [
     id: "chat",
     label: "Chat",
     src: "/shots/chat.webp",
-    alt: `${PRODUCT_NAME} Chat with Agent planning work and delegating to specialists`,
+    alt: `${PRODUCT_NAME} Chat with Agent planning work using tools and skills`,
     caption: "Chat · Work with Agent across Discuss, Plan, Build, and Review modes.",
   },
   {
@@ -211,17 +211,17 @@ function HeroParticles() {
 
 const ORBIT_ICONS = [
   { key: "chat", node: <MessageCircleMoreIcon size={20} />, offset: 0 },
-  { key: "nova", node: <Face c="#E0A92E" size={28} />, offset: -14 },
+  { key: "skills", node: <Face c="#E0A92E" size={28} />, offset: -14 },
   { key: "code", node: <CodeIcon size={20} />, offset: -22 },
-  { key: "lyra", node: <Face c="#3D9E6A" size={28} />, offset: -12 },
+  { key: "planning", node: <Face c="#3D9E6A" size={28} />, offset: -12 },
   { key: "pr", node: <GitPullRequestIcon size={20} />, offset: 4 },
-  { key: "orion", node: <Face c="#3B82C4" size={28} />, offset: 18 },
+  { key: "architecture", node: <Face c="#3B82C4" size={28} />, offset: 18 },
   { key: "shield", node: <ShieldCheckIcon size={20} />, offset: 24 },
-  { key: "juno", node: <Face c="#D0628B" size={28} />, offset: 14 },
+  { key: "review", node: <Face c="#D0628B" size={28} />, offset: 14 },
   { key: "docs", node: <LibraryBigIcon size={20} />, offset: -4 },
-  { key: "kai", node: <Face c="#5C95C4" size={28} />, offset: -18 },
+  { key: "sandbox", node: <Face c="#5C95C4" size={28} />, offset: -18 },
   { key: "term", node: <TerminalIcon size={20} />, offset: -20 },
-  { key: "echo", node: <Face c="#8C6FD6" size={28} />, offset: -6 },
+  { key: "knowledge", node: <Face c="#8C6FD6" size={28} />, offset: -6 },
   { key: "keys", node: <KeyIcon size={20} />, offset: 10 },
 ];
 
@@ -290,7 +290,7 @@ function Nav({ onHome = true }: { onHome?: boolean }) {
           <span>{PRODUCT_NAME}</span>
         </a>
         <nav className="nav-links" aria-label="Sections">
-          <a href={sec("team")}>Team</a>
+          <a href={sec("skills")}>Skills &amp; tools</a>
           <a href={sec("approvals")}>Approvals</a>
           <a href={sec("keys")}>BYOK</a>
           <a href={sec("start")}>Getting started</a>
@@ -348,11 +348,11 @@ function Hero() {
         <h1 className="hero-anim" style={{ ["--d" as string]: "70ms" }}>
           Plan, build and ship
           <br />
-          <span className="serif">with a team of agents</span>
+          <span className="serif">with one agent, many skills</span>
         </h1>
         <p className="lead hero-anim" style={{ ["--d" as string]: "140ms" }}>
-          Agent and five specialists plan, research and review with you. Kunl Code writes the code and opens the pull request. Nothing changes without your
-          approval.
+          Agent plans, researches, and reviews with built-in tools and skills. Kunl Code writes the code in a sandbox and opens the pull request. Nothing
+          changes without your approval.
         </p>
         <div className="cta-row hero-anim" style={{ ["--d" as string]: "210ms" }}>
           <a href={SIGN_UP} className="btn btn-ink btn-lg">
@@ -415,32 +415,33 @@ function Mission() {
           ))}
         </div>
         <p className="mission-statement">
-          {PRODUCT_NAME} is an agent-first workspace where Agent leads five specialists, Kunl Code writes the code, and every change waits for your approval.
+          {PRODUCT_NAME} is an agent-first workspace where one Agent uses tools and skills to plan and review, Kunl Code writes the code, and every change waits
+          for your approval.
         </p>
       </div>
     </section>
   );
 }
 
-function Team() {
+function SkillsSection() {
   return (
-    <Section id="team">
+    <Section id="skills">
       <div className="split-head">
         <h2>
-          Meet the team. <span className="serif dim">Seven agents, one lead.</span>
+          Built-in tools and skills. <span className="serif dim">One agent, ready for every step.</span>
         </h2>
-        <p className="sub">You talk to Agent. Agent brings in the specialist the work needs, and Kunl Code takes the build when you ask for one.</p>
+        <p className="sub">You talk to one Agent. It reaches for the right tool or skill, and hands coding work to Kunl Code when you ask for a build.</p>
       </div>
       <div className="team">
-        {TEAM.map((agent, i) => (
-          <article key={agent.name} className="agent stagger-item" style={{ ["--c" as string]: agent.c, ["--i" as string]: i }}>
+        {SKILLS.map((skill, i) => (
+          <article key={skill.name} className="agent stagger-item" style={{ ["--c" as string]: skill.c, ["--i" as string]: i }}>
             <div className="agent-top">
-              <Face c={agent.c} size={42} />
-              <span className="agent-role">{agent.role}</span>
+              <Face c={skill.c} size={42} />
+              <span className="agent-role">{skill.role}</span>
             </div>
             <div>
-              <h3>{agent.name}</h3>
-              <p>{agent.text}</p>
+              <h3>{skill.name}</h3>
+              <p>{skill.text}</p>
             </div>
           </article>
         ))}
@@ -513,7 +514,7 @@ function Approvals() {
                 <b>Manual, Accept edits, or Auto</b>, the same for chat and code
               </>,
               <>Agent works on a branch; the PR stays your review point</>,
-              <>Juno reviews every PR and reads failed CI for you</>,
+              <>Agent reviews every PR and reads failed CI for you</>,
               <>Every write is in the audit log, with who approved it</>,
             ]}
           />
@@ -525,7 +526,7 @@ function Approvals() {
             <div className="connector" aria-hidden="true" />
             <div className="chip">
               <GitPullRequestIcon size={15} />
-              Pull request opened · Juno is reviewing
+              Pull request opened · Agent is reviewing
             </div>
           </div>
         </div>
@@ -583,7 +584,7 @@ function Knowledge() {
           <Bullets
             items={[
               "Upload documents; they become searchable Markdown",
-              "Echo writes a cited wiki of your repository",
+              "Agent writes a cited wiki of your repository",
               "A push that outdates a page tells you which one",
             ]}
           />
@@ -1078,9 +1079,9 @@ function Footer({ onHome = true, route = "/", cookieSettings }: { onHome?: boole
         <div className="footer-top">
           <div className="footer-tagline">
             <p className="footer-lead">
-              Plan, build and ship <span className="serif">with your agents.</span>
+              Plan, build and ship <span className="serif">with Kunl.</span>
             </p>
-            <p className="footer-sub">Seven agents, one lead, and every change behind your approval.</p>
+            <p className="footer-sub">One agent, modular tools and skills, and every change behind your approval.</p>
             <div className="footer-actions">
               <a href={SIGN_UP} className="btn btn-ink btn-sm">
                 Open {PRODUCT_NAME}
@@ -1199,7 +1200,7 @@ export function App({ pathname = "/" }: { pathname?: string }) {
           <>
             <Hero />
             <Mission />
-            <Team />
+            <SkillsSection />
             <Approvals />
             <Inbox />
             <Knowledge />
