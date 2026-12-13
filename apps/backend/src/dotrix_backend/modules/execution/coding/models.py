@@ -134,6 +134,10 @@ class CodingRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
 
     __tablename__ = "coding_runs"
     __table_args__ = (
+        CheckConstraint(
+            "project_id IS NOT NULL OR (issue_id IS NULL AND source_repo_id IS NOT NULL AND source_sha IS NOT NULL)",
+            name="private_turn_source",
+        ),
         Index(
             "uq_coding_runs_workspace_idempotency_key",
             "workspace_id",
@@ -143,7 +147,7 @@ class CodingRun(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
         ),
     )
 
-    project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
     issue_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"), index=True)
     issue_key: Mapped[str] = mapped_column(String(24))
     task_title: Mapped[str | None] = mapped_column(String(200))

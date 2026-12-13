@@ -69,6 +69,13 @@ async def recover(
     """Settle a locked `recovery_required` run and commit."""
     assert run.status is CodingRunStatus.RECOVERY_REQUIRED and not lease_live(run)
     run.recovery_checked_at = datetime.now(UTC)
+    if run.project_id is None:
+        # Private turns cannot publish. Never replay a model call or advance the saved
+        # conversation automatically after an uncertain attempt.
+        return await _settle(
+            session, run, Recovered.STOPPED if run.stop_requested else Recovered.FAILED, by,
+            error="Private turn interrupted. The last completed turn is still available.",
+        )
     if run.draft_workspace:
         return await _retry_unpublished(session, run, requeue, by)
     if app is None:

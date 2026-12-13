@@ -109,6 +109,9 @@ def test_files_ci_runs_are_named_for_review() -> None:
 def test_the_policy_reaches_nothing_by_itself() -> None:
     policy = sandbox_policy()
     assert policy["network_policies"] == {} and "/" not in policy["filesystem_policy"]["read_write"]
+    assert "/dev/null" in policy["filesystem_policy"]["read_write"]
+    assert "/dev/urandom" in policy["filesystem_policy"]["read_only"]
+    assert "/dev" not in policy["filesystem_policy"]["read_write"]
     assert policy["landlock"]["compatibility"] == "hard_requirement"
 
 
