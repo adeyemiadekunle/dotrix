@@ -8,8 +8,8 @@ import { App } from "./App";
 
 const pathname = window.location.pathname;
 const route = pathname.replace(/\/+$/, "") || "/";
-if (route === "/terms") document.title = "Terms of Service · dotrix";
-else if (route === "/privacy") document.title = "Privacy Policy · dotrix";
+if (route === "/terms") document.title = "Terms of Service · Kunl";
+else if (route === "/privacy") document.title = "Privacy Policy · Kunl";
 
 const rootEl = document.getElementById("root")!;
 if (rootEl.firstElementChild) hydrateRoot(rootEl, <App pathname={pathname} />);

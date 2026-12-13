@@ -21,15 +21,15 @@ const ROUTES = [
   {
     route: "/terms",
     out: "dist/terms/index.html",
-    title: "Terms of Service · dotrix",
-    description: "Terms of Service governing use of the dotrix software development workspace.",
+    title: "Terms of Service · Kunl",
+    description: "Terms of Service governing use of the Kunl software development workspace.",
     priority: "0.3",
   },
   {
     route: "/privacy",
     out: "dist/privacy/index.html",
-    title: "Privacy Policy · dotrix",
-    description: "Privacy Policy explaining how dotrix handles account data, projects, and encrypted personal API keys.",
+    title: "Privacy Policy · Kunl",
+    description: "Privacy Policy explaining how Kunl handles account data, projects, and encrypted personal API keys.",
     priority: "0.3",
   },
 ];

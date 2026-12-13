@@ -20,7 +20,7 @@ from .platform import PlatformClient, PlatformError
 from .sync import LinkState
 
 codes_app = typer.Typer(
-    help="Kai's coding sessions: list, show, follow up, approve, accept, stop, revert, recover.",
+    help="Agent's coding sessions: list, show, follow up, approve, accept, stop, revert, recover.",
     invoke_without_command=True,
     no_args_is_help=False,
 )
@@ -105,7 +105,7 @@ class Codes:
         if _KEY.match(target):
             found = [s for s in sessions if s["issue_key"].upper() == target.upper()]
             if not found:
-                raise PlatformError(404, "not_found", f"Kai has no session on {target.upper()} in {self.state.project_key}.")
+                raise PlatformError(404, "not_found", f"Agent has no session on {target.upper()} in {self.state.project_key}.")
             return found[0]
         found = [s for s in sessions if s["session_id"].startswith(target.lower())]
         if len(found) != 1:
@@ -391,7 +391,7 @@ def codes_list(
     codes, cli = _ctx(project)
     sessions = cli._platform_call(lambda: codes.sessions("include" if include_archived else "exclude"))
     if not sessions:
-        typer.echo("Kai has no coding sessions here yet. Start one with `dotrix code KEY`, or in Build mode in `dotrix chat`.")
+        typer.echo("Agent has no coding sessions here yet. Start one with `kunl code KEY`, or in Build mode in `kunl chat`.")
         return
     for session in sessions:
         echo_session_row(session, cli._ago)
@@ -405,7 +405,7 @@ def codes_show(
     details: bool = typer.Option(False, "--details", help="Also list each turn's skills and the capabilities it lacked"),
     project: str = ProjectOpt,
 ):
-    """A session's turns: your requests, what Kai did, its summaries, the files changed, the PR and its checks."""
+    """A session's turns: your requests, what Agent did, its summaries, the files changed, the PR and its checks."""
     codes, cli = _ctx(project)
     session, turns = _latest(cli, codes, target)
     echo_session(session, turns, steps=steps, details=details)
@@ -417,14 +417,14 @@ def codes_show(
 @codes_app.command("follow")
 def codes_follow(
     target: str = typer.Argument(..., help="An issue key or the start of a session's id"),
-    message: str = typer.Argument(..., help="What Kai should do in this turn"),
+    message: str = typer.Argument(..., help="What Agent should do in this turn"),
     approvals: str | None = ApprovalsOpt,
-    plan_only: bool = typer.Option(False, "--plan-only", help="Ask for a Plan turn: Kai reads the repository and returns a plan, changing nothing (runs in the cloud)"),
+    plan_only: bool = typer.Option(False, "--plan-only", help="Ask for a Plan turn: Agent reads the repository and returns a plan, changing nothing (runs in the cloud)"),
     plan: str | None = typer.Option(None, "--plan", help="Build from a finished Plan turn of this session: its number (as `codes show` prints it) or the start of its run id"),
     wait: bool = typer.Option(False, "--wait", help="Wait here for the turn, printing its steps"),
     project: str = ProjectOpt,
 ):
-    """Ask Kai for another turn in a session. A Plan turn (--plan-only) returns a plan without changing
+    """Ask Agent for another turn in a session. A Plan turn (--plan-only) returns a plan without changing
     anything; --plan TURN builds from one."""
     codes, cli = _ctx(project)
     if plan_only and plan:
@@ -470,7 +470,7 @@ def _wait(cli: Any, codes: Codes, run: dict) -> None:
     try:
         run = cli._platform_call(lambda: wait_for(codes, run))
     except KeyboardInterrupt:
-        typer.secho(f"\nStopped waiting; Kai keeps working (dotrix codes stop {run['issue_key'] or run['session_id']} stops it).", dim=True)
+        typer.secho(f"\nStopped waiting; Agent keeps working (kunl codes stop {run['issue_key'] or run['session_id']} stops it).", dim=True)
         return
     echo_turn(run)
 
@@ -506,7 +506,7 @@ def codes_approve(target: str = typer.Argument(...), project: str = ProjectOpt):
 @codes_app.command("reject")
 def codes_reject(
     target: str = typer.Argument(...),
-    reason: str | None = typer.Option(None, "--reason", help="Why, for Kai and the audit log"),
+    reason: str | None = typer.Option(None, "--reason", help="Why, for Agent and the audit log"),
     project: str = ProjectOpt,
 ):
     """Reject a turn that waits to start."""
@@ -546,7 +546,7 @@ def codes_discard(
 
 @codes_app.command("stop")
 def codes_stop(target: str = typer.Argument(...), project: str = ProjectOpt):
-    """Stop the turn Kai is on (or one that waits)."""
+    """Stop the turn Agent is on (or one that waits)."""
     codes, cli = _ctx(project)
     _, turns = _latest(cli, codes, target)
     turn = next((t for t in reversed(turns) if t.get("can_stop")), None)
