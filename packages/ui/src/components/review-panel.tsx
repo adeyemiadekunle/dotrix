@@ -3,10 +3,10 @@
 import * as React from "react";
 import { ShieldCheckIcon } from "lucide-react";
 
-import { Badge } from "@dotrix/ui/components/badge";
-import { Button } from "@dotrix/ui/components/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dotrix/ui/components/tabs";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Badge } from "@kunl/ui/components/badge";
+import { Button } from "@kunl/ui/components/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kunl/ui/components/tabs";
+import { cn } from "@kunl/ui/lib/utils";
 
 export type ReviewSeverity = "high" | "medium" | "low";
 

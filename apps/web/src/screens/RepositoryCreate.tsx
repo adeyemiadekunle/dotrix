@@ -1,4 +1,4 @@
-import { SelectField } from "@dotrix/ui/components/select";
+import { SelectField } from "@kunl/ui/components/select";
 import { useEffect, useRef, useState } from "react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";
 

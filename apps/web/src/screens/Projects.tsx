@@ -1,7 +1,7 @@
 // Projects. The workspace Overview folded into Home.
 
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { openPop } from "../core/actions";
 import { PSTAT } from "../core/constants";

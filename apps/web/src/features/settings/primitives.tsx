@@ -1,5 +1,5 @@
-import { StrengthMeter as UiStrengthMeter } from "@dotrix/ui/components/app-primitives";
-import { SelectField } from "@dotrix/ui/components/select";
+import { StrengthMeter as UiStrengthMeter } from "@kunl/ui/components/app-primitives";
+import { SelectField } from "@kunl/ui/components/select";
 import { type CSSProperties, type ReactNode } from "react";
 
 import { setPref } from "../../core/actions";

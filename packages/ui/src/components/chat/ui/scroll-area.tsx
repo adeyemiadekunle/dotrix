@@ -9,7 +9,7 @@ import {
   ScrollAreaViewport as ScrollAreaViewportPrimitive,
 } from "@ui-sdk/react/scroll-area";
 import type { ComponentProps, ReactElement } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export function ScrollArea({
   className,

@@ -183,7 +183,7 @@ jobs:
         run: |
           uv run python apps/backend/scripts/export_openapi.py
           git diff --exit-code packages/api-client/openapi.json
-          pnpm --filter @dotrix/api-client generate
+          pnpm --filter @kunl/api-client generate
           git diff --exit-code packages/api-client/src/schema.ts
       - name: Build and test affected packages and their build dependencies
         if: needs.changes.outputs.node == 'true'
@@ -238,15 +238,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py sdk
-      - run: pnpm --filter @dotrix/api-client build
+      - run: pnpm --filter @kunl/api-client build
       - name: Install the browser
         # --with-deps adds fonts with apt; when Ubuntu's mirror can't be reached that fails the job before any
         # test runs, though the runner image already has the libraries Chromium needs. So: try it for 3 minutes,
         # then install the browser alone.
         run: |
-          timeout 180 pnpm --filter @dotrix/web exec playwright install --with-deps chromium \
-            || pnpm --filter @dotrix/web exec playwright install chromium
-      - run: pnpm --filter @dotrix/web e2e
+          timeout 180 pnpm --filter @kunl/web exec playwright install --with-deps chromium \
+            || pnpm --filter @kunl/web exec playwright install chromium
+      - run: pnpm --filter @kunl/web e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

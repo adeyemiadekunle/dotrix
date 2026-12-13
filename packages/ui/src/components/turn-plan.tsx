@@ -3,7 +3,7 @@
 import * as React from "react";
 import { AlertCircleIcon, CheckCircle2Icon, ChevronDownIcon, ChevronRightIcon, CircleIcon, ClockIcon, ListChecksIcon, Loader2Icon } from "lucide-react";
 
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export type TurnPlanStepStatus = "pending" | "in_progress" | "completed" | "failed";
 

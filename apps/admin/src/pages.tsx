@@ -11,7 +11,7 @@ import {
   TriangleAlertIcon,
   CircleXIcon,
 } from "lucide-react";
-import { SelectField } from "@dotrix/ui/components/select";
+import { SelectField } from "@kunl/ui/components/select";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PaginationState } from "@tanstack/react-table";
 import { useState, type ReactNode } from "react";

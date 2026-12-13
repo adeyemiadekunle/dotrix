@@ -232,7 +232,7 @@
   }
 }
 
-/* Keep @dotrix/ui Dialog above the agents launcher (73) and below select popovers (140) / toasts (100). */
+/* Keep @kunl/ui Dialog above the agents launcher (73) and below select popovers (140) / toasts (100). */
 [data-slot="dialog-overlay"] {
   z-index: 74;
 }

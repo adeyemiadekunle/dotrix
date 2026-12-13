@@ -1,8 +1,8 @@
 // Tables with pages: TanStack Table on shadcn's table and pagination. Server-paged when given a
 // `total` (runs, the audit log: the API returns one page and how many match), otherwise paged and
 // sorted here (workspaces, failures).
-import { SelectField } from "@dotrix/ui/components/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dotrix/ui/components/table";
+import { SelectField } from "@kunl/ui/components/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kunl/ui/components/table";
 import {
   Pagination,
   PaginationButton,
@@ -11,7 +11,7 @@ import {
   PaginationItem,
   PaginationNext,
   PaginationPrevious,
-} from "@dotrix/ui/components/pagination";
+} from "@kunl/ui/components/pagination";
 import { ChevronDownIcon, ChevronsUpDownIcon, ChevronUpIcon } from "lucide-react";
 import {
   flexRender,

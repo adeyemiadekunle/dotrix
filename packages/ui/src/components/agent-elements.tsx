@@ -21,12 +21,12 @@ import {
   TerminalIcon,
 } from "lucide-react";
 
-import { Button } from "@dotrix/ui/components/button";
-import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@dotrix/ui/components/hover-card";
-import { Marker, MarkerContent, MarkerIcon } from "@dotrix/ui/components/marker";
-import { SelectField } from "@dotrix/ui/components/select";
+import { Button } from "@kunl/ui/components/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@kunl/ui/components/hover-card";
+import { Marker, MarkerContent, MarkerIcon } from "@kunl/ui/components/marker";
+import { SelectField } from "@kunl/ui/components/select";
 import {
   Trace,
   TraceCollapsible,
@@ -37,8 +37,8 @@ import {
   TraceLine,
   TraceTitle,
   type TraceStatus,
-} from "@dotrix/ui/components/trace";
-import { cn } from "@dotrix/ui/lib/utils";
+} from "@kunl/ui/components/trace";
+import { cn } from "@kunl/ui/lib/utils";
 
 /* ---------- 1. PlanCard ---------- */
 

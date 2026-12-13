@@ -1,5 +1,5 @@
 import { allowed, canManageIssues } from "../core/can";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 // Project page: header and a tab per view, saved views as
 // extra tabs. dotrix adds Knowledge (the project's documents the agents read and keep current).
 import { useState, type CSSProperties } from "react";

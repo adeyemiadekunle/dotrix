@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactElement, ReactNode } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { ChatBubbleReactions } from "./chat-bubble";
 import { ChatMessageBubble, type ChatMessageBubbleProps } from "./chat-message-bubble";
 import {

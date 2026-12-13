@@ -1,6 +1,6 @@
 import * as React from "react";
 
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 /** Horizontal divider with an optional centered text label (e.g. "Or continue with"). */
 function Divider({ label, className }: { label?: React.ReactNode; className?: string }) {

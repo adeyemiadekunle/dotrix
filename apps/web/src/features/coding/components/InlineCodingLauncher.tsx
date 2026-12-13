@@ -1,7 +1,7 @@
 import { APPROVAL_MODES, modelName, type ApprovalMode } from "@/lib/agent";
 import { useCodingAvailability, useStartCoding, type CodingRun } from "@/lib/coding";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
 import { useMemo, useState } from "react";
 
 import { allowed, approvalModes, canManageIssues, defaultApproval } from "../../../core/can";

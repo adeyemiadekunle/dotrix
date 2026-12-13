@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentProps, ReactElement } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export function ChatDatePill({ className, ...props }: ComponentProps<"div">): ReactElement {
   return (

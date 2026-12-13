@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import type { ReactElement, ReactNode } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { ChatBubble, type ChatBubbleProps } from "./chat-bubble";
 
 export type ChatMessageBubbleProps = Omit<ChatBubbleProps, "align" | "variant" | "grouped" | "render"> & {

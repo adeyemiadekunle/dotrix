@@ -1,4 +1,4 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { setPref } from "@/src/core/actions";

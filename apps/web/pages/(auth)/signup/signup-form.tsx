@@ -1,6 +1,6 @@
-import { Button } from "@dotrix/ui/components/button";
-import { ConfirmDialog } from "@dotrix/ui/components/confirm-dialog";
-import { Divider } from "@dotrix/ui/components/divider";
+import { Button } from "@kunl/ui/components/button";
+import { ConfirmDialog } from "@kunl/ui/components/confirm-dialog";
+import { Divider } from "@kunl/ui/components/divider";
 import { MailIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
 import { useState, type FormEvent } from "react";

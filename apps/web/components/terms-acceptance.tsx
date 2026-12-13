@@ -1,4 +1,4 @@
-import type { Schemas } from "@dotrix/api-client";
+import type { Schemas } from "@kunl/api-client";
 import { useId } from "react";
 
 import { PRIVACY_URL, TERMS_URL } from "../src/core/constants";

@@ -13,7 +13,7 @@ import {
   useStopCoding,
   type CodingSession,
 } from "@/lib/coding";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { useMemo, useState } from "react";
 
 import { defaultApproval } from "../../../core/can";

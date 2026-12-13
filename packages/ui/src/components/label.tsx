@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { Label as LabelPrimitive } from "radix-ui";
 
 function Label({ className, ...props }: React.ComponentProps<typeof LabelPrimitive.Root>) {

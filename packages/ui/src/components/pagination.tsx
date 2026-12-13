@@ -3,8 +3,8 @@
 import { ChevronLeftIcon, ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import * as React from "react";
 
-import { buttonVariants } from "@dotrix/ui/components/button";
-import { cn } from "@dotrix/ui/lib/utils";
+import { buttonVariants } from "@kunl/ui/components/button";
+import { cn } from "@kunl/ui/lib/utils";
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   return <nav role="navigation" aria-label="Pages" data-slot="pagination" className={cn("flex justify-center", className)} {...props} />;

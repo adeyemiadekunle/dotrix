@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Checkbox as UiCheckbox, CheckboxIndicator as UiCheckboxIndicator } from "@ui-sdk/react/checkbox";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { CheckIcon } from "lucide-react";
 
 function Checkbox({ className, ...props }: React.ComponentProps<typeof UiCheckbox>) {

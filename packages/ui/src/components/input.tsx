@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Input as UiInput } from "@ui-sdk/react/input";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 type InputProps = Omit<React.ComponentProps<typeof UiInput>, "value" | "defaultValue"> & {
   value?: string | number;

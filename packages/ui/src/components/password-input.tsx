@@ -3,8 +3,8 @@
 import * as React from "react";
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 
-import { Input } from "@dotrix/ui/components/input";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Input } from "@kunl/ui/components/input";
+import { cn } from "@kunl/ui/lib/utils";
 
 type PasswordInputProps = Omit<React.ComponentProps<typeof Input>, "type">;
 

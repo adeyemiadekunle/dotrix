@@ -1,4 +1,4 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 
 import { modelName, providerName } from "@/lib/agent";
 import type { CodingSession } from "@/lib/coding";

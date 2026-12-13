@@ -10,10 +10,10 @@ import {
   StrengthMeter,
   SwitchToggle,
   TaskCard,
-} from "@dotrix/ui/components/app-primitives";
-import { Button } from "@dotrix/ui/components/button";
-import { Input } from "@dotrix/ui/components/input";
-import { toast } from "@dotrix/ui/components/sonner";
+} from "@kunl/ui/components/app-primitives";
+import { Button } from "@kunl/ui/components/button";
+import { Input } from "@kunl/ui/components/input";
+import { toast } from "@kunl/ui/components/sonner";
 
 import type { ComponentDoc } from "./catalog-types";
 
@@ -143,18 +143,18 @@ export const APP_EXTRA_DOCS: ComponentDoc[] = [
     id: "lightbox",
     section: "components",
     name: "Lightbox",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Accessible media and screenshot preview overlay with zoom toggle and Escape dismissal.",
-    code: `import { Lightbox } from "@dotrix/ui/components/app-primitives";\n\n<Lightbox open={open} onOpenChange={setOpen} src={imageUrl} title="Screenshot" />`,
+    code: `import { Lightbox } from "@kunl/ui/components/app-primitives";\n\n<Lightbox open={open} onOpenChange={setOpen} src={imageUrl} title="Screenshot" />`,
     render: () => <LightboxDemo />,
   },
   {
     id: "onboarding-stepper",
     section: "components",
     name: "OnboardingStepper",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Labelled horizontal onboarding step indicator displaying done, active, and upcoming stages.",
-    code: `import { OnboardingStepper } from "@dotrix/ui/components/app-primitives";\n\n<OnboardingStepper steps={[{ id: "profile", label: "Profile", status: "done" }, { id: "project", label: "Project", status: "active" }]} />`,
+    code: `import { OnboardingStepper } from "@kunl/ui/components/app-primitives";\n\n<OnboardingStepper steps={[{ id: "profile", label: "Profile", status: "done" }, { id: "project", label: "Project", status: "active" }]} />`,
     render: () => (
       <OnboardingStepper
         steps={[
@@ -169,73 +169,73 @@ export const APP_EXTRA_DOCS: ComponentDoc[] = [
     id: "repository-search",
     section: "components",
     name: "RepositorySearch",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Filterable GitHub repository picker with branch badge and private indicator.",
     column: true,
-    code: `import { RepositorySearch } from "@dotrix/ui/components/app-primitives";\n\n<RepositorySearch repositories={repos} selectedId={selectedId} onSelect={selectRepo} />`,
+    code: `import { RepositorySearch } from "@kunl/ui/components/app-primitives";\n\n<RepositorySearch repositories={repos} selectedId={selectedId} onSelect={selectRepo} />`,
     render: () => <RepositorySearchDemo />,
   },
   {
     id: "segmented-control",
     section: "components",
     name: "SegmentedControl",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Compact pill radiogroup switcher for Board/List views and density preferences.",
-    code: `import { SegmentedControl } from "@dotrix/ui/components/app-primitives";\n\n<SegmentedControl ariaLabel="View" value={view} onValueChange={setView} options={options} />`,
+    code: `import { SegmentedControl } from "@kunl/ui/components/app-primitives";\n\n<SegmentedControl ariaLabel="View" value={view} onValueChange={setView} options={options} />`,
     render: () => <SegmentedDemo />,
   },
   {
     id: "settings-row",
     section: "components",
     name: "SettingsRow",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Aligned preference row combining title, description, and trailing toggle/control slot.",
     column: true,
-    code: `import { SettingsRow, SwitchToggle } from "@dotrix/ui/components/app-primitives";\n\n<SettingsRow title="Stream output"><SwitchToggle ... /></SettingsRow>`,
+    code: `import { SettingsRow, SwitchToggle } from "@kunl/ui/components/app-primitives";\n\n<SettingsRow title="Stream output"><SwitchToggle ... /></SettingsRow>`,
     render: () => <SettingsAndSwitchDemo />,
   },
   {
     id: "splitter",
     section: "components",
     name: "Splitter",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Pointer-drag and Arrow-key accessible panel resize separator.",
     column: true,
-    code: `import { Splitter } from "@dotrix/ui/components/app-primitives";\n\n<Splitter onResize={(delta) => setWidth((w) => w + delta)} />`,
+    code: `import { Splitter } from "@kunl/ui/components/app-primitives";\n\n<Splitter onResize={(delta) => setWidth((w) => w + delta)} />`,
     render: () => <SplitterDemo />,
   },
   {
     id: "strength-meter",
     section: "components",
     name: "StrengthMeter",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Four-segment password strength bar driven by semantic error, warning, and success tokens.",
     column: true,
-    code: `import { StrengthMeter } from "@dotrix/ui/components/app-primitives";\n\n<StrengthMeter password={password} />`,
+    code: `import { StrengthMeter } from "@kunl/ui/components/app-primitives";\n\n<StrengthMeter password={password} />`,
     render: () => <StrengthMeterDemo />,
   },
   {
     id: "switch-toggle",
     section: "components",
     name: "SwitchToggle",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Accessible switch button styled with --acc and --surface-3 tokens.",
-    code: `import { SwitchToggle } from "@dotrix/ui/components/app-primitives";\n\n<SwitchToggle label="Enable preview" checked={checked} onCheckedChange={setChecked} />`,
+    code: `import { SwitchToggle } from "@kunl/ui/components/app-primitives";\n\n<SwitchToggle label="Enable preview" checked={checked} onCheckedChange={setChecked} />`,
     render: () => <SwitchToggleDemo />,
   },
   {
     id: "task-card",
     section: "components",
     name: "TaskCard",
-    importPath: "@dotrix/ui/components/app-primitives",
+    importPath: "@kunl/ui/components/app-primitives",
     summary: "Issue row/card displaying status token dot, key, title, subtask ratio, priority, and assignee.",
     column: true,
-    code: `import { TaskCard } from "@dotrix/ui/components/app-primitives";\n\n<TaskCard issueKey="DOT-460" title="Design system" status="in_review" priority="high" />`,
+    code: `import { TaskCard } from "@kunl/ui/components/app-primitives";\n\n<TaskCard issueKey="DOT-460" title="Design system" status="in_review" priority="high" />`,
     render: () => (
       <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", maxWidth: 540, margin: "0 auto" }}>
         <TaskCard
           issueKey="DOT-460"
-          title="Consolidate Agent workspace components in @dotrix/ui"
+          title="Consolidate Agent workspace components in @kunl/ui"
           status="in_review"
           priority="high"
           assignee="Agent"

@@ -2,8 +2,8 @@
 
 import * as React from "react";
 import { ArrowUpIcon, LoaderCircleIcon, SquareIcon } from "lucide-react";
-import { Button } from "@dotrix/ui/components/button";
-import { Textarea } from "@dotrix/ui/components/textarea";
+import { Button } from "@kunl/ui/components/button";
+import { Textarea } from "@kunl/ui/components/textarea";
 
 /**
  * - `ready`: can send (when there's text)

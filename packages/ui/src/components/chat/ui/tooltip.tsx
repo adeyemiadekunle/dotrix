@@ -2,7 +2,7 @@
 
 import { Tooltip as TooltipRoot, TooltipContent as TooltipContentPrimitive, TooltipTrigger as TooltipTriggerPrimitive } from "@ui-sdk/react/tooltip";
 import type { ComponentProps, ReactElement } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export const Tooltip = TooltipRoot;
 export const TooltipTrigger = TooltipTriggerPrimitive;

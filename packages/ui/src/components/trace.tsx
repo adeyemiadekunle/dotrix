@@ -6,8 +6,8 @@
 import * as React from "react";
 import { ChevronRightIcon } from "lucide-react";
 
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
+import { cn } from "@kunl/ui/lib/utils";
 
 function Trace({ className, ...props }: React.ComponentProps<"div">) {
   return (

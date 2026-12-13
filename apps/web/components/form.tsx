@@ -1,4 +1,4 @@
-export { FormAlert as FormError, FormField as Field, SubmitButton } from "@dotrix/ui/components/form-field";
+export { FormAlert as FormError, FormField as Field, SubmitButton } from "@kunl/ui/components/form-field";
 
 /**
  * The save controls of a form with changes: a compact bar at the form's bottom right that stays

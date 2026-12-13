@@ -1,4 +1,4 @@
-import { SelectField } from "@dotrix/ui/components/select";
+import { SelectField } from "@kunl/ui/components/select";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { errorMessage, type Schemas } from "@/lib/api";

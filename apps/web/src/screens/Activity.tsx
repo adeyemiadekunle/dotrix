@@ -1,5 +1,5 @@
 // The workspace activity feed: everything that changed, by people and agents.
-import { SelectField } from "@dotrix/ui/components/select";
+import { SelectField } from "@kunl/ui/components/select";
 import { ActItem } from "../features/tasks";
 import { allowed } from "../core/can";
 import { personal } from "../core/features";

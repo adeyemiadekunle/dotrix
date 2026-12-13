@@ -1,4 +1,4 @@
-import { Button } from "@dotrix/ui/components/button";
+import { Button } from "@kunl/ui/components/button";
 import { LoaderCircleIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
 import { useState } from "react";

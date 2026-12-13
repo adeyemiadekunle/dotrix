@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Button as UiButton, type ButtonActionDetails } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { Slot } from "radix-ui";
 
 // Buttons (design.css: .btn, .btn-primary, .btn-secondary, .btn-ghost, .btn-danger, sizes

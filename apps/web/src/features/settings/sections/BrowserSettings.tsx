@@ -1,6 +1,6 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Input as DesignInput } from "@kunl/ui/components/input";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
 import { useEffect, useState } from "react";
 
 import {

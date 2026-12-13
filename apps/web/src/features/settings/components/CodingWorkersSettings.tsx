@@ -1,5 +1,5 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
 import { useEffect, useState } from "react";
 import { modelName } from "@/lib/agent";
 import { useOneAgentAcp } from "../../../core/features";

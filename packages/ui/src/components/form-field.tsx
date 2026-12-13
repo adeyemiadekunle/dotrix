@@ -3,11 +3,11 @@
 import * as React from "react";
 import { CircleAlertIcon, LoaderCircleIcon } from "lucide-react";
 
-import { Button } from "@dotrix/ui/components/button";
-import { Input } from "@dotrix/ui/components/input";
-import { Label } from "@dotrix/ui/components/label";
-import { PasswordInput } from "@dotrix/ui/components/password-input";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Button } from "@kunl/ui/components/button";
+import { Input } from "@kunl/ui/components/input";
+import { Label } from "@kunl/ui/components/label";
+import { PasswordInput } from "@kunl/ui/components/password-input";
+import { cn } from "@kunl/ui/lib/utils";
 
 type FormFieldProps = React.ComponentProps<typeof Input> & {
   label: string;

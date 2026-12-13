@@ -48,7 +48,7 @@ export function inspect(source, filename, owner, packages) {
         failures.push(`cross-application filesystem import ${specifier}`);
         return;
       }
-      if (owner.name === "@dotrix/web") {
+      if (owner.name === "@kunl/web") {
         const featuresRoot = path.join(owner.folder, "src", "features");
         const fromFeature = featureName(filename, featuresRoot);
         const toFeature = featureName(destination, featuresRoot);

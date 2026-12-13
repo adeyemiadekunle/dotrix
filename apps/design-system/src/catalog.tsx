@@ -19,15 +19,15 @@ import {
   XIcon,
 } from "lucide-react";
 
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Confirmation } from "@dotrix/ui/components/ai-elements/confirmation";
-import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
-import { AuthCard } from "@dotrix/ui/components/auth-card";
-import { Badge } from "@dotrix/ui/components/badge";
-import { AgentIcon } from "@dotrix/ui/components/brand";
-import { BrowserPreview, type BrowserTabItem } from "@dotrix/ui/components/browser-preview";
-import { Button } from "@dotrix/ui/components/button";
-import { ChangesDiff, type DiffFile } from "@dotrix/ui/components/changes-diff";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Confirmation } from "@kunl/ui/components/ai-elements/confirmation";
+import { Suggestions } from "@kunl/ui/components/ai-elements/suggestion";
+import { AuthCard } from "@kunl/ui/components/auth-card";
+import { Badge } from "@kunl/ui/components/badge";
+import { AgentIcon } from "@kunl/ui/components/brand";
+import { BrowserPreview, type BrowserTabItem } from "@kunl/ui/components/browser-preview";
+import { Button } from "@kunl/ui/components/button";
+import { ChangesDiff, type DiffFile } from "@kunl/ui/components/changes-diff";
 import {
   Bar,
   BarChart,
@@ -40,37 +40,37 @@ import {
   XAxis,
   YAxis,
   type ChartConfig,
-} from "@dotrix/ui/components/chart";
-import { ChatScroller } from "@dotrix/ui/components/chat-scroller";
-import { ChatBubble, ChatBubbleReactions } from "@dotrix/ui/components/chat/chat-bubble";
-import { ChatCollapsibleMessage } from "@dotrix/ui/components/chat/chat-collapsible-message";
-import { ChatConversation } from "@dotrix/ui/components/chat/chat-conversation";
-import { ChatDatePill } from "@dotrix/ui/components/chat/chat-date-pill";
-import { ChatDeliveryIndicator } from "@dotrix/ui/components/chat/chat-delivery-indicator";
-import { ChatJumpToLatestButton } from "@dotrix/ui/components/chat/chat-jump-to-latest-button";
-import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
-import { ChatMessageText } from "@dotrix/ui/components/chat/chat-message-text";
-import { ChatReactionChip } from "@dotrix/ui/components/chat/chat-reaction-chip";
-import { ChatReactionPicker } from "@dotrix/ui/components/chat/chat-reaction-picker";
-import { ChatReplyReference } from "@dotrix/ui/components/chat/chat-reply-reference";
-import { ChatEmptyState, ChatLoadingState, ChatStatusBar } from "@dotrix/ui/components/chat/chat-states";
-import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";
-import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
-import { ChatUnreadDivider } from "@dotrix/ui/components/chat/chat-unread-divider";
-import { useChatScroll } from "@dotrix/ui/components/chat/hooks/use-chat-scroll";
-import { Checkbox } from "@dotrix/ui/components/checkbox";
-import { CodeBlock } from "@dotrix/ui/components/code-block";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
-import { ConfirmDialog } from "@dotrix/ui/components/confirm-dialog";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@dotrix/ui/components/dialog";
-import { Divider } from "@dotrix/ui/components/divider";
-import { FileExplorer, type FileEntry } from "@dotrix/ui/components/file-explorer";
-import { FormAlert, FormField, SubmitButton } from "@dotrix/ui/components/form-field";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@dotrix/ui/components/hover-card";
-import { Input } from "@dotrix/ui/components/input";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@dotrix/ui/components/item";
-import { Label } from "@dotrix/ui/components/label";
-import { Marker, MarkerContent, MarkerIcon } from "@dotrix/ui/components/marker";
+} from "@kunl/ui/components/chart";
+import { ChatScroller } from "@kunl/ui/components/chat-scroller";
+import { ChatBubble, ChatBubbleReactions } from "@kunl/ui/components/chat/chat-bubble";
+import { ChatCollapsibleMessage } from "@kunl/ui/components/chat/chat-collapsible-message";
+import { ChatConversation } from "@kunl/ui/components/chat/chat-conversation";
+import { ChatDatePill } from "@kunl/ui/components/chat/chat-date-pill";
+import { ChatDeliveryIndicator } from "@kunl/ui/components/chat/chat-delivery-indicator";
+import { ChatJumpToLatestButton } from "@kunl/ui/components/chat/chat-jump-to-latest-button";
+import { ChatMessage } from "@kunl/ui/components/chat/chat-message";
+import { ChatMessageText } from "@kunl/ui/components/chat/chat-message-text";
+import { ChatReactionChip } from "@kunl/ui/components/chat/chat-reaction-chip";
+import { ChatReactionPicker } from "@kunl/ui/components/chat/chat-reaction-picker";
+import { ChatReplyReference } from "@kunl/ui/components/chat/chat-reply-reference";
+import { ChatEmptyState, ChatLoadingState, ChatStatusBar } from "@kunl/ui/components/chat/chat-states";
+import { ChatTranscriptReply } from "@kunl/ui/components/chat/chat-transcript-reply";
+import { ChatTypingIndicator } from "@kunl/ui/components/chat/chat-typing-indicator";
+import { ChatUnreadDivider } from "@kunl/ui/components/chat/chat-unread-divider";
+import { useChatScroll } from "@kunl/ui/components/chat/hooks/use-chat-scroll";
+import { Checkbox } from "@kunl/ui/components/checkbox";
+import { CodeBlock } from "@kunl/ui/components/code-block";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
+import { ConfirmDialog } from "@kunl/ui/components/confirm-dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@kunl/ui/components/dialog";
+import { Divider } from "@kunl/ui/components/divider";
+import { FileExplorer, type FileEntry } from "@kunl/ui/components/file-explorer";
+import { FormAlert, FormField, SubmitButton } from "@kunl/ui/components/form-field";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@kunl/ui/components/hover-card";
+import { Input } from "@kunl/ui/components/input";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@kunl/ui/components/item";
+import { Label } from "@kunl/ui/components/label";
+import { Marker, MarkerContent, MarkerIcon } from "@kunl/ui/components/marker";
 import {
   Pagination,
   PaginationButton,
@@ -79,19 +79,19 @@ import {
   PaginationItem,
   PaginationNext,
   PaginationPrevious,
-} from "@dotrix/ui/components/pagination";
-import { PasswordInput } from "@dotrix/ui/components/password-input";
-import { PromptInput, type PromptStatus } from "@dotrix/ui/components/prompt-input";
-import { ReviewPanel, type ReviewFinding } from "@dotrix/ui/components/review-panel";
-import { SelectField } from "@dotrix/ui/components/select";
-import { SelectionInput } from "@dotrix/ui/components/selection-input";
-import { Skeleton } from "@dotrix/ui/components/skeleton";
-import { toast } from "@dotrix/ui/components/sonner";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@dotrix/ui/components/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dotrix/ui/components/tabs";
-import { TerminalView, type TerminalCommandEntry } from "@dotrix/ui/components/terminal-view";
-import { Textarea } from "@dotrix/ui/components/textarea";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@dotrix/ui/components/tooltip";
+} from "@kunl/ui/components/pagination";
+import { PasswordInput } from "@kunl/ui/components/password-input";
+import { PromptInput, type PromptStatus } from "@kunl/ui/components/prompt-input";
+import { ReviewPanel, type ReviewFinding } from "@kunl/ui/components/review-panel";
+import { SelectField } from "@kunl/ui/components/select";
+import { SelectionInput } from "@kunl/ui/components/selection-input";
+import { Skeleton } from "@kunl/ui/components/skeleton";
+import { toast } from "@kunl/ui/components/sonner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@kunl/ui/components/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kunl/ui/components/tabs";
+import { TerminalView, type TerminalCommandEntry } from "@kunl/ui/components/terminal-view";
+import { Textarea } from "@kunl/ui/components/textarea";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kunl/ui/components/tooltip";
 import {
   Trace,
   TraceCollapsible,
@@ -101,9 +101,9 @@ import {
   TraceIcon,
   TraceLine,
   TraceTitle,
-} from "@dotrix/ui/components/trace";
-import { TurnPlan, type TurnPlanStep } from "@dotrix/ui/components/turn-plan";
-import { WorkspacePaneTabs, type WorkspacePaneItem } from "@dotrix/ui/components/workspace-pane-tabs";
+} from "@kunl/ui/components/trace";
+import { TurnPlan, type TurnPlanStep } from "@kunl/ui/components/turn-plan";
+import { WorkspacePaneTabs, type WorkspacePaneItem } from "@kunl/ui/components/workspace-pane-tabs";
 
 import { Playground } from "./Playground";
 import { AI_EXTRA_DOCS } from "./catalog-ai-extras";
@@ -129,7 +129,7 @@ function ButtonPlayground() {
   const [label, setLabel] = useState("Create project");
   const [disabled, setDisabled] = useState(false);
 
-  const snippet = `import { Button } from "@dotrix/ui/components/button";\n\n<Button variant="${variant}" size="${size}"${disabled ? " disabled" : ""}>\n  ${label}\n</Button>`;
+  const snippet = `import { Button } from "@kunl/ui/components/button";\n\n<Button variant="${variant}" size="${size}"${disabled ? " disabled" : ""}>\n  ${label}\n</Button>`;
 
   return (
     <Playground
@@ -646,7 +646,7 @@ function ChatThreadDemo() {
     setMessages((cur) => [...cur, { id: Date.now(), side: "outgoing", text }]);
     setDraft("");
     window.setTimeout(() => {
-      setMessages((cur) => [...cur, { id: Date.now() + 1, side: "incoming", text: `Verified "${text}" against @dotrix/ui tokens.` }]);
+      setMessages((cur) => [...cur, { id: Date.now() + 1, side: "incoming", text: `Verified "${text}" against @kunl/ui tokens.` }]);
     }, 350);
   };
 
@@ -785,7 +785,7 @@ const SAMPLE_REPO_FILES: FileEntry[] = [
   {
     path: "packages/ui/src/components/changes-diff.tsx",
     status: "added",
-    content: `import { useHighlight } from "@dotrix/ui/hooks/use-highlight";\n\nexport function ChangesDiff({ files }: ChangesDiffProps) {\n  return <div data-slot="changes-diff">{files.length} files</div>;\n}\n`,
+    content: `import { useHighlight } from "@kunl/ui/hooks/use-highlight";\n\nexport function ChangesDiff({ files }: ChangesDiffProps) {\n  return <div data-slot="changes-diff">{files.length} files</div>;\n}\n`,
   },
   {
     path: "packages/ui/src/components/terminal-view.tsx",
@@ -878,7 +878,7 @@ function ReviewPanelDemo() {
     <div style={{ width: "100%", maxWidth: 640, margin: "0 auto" }}>
       <ReviewPanel
         status="completed"
-        summary="All 7 workspace primitives reuse @dotrix/ui tokens across light and dark modes with zero new runtime dependencies."
+        summary="All 7 workspace primitives reuse @kunl/ui tokens across light and dark modes with zero new runtime dependencies."
         findings={SAMPLE_REVIEW_FINDINGS}
         evidence={{
           revision: "f5968da1",
@@ -934,7 +934,7 @@ function BrowserPreviewDemo() {
             <Badge variant="outline">200 OK</Badge>
           </div>
           <p style={{ margin: 0, fontSize: 12.5, color: "var(--text-2)" }}>
-            Live preview viewport using semantic @dotrix/ui tokens. Toggle Desktop / Mobile width in the toolbar above.
+            Live preview viewport using semantic @kunl/ui tokens. Toggle Desktop / Mobile width in the toolbar above.
           </p>
         </div>
       </BrowserPreview>
@@ -1026,7 +1026,7 @@ function WorkspacePaneTabsDemo() {
         {activeId === "files" && <FileExplorer files={SAMPLE_REPO_FILES} defaultSelectedPath="packages/ui/src/components/button.tsx" />}
         {activeId === "terminal" && (
           <TerminalView
-            entries={[{ id: "demo-1", command: "pnpm --filter @dotrix/design-system build", output: "Built 58 component pages cleanly.", exitCode: 0 }]}
+            entries={[{ id: "demo-1", command: "pnpm --filter @kunl/design-system build", output: "Built 58 component pages cleanly.", exitCode: 0 }]}
           />
         )}
         {activeId === "review" && <ReviewPanel summary="Ready to merge once checks complete." findings={SAMPLE_REVIEW_FINDINGS.slice(0, 1)} />}
@@ -1041,18 +1041,18 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "action-button",
     section: "components",
     name: "ActionButton",
-    importPath: "@dotrix/ui/components/action-button",
+    importPath: "@kunl/ui/components/action-button",
     summary: "Async-aware button primitive built on @ui-sdk/react for inline actions.",
-    code: `import { ActionButton } from "@dotrix/ui/components/action-button";\n\n<ActionButton className="btn btn-secondary" onClick={handleRun}>\n  Run check\n</ActionButton>`,
+    code: `import { ActionButton } from "@kunl/ui/components/action-button";\n\n<ActionButton className="btn btn-secondary" onClick={handleRun}>\n  Run check\n</ActionButton>`,
     render: () => <ActionButtonDemo />,
   },
   {
     id: "auth-card",
     section: "components",
     name: "AuthCard",
-    importPath: "@dotrix/ui/components/auth-card",
+    importPath: "@kunl/ui/components/auth-card",
     summary: "Centered authentication card with brand mark, heading, subtitle, and switcher footer.",
-    code: `import { AuthCard } from "@dotrix/ui/components/auth-card";\n\n<AuthCard title="Sign in" description="Welcome back to Dotrix">\n  <form>...</form>\n</AuthCard>`,
+    code: `import { AuthCard } from "@kunl/ui/components/auth-card";\n\n<AuthCard title="Sign in" description="Welcome back to Dotrix">\n  <form>...</form>\n</AuthCard>`,
     render: () => (
       <AuthCard
         title="Sign in"
@@ -1085,9 +1085,9 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "badge",
     section: "components",
     name: "Badge",
-    importPath: "@dotrix/ui/components/badge",
+    importPath: "@kunl/ui/components/badge",
     summary: "Compact status indicator and metadata pill.",
-    code: `import { Badge } from "@dotrix/ui/components/badge";\n\n<Badge variant="outline">BYOK</Badge>`,
+    code: `import { Badge } from "@kunl/ui/components/badge";\n\n<Badge variant="outline">BYOK</Badge>`,
     render: () => (
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <Badge>Default</Badge>
@@ -1105,19 +1105,19 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "browser-preview",
     section: "workspace",
     name: "BrowserPreview",
-    importPath: "@dotrix/ui/components/browser-preview",
+    importPath: "@kunl/ui/components/browser-preview",
     summary: "Workspace browser frame with multi-tab strip, URL navigation, Agent badge, and Desktop/Mobile toggle.",
     column: true,
-    code: `import { BrowserPreview } from "@dotrix/ui/components/browser-preview";\n\n<BrowserPreview tabs={tabs} activeTabId={activeId} onSelectTab={setActiveId}>...</BrowserPreview>`,
+    code: `import { BrowserPreview } from "@kunl/ui/components/browser-preview";\n\n<BrowserPreview tabs={tabs} activeTabId={activeId} onSelectTab={setActiveId}>...</BrowserPreview>`,
     render: () => <BrowserPreviewDemo />,
   },
   {
     id: "button",
     section: "components",
     name: "Button",
-    importPath: "@dotrix/ui/components/button",
+    importPath: "@kunl/ui/components/button",
     summary: "Triggers primary actions, form submissions, and dialog confirmations across all Dotrix surfaces.",
-    code: `import { Button } from "@dotrix/ui/components/button";\n\n<Button variant="contrast" size="default">Create project</Button>`,
+    code: `import { Button } from "@kunl/ui/components/button";\n\n<Button variant="contrast" size="default">Create project</Button>`,
     render: () => <ButtonPlayground />,
     extra: () => (
       <>
@@ -1164,20 +1164,20 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "changes-diff",
     section: "workspace",
     name: "ChangesDiff",
-    importPath: "@dotrix/ui/components/changes-diff",
+    importPath: "@kunl/ui/components/changes-diff",
     summary: "Unified multi-file diff viewer with line numbers, Shiki highlighting, wrap toggle, viewed markers, and inline findings.",
     column: true,
-    code: `import { ChangesDiff } from "@dotrix/ui/components/changes-diff";\n\n<ChangesDiff files={diffFiles} findings={findings} />`,
+    code: `import { ChangesDiff } from "@kunl/ui/components/changes-diff";\n\n<ChangesDiff files={diffFiles} findings={findings} />`,
     render: () => <ChangesDiffDemo />,
   },
   {
     id: "chart",
     section: "components",
     name: "Chart",
-    importPath: "@dotrix/ui/components/chart",
+    importPath: "@kunl/ui/components/chart",
     summary: "Themed Recharts container with token-aware tooltip and legend support.",
     column: true,
-    code: `import { Bar, BarChart, ChartContainer, ChartLegend, ChartLegendContent, XAxis, YAxis } from "@dotrix/ui/components/chart";\n\n<ChartContainer config={config} className="h-60 w-full">\n  <BarChart data={data}>...</BarChart>\n</ChartContainer>`,
+    code: `import { Bar, BarChart, ChartContainer, ChartLegend, ChartLegendContent, XAxis, YAxis } from "@kunl/ui/components/chart";\n\n<ChartContainer config={config} className="h-60 w-full">\n  <BarChart data={data}>...</BarChart>\n</ChartContainer>`,
     render: () => (
       <ChartContainer config={CHART_CONFIG} style={{ width: "100%", maxWidth: 560, height: 240, margin: "0 auto" }}>
         <BarChart data={CHART_DATA}>
@@ -1195,20 +1195,20 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-bubble",
     section: "ai",
     name: "ChatBubble",
-    importPath: "@dotrix/ui/components/chat/chat-bubble",
+    importPath: "@kunl/ui/components/chat/chat-bubble",
     summary: "Aligned conversation bubble primitive supporting grouped messages and reactions.",
     column: true,
-    code: `import { ChatBubble, ChatBubbleReactions } from "@dotrix/ui/components/chat/chat-bubble";\n\n<ChatBubble align="start">Hello from Agent</ChatBubble>`,
+    code: `import { ChatBubble, ChatBubbleReactions } from "@kunl/ui/components/chat/chat-bubble";\n\n<ChatBubble align="start">Hello from Agent</ChatBubble>`,
     render: () => <ChatBubbleDemo />,
   },
   {
     id: "chat-collapsible-message",
     section: "ai",
     name: "ChatCollapsibleMessage",
-    importPath: "@dotrix/ui/components/chat/chat-collapsible-message",
+    importPath: "@kunl/ui/components/chat/chat-collapsible-message",
     summary: "Truncates long chat messages with an accessible Show more / Show less toggle.",
     column: true,
-    code: `import { ChatCollapsibleMessage } from "@dotrix/ui/components/chat/chat-collapsible-message";\n\n<ChatCollapsibleMessage text={longText} side="incoming" showMoreLabel="Show more" showLessLabel="Show less" />`,
+    code: `import { ChatCollapsibleMessage } from "@kunl/ui/components/chat/chat-collapsible-message";\n\n<ChatCollapsibleMessage text={longText} side="incoming" showMoreLabel="Show more" showLessLabel="Show less" />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}>
         <ChatCollapsibleMessage
@@ -1225,29 +1225,29 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-composer",
     section: "ai",
     name: "ChatComposer",
-    importPath: "@dotrix/ui/components/prompt-input",
+    importPath: "@kunl/ui/components/prompt-input",
     summary: "Floating capsule composer with inline + action, model picker, circular send/stop control, and quiet status bar.",
     column: true,
-    code: `import { PromptInput } from "@dotrix/ui/components/prompt-input";\nimport { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";\n\n<PromptInput value={value} onValueChange={setValue} above={<Suggestions ... />} start={<AddButton />} end={<ModelPicker />} footer={<StatusBar />} onSubmit={send} />`,
+    code: `import { PromptInput } from "@kunl/ui/components/prompt-input";\nimport { Suggestions } from "@kunl/ui/components/ai-elements/suggestion";\n\n<PromptInput value={value} onValueChange={setValue} above={<Suggestions ... />} start={<AddButton />} end={<ModelPicker />} footer={<StatusBar />} onSubmit={send} />`,
     render: () => <ChatComposerDemo />,
   },
   {
     id: "chat-conversation",
     section: "ai",
     name: "ChatConversation",
-    importPath: "@dotrix/ui/components/chat/chat-conversation",
+    importPath: "@kunl/ui/components/chat/chat-conversation",
     summary: "Managed scrollable conversation viewport paired with useChatScroll and auto jump-to-latest button.",
     column: true,
-    code: `import { ChatConversation } from "@dotrix/ui/components/chat/chat-conversation";\nimport { useChatScroll } from "@dotrix/ui/components/chat/hooks/use-chat-scroll";\n\n<ChatConversation scroll={scroll} label="Conversation" jumpLabel="Jump to latest">{messages}</ChatConversation>`,
+    code: `import { ChatConversation } from "@kunl/ui/components/chat/chat-conversation";\nimport { useChatScroll } from "@kunl/ui/components/chat/hooks/use-chat-scroll";\n\n<ChatConversation scroll={scroll} label="Conversation" jumpLabel="Jump to latest">{messages}</ChatConversation>`,
     render: () => <ChatConversationDemo />,
   },
   {
     id: "chat-date-pill",
     section: "ai",
     name: "ChatDatePill",
-    importPath: "@dotrix/ui/components/chat/chat-date-pill",
+    importPath: "@kunl/ui/components/chat/chat-date-pill",
     summary: "Centered date separator pill inside a conversation timeline.",
-    code: `import { ChatDatePill } from "@dotrix/ui/components/chat/chat-date-pill";\n\n<ChatDatePill>Today</ChatDatePill>`,
+    code: `import { ChatDatePill } from "@kunl/ui/components/chat/chat-date-pill";\n\n<ChatDatePill>Today</ChatDatePill>`,
     render: () => (
       <div style={{ display: "flex", gap: 10 }}>
         <ChatDatePill>Yesterday</ChatDatePill>
@@ -1259,9 +1259,9 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-delivery-indicator",
     section: "ai",
     name: "ChatDeliveryIndicator",
-    importPath: "@dotrix/ui/components/chat/chat-delivery-indicator",
+    importPath: "@kunl/ui/components/chat/chat-delivery-indicator",
     summary: "Compact delivery state icon for outgoing messages (sending, sent, delivered, read, failed).",
-    code: `import { ChatDeliveryIndicator } from "@dotrix/ui/components/chat/chat-delivery-indicator";\n\n<ChatDeliveryIndicator status="read" label="Read" />`,
+    code: `import { ChatDeliveryIndicator } from "@kunl/ui/components/chat/chat-delivery-indicator";\n\n<ChatDeliveryIndicator status="read" label="Read" />`,
     render: () => (
       <div className="row" style={{ gap: 16 }}>
         {(["sending", "sent", "delivered", "read", "failed"] as const).map((status) => (
@@ -1277,10 +1277,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-empty-state",
     section: "ai",
     name: "ChatEmptyState",
-    importPath: "@dotrix/ui/components/chat/chat-states",
+    importPath: "@kunl/ui/components/chat/chat-states",
     summary: "Centered empty-state layout before the first message in a thread.",
     column: true,
-    code: `import { ChatEmptyState } from "@dotrix/ui/components/chat/chat-states";\n\n<ChatEmptyState title="Start a conversation" description="Ask Agent anything about this project." icon={<MessageSquareIcon />} />`,
+    code: `import { ChatEmptyState } from "@kunl/ui/components/chat/chat-states";\n\n<ChatEmptyState title="Start a conversation" description="Ask Agent anything about this project." icon={<MessageSquareIcon />} />`,
     render: () => (
       <ChatEmptyState
         title="Start a conversation"
@@ -1293,19 +1293,19 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-jump-to-latest-button",
     section: "ai",
     name: "ChatJumpToLatestButton",
-    importPath: "@dotrix/ui/components/chat/chat-jump-to-latest-button",
+    importPath: "@kunl/ui/components/chat/chat-jump-to-latest-button",
     summary: "Floating pill button shown when scrolled away from the newest messages.",
-    code: `import { ChatJumpToLatestButton } from "@dotrix/ui/components/chat/chat-jump-to-latest-button";\n\n<ChatJumpToLatestButton onClick={scrollToBottom}>Jump to latest</ChatJumpToLatestButton>`,
+    code: `import { ChatJumpToLatestButton } from "@kunl/ui/components/chat/chat-jump-to-latest-button";\n\n<ChatJumpToLatestButton onClick={scrollToBottom}>Jump to latest</ChatJumpToLatestButton>`,
     render: () => <ChatJumpToLatestButton onClick={() => undefined}>Jump to latest</ChatJumpToLatestButton>,
   },
   {
     id: "chat-loading-state",
     section: "ai",
     name: "ChatLoadingState",
-    importPath: "@dotrix/ui/components/chat/chat-states",
+    importPath: "@kunl/ui/components/chat/chat-states",
     summary: "Accessible conversation skeleton placeholder while thread history loads.",
     column: true,
-    code: `import { ChatLoadingState } from "@dotrix/ui/components/chat/chat-states";\n\n<ChatLoadingState label="Loading messages" />`,
+    code: `import { ChatLoadingState } from "@kunl/ui/components/chat/chat-states";\n\n<ChatLoadingState label="Loading messages" />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}>
         <ChatLoadingState label="Loading conversation" />
@@ -1316,10 +1316,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-message",
     section: "ai",
     name: "ChatMessage",
-    importPath: "@dotrix/ui/components/chat/chat-message",
+    importPath: "@kunl/ui/components/chat/chat-message",
     summary: "Complete incoming or outgoing chat message with avatar, author header, bubble, and footer.",
     column: true,
-    code: `import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";\n\n<ChatMessage side="incoming" author="Agent" avatar={<AgentIcon size={24} />}>\n  Ready to review PR #460.\n</ChatMessage>`,
+    code: `import { ChatMessage } from "@kunl/ui/components/chat/chat-message";\n\n<ChatMessage side="incoming" author="Agent" avatar={<AgentIcon size={24} />}>\n  Ready to review PR #460.\n</ChatMessage>`,
     render: () => (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", maxWidth: 460, margin: "0 auto" }}>
         <ChatMessage side="incoming" author="Agent" avatar={<AgentIcon size={24} mood="idle" />}>
@@ -1335,52 +1335,52 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-message-text",
     section: "ai",
     name: "ChatMessageText",
-    importPath: "@dotrix/ui/components/chat/chat-message-text",
+    importPath: "@kunl/ui/components/chat/chat-message-text",
     summary: "Formatted chat text paragraph with inline @mention emphasis.",
-    code: `import { ChatMessageText } from "@dotrix/ui/components/chat/chat-message-text";\n\n<ChatMessageText text="Hey @Agent, check PR #460 with @adeyemi" mentions={["Agent", "adeyemi"]} />`,
+    code: `import { ChatMessageText } from "@kunl/ui/components/chat/chat-message-text";\n\n<ChatMessageText text="Hey @Agent, check PR #460 with @adeyemi" mentions={["Agent", "adeyemi"]} />`,
     render: () => <ChatMessageText text="Hey @Agent, verify the bundle numbers and ping @adeyemi before merging." mentions={["Agent", "adeyemi"]} />,
   },
   {
     id: "chat-reaction-chip",
     section: "ai",
     name: "ChatReactionChip",
-    importPath: "@dotrix/ui/components/chat/chat-reaction-chip",
+    importPath: "@kunl/ui/components/chat/chat-reaction-chip",
     summary: "Interactive emoji reaction counter chip attached below a message bubble.",
-    code: `import { ChatReactionChip } from "@dotrix/ui/components/chat/chat-reaction-chip";\n\n<ChatReactionChip emoji="👍" count={3} selected={true} label="Thumbs up" onClick={toggle} />`,
+    code: `import { ChatReactionChip } from "@kunl/ui/components/chat/chat-reaction-chip";\n\n<ChatReactionChip emoji="👍" count={3} selected={true} label="Thumbs up" onClick={toggle} />`,
     render: () => <ChatReactionChipDemo />,
   },
   {
     id: "chat-reaction-picker",
     section: "ai",
     name: "ChatReactionPicker",
-    importPath: "@dotrix/ui/components/chat/chat-reaction-picker",
+    importPath: "@kunl/ui/components/chat/chat-reaction-picker",
     summary: "Popover emoji selector triggered from a message toolbar.",
-    code: `import { ChatReactionPicker } from "@dotrix/ui/components/chat/chat-reaction-picker";`,
+    code: `import { ChatReactionPicker } from "@kunl/ui/components/chat/chat-reaction-picker";`,
     render: () => <ChatReactionPickerDemo />,
   },
   {
     id: "chat-reply-reference",
     section: "ai",
     name: "ChatReplyReference",
-    importPath: "@dotrix/ui/components/chat/chat-reply-reference",
+    importPath: "@kunl/ui/components/chat/chat-reply-reference",
     summary: "Compact quoted-message header showing the author and snippet being replied to.",
-    code: `import { ChatReplyReference } from "@dotrix/ui/components/chat/chat-reply-reference";\n\n<ChatReplyReference author="Agent" preview="PasswordInput moved into @dotrix/ui" />`,
-    render: () => <ChatReplyReference author="Agent" preview="PasswordInput moved into @dotrix/ui" onClick={() => undefined} />,
+    code: `import { ChatReplyReference } from "@kunl/ui/components/chat/chat-reply-reference";\n\n<ChatReplyReference author="Agent" preview="PasswordInput moved into @kunl/ui" />`,
+    render: () => <ChatReplyReference author="Agent" preview="PasswordInput moved into @kunl/ui" onClick={() => undefined} />,
   },
   {
     id: "chat-scroller",
     section: "ai",
     name: "ChatScroller",
-    importPath: "@dotrix/ui/components/chat-scroller",
+    importPath: "@kunl/ui/components/chat-scroller",
     summary: "Auto-following scroll container for streaming messages and build logs.",
     column: true,
-    code: `import { ChatScroller } from "@dotrix/ui/components/chat-scroller";\n\n<ChatScroller className="h-44">{messages}</ChatScroller>`,
+    code: `import { ChatScroller } from "@kunl/ui/components/chat-scroller";\n\n<ChatScroller className="h-44">{messages}</ChatScroller>`,
     render: () => (
       <ChatScroller
         className="mx-auto h-40 w-full max-w-md flex-none rounded-md border p-3"
         contentClassName="flex flex-col gap-2 text-sm text-muted-foreground"
       >
-        <div>01 · Initialized workspace package @dotrix/ui</div>
+        <div>01 · Initialized workspace package @kunl/ui</div>
         <div>02 · Built design tokens and FormField primitives</div>
         <div>03 · Trimmed Shiki highlighter from 33 to 14 grammars</div>
         <div>04 · Lazy-loaded Studio workspace shell</div>
@@ -1397,10 +1397,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-status-bar",
     section: "ai",
     name: "ChatStatusBar",
-    importPath: "@dotrix/ui/components/chat/chat-states",
+    importPath: "@kunl/ui/components/chat/chat-states",
     summary: "Banner bar anchored above the composer for run notices or reconnect actions.",
     column: true,
-    code: `import { ChatStatusBar } from "@dotrix/ui/components/chat/chat-states";\n\n<ChatStatusBar title="Disconnected" description="Reconnecting to workspace stream..." />`,
+    code: `import { ChatStatusBar } from "@kunl/ui/components/chat/chat-states";\n\n<ChatStatusBar title="Disconnected" description="Reconnecting to workspace stream..." />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 480, margin: "0 auto" }}>
         <ChatStatusBar
@@ -1419,20 +1419,20 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-thread",
     section: "ai",
     name: "ChatThread",
-    importPath: "@dotrix/ui/components/chat/chat-conversation",
+    importPath: "@kunl/ui/components/chat/chat-conversation",
     summary: "End-to-end interactive conversation thread combining ChatConversation, Trace, Confirmation, and PromptInput.",
     column: true,
-    code: `import { ChatConversation } from "@dotrix/ui/components/chat/chat-conversation";\nimport { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";\nimport { PromptInput } from "@dotrix/ui/components/prompt-input";\n\n<ChatConversation scroll={scroll} label="Thread" jumpLabel="Jump to latest">...</ChatConversation>`,
+    code: `import { ChatConversation } from "@kunl/ui/components/chat/chat-conversation";\nimport { ChatTranscriptReply } from "@kunl/ui/components/chat/chat-transcript-reply";\nimport { PromptInput } from "@kunl/ui/components/prompt-input";\n\n<ChatConversation scroll={scroll} label="Thread" jumpLabel="Jump to latest">...</ChatConversation>`,
     render: () => <ChatThreadDemo />,
   },
   {
     id: "chat-transcript-reply",
     section: "ai",
     name: "ChatTranscriptReply",
-    importPath: "@dotrix/ui/components/chat/chat-transcript-reply",
+    importPath: "@kunl/ui/components/chat/chat-transcript-reply",
     summary: "Full-width agent reply layout with trace steps above the bubble and action cards below.",
     column: true,
-    code: `import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";\n\n<ChatTranscriptReply author="Agent" avatar={<AgentIcon size={24} />} beforeBody={<Trace>...</Trace>} body="Ready for review." />`,
+    code: `import { ChatTranscriptReply } from "@kunl/ui/components/chat/chat-transcript-reply";\n\n<ChatTranscriptReply author="Agent" avatar={<AgentIcon size={24} />} beforeBody={<Trace>...</Trace>} body="Ready for review." />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 480, margin: "0 auto" }}>
         <ChatTranscriptReply
@@ -1460,19 +1460,19 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "chat-typing-indicator",
     section: "ai",
     name: "ChatTypingIndicator",
-    importPath: "@dotrix/ui/components/chat/chat-typing-indicator",
+    importPath: "@kunl/ui/components/chat/chat-typing-indicator",
     summary: "Animated thinking/typing status bubble honoring prefers-reduced-motion.",
-    code: `import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";\n\n<ChatTypingIndicator label="Agent is thinking..." visible />`,
+    code: `import { ChatTypingIndicator } from "@kunl/ui/components/chat/chat-typing-indicator";\n\n<ChatTypingIndicator label="Agent is thinking..." visible />`,
     render: () => <ChatTypingIndicator label="Agent is thinking..." visible />,
   },
   {
     id: "chat-unread-divider",
     section: "ai",
     name: "ChatUnreadDivider",
-    importPath: "@dotrix/ui/components/chat/chat-unread-divider",
+    importPath: "@kunl/ui/components/chat/chat-unread-divider",
     summary: "Horizontal divider highlighting the first unread message in a conversation.",
     column: true,
-    code: `import { ChatUnreadDivider } from "@dotrix/ui/components/chat/chat-unread-divider";\n\n<ChatUnreadDivider>New messages</ChatUnreadDivider>`,
+    code: `import { ChatUnreadDivider } from "@kunl/ui/components/chat/chat-unread-divider";\n\n<ChatUnreadDivider>New messages</ChatUnreadDivider>`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 460, margin: "0 auto" }}>
         <ChatUnreadDivider>New messages</ChatUnreadDivider>
@@ -1483,24 +1483,24 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "checkbox",
     section: "components",
     name: "Checkbox",
-    importPath: "@dotrix/ui/components/checkbox",
+    importPath: "@kunl/ui/components/checkbox",
     summary: "Accessible checkbox primitive powered by @ui-sdk/react.",
-    code: `import { Checkbox } from "@dotrix/ui/components/checkbox";\n\n<Checkbox checked={accepted} onCheckedChange={setAccepted} />`,
+    code: `import { Checkbox } from "@kunl/ui/components/checkbox";\n\n<Checkbox checked={accepted} onCheckedChange={setAccepted} />`,
     render: () => <CheckboxDemo />,
   },
   {
     id: "code-block",
     section: "components",
     name: "CodeBlock",
-    importPath: "@dotrix/ui/components/code-block",
+    importPath: "@kunl/ui/components/code-block",
     summary: "Syntax-highlighted code viewer using lazy-loaded Shiki grammars with a one-click copy button.",
     column: true,
-    code: `import { CodeBlock } from "@dotrix/ui/components/code-block";\n\n<CodeBlock language="tsx" code={snippet} />`,
+    code: `import { CodeBlock } from "@kunl/ui/components/code-block";\n\n<CodeBlock language="tsx" code={snippet} />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 520, margin: "0 auto" }}>
         <CodeBlock
           language="tsx"
-          code={`import { Button } from "@dotrix/ui/components/button";\n\nexport function SaveBar() {\n  return <Button variant="contrast">Save</Button>;\n}`}
+          code={`import { Button } from "@kunl/ui/components/button";\n\nexport function SaveBar() {\n  return <Button variant="contrast">Save</Button>;\n}`}
         />
       </div>
     ),
@@ -1509,36 +1509,36 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "collapsible",
     section: "components",
     name: "Collapsible",
-    importPath: "@dotrix/ui/components/collapsible",
+    importPath: "@kunl/ui/components/collapsible",
     summary: "Expandable/collapsible disclosure section built on @ui-sdk/react.",
-    code: `import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@dotrix/ui/components/collapsible";`,
+    code: `import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@kunl/ui/components/collapsible";`,
     render: () => <CollapsibleDemo />,
   },
   {
     id: "confirm-dialog",
     section: "components",
     name: "ConfirmDialog",
-    importPath: "@dotrix/ui/components/confirm-dialog",
+    importPath: "@kunl/ui/components/confirm-dialog",
     summary: "Opaque modal dialog for explicit user confirmations before destructive or gated actions.",
-    code: `import { ConfirmDialog } from "@dotrix/ui/components/confirm-dialog";\n\n<ConfirmDialog open={open} onOpenChange={setOpen} title="Accept Terms & Privacy" onConfirm={submit} />`,
+    code: `import { ConfirmDialog } from "@kunl/ui/components/confirm-dialog";\n\n<ConfirmDialog open={open} onOpenChange={setOpen} title="Accept Terms & Privacy" onConfirm={submit} />`,
     render: () => <ConfirmDialogDemo />,
   },
   {
     id: "confirmation",
     section: "ai",
     name: "Confirmation",
-    importPath: "@dotrix/ui/components/ai-elements/confirmation",
+    importPath: "@kunl/ui/components/ai-elements/confirmation",
     summary: "Inline approval card (Approve / Deny) for tool calls and repository changes.",
-    code: `import { Confirmation } from "@dotrix/ui/components/ai-elements/confirmation";\n\n<Confirmation title="Run migration?" onApprove={approve} onDeny={deny} />`,
+    code: `import { Confirmation } from "@kunl/ui/components/ai-elements/confirmation";\n\n<Confirmation title="Run migration?" onApprove={approve} onDeny={deny} />`,
     render: () => <ConfirmationDemo />,
   },
   {
     id: "dialog",
     section: "components",
     name: "Dialog",
-    importPath: "@dotrix/ui/components/dialog",
+    importPath: "@kunl/ui/components/dialog",
     summary: "Accessible modal dialog primitive with opaque surface and elevated z-index.",
-    code: `import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";`,
+    code: `import { Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";`,
     render: () => (
       <Dialog>
         <DialogTrigger asChild>
@@ -1562,10 +1562,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "divider",
     section: "components",
     name: "Divider",
-    importPath: "@dotrix/ui/components/divider",
+    importPath: "@kunl/ui/components/divider",
     summary: "Horizontal separator with an optional centered text label.",
     column: true,
-    code: `import { Divider } from "@dotrix/ui/components/divider";\n\n<Divider label="or" />`,
+    code: `import { Divider } from "@kunl/ui/components/divider";\n\n<Divider label="or" />`,
     render: () => (
       <div style={{ display: "flex", flexDirection: "column", gap: 18, width: "100%", maxWidth: 360, margin: "0 auto" }}>
         <Divider />
@@ -1577,20 +1577,20 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "file-explorer",
     section: "workspace",
     name: "FileExplorer",
-    importPath: "@dotrix/ui/components/file-explorer",
+    importPath: "@kunl/ui/components/file-explorer",
     summary: "Two-pane repository explorer with collapsible directory tree, changed-file filter, breadcrumbs, and syntax-highlighted viewer.",
     column: true,
-    code: `import { FileExplorer } from "@dotrix/ui/components/file-explorer";\n\n<FileExplorer files={files} refLabel="main" />`,
+    code: `import { FileExplorer } from "@kunl/ui/components/file-explorer";\n\n<FileExplorer files={files} refLabel="main" />`,
     render: () => <FileExplorerDemo />,
   },
   {
     id: "form-alert",
     section: "components",
     name: "FormAlert",
-    importPath: "@dotrix/ui/components/form-field",
+    importPath: "@kunl/ui/components/form-field",
     summary: "Inline error alert rendered only when an error message is present.",
     column: true,
-    code: `import { FormAlert } from "@dotrix/ui/components/form-field";\n\n<FormAlert message="Password must be at least 10 characters." />`,
+    code: `import { FormAlert } from "@kunl/ui/components/form-field";\n\n<FormAlert message="Password must be at least 10 characters." />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 420, margin: "0 auto" }}>
         <FormAlert message="Password must be at least 10 characters." />
@@ -1601,10 +1601,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "form-field",
     section: "components",
     name: "FormField",
-    importPath: "@dotrix/ui/components/form-field",
+    importPath: "@kunl/ui/components/form-field",
     summary: "Complete labeled field wrapper supporting text, email, password toggles, action links, and hints.",
     column: true,
-    code: `import { FormField } from "@dotrix/ui/components/form-field";\n\n<FormField label="Email" type="email" placeholder="you@company.com" hint="Work email preferred." />`,
+    code: `import { FormField } from "@kunl/ui/components/form-field";\n\n<FormField label="Email" type="email" placeholder="you@company.com" hint="Work email preferred." />`,
     render: () => (
       <div style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%", maxWidth: 400, margin: "0 auto" }}>
         <FormField label="Email" type="email" placeholder="you@company.com" hint="Used for sign-in and alerts." />
@@ -1616,17 +1616,17 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "hover-card",
     section: "components",
     name: "HoverCard",
-    importPath: "@dotrix/ui/components/hover-card",
+    importPath: "@kunl/ui/components/hover-card",
     summary: "Lightweight preview popover triggered on hover or focus.",
-    code: `import { HoverCard, HoverCardTrigger, HoverCardContent } from "@dotrix/ui/components/hover-card";`,
+    code: `import { HoverCard, HoverCardTrigger, HoverCardContent } from "@kunl/ui/components/hover-card";`,
     render: () => (
       <HoverCard>
         <HoverCardTrigger asChild>
-          <Button variant="link">@dotrix/ui</Button>
+          <Button variant="link">@kunl/ui</Button>
         </HoverCardTrigger>
         <HoverCardContent>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <b>@dotrix/ui</b>
+            <b>@kunl/ui</b>
             <span style={{ fontSize: 12.5, color: "var(--text-2)" }}>Single-source design system package shared across web, admin, and site.</span>
           </div>
         </HoverCardContent>
@@ -1637,10 +1637,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "input",
     section: "components",
     name: "Input",
-    importPath: "@dotrix/ui/components/input",
+    importPath: "@kunl/ui/components/input",
     summary: "Single-line text input with consistent border, focus ring, error, and disabled states.",
     column: true,
-    code: `import { Input } from "@dotrix/ui/components/input";\n\n<Input placeholder="e.g. Payments API" />`,
+    code: `import { Input } from "@kunl/ui/components/input";\n\n<Input placeholder="e.g. Payments API" />`,
     render: () => (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", maxWidth: 360, margin: "0 auto" }}>
         <Input placeholder="Default input" />
@@ -1653,10 +1653,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "item",
     section: "components",
     name: "Item",
-    importPath: "@dotrix/ui/components/item",
+    importPath: "@kunl/ui/components/item",
     summary: "Flexible row primitive with media icon, title, description, and trailing action slots.",
     column: true,
-    code: `import { Item, ItemMedia, ItemContent, ItemTitle, ItemDescription, ItemActions } from "@dotrix/ui/components/item";`,
+    code: `import { Item, ItemMedia, ItemContent, ItemTitle, ItemDescription, ItemActions } from "@kunl/ui/components/item";`,
     render: () => (
       <div style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", maxWidth: 460, margin: "0 auto" }}>
         <Item variant="outline">
@@ -1689,9 +1689,9 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "label",
     section: "components",
     name: "Label",
-    importPath: "@dotrix/ui/components/label",
+    importPath: "@kunl/ui/components/label",
     summary: "Accessible form label bound explicitly via htmlFor.",
-    code: `import { Label } from "@dotrix/ui/components/label";\n\n<Label htmlFor="project-key">Project key</Label>`,
+    code: `import { Label } from "@kunl/ui/components/label";\n\n<Label htmlFor="project-key">Project key</Label>`,
     render: () => (
       <div className="field" style={{ width: "100%", maxWidth: 320 }}>
         <Label htmlFor="ds-label-sample">Project key</Label>
@@ -1703,10 +1703,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "marker",
     section: "components",
     name: "Marker",
-    importPath: "@dotrix/ui/components/marker",
+    importPath: "@kunl/ui/components/marker",
     summary: "Inline timeline marker with separator and bordered variants.",
     column: true,
-    code: `import { Marker, MarkerIcon, MarkerContent } from "@dotrix/ui/components/marker";\n\n<Marker variant="separator"><MarkerContent>Checkpoint saved</MarkerContent></Marker>`,
+    code: `import { Marker, MarkerIcon, MarkerContent } from "@kunl/ui/components/marker";\n\n<Marker variant="separator"><MarkerContent>Checkpoint saved</MarkerContent></Marker>`,
     render: () => (
       <div style={{ display: "flex", flexDirection: "column", gap: 14, width: "100%", maxWidth: 420, margin: "0 auto" }}>
         <Marker variant="separator">
@@ -1725,19 +1725,19 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "pagination",
     section: "components",
     name: "Pagination",
-    importPath: "@dotrix/ui/components/pagination",
+    importPath: "@kunl/ui/components/pagination",
     summary: "Client-side page navigation controls with tabular page numbers.",
-    code: `import { Pagination, PaginationContent, PaginationItem, PaginationButton } from "@dotrix/ui/components/pagination";`,
+    code: `import { Pagination, PaginationContent, PaginationItem, PaginationButton } from "@kunl/ui/components/pagination";`,
     render: () => <PaginationDemo />,
   },
   {
     id: "password-input",
     section: "components",
     name: "PasswordInput",
-    importPath: "@dotrix/ui/components/password-input",
+    importPath: "@kunl/ui/components/password-input",
     summary: "Password input with built-in accessible visibility toggle (Show / Hide password).",
     column: true,
-    code: `import { PasswordInput } from "@dotrix/ui/components/password-input";\n\n<PasswordInput aria-label="Password" placeholder="Enter password" />`,
+    code: `import { PasswordInput } from "@kunl/ui/components/password-input";\n\n<PasswordInput aria-label="Password" placeholder="Enter password" />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 360, margin: "0 auto" }}>
         <PasswordInput aria-label="Password" defaultValue="correct-horse-battery" />
@@ -1749,38 +1749,38 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "prompt-input",
     section: "ai",
     name: "PromptInput",
-    importPath: "@dotrix/ui/components/prompt-input",
+    importPath: "@kunl/ui/components/prompt-input",
     summary: "Auto-resizing agent message composer with Send/Stop state transitions.",
     column: true,
-    code: `import { PromptInput } from "@dotrix/ui/components/prompt-input";\n\n<PromptInput value={text} onValueChange={setText} onSubmit={send} status="ready" />`,
+    code: `import { PromptInput } from "@kunl/ui/components/prompt-input";\n\n<PromptInput value={text} onValueChange={setText} onSubmit={send} status="ready" />`,
     render: () => <PromptInputDemo />,
   },
   {
     id: "review-panel",
     section: "workspace",
     name: "ReviewPanel",
-    importPath: "@dotrix/ui/components/review-panel",
+    importPath: "@kunl/ui/components/review-panel",
     summary: "Structured code-review panel with Summary, Findings, severity pills, clickable file refs, and Evidence tabs.",
     column: true,
-    code: `import { ReviewPanel } from "@dotrix/ui/components/review-panel";\n\n<ReviewPanel summary={summary} findings={findings} evidence={evidence} />`,
+    code: `import { ReviewPanel } from "@kunl/ui/components/review-panel";\n\n<ReviewPanel summary={summary} findings={findings} evidence={evidence} />`,
     render: () => <ReviewPanelDemo />,
   },
   {
     id: "select-field",
     section: "components",
     name: "SelectField",
-    importPath: "@dotrix/ui/components/select",
+    importPath: "@kunl/ui/components/select",
     summary: "Keyboard-accessible dropdown select powered by @ui-sdk/react.",
-    code: `import { SelectField } from "@dotrix/ui/components/select";\n\n<SelectField value={val} onValueChange={setVal} options={options} />`,
+    code: `import { SelectField } from "@kunl/ui/components/select";\n\n<SelectField value={val} onValueChange={setVal} options={options} />`,
     render: () => <SelectDemo />,
   },
   {
     id: "selection-input",
     section: "components",
     name: "SelectionInput",
-    importPath: "@dotrix/ui/components/selection-input",
+    importPath: "@kunl/ui/components/selection-input",
     summary: "Styled native checkbox selection input for dense tables and multi-select rows.",
-    code: `import { SelectionInput } from "@dotrix/ui/components/selection-input";\n\n<SelectionInput aria-label="Select row" defaultChecked />`,
+    code: `import { SelectionInput } from "@kunl/ui/components/selection-input";\n\n<SelectionInput aria-label="Select row" defaultChecked />`,
     render: () => (
       <label className="row" style={{ gap: 10, cursor: "pointer", fontSize: 13.5 }}>
         <SelectionInput aria-label="Select row" defaultChecked />
@@ -1792,10 +1792,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "skeleton",
     section: "components",
     name: "Skeleton",
-    importPath: "@dotrix/ui/components/skeleton",
+    importPath: "@kunl/ui/components/skeleton",
     summary: "Pulse loading placeholder for cards, avatars, and list rows.",
     column: true,
-    code: `import { Skeleton } from "@dotrix/ui/components/skeleton";\n\n<Skeleton className="h-4 w-48" />`,
+    code: `import { Skeleton } from "@kunl/ui/components/skeleton";\n\n<Skeleton className="h-4 w-48" />`,
     render: () => (
       <div className="row" style={{ gap: 12, width: "100%", maxWidth: 360, margin: "0 auto" }}>
         <Skeleton className="size-10 shrink-0 rounded-full" />
@@ -1810,29 +1810,29 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "submit-button",
     section: "components",
     name: "SubmitButton",
-    importPath: "@dotrix/ui/components/form-field",
+    importPath: "@kunl/ui/components/form-field",
     summary: "Submit button that disables automatically and renders a spinner while pending.",
-    code: `import { SubmitButton } from "@dotrix/ui/components/form-field";\n\n<SubmitButton pending={saving} variant="contrast">Save</SubmitButton>`,
+    code: `import { SubmitButton } from "@kunl/ui/components/form-field";\n\n<SubmitButton pending={saving} variant="contrast">Save</SubmitButton>`,
     render: () => <SubmitButtonDemo />,
   },
   {
     id: "suggestions",
     section: "ai",
     name: "Suggestions",
-    importPath: "@dotrix/ui/components/ai-elements/suggestion",
+    importPath: "@kunl/ui/components/ai-elements/suggestion",
     summary: "Quick-start prompt chips displayed above an empty or idle composer.",
     column: true,
-    code: `import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";\n\n<Suggestions items={["Audit accessibility", "Add tests"]} onSelect={send} />`,
+    code: `import { Suggestions } from "@kunl/ui/components/ai-elements/suggestion";\n\n<Suggestions items={["Audit accessibility", "Add tests"]} onSelect={send} />`,
     render: () => <SuggestionsDemo />,
   },
   {
     id: "table",
     section: "components",
     name: "Table",
-    importPath: "@dotrix/ui/components/table",
+    importPath: "@kunl/ui/components/table",
     summary: "Responsive structured data table with subtle hover states and clean dividers.",
     column: true,
-    code: `import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@dotrix/ui/components/table";`,
+    code: `import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@kunl/ui/components/table";`,
     render: () => (
       <Table>
         <TableHeader>
@@ -1861,10 +1861,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "tabs",
     section: "components",
     name: "Tabs",
-    importPath: "@dotrix/ui/components/tabs",
+    importPath: "@kunl/ui/components/tabs",
     summary: "Accessible horizontal or vertical tabbed view switcher powered by @ui-sdk/react.",
     column: true,
-    code: `import { Tabs, TabsList, TabsTrigger, TabsContent } from "@dotrix/ui/components/tabs";`,
+    code: `import { Tabs, TabsList, TabsTrigger, TabsContent } from "@kunl/ui/components/tabs";`,
     render: () => (
       <Tabs defaultValue="preview" style={{ width: "100%" }}>
         <TabsList>
@@ -1879,7 +1879,7 @@ const BASE_CATALOG: ComponentDoc[] = [
           Inherits semantic variables from globals.css.
         </TabsContent>
         <TabsContent value="usage" style={{ paddingTop: 12, fontSize: 13.5, color: "var(--text-2)" }}>
-          Import directly from @dotrix/ui/components/tabs.
+          Import directly from @kunl/ui/components/tabs.
         </TabsContent>
       </Tabs>
     ),
@@ -1888,20 +1888,20 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "terminal-view",
     section: "workspace",
     name: "TerminalView",
-    importPath: "@dotrix/ui/components/terminal-view",
+    importPath: "@kunl/ui/components/terminal-view",
     summary: "Interactive workspace directory shell for running code and git commands directly with inline prompt and history.",
     column: true,
-    code: `import { TerminalView } from "@dotrix/ui/components/terminal-view";\n\n<TerminalView cwd="~/dotrix" branch="staging" entries={commands} onRunCommand={runCmd} onClear={clear} />`,
+    code: `import { TerminalView } from "@kunl/ui/components/terminal-view";\n\n<TerminalView cwd="~/dotrix" branch="staging" entries={commands} onRunCommand={runCmd} onClear={clear} />`,
     render: () => <TerminalViewDemo />,
   },
   {
     id: "textarea",
     section: "components",
     name: "Textarea",
-    importPath: "@dotrix/ui/components/textarea",
+    importPath: "@kunl/ui/components/textarea",
     summary: "Multi-line auto-sizing text input matching Input border and focus ring tokens.",
     column: true,
-    code: `import { Textarea } from "@dotrix/ui/components/textarea";\n\n<Textarea placeholder="Describe the project goal..." rows={3} />`,
+    code: `import { Textarea } from "@kunl/ui/components/textarea";\n\n<Textarea placeholder="Describe the project goal..." rows={3} />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 420, margin: "0 auto" }}>
         <Textarea placeholder="Describe what you're building…" rows={3} />
@@ -1912,9 +1912,9 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "toaster",
     section: "components",
     name: "Toaster (Sonner)",
-    importPath: "@dotrix/ui/components/sonner",
+    importPath: "@kunl/ui/components/sonner",
     summary: "Theme-aware toast notifications for async feedback and confirmations.",
-    code: `import { Toaster, toast } from "@dotrix/ui/components/sonner";\n\ntoast.success("Changes saved");`,
+    code: `import { Toaster, toast } from "@kunl/ui/components/sonner";\n\ntoast.success("Changes saved");`,
     render: () => (
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         <Button variant="contrast" size="sm" onClick={() => toast.success("Project saved cleanly")}>
@@ -1933,16 +1933,16 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "tooltip",
     section: "components",
     name: "Tooltip",
-    importPath: "@dotrix/ui/components/tooltip",
+    importPath: "@kunl/ui/components/tooltip",
     summary: "Compact hover/focus hint anchored to icon buttons and metadata.",
-    code: `import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from "@dotrix/ui/components/tooltip";`,
+    code: `import { Tooltip, TooltipProvider, TooltipTrigger, TooltipContent } from "@kunl/ui/components/tooltip";`,
     render: () => (
       <TooltipProvider>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="outline">Hover or focus me</Button>
           </TooltipTrigger>
-          <TooltipContent>Tooltip rendered via @dotrix/ui</TooltipContent>
+          <TooltipContent>Tooltip rendered via @kunl/ui</TooltipContent>
         </Tooltip>
       </TooltipProvider>
     ),
@@ -1951,10 +1951,10 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "trace",
     section: "ai",
     name: "Trace",
-    importPath: "@dotrix/ui/components/trace",
+    importPath: "@kunl/ui/components/trace",
     summary: "Structured agent execution steps with running, pending, error, and collapsible detail states.",
     column: true,
-    code: `import { Trace, TraceLine, TraceIcon, TraceTitle, TraceDescription } from "@dotrix/ui/components/trace";`,
+    code: `import { Trace, TraceLine, TraceIcon, TraceTitle, TraceDescription } from "@kunl/ui/components/trace";`,
     render: () => (
       <Trace style={{ maxWidth: 460, margin: "0 auto" }}>
         <TraceCollapsible defaultOpen>
@@ -1963,7 +1963,7 @@ const BASE_CATALOG: ComponentDoc[] = [
               <TraceIcon>
                 <CheckIcon />
               </TraceIcon>
-              <TraceTitle>Audited @dotrix/ui exports</TraceTitle>
+              <TraceTitle>Audited @kunl/ui exports</TraceTitle>
               <TraceDescription>42 modules</TraceDescription>
             </TraceLine>
           </TraceCollapsibleTrigger>
@@ -1989,20 +1989,20 @@ const BASE_CATALOG: ComponentDoc[] = [
     id: "turn-plan",
     section: "workspace",
     name: "TurnPlan",
-    importPath: "@dotrix/ui/components/turn-plan",
+    importPath: "@kunl/ui/components/turn-plan",
     summary: "Collapsible Agent execution checklist with live progress across pending, active, completed, and failed steps.",
     column: true,
-    code: `import { TurnPlan } from "@dotrix/ui/components/turn-plan";\n\n<TurnPlan steps={steps} running />`,
+    code: `import { TurnPlan } from "@kunl/ui/components/turn-plan";\n\n<TurnPlan steps={steps} running />`,
     render: () => <TurnPlanDemo />,
   },
   {
     id: "workspace-pane-tabs",
     section: "workspace",
     name: "WorkspacePaneTabs",
-    importPath: "@dotrix/ui/components/workspace-pane-tabs",
+    importPath: "@kunl/ui/components/workspace-pane-tabs",
     summary: "Multi-pane tab bar and + Open a pane chooser uniting Changes, Files, Terminal, Review, and Browser panes.",
     column: true,
-    code: `import { WorkspacePaneTabs } from "@dotrix/ui/components/workspace-pane-tabs";\n\n<WorkspacePaneTabs items={panes} openIds={open} activeId={active} onSelect={setActive} onClose={close} onAdd={add}>...</WorkspacePaneTabs>`,
+    code: `import { WorkspacePaneTabs } from "@kunl/ui/components/workspace-pane-tabs";\n\n<WorkspacePaneTabs items={panes} openIds={open} activeId={active} onSelect={setActive} onClose={close} onAdd={add}>...</WorkspacePaneTabs>`,
     render: () => <WorkspacePaneTabsDemo />,
   },
 ];

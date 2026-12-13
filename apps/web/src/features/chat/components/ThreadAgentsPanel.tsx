@@ -1,6 +1,6 @@
-import type { Schemas } from "@dotrix/api-client";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
+import type { Schemas } from "@kunl/api-client";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
 import { useState } from "react";
 
 import { Ic } from "../../../core/icons";

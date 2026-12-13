@@ -1,6 +1,6 @@
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
-import { Button } from "@dotrix/ui/components/button";
-import { Divider } from "@dotrix/ui/components/divider";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
+import { Button } from "@kunl/ui/components/button";
+import { Divider } from "@kunl/ui/components/divider";
 import { LockIcon, MailIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";
 import { useState, type FormEvent } from "react";

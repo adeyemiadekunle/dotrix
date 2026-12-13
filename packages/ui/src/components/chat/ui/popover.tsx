@@ -7,7 +7,7 @@ import {
   PopoverTrigger as PopoverTriggerPrimitive,
 } from "@ui-sdk/react/popover";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export const Popover = PopoverRoot;
 export const PopoverTrigger = PopoverTriggerPrimitive;

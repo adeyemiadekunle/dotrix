@@ -11,10 +11,10 @@
   },
   "iconLibrary": "lucide",
   "aliases": {
-    "components": "@dotrix/ui/components",
-    "utils": "@dotrix/ui/lib/utils",
-    "hooks": "@dotrix/ui/hooks",
-    "lib": "@dotrix/ui/lib",
-    "ui": "@dotrix/ui/components"
+    "components": "@kunl/ui/components",
+    "utils": "@kunl/ui/lib/utils",
+    "hooks": "@kunl/ui/hooks",
+    "lib": "@kunl/ui/lib",
+    "ui": "@kunl/ui/components"
   }
 }

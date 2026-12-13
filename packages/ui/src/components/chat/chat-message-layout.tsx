@@ -2,7 +2,7 @@
 
 import { mergeProps, renderElement, type PartProps } from "@ui-sdk/react/primitive";
 import type { ComponentProps, ReactElement } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export type ChatMessageLayoutProps = PartProps<"article"> & {
   align?: "start" | "end";

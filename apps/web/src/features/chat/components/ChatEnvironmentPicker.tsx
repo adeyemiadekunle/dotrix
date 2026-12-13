@@ -1,7 +1,7 @@
 import type { ChatCodingLocation } from "@/lib/agent";
 import { useCodingAvailability } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kunl/ui/components/select";
 
 import { desktop, desktopApp } from "../../../core/desktop";
 import { useOneAgentAcp } from "../../../core/features";

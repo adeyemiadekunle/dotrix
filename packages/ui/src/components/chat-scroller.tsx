@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { ChatJumpToLatestButton } from "./chat/chat-jump-to-latest-button";
 
 const NEAR_BOTTOM_PX = 48;

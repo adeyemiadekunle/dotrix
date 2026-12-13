@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon, MoonIcon, SearchIcon, SunIcon, XIcon } from "lucide-react";
 
-import { AgentIcon, DotrixMark, DotsLoader, type AgentMood } from "@dotrix/ui/components/brand";
-import { Button } from "@dotrix/ui/components/button";
-import { Toaster } from "@dotrix/ui/components/sonner";
+import { AgentIcon, DotrixMark, DotsLoader, type AgentMood } from "@kunl/ui/components/brand";
+import { Button } from "@kunl/ui/components/button";
+import { Toaster } from "@kunl/ui/components/sonner";
 
 import { Playground } from "./Playground";
 import { COMPONENT_CATALOG } from "./catalog";
@@ -211,7 +211,7 @@ export function App() {
             ))}
           </nav>
           <span className="ds-live-pill">
-            {COMPONENT_CATALOG.length} components · Live from <code>@dotrix/ui</code>
+            {COMPONENT_CATALOG.length} components · Live from <code>@kunl/ui</code>
           </span>
         </div>
       </header>
@@ -253,7 +253,7 @@ export function App() {
               <header className="ds-head">
                 <h1>The building blocks for Dotrix</h1>
                 <p>
-                  A single source of truth for tokens and UI components. Every component shown here is imported live from <code>@dotrix/ui</code> (
+                  A single source of truth for tokens and UI components. Every component shown here is imported live from <code>@kunl/ui</code> (
                   <code>packages/ui/src/</code>)—editing it updates every Dotrix app simultaneously.
                 </p>
                 <div className="ds-meta">Single-source workspace package · Light &amp; Dark verified</div>
@@ -268,7 +268,7 @@ export function App() {
                   </div>
                   <div className="ds-metric">
                     <strong>1</strong>
-                    <span>Source (@dotrix/ui)</span>
+                    <span>Source (@kunl/ui)</span>
                   </div>
                   <div className="ds-metric">
                     <strong>49 KB</strong>
@@ -289,7 +289,7 @@ export function App() {
                       <CheckIcon size={15} /> Do
                     </h3>
                     <ul>
-                      <li>Extract any control, dialog, or visual state used in 2+ views into @dotrix/ui.</li>
+                      <li>Extract any control, dialog, or visual state used in 2+ views into @kunl/ui.</li>
                       <li>Pair semantic tokens (--acc with --on-accent, --surface with --text).</li>
                       <li>Keep UI copy concise—labels, placeholders, errors, and confirmations only.</li>
                     </ul>
@@ -310,7 +310,7 @@ export function App() {
               <section id="workflow" className="ds-sec">
                 <h2>Single source of truth</h2>
                 <p>Run this showcase alongside any app to iterate on shared components with instant HMR:</p>
-                <pre className="ds-code-block">{`$ pnpm --filter @dotrix/design-system dev\n# Edit packages/ui/src/components/*.tsx -> updates design-system, web, admin, and site live.`}</pre>
+                <pre className="ds-code-block">{`$ pnpm --filter @kunl/design-system dev\n# Edit packages/ui/src/components/*.tsx -> updates design-system, web, admin, and site live.`}</pre>
               </section>
             </>
           )}
@@ -321,7 +321,7 @@ export function App() {
                 <h1>All components</h1>
                 <p>
                   {CORE_COMPONENTS.length} core UI primitives, {AI_COMPONENTS.length} AI &amp; Chat components, and {WORKSPACE_COMPONENTS.length} Agent
-                  Workspace components in <code>@dotrix/ui</code>.
+                  Workspace components in <code>@kunl/ui</code>.
                 </p>
               </header>
 
@@ -367,7 +367,7 @@ export function App() {
             <>
               <header className="ds-head">
                 <h1>Brand &amp; Agent mark</h1>
-                <p>Geometric dot-matrix marks and the shared AgentIcon exported from @dotrix/ui/components/brand.</p>
+                <p>Geometric dot-matrix marks and the shared AgentIcon exported from @kunl/ui/components/brand.</p>
               </header>
 
               <section id="marks" className="ds-sec">
@@ -393,7 +393,7 @@ export function App() {
                       ))}
                     </div>
                   </div>
-                  <pre className="ds-code-block">{`import { AgentIcon } from "@dotrix/ui/components/brand";\n\n<AgentIcon size={32} mood="working" />`}</pre>
+                  <pre className="ds-code-block">{`import { AgentIcon } from "@kunl/ui/components/brand";\n\n<AgentIcon size={32} mood="working" />`}</pre>
                 </div>
               </section>
             </>
@@ -403,7 +403,7 @@ export function App() {
             <>
               <header className="ds-head">
                 <h1>Color &amp; tokens</h1>
-                <p>Semantic token architecture imported directly from @dotrix/ui/globals.css across Light and Dark themes.</p>
+                <p>Semantic token architecture imported directly from @kunl/ui/globals.css across Light and Dark themes.</p>
               </header>
 
               <section id="layers" className="ds-sec">

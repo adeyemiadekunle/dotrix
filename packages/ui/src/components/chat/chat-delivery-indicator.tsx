@@ -2,7 +2,7 @@
 
 import { CheckCheckIcon, CheckIcon, CircleAlertIcon, ClockIcon } from "lucide-react";
 import type { ReactElement } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export type ChatDeliveryIndicatorProps = {
   status: "sending" | "sent" | "delivered" | "read" | "failed";

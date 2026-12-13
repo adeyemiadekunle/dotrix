@@ -1,4 +1,4 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 
 import { isActive, modelName, useThread } from "@/lib/agent";
 import type { Scope } from "@/lib/issues";

@@ -1,5 +1,5 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { languageOf, useHighlight } from "@dotrix/ui/hooks/use-highlight";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { languageOf, useHighlight } from "@kunl/ui/hooks/use-highlight";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { useScratchDiff, useScratchFile, useScratchTree, useThreadWorkspace, useThreadWorkspaceFile, type ThreadWorkspace } from "@/lib/agent";

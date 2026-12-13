@@ -1,6 +1,6 @@
 // A project's uploaded files, under Knowledge: search, type, sort, grid or list, drop to upload.
 // Documents are also converted to Markdown into the project's knowledge, for the agents.
-import { SelectField } from "@dotrix/ui/components/select";
+import { SelectField } from "@kunl/ui/components/select";
 import type { CSSProperties, ReactNode } from "react";
 
 import { openPop, openTask } from "../core/actions";

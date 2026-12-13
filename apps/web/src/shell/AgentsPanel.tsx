@@ -3,7 +3,7 @@
 // from the launcher at the bottom right (a chat button, with the faces of whoever needs you or is
 // working), on every page but Codes, never squeezing the page. A row opens where that agent's work
 // is: its conversation, its coding session, or a new chat with it.
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { useEffect } from "react";
 
 import { useOneAgentAcp } from "../core/features";

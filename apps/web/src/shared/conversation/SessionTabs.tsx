@@ -1,6 +1,6 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
-import { Input } from "@dotrix/ui/components/input";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
+import { Input } from "@kunl/ui/components/input";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Ic } from "../../core/icons";

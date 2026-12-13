@@ -1,1 +1,1 @@
-export { AgentFace as Face, type AgentMood as Mood } from "@dotrix/ui/components/brand";
+export { AgentFace as Face, type AgentMood as Mood } from "@kunl/ui/components/brand";

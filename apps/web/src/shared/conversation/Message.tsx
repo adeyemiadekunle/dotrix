@@ -1,9 +1,9 @@
 import { Markdown } from "@/components/markdown";
 import type { Run } from "@/lib/agent";
 import { useLiveAllTasks, useLiveKnowledgeFiles } from "@/lib/workspace-data";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
-import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { ChatMessage } from "@kunl/ui/components/chat/chat-message";
+import { ChatTranscriptReply } from "@kunl/ui/components/chat/chat-transcript-reply";
 import type { ReactNode } from "react";
 
 import { openTask } from "../../core/actions";

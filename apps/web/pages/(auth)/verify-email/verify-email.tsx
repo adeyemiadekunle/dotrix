@@ -1,5 +1,5 @@
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
-import { Button } from "@dotrix/ui/components/button";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
+import { Button } from "@kunl/ui/components/button";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, LoaderCircleIcon } from "lucide-react";
 import { Link } from "@/lib/navigation";

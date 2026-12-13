@@ -1,6 +1,6 @@
-import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Textarea as DesignTextarea } from "@kunl/ui/components/textarea";
+import { Input as DesignInput } from "@kunl/ui/components/input";
+import { ActionButton } from "@kunl/ui/components/action-button";
 // dotrix's Knowledge tab: the project's documents (.dotrix/), by folder; read one
 // (Markdown), edit it with a note, see who wrote it (a person or an agent). Agents' edits arrive
 // as changes to approve in Chat and the Inbox.

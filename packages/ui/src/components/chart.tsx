@@ -4,7 +4,7 @@
 // that reads each series' label and colour from a config, a tooltip and a legend in the design's tokens. A series'
 // colour is set as --color-<key> on the container, so marks use `var(--color-<key>)`.
 import * as React from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import * as RechartsPrimitive from "recharts";
 import type { TooltipValueType } from "recharts";
 

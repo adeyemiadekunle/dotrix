@@ -1,6 +1,6 @@
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
-import { Badge } from "@dotrix/ui/components/badge";
-import { Button } from "@dotrix/ui/components/button";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
+import { Badge } from "@kunl/ui/components/badge";
+import { Button } from "@kunl/ui/components/button";
 import { useMutation } from "@tanstack/react-query";
 import { CircleCheckIcon, CircleXIcon, SquareTerminalIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";

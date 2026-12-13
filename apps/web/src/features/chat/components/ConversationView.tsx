@@ -36,12 +36,12 @@ import { useKnowledge } from "@/lib/knowledge";
 import { mergeToolActivity, type ToolActivity, type ToolActivityStatus } from "@/lib/runStream";
 import { isSwarmTrigger, stripSwarmTrigger } from "@/lib/swarm";
 import { useConversationTasks, useReviewRuns } from "@/lib/team";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Suggestions } from "@dotrix/ui/components/ai-elements/suggestion";
-import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
-import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
-import { SelectField } from "@dotrix/ui/components/select";
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@dotrix/ui/components/trace";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Suggestions } from "@kunl/ui/components/ai-elements/suggestion";
+import { ChatMessage } from "@kunl/ui/components/chat/chat-message";
+import { ChatTypingIndicator } from "@kunl/ui/components/chat/chat-typing-indicator";
+import { SelectField } from "@kunl/ui/components/select";
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@kunl/ui/components/trace";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { approvalModes, defaultApproval } from "../../../core/can";

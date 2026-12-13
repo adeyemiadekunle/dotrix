@@ -13,7 +13,7 @@ import {
   SelectValue as UiSelectValue,
   type ListData,
 } from "@ui-sdk/react/select";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 
 type SelectProps = Omit<React.ComponentProps<typeof UiSelect<string, false>>, "onValueChange" | "multiple" | "value" | "defaultValue"> & {

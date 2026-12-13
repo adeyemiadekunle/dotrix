@@ -3,7 +3,7 @@
 import { SmilePlusIcon } from "lucide-react";
 import type { ComponentProps, ReactElement, RefObject } from "react";
 import { useMemo, useRef, useState } from "react";
-import { Button } from "@dotrix/ui/components/button";
+import { Button } from "@kunl/ui/components/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
 import { ToolbarButton } from "./ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";

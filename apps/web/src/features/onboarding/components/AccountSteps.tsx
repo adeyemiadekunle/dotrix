@@ -1,5 +1,5 @@
 import type { Schemas } from "@/lib/api";
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
 
 import { extractVerifyToken } from "../types";
 import { Frame, Head } from "./OnboardingChrome";

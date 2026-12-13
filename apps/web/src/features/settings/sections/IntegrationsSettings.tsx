@@ -1,6 +1,6 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
-import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
+import { Textarea as DesignTextarea } from "@kunl/ui/components/textarea";
 import { useState } from "react";
 
 import { allowed } from "../../../core/can";

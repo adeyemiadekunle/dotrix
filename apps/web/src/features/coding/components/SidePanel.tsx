@@ -1,6 +1,6 @@
 import { canManageIssues } from "../../../core/can";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
 // The right side panel beside one of Kai's sessions in Code.
 // It shows one of the selected turn's Changes, Files, Terminal, or Juno's Review (and, in the desktop app, a Browser), picked by the buttons in the
 // session header (as Claude Code's title bar opens its panes); Juno's findings also show on their lines in Changes.

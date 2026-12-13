@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { ScrollAreaPrimitive, ScrollBar } from "./ui/scroll-area";
 import { ChatJumpToLatestButton } from "./chat-jump-to-latest-button";
 import type { ChatScrollController } from "./hooks/use-chat-scroll";

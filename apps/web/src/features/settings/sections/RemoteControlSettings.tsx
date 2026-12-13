@@ -1,6 +1,6 @@
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
 import { useEffect, useState } from "react";
 
 import { copy } from "../../../core/actions";

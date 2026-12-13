@@ -1,8 +1,8 @@
-import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
-import { SelectField } from "@dotrix/ui/components/select";
+import { Textarea as DesignTextarea } from "@kunl/ui/components/textarea";
+import { Input as DesignInput } from "@kunl/ui/components/input";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
+import { SelectField } from "@kunl/ui/components/select";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Ic } from "../../../core/icons";
 import { formatDotenv, parseDotenv } from "../../../core/dotenv";

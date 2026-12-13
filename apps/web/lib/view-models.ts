@@ -1,7 +1,7 @@
 // Maps the API's schemas into the store's view types (Task, Project, Member, ...), both
 // ways. Used by the TanStack hooks that feed the screens and by live.ts while it still
 // fills the store — one conversion layer, whichever side of the migration a surface is on.
-import type { Schemas } from "@dotrix/api-client";
+import type { Schemas } from "@kunl/api-client";
 
 import { PCOLORS } from "@/src/core/constants";
 import { uid } from "@/src/core/utils";

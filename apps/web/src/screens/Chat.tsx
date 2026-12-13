@@ -1,8 +1,8 @@
 // Primary workspace Chat screen: supports project-scoped conversations with a project selector
 // and docked work panel, while keeping legacy cross-project conversations readable.
 import { useEffect, useState } from "react";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
 
 import { useWorkspaceThreads } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";

@@ -1,1 +1,1 @@
-export { AuthCard } from "@dotrix/ui/components/auth-card";
+export { AuthCard } from "@kunl/ui/components/auth-card";

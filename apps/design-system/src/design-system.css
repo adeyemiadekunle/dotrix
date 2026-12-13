@@ -1,4 +1,4 @@
-/* Dotrix Design System — 2-tier masthead + 3-column docs layout using @dotrix/ui tokens exclusively. */
+/* Dotrix Design System — 2-tier masthead + 3-column docs layout using @kunl/ui tokens exclusively. */
 :root {
   --ds-sidebar-w: 236px;
   --ds-toc-w: 210px;

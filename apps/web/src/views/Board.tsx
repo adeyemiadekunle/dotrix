@@ -1,7 +1,7 @@
 // Board: a column per status, cards you drag between and
 // within them (core/dragdrop), an inline composer per column, collapsible columns.
 import { canManageIssues } from "../core/can";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { useState, type CSSProperties } from "react";
 
 import { openPop, openTask, toggleDone } from "../core/actions";

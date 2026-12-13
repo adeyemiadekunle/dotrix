@@ -1,7 +1,7 @@
 // Modals, same markup. Each open modal is an entry in S.ui.modals; its form lives on the entry.
 import { useState } from "react";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { SelectField } from "@dotrix/ui/components/select";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { SelectField } from "@kunl/ui/components/select";
 
 import { Ic } from "../core/icons";
 import { tasksLabel } from "../core/features";
