@@ -390,7 +390,7 @@ async def test_private_code_events_replay_metering_and_recovery(db_client, signu
         run.cost_usd = 0.0425
         run.event_count = 3
         for seq, kind, text in [(0, "step", "Starting"), (1, "tool", "Read README.md"), (2, "text", "Working")]:
-            db.add(CodingRunEvent(workspace_id=workspace_id, run_id=run_id, seq=seq, at=now, kind=kind, text=text))
+            db.add(CodingRunEvent(workspace_id=workspace_id, run_id=run_id, session_id=session_id, seq=seq, at=now, kind=kind, text=text))
         await db.commit()
 
     events_url = f"{url}/{session_id}/turns/{run_id}/events"
