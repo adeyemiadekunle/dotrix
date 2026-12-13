@@ -19,6 +19,7 @@ import { isSwarmActive, isSwarmTrigger, useThreadSwarm } from "@/lib/swarm";
 import { ActionButton } from "@kunl/ui/components/action-button";
 import { AgentIcon } from "@kunl/ui/components/brand";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
+import { Input } from "@kunl/ui/components/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -82,6 +83,7 @@ export function ProjectConversation({
   const scope = useMemo(() => (ws ? { workspaceId: ws, projectId: p.id } : undefined), [ws, p.id]);
 
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyQuery, setHistoryQuery] = useState("");
   const ownThreads = useWorkspaceThreads(liveMode ? ws : undefined, true, p.id, liveMode ? D().me : undefined);
   const projectThreads = useMemo(
     () =>
@@ -299,8 +301,16 @@ export function ProjectConversation({
   const historyItems = liveMode
     ? projectThreads.map((t) => ({ value: t.thread_id, label: t.title, updatedAt: ms(t.updated_at) }))
     : demoThreads.map((t) => ({ value: t.id, label: t.title, updatedAt: t.at }));
+  const normalizedHistoryQuery = historyQuery.trim().toLowerCase();
+  const visibleHistoryItems = normalizedHistoryQuery ? historyItems.filter((item) => item.label.toLowerCase().includes(normalizedHistoryQuery)) : historyItems;
   const threadHistory = (
-    <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
+    <Popover
+      open={historyOpen}
+      onOpenChange={(open) => {
+        setHistoryOpen(open);
+        if (!open) setHistoryQuery("");
+      }}
+    >
       <PopoverTrigger render={<ActionButton className="btn btn-xs btn-ghost" />}>Chat history</PopoverTrigger>
       <PopoverPopup aria-label="Chat history" align="start" className="session-tab-popup">
         {liveMode && ownThreads.isError && !ownThreads.data ? (
@@ -313,26 +323,42 @@ export function ProjectConversation({
         ) : historyItems.length === 0 ? (
           <p className="session-list-empty">No chats in this project yet.</p>
         ) : (
-          <div className="chat-list">
-            {historyItems.map((item) => (
-              <ActionButton
-                key={item.value}
-                className="sitem"
-                aria-current={activeThreadId === item.value ? "page" : undefined}
-                onClick={() => {
-                  setHistoryOpen(false);
-                  openThread(item.value);
-                }}
-              >
-                <span className="trunc grow">{item.label}</span>
-                {item.updatedAt > 0 && (
-                  <time className="faint shrink-0" dateTime={new Date(item.updatedAt).toISOString()} title={new Date(item.updatedAt).toLocaleString()}>
-                    {ago(item.updatedAt)}
-                  </time>
-                )}
-              </ActionButton>
-            ))}
-          </div>
+          <>
+            {historyItems.length > 5 && (
+              <Input
+                className="search-sm"
+                value={historyQuery}
+                onChange={(e) => setHistoryQuery(e.target.value)}
+                placeholder="Search chats…"
+                aria-label="Search chat history"
+              />
+            )}
+            {visibleHistoryItems.length === 0 ? (
+              <p className="session-list-empty">No matching chats.</p>
+            ) : (
+              <div className="chat-list">
+                {visibleHistoryItems.map((item) => (
+                  <ActionButton
+                    key={item.value}
+                    className="sitem"
+                    aria-current={activeThreadId === item.value ? "page" : undefined}
+                    onClick={() => {
+                      setHistoryOpen(false);
+                      setHistoryQuery("");
+                      openThread(item.value);
+                    }}
+                  >
+                    <span className="trunc grow">{item.label}</span>
+                    {item.updatedAt > 0 && (
+                      <time className="faint shrink-0" dateTime={new Date(item.updatedAt).toISOString()} title={new Date(item.updatedAt).toLocaleString()}>
+                        {ago(item.updatedAt)}
+                      </time>
+                    )}
+                  </ActionButton>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </PopoverPopup>
     </Popover>

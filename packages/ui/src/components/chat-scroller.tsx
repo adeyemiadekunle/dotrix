@@ -81,7 +81,7 @@ function ChatScroller({
         </div>
       </div>
       {showJump && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-background/90 via-background/60 to-transparent pt-6 pb-3">
           <ChatJumpToLatestButton
             onClick={() => {
               pinned.current = true;

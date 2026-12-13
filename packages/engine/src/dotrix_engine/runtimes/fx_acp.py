@@ -854,6 +854,8 @@ class FxAcpRuntime:
         self._correlation_id: str | None = None
         self._text: list[str] = []
         self._needs_paragraph_break = False
+        self._thought_tail = ""
+        self._needs_thought_break = False
         self._tools: list[str] = []
         self._steer_usage: list[dict[str, Any]] = []
         self._reader_task = asyncio.create_task(self._read_loop())
@@ -1181,6 +1183,8 @@ class FxAcpRuntime:
                     self._needs_paragraph_break = False
                     if self._text and not self._text[-1].endswith("\n") and not delta.startswith("\n"):
                         delta = "\n\n" + delta
+                if self._thought_tail:
+                    self._needs_thought_break = True
                 self._text.append(delta)
                 await self._emit(
                     RuntimeEvent(
@@ -1193,11 +1197,17 @@ class FxAcpRuntime:
         elif kind == "agent_thought_chunk":
             content = update.get("content") or {}
             if content.get("type") == "text" and content.get("text"):
+                delta = str(content["text"])
+                if self._needs_thought_break:
+                    self._needs_thought_break = False
+                    if self._thought_tail and not self._thought_tail.endswith("\n") and not delta.startswith("\n"):
+                        delta = "\n\n" + delta
+                self._thought_tail = delta[-1:]
                 await self._emit(
                     RuntimeEvent(
                         type="reasoning_delta",
                         session_id=self._acp_session_id,
-                        text=str(content["text"]),
+                        text=delta,
                         correlation_id=self._correlation_id,
                     )
                 )
@@ -1206,6 +1216,8 @@ class FxAcpRuntime:
             if call_id and call_id not in self._calls and (kind == "tool_call" or update.get("name")):
                 if self._text:
                     self._needs_paragraph_break = True
+                if self._thought_tail:
+                    self._needs_thought_break = True
                 self._calls[call_id] = update
                 tool_name = str(update.get("name") or "")
                 self._tools.append(tool_name)
@@ -1281,6 +1293,8 @@ class FxAcpRuntime:
         self._correlation_id = correlation_id
         self._text.clear()
         self._needs_paragraph_break = False
+        self._thought_tail = ""
+        self._needs_thought_break = False
         self._tools.clear()
         self._steer_usage.clear()
         if self._cache_proxy is not None and self._cache_proxy_token is not None:

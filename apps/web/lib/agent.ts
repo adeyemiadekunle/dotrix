@@ -412,7 +412,7 @@ export function useContinueRun(scope: Scope | undefined) {
 export const wasStopped = (run: Pick<Run, "status" | "error">) =>
   run.status === "cancelled" || (run.status === "failed" && (run.error ?? "").startsWith("Stopped"));
 
-export function useChatInputs(scope: Scope | undefined, threadId: string) {
+export function useChatInputs(scope: Scope | undefined, threadId: string, active = false) {
   const client = useQueryClient();
   const query = useQuery({
     queryKey: scope ? [...agentKeys.project(scope), "inputs", threadId] : ["chat-inputs", "none"],
@@ -423,7 +423,7 @@ export function useChatInputs(scope: Scope | undefined, threadId: string) {
         }),
       ),
     enabled: Boolean(scope && threadId),
-    refetchInterval: 1500,
+    refetchInterval: (q) => (active || (q.state.data?.length ?? 0) > 0 ? 1500 : false),
   });
   const delivered = (query.data ?? [])
     .map((item) => item.delivered_run_id)

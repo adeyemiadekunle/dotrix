@@ -110,6 +110,7 @@ function RunMessages({
   codeLayout = false,
   oneAgent = false,
   dockApprovals = false,
+  beforeReply,
 }: {
   run: Run;
   projectId: string | null;
@@ -119,6 +120,7 @@ function RunMessages({
   codeLayout?: boolean;
   oneAgent?: boolean;
   dockApprovals?: boolean;
+  beforeReply?: ReactNode;
 }) {
   const cont = useContinueRun(scope);
   const limited = run.error_kind === "model_limit";
@@ -154,6 +156,7 @@ function RunMessages({
           })}
         />
       )}
+      {beforeReply}
       {shows && (reply.text || (!oneAgent && hasApprovals) || limited || broke) ? (
         <Message
           m={reply}
@@ -1259,14 +1262,16 @@ export function ConversationView({
   const sendCross = useSendCross(ws);
   const stop = useStopRun(scope);
   const stopCross = useStopCross(ws);
-  const chatInputs = useChatInputs(scope, id).data ?? [];
+  const awaitingApproval = runs.some((run) => run.status === "awaiting_approval");
+  const inputBusy = Boolean(projectId) && (active || awaitingApproval);
+  const chatInputs = useChatInputs(scope, id, inputBusy).data ?? [];
   const submitInput = useSubmitChatInput(scope, id);
   const cancelInput = useCancelChatInput(scope, id);
   const [inputKind, setInputKind] = useState<"queue" | "steer">("queue");
-  const awaitingApproval = runs.some((run) => run.status === "awaiting_approval");
-  const inputBusy = Boolean(projectId) && (active || awaitingApproval);
   const dockApprovals = singleProjectThread && !readOnly;
-  const waitingRuns = dockApprovals ? runs.filter((run) => run.approvals?.some((approval) => approval.status === "pending")) : [];
+  const waitingRuns = dockApprovals
+    ? runs.filter((run) => run.status === "awaiting_approval" && run.approvals?.some((approval) => approval.status === "pending"))
+    : [];
   const retryInput = useRef<{ signature: string; client_id: string } | null>(null);
   const agent = "auto";
   // How you're working: what you picked, else how the conversation was going, else Default/Discuss.
@@ -1574,18 +1579,20 @@ export function ConversationView({
                     oneAgent={oneAgentMode}
                     stream={r.id === working?.id ? stream : null}
                     dockApprovals={dockApprovals}
+                    beforeReply={
+                      singleProjectThread && (r.has_trace || (r.id === toolRunId && stream.tools.length > 0)) ? (
+                        <RunSteps
+                          scope={scope}
+                          run={r}
+                          grouped
+                          oneAgent={oneAgentMode}
+                          recent={r.id === toolRunId}
+                          stream={r.id === working?.id ? stream : null}
+                          liveTools={r.id === toolRunId ? stream.tools : undefined}
+                        />
+                      ) : undefined
+                    }
                   />
-                  {singleProjectThread && (r.has_trace || (r.id === toolRunId && stream.tools.length > 0)) && (
-                    <RunSteps
-                      scope={scope}
-                      run={r}
-                      grouped
-                      oneAgent={oneAgentMode}
-                      recent={r.id === toolRunId}
-                      stream={r.id === working?.id ? stream : null}
-                      liveTools={r.id === toolRunId ? stream.tools : undefined}
-                    />
-                  )}
                   {!oneAgentMode && sentRepoHint && r.id === lastUser?.id && (
                     <RepoConnectionHint name={sentRepoHint} onOpen={() => onRepositoryLink?.(sentRepoHint)} />
                   )}
