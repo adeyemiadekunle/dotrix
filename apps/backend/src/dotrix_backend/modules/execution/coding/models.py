@@ -316,6 +316,10 @@ class CodingSession(WorkspaceScopedMixin, Base):
         Index("ix_coding_sessions_binding_id", "binding_id", postgresql_where=text("binding_id IS NOT NULL")),
     )
 
+    # Initial private session snapshot, never a substitute for authorization at turn admission.
+    initial_branch: Mapped[str | None] = mapped_column(String(255))
+    initial_sha: Mapped[str | None] = mapped_column(String(40))
+
     # Legacy sessions retain their existing authorization until reconciliation.
     owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     binding_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

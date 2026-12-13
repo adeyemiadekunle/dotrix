@@ -1,4 +1,5 @@
 """Private Code metadata. Opening a session never schedules execution."""
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -12,11 +13,12 @@ from dotrix_backend.modules.governance.audit.models import AuthorType
 from dotrix_backend.modules.governance.audit.service import AuditLog
 from dotrix_backend.modules.identity.auth.models import OAuthAccount
 from dotrix_backend.modules.integrations.connectors.models import GitHubInstallation
+from dotrix_backend.modules.integrations.connectors.service import ConnectorService
 from dotrix_backend.modules.workspace.workspaces.models import Membership
 
 from .authorization import repository_scope
 from .models import CodingAgent, CodingRepositoryBinding, CodingSession, CodingSessionState
-from .service import CodingService
+from .service import CodingService, CodingUnavailable
 
 
 class PrivateSessionCreate(BaseModel):
@@ -31,6 +33,8 @@ class PrivateSessionRead(BaseModel):
     workspace_id: uuid.UUID
     github_repo_id: int
     title: str | None
+    initial_branch: str | None
+    initial_sha: str | None
     state: CodingSessionState
     last_active_at: datetime
 
@@ -38,6 +42,7 @@ class PrivateSessionRead(BaseModel):
 def _read(row: CodingSession, repo_id: int) -> PrivateSessionRead:
     return PrivateSessionRead(
         session_id=row.id, workspace_id=row.workspace_id, github_repo_id=repo_id,
+        initial_branch=row.initial_branch, initial_sha=row.initial_sha,
         title=row.title, state=row.state, last_active_at=row.last_active_at,
     )
 
@@ -75,6 +80,11 @@ async def create(coding: CodingService, member: Membership, data: PrivateSession
     installation_id = await db.scalar(installation)
     if installation_id is None or data.github_repo_id not in await _grants(coding, member, installation_id):
         raise NotFound("Repository not found")
+    source = await ConnectorService(db, coding.github).repository_readiness(installation_id, data.github_repo_id)
+    if not source.ready or not source.default_branch or len(source.default_branch) > 255 or not re.fullmatch(
+        r"[0-9a-f]{40}", source.commit_sha or "",
+    ):
+        raise CodingUnavailable("Choose a repository with a committed default branch.")
     if await db.scalar(installation.with_for_update()) != installation_id:
         raise NotFound("Repository not found")
 
@@ -89,6 +99,7 @@ async def create(coding: CodingService, member: Membership, data: PrivateSession
     row = CodingSession(
         id=uuid7(), workspace_id=member.workspace_id, owner_user_id=member.user_id, binding_id=binding.id,
         project_id=None, issue_id=None, agent=CodingAgent.FX, state=CodingSessionState.IDLE,
+        initial_branch=source.default_branch, initial_sha=source.commit_sha,
         claude_session=uuid.uuid4(), title=data.title, created_at=now, last_active_at=now,
     )
     db.add(row)

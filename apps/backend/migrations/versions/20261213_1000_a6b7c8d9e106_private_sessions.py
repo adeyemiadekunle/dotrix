@@ -10,6 +10,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.add_column("coding_sessions", sa.Column("initial_branch", sa.String(255)))
+    op.add_column("coding_sessions", sa.Column("initial_sha", sa.String(40)))
     op.create_check_constraint(
         "private_source", "coding_sessions",
         "project_id IS NOT NULL OR (binding_id IS NOT NULL AND issue_id IS NULL)",
@@ -23,3 +25,5 @@ def downgrade() -> None:
         raise RuntimeError("Preserve private Code sessions before downgrading")
     op.alter_column("coding_sessions", "project_id", nullable=False)
     op.drop_constraint("private_source", "coding_sessions", type_="check")
+    op.drop_column("coding_sessions", "initial_sha")
+    op.drop_column("coding_sessions", "initial_branch")

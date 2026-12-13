@@ -42535,6 +42535,28 @@
             ],
             "title": "Title"
           },
+          "initial_branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Branch"
+          },
+          "initial_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Sha"
+          },
           "state": {
             "$ref": "#/components/schemas/CodingSessionState"
           },
@@ -42550,6 +42572,8 @@
           "workspace_id",
           "github_repo_id",
           "title",
+          "initial_branch",
+          "initial_sha",
           "state",
           "last_active_at"
         ],

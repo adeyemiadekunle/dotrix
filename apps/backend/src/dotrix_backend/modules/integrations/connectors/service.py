@@ -184,8 +184,18 @@ class ConnectorService:
         current = await self.app.installation(installation.installation_id)
         if installation.suspended_at is not None or current.suspended:
             return RepositoryReadiness(ready=False, reason="Restore the suspended GitHub App installation, then check the repository again.")
-        repo = await self.app.repository(installation.installation_id, row.github_repo_id)
-        token = await self.app.access_token(installation.installation_id, repository_id=row.github_repo_id)
+        return await self.repository_readiness(
+            installation.installation_id, row.github_repo_id, branch=branch, check_empty=check_empty,
+        )
+
+    async def repository_readiness(
+        self, installation_id: int, repo_id: int, *, branch: str | None = None, check_empty: bool = False,
+    ) -> RepositoryReadiness:
+        """Resolve the base after the caller has authorized the installation and repository."""
+        repo = await self.app.repository(installation_id, repo_id)
+        if repo.id != repo_id:
+            raise NotFound("Repository not found")
+        token = await self.app.access_token(installation_id, repository_id=repo_id)
         sha = await self.app.branch_head(repo.full_name, branch or repo.default_branch, token=token)
         return RepositoryReadiness(
             ready=bool(sha), full_name=repo.full_name, default_branch=repo.default_branch, commit_sha=sha,

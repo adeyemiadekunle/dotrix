@@ -11348,6 +11348,10 @@ export interface components {
             github_repo_id: number;
             /** Title */
             title: string | null;
+            /** Initial Branch */
+            initial_branch: string | null;
+            /** Initial Sha */
+            initial_sha: string | null;
             state: components["schemas"]["CodingSessionState"];
             /**
              * Last Active At

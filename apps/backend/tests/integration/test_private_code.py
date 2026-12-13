@@ -35,10 +35,18 @@ async def test_private_code_lifecycle(db_client, signup, github):
                             created_at=datetime.now(UTC)))
         await db.commit()
 
+    github.branch_heads = lambda *_: None
+    assert (await create()).status_code == 409
+    github.branch_heads = lambda *_: "invalid"
+    assert (await create()).status_code == 409
+    github.branch_heads = lambda repo, branch: "a" * 40 if (repo, branch) == ("kunemi/api", "main") else None
     response = await create()
     assert response.status_code == 201, response.text
     saved = response.json()
     path = f"{url}/{saved['session_id']}"
+    assert saved["initial_branch"] == "main"
+    assert saved["initial_sha"] == "a" * 40
+    github.branch_heads = lambda *_: "b" * 40
     assert saved["state"] == "idle"
     assert (await db_client.get(path, headers=ada.headers)).json() == saved
     assert (await db_client.get(url, headers=ada.headers)).json() == [saved]
