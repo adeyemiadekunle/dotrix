@@ -36,6 +36,7 @@ from dotrix_engine.runtimes import (
     RuntimeToolContext,
     RuntimeToolError,
     TurnResult,
+    acp_protocol_for,
 )
 
 from .board import (
@@ -528,7 +529,7 @@ class SwarmRuntimeCoordinator:
         prompt_text: str,
         session_bundle: bytes | None,
     ) -> tuple[TurnResult, bytes | None]:
-        is_anthropic = self.selected_model.startswith("anthropic:")
+        protocol, key_header = acp_protocol_for(self.selected_model)
         role_note = (
             "Role: Verifier. Inspect diffs (`repo_diff`) and run checks (`repo_exec` / `repo_review`). "
             "You have NO file edit tools. Route concrete problems back to `@<author>` on the board."
@@ -549,8 +550,8 @@ class SwarmRuntimeCoordinator:
             base_url=self.connection.base_url,
             api_key=self.connection.api_key,
             fx_bin=self.fx_bin,
-            protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
-            key_header="x-api-key" if is_anthropic else None,
+            protocol=protocol,
+            key_header=key_header,
             session_bundle=session_bundle,
             bound_session_id=f"swarm-{member.id}",
         )

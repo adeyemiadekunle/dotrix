@@ -24,6 +24,7 @@ from dotrix_engine.runtimes import (
     RuntimeToolContext,
     RuntimeToolError,
     TurnResult,
+    acp_protocol_for,
 )
 from dotrix_execution import RepoPathError, validate_repo_path
 
@@ -547,7 +548,7 @@ class AcpSubagentCoordinator:
         tools: tuple[RuntimeTool, ...],
         handle: _ChildRunHandle,
     ) -> TurnResult:
-        is_anthropic = self.selected_model.startswith("anthropic:")
+        protocol, key_header = acp_protocol_for(self.selected_model)
         instructions = "\n\n".join(part for part in (_CHILD_GUIDE, self.base_instructions) if part)
         config = AgentRuntimeConfig(
             name=f"helper-{subagent.id}",
@@ -560,8 +561,8 @@ class AcpSubagentCoordinator:
             base_url=self.connection.base_url,
             api_key=self.connection.api_key,
             fx_bin=self.fx_bin,
-            protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
-            key_header="x-api-key" if is_anthropic else None,
+            protocol=protocol,
+            key_header=key_header,
             bound_session_id=f"acp-sub-{subagent.id}",
         )
         handle.runtime = runtime

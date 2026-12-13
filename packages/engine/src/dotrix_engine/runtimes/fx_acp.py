@@ -420,6 +420,21 @@ def select_hosted_fx_binary(
     return binary
 
 
+GOOGLE_PROTOCOL = "google"
+_PROTOCOLS = ("openai-chat-completions", "anthropic-messages", GOOGLE_PROTOCOL)
+
+
+def acp_protocol_for(selected_model: str) -> tuple[str, str | None]:
+    """The fx protocol and key header for a `provider:model` selection."""
+    provider = selected_model.partition(":")[0]
+    if provider == "anthropic":
+        return "anthropic-messages", "x-api-key"
+    if provider == "google_genai":
+        # Official fx speaks Gemini natively with an API key; legacy binaries fall back in `create`.
+        return GOOGLE_PROTOCOL, None
+    return "openai-chat-completions", None
+
+
 def build_acp_settings(
     *,
     base_url: str,
@@ -431,7 +446,7 @@ def build_acp_settings(
     context_window: int = 128_000,
 ) -> dict[str, Any]:
     """Fail-closed `fx` settings.json: repository config disabled, native tools denied, single provider pinned."""
-    if protocol not in ("openai-chat-completions", "anthropic-messages"):
+    if protocol not in _PROTOCOLS:
         raise ValueError(f"Unsupported fx ACP protocol: {protocol}")
     if key_header is not None and key_header != "x-api-key":
         raise ValueError(f"Unsupported fx ACP key header: {key_header}")
@@ -448,6 +463,20 @@ def build_acp_settings(
             "mcp_dotrix_*": "allow",
         }
     )
+
+    common: dict[str, Any] = {
+        "project_config": False,
+        "auto_upgrade": False,
+        "cache_warming": False,
+        "session_titles": False,
+        "sound": False,
+        "context": False,
+        "permission_mode": "ask",
+        "permission": permission,
+    }
+    if protocol == GOOGLE_PROTOCOL:
+        # Built-in Gemini provider: the key comes from GEMINI_API_KEY, never the keychain.
+        return {"provider": "google", **common, "models": {"google": model}}
 
     model_meta: dict[str, Any] = {
         "context_window": context_window,
@@ -469,14 +498,7 @@ def build_acp_settings(
 
     return {
         "provider": "dotrix",
-        "project_config": False,
-        "auto_upgrade": False,
-        "cache_warming": False,
-        "session_titles": False,
-        "sound": False,
-        "context": False,
-        "permission_mode": "ask",
-        "permission": permission,
+        **common,
         "providers": {"dotrix": provider},
         "models": {"dotrix": model},
     }
@@ -876,6 +898,9 @@ class FxAcpRuntime:
         fx_home.mkdir(mode=0o700)
         work_dir.mkdir(mode=0o700)
 
+        if protocol == GOOGLE_PROTOCOL and not upstream:
+            # Legacy binaries reach Gemini only through its OpenAI-compatible endpoint.
+            protocol = "openai-chat-completions"
         profile_digest = acp_profile_digest(config.instructions)
         previous_session: str | None = None
         cache_proxy: _AnthropicCacheProxy | None = None
@@ -899,7 +924,7 @@ class FxAcpRuntime:
                 effective_base_url = cache_proxy.base_url
                 effective_api_key = cache_proxy_token
 
-            key_env = "DOTRIX_FX_ACP_API_KEY"
+            key_env = "GEMINI_API_KEY" if protocol == GOOGLE_PROTOCOL else "DOTRIX_FX_ACP_API_KEY"
             settings_data = build_acp_settings(
                 base_url=effective_base_url,
                 key_env=key_env,
@@ -937,7 +962,8 @@ class FxAcpRuntime:
                 # The upstream process never opens the checkout. The workspace executor
                 # exposes only Kunl-authorized tools from this private directory.
                 env.pop("FX_PROJECT_CONFIG")
-                launch_args = ["--no-additional-dirs", "acp", "--provider", "dotrix", "--model", model, "--ask"]
+                provider_name = "google" if protocol == GOOGLE_PROTOCOL else "dotrix"
+                launch_args = ["--no-additional-dirs", "acp", "--provider", provider_name, "--model", model, "--ask"]
             else:
                 probe = await asyncio.create_subprocess_exec(
                     resolved_bin,
@@ -1081,10 +1107,15 @@ class FxAcpRuntime:
         self._resumed = resumed
         await self._request("session/set_mode", {"sessionId": self._acp_session_id, "modeId": "ask"})
         if effort and effort != "auto":
+            # Official fx names this option `effort`; the legacy fork used `reasoning_effort`.
             with contextlib.suppress(_RpcError):
                 await self._request(
                     "session/set_config_option",
-                    {"sessionId": self._acp_session_id, "configId": "reasoning_effort", "value": effort},
+                    {
+                        "sessionId": self._acp_session_id,
+                        "configId": "effort" if self._upstream else "reasoning_effort",
+                        "value": effort,
+                    },
                 )
         dotrix_dir = self._fx_home / "dotrix"
         dotrix_dir.mkdir(parents=True, exist_ok=True, mode=0o700)

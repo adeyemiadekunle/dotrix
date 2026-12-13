@@ -34,6 +34,7 @@ from dotrix_engine.runtimes import (
     RuntimeToolError,
     TurnResult,
     acp_profile_digest,
+    acp_protocol_for,
 )
 from dotrix_engine.runtimes.contracts import EventHandler
 from dotrix_engine.runtimes.fx_acp import select_hosted_fx_binary
@@ -2130,7 +2131,7 @@ async def run_fx_acp_turn(
         tools=tuple(readable_failures(t) for t in all_tools),
     )
 
-    is_anthropic = selected_model.startswith("anthropic:")
+    protocol, key_header = acp_protocol_for(selected_model)
     # The ACP adapter denies native delegation. These MCP tools enforce admission and lifecycle.
     runtime = await FxAcpRuntime.create(
         config,
@@ -2138,8 +2139,8 @@ async def run_fx_acp_turn(
         base_url=connection.base_url,
         api_key=connection.api_key,
         fx_bin=fx_bin,
-        protocol="anthropic-messages" if is_anthropic else "openai-chat-completions",
-        key_header="x-api-key" if is_anthropic else None,
+        protocol=protocol,
+        key_header=key_header,
         session_bundle=session_bundle,
         bound_session_id=f"acp-{run_id}",
     )

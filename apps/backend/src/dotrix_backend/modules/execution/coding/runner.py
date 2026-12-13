@@ -498,12 +498,13 @@ class CodingWorker:
             publish_only = accepted is not None or revert is not None
             checkpoint = await session.scalar(select(CodingRun.cloud_checkpoint).where(CodingRun.id == run_id)) \
                 if not publish_only and run.lease_token > 1 else None
-            tool = tool_for(agent, model, self.settings)
+            is_upstream_resume = bool(transcript_key and transcript_key.endswith("/upstream-transcript"))
+            tool = tool_for(agent, model, self.settings, upstream=is_upstream_resume)
             # People see Kai; the engine underneath is kept here, on the run, and in the audit log.
             logger.info("coding run %s: Kai on %s (model %s)%s", run.id, agent.value, model or "default",
                         ", publishing only" if publish_only else "")
             upstream = not publish_only and (
-                bool(transcript_key and transcript_key.endswith("/upstream-transcript"))
+                is_upstream_resume
                 or (isinstance(tool, Fx) and self.settings.coding_fx_upstream_for_new
                     and transcript_key is None and run.turn == 1)
             )
