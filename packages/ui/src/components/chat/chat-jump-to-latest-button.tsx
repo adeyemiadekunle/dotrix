@@ -15,7 +15,7 @@ export function ChatJumpToLatestButton({ className, children, ...props }: ChatJu
       <Button
         variant="outline"
         size="sm"
-        className={cn("pointer-events-auto h-8 gap-1.5 rounded-full px-3.5 text-xs before:rounded-full", className)}
+        className={cn("pointer-events-auto h-8 gap-1.5 rounded-full pl-2.5! pr-3! text-xs before:rounded-full", className)}
         {...props}
       >
         <ArrowDownIcon aria-hidden="true" className="size-3.5" />
