@@ -608,3 +608,91 @@ def test_inject_anthropic_cache_control_adds_breakpoints_within_limit() -> None:
     # Calling again is idempotent and respects Anthropic's 4-breakpoint cap.
     again = inject_anthropic_cache_control(cached)
     assert again == cached
+
+
+def test_acp_protocol_and_google_settings() -> None:
+    from dotrix_engine.runtimes import acp_protocol_for
+
+    assert acp_protocol_for("anthropic:claude-sonnet-4-6") == ("anthropic-messages", "x-api-key")
+    assert acp_protocol_for("google_genai:gemini-3.8-flash") == ("google", None)
+    assert acp_protocol_for("openai:gpt-5") == ("openai-chat-completions", None)
+
+    settings = build_acp_settings(
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        key_env="GEMINI_API_KEY",
+        model="gemini-3.8-flash",
+        protocol="google",
+    )
+    assert settings["provider"] == "google"
+    assert settings["models"] == {"google": "gemini-3.8-flash"}
+    assert "providers" not in settings
+    assert settings["permission"]["*"] == "deny"
+    assert settings["permission"]["bash"] == "deny"
+    assert settings["permission"]["mcp_dotrix_*"] == "allow"
+
+
+async def test_upstream_google_uses_builtin_provider_and_gemini_api_key(tmp_path: Path, monkeypatch) -> None:
+    binary = _write_fake_fx(tmp_path, project_config_answer="true")
+    script = binary.read_text()
+    script = script.replace(
+        'if sys.argv[1:] != ["acp"]:',
+        'if sys.argv[1:] != ["--no-additional-dirs", "acp", "--provider", "google", "--model", "gemini-3.8-flash", "--ask"]:',
+    ).replace(
+        'assert settings["project_config"] is False',
+        'assert "project_config" not in settings\n'
+        'assert settings["provider"] == "google"\n'
+        'assert settings["models"] == {"google": "gemini-3.8-flash"}\n'
+        'assert os.environ.get("GEMINI_API_KEY") == "gem-test-key"\n'
+        'assert "DOTRIX_FX_ACP_API_KEY" not in os.environ',
+    ).replace(
+        '    elif method == "session/set_mode":\n        send({"id": rpc_id, "result": {}})',
+        '    elif method == "session/set_mode":\n'
+        '        send({"id": rpc_id, "result": {}})\n'
+        '    elif method == "session/set_config_option":\n'
+        '        assert msg["params"]["configId"] == "effort"\n'
+        '        assert msg["params"]["value"] == "low"\n'
+        '        send({"id": rpc_id, "result": {}})',
+    )
+    binary.write_text(script)
+    monkeypatch.setattr(fx_acp, "_UPSTREAM_EXECUTABLES", {hashlib.sha256(binary.read_bytes()).hexdigest()})
+    config = AgentRuntimeConfig("dotrix", "Help the user.")
+    rt = await FxAcpRuntime.create(
+        config,
+        model="gemini-3.8-flash",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        api_key="gem-test-key",
+        fx_bin=str(binary),
+        protocol="google",
+        effort="low",
+    )
+    try:
+        out = await rt.prompt("Hello")
+        assert out.turn.text == "Answer: Hello"
+    finally:
+        await rt.close()
+
+
+async def test_legacy_google_falls_back_to_openai_chat_completions(tmp_path: Path) -> None:
+    legacy = _write_fake_fx(tmp_path)
+    script = legacy.read_text().replace(
+        'assert settings["project_config"] is False',
+        'assert settings["project_config"] is False\n'
+        'assert settings["provider"] == "dotrix"\n'
+        'assert settings["providers"]["dotrix"]["protocol"] == "openai-chat-completions"\n'
+        'assert os.environ.get("DOTRIX_FX_ACP_API_KEY") == "gem-test-key"',
+    )
+    legacy.write_text(script)
+    config = AgentRuntimeConfig("dotrix", "Help the user.")
+    rt = await FxAcpRuntime.create(
+        config,
+        model="gemini-3.8-flash",
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai",
+        api_key="gem-test-key",
+        fx_bin=str(legacy),
+        protocol="google",
+    )
+    try:
+        out = await rt.prompt("Hello")
+        assert out.turn.text == "Answer: Hello"
+    finally:
+        await rt.close()

@@ -15,7 +15,13 @@ from .contracts import (
     UnsupportedRuntimeOperation,
 )
 from .fx import FxRuntime, fx_configuration_digest
-from .fx_acp import AcpTurnOutput, FxAcpRuntime, acp_profile_digest, build_acp_settings
+from .fx_acp import (
+    AcpTurnOutput,
+    FxAcpRuntime,
+    acp_profile_digest,
+    acp_protocol_for,
+    build_acp_settings,
+)
 from .model_policy import ModelPolicy, ModelSelection
 
 __all__ = [
@@ -37,6 +43,7 @@ __all__ = [
     "TurnResult",
     "UnsupportedRuntimeOperation",
     "acp_profile_digest",
+    "acp_protocol_for",
     "build_acp_settings",
     "fx_configuration_digest",
 ]

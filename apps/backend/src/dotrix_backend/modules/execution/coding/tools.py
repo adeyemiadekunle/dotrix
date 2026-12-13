@@ -64,16 +64,28 @@ FX_ENDPOINTS = {
     **{name: provider.base_url for name, provider in PROVIDERS.items() if provider.base_url},
 }
 FX_PROVIDERS = {name: p for name, p in _ALL_PROVIDERS.items() if name in FX_ENDPOINTS}
+_UPSTREAM_FX_ENDPOINTS = {
+    **FX_ENDPOINTS,
+    "google_genai": "https://generativelanguage.googleapis.com",
+}
 
 
-def tool_for(agent: CodingAgent, model: str | None = None, settings: Settings | None = None) -> CodingTool | None:
+def tool_for(
+    agent: CodingAgent,
+    model: str | None = None,
+    settings: Settings | None = None,
+    *,
+    upstream: bool = False,
+) -> CodingTool | None:
     """Return Kai's `Fx` adapter for the requested `provider:model`, or `None` for retired engines."""
     if agent is not CodingAgent.FX:
         return None
     name, _, rest = (model or "").partition(":")
-    provider = FX_PROVIDERS.get(name)
+    allow_upstream = upstream or bool(settings and settings.coding_fx_upstream_for_new)
+    endpoints = _UPSTREAM_FX_ENDPOINTS if allow_upstream else FX_ENDPOINTS
+    provider = _ALL_PROVIDERS.get(name) if name in endpoints else None
     driver = settings.coding_fx_driver if settings is not None else "/opt/dotrix/fx-acp.mjs"
-    return Fx(provider, driver, endpoint=FX_ENDPOINTS.get(name)) if provider is not None and rest else None
+    return Fx(provider, driver, endpoint=endpoints.get(name)) if provider is not None and rest else None
 
 
 def run_key(tool: CodingTool, settings: Settings, keys: dict[str, str]) -> str | None:
@@ -84,6 +96,7 @@ def run_key(tool: CodingTool, settings: Settings, keys: dict[str, str]) -> str |
 
 def fx_models(settings: Settings, providers: frozenset[str] | set[str]) -> list[str]:
     """The models Kai (`fx`) can run on for these connected providers."""
+    allowed = _UPSTREAM_FX_ENDPOINTS if settings.coding_fx_upstream_for_new else FX_PROVIDERS
     return [
         m
         for m in available_models(
@@ -91,7 +104,7 @@ def fx_models(settings: Settings, providers: frozenset[str] | set[str]) -> list[
             *([settings.coding_fx_model] if settings.coding_fx_model else []),
             connected=set(providers),
         )
-        if m.partition(":")[0] in FX_PROVIDERS
+        if m.partition(":")[0] in allowed
     ]
 
 

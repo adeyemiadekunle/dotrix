@@ -63,6 +63,18 @@ def test_fx_runs_on_openai_compatible_providers_only() -> None:
     assert tool_for(CodingAgent.FX, "openai", on) is None  # no model
 
 
+def test_upstream_fx_admits_google_genai_models_and_resumes() -> None:
+    upstream_on = _settings(coding_fx_upstream_for_new=True)
+    upstream_off = _settings(coding_fx_upstream_for_new=False)
+    assert any(m.startswith("google_genai:") for m in fx_models(upstream_on, {"google_genai"}))
+    assert fx_models(upstream_off, {"google_genai"}) == []
+    tool = tool_for(CodingAgent.FX, "google_genai:gemini-3.8-flash", upstream_on)
+    assert isinstance(tool, Fx) and tool.provider == "google_genai"
+    # Existing upstream sessions keep working even after rolling back new admissions.
+    resumed = tool_for(CodingAgent.FX, "google_genai:gemini-3.8-flash", upstream_off, upstream=True)
+    assert isinstance(resumed, Fx) and resumed.provider == "google_genai"
+
+
 def test_fx_command_reaches_one_provider_with_its_key_by_name(monkeypatch) -> None:
     settings = _settings(coding_fx_driver="/opt/dotrix/fx-acp.mjs")
     tool = tool_for(CodingAgent.FX, "xai:grok-4.7", settings)

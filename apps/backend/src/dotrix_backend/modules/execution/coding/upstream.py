@@ -6,10 +6,15 @@ import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
-from dotrix_engine.runtimes import AgentRuntimeConfig, FxAcpRuntime, RuntimeToolError
+from dotrix_engine.runtimes import (
+    AgentRuntimeConfig,
+    FxAcpRuntime,
+    RuntimeToolError,
+    acp_protocol_for,
+)
 from dotrix_engine.runtimes.fx_acp import select_hosted_fx_binary
 from dotrix_engine.runtimes.repository import repository_tools
-from dotrix_execution.engines.fx import EFFORT_NAMES, FX_EFFORT, FX_KEY_HEADERS, FX_PROTOCOLS, Fx
+from dotrix_execution.engines.fx import EFFORT_NAMES, FX_EFFORT, Fx
 from dotrix_execution.providers.base import ExecResult, LineHandler, SandboxSession
 from dotrix_execution.repo_workspace import execute_repo_command_in_sandbox
 
@@ -50,12 +55,12 @@ async def run_upstream(
                 raise
             return await execute_repo_command_in_sandbox(box, command, cancel=cancel)
 
+    protocol, key_header = acp_protocol_for(f"{tool.provider}:{model}")
     effort_payload = FX_EFFORT.get(tool.provider)
     runtime = await FxAcpRuntime.create(
         AgentRuntimeConfig("kai", instructions, repository_tools(execute, key)),
         model=model, base_url=tool._base_url(), api_key=key, fx_bin=selected, session_bundle=bundle,
-        protocol=FX_PROTOCOLS.get(tool.provider, "openai-chat-completions"),
-        key_header=FX_KEY_HEADERS.get(tool.provider), effort=effort,
+        protocol=protocol, key_header=key_header, effort=effort,
         efforts={level: effort_payload(level) for level in EFFORT_NAMES} if effort_payload else None,
     )
     async def stop():
