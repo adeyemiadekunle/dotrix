@@ -127,3 +127,26 @@ def test_backend_env_is_exclusive_and_unrelated_cwd_env_is_ignored(tmp_path, mon
     backend.write_text('DOTRIX_DATABASE_URL=backend-only\n')
     with pytest.raises(ValidationError):
         Settings()  # The required JWT key must not leak in from the legacy root file.
+
+
+def test_one_agent_fx_upstream_enabled_defaults_and_rollback(tmp_path) -> None:
+    fx_bin = tmp_path / "fx"
+    fx_bin.write_text("#!/bin/sh\n")
+    missing = tmp_path / "missing-fx"
+
+    assert settings(env="development", one_agent_fx_upstream_bin=str(fx_bin)).one_agent_fx_upstream_enabled is True
+    assert settings(env="staging", one_agent_fx_upstream_bin=str(fx_bin), **DEPLOYED).one_agent_fx_upstream_enabled is True
+    assert settings(env="test", one_agent_fx_upstream_bin=str(fx_bin)).one_agent_fx_upstream_enabled is False
+    assert settings(env="development", one_agent_fx_upstream_bin=str(missing)).one_agent_fx_upstream_enabled is False
+    # Explicit rollback override always wins.
+    assert settings(
+        env="staging",
+        one_agent_fx_upstream_bin=str(fx_bin),
+        one_agent_fx_upstream_for_new=False,
+        **DEPLOYED,
+    ).one_agent_fx_upstream_enabled is False
+    assert settings(
+        env="test",
+        one_agent_fx_upstream_bin=str(missing),
+        one_agent_fx_upstream_for_new=True,
+    ).one_agent_fx_upstream_enabled is True
