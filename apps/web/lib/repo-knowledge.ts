@@ -1,6 +1,6 @@
 // A connected repository's inventory and what its knowledge covers: every tracked path at a commit,
 // classified without running anything, and each required domain's coverage or named gap.
-import type { Schemas } from "@dotrix/api-client";
+import type { Schemas } from "@kunl/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "../src/ui/toast";
 

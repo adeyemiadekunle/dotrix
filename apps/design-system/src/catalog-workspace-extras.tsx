@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CloudIcon, FolderGit2Icon, LaptopIcon } from "lucide-react";
 
-import { toast } from "@dotrix/ui/components/sonner";
+import { toast } from "@kunl/ui/components/sonner";
 import {
   ApprovalPicker,
   BackgroundTasks,
@@ -15,7 +15,7 @@ import {
   type ApprovalPolicy,
   type BackgroundTaskItem,
   type WorkMode,
-} from "@dotrix/ui/components/workspace-cards";
+} from "@kunl/ui/components/workspace-cards";
 
 import type { ComponentDoc } from "./catalog-types";
 
@@ -35,8 +35,8 @@ function BackgroundTasksDemo() {
       key: "ui-primitives",
       status: "completed",
       ownedPaths: ["packages/ui/src/components/changes-diff.tsx"],
-      command: "pnpm --filter @dotrix/ui typecheck",
-      output: "Scope: @dotrix/ui\nDone in 640ms (0 errors)",
+      command: "pnpm --filter @kunl/ui typecheck",
+      output: "Scope: @kunl/ui\nDone in 640ms (0 errors)",
     },
     {
       key: "knip-audit",
@@ -77,7 +77,7 @@ function ChangeCardDemo() {
       <ChangeCard
         title="packages/ui/src/components/agent-elements.tsx"
         kind="create"
-        description="Add shared PlanCard, SteerBar, and Queue primitives to @dotrix/ui."
+        description="Add shared PlanCard, SteerBar, and Queue primitives to @kunl/ui."
         preview={`+ export { PlanCard, SteerBar, Queue } from "./agent-elements";`}
         status={status}
         onApprove={() => setStatus("approved")}
@@ -168,7 +168,7 @@ function SwarmPaneDemo() {
             mentions: ["ui-author"],
             kind: "brief",
             timeAgo: "2m ago",
-            body: "Own packages/ui/src/components/ using @dotrix/ui tokens only and report once typecheck passes.",
+            body: "Own packages/ui/src/components/ using @kunl/ui tokens only and report once typecheck passes.",
           },
           {
             id: "m2",
@@ -190,50 +190,50 @@ export const WORKSPACE_EXTRA_DOCS: ComponentDoc[] = [
     id: "approval-picker",
     section: "workspace",
     name: "ApprovalPicker",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Segmented work mode (Discuss / Plan / Build) and approval policy (Manual / Accept edits / Auto) switcher.",
     column: true,
-    code: `import { ApprovalPicker } from "@dotrix/ui/components/workspace-cards";\n\n<ApprovalPicker workMode={mode} onWorkModeChange={setMode} approval={policy} onApprovalChange={setPolicy} />`,
+    code: `import { ApprovalPicker } from "@kunl/ui/components/workspace-cards";\n\n<ApprovalPicker workMode={mode} onWorkModeChange={setMode} approval={policy} onApprovalChange={setPolicy} />`,
     render: () => <ApprovalPickerDemo />,
   },
   {
     id: "background-tasks",
     section: "workspace",
     name: "BackgroundTasks",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Collapsible turn background jobs card displaying command run, live output result, and process input.",
     column: true,
-    code: `import { BackgroundTasks } from "@dotrix/ui/components/workspace-cards";\n\n<BackgroundTasks defaultOpen tasks={tasks} onSendInput={sendInput} />`,
+    code: `import { BackgroundTasks } from "@kunl/ui/components/workspace-cards";\n\n<BackgroundTasks defaultOpen tasks={tasks} onSendInput={sendInput} />`,
     render: () => <BackgroundTasksDemo />,
   },
   {
     id: "change-card",
     section: "workspace",
     name: "ChangeCard",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Approval-gated proposed change card supporting Approve, Reject, and Steer decisions.",
     column: true,
-    code: `import { ChangeCard } from "@dotrix/ui/components/workspace-cards";\n\n<ChangeCard title="button.tsx" kind="edit" description="..." onApprove={approve} onReject={reject} />`,
+    code: `import { ChangeCard } from "@kunl/ui/components/workspace-cards";\n\n<ChangeCard title="button.tsx" kind="edit" description="..." onApprove={approve} onReject={reject} />`,
     render: () => <ChangeCardDemo />,
   },
   {
     id: "choice-card",
     section: "workspace",
     name: "ChoiceCard",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Compact quick-pick environment and repository selector with searchable popover list.",
     column: true,
-    code: `import { ChoiceCard } from "@dotrix/ui/components/workspace-cards";\n\n<ChoiceCard label="Choose environment" choices={choices} selectedId={picked} onSelect={setPicked} />`,
+    code: `import { ChoiceCard } from "@kunl/ui/components/workspace-cards";\n\n<ChoiceCard label="Choose environment" choices={choices} selectedId={picked} onSelect={setPicked} />`,
     render: () => <ChoiceCardDemo />,
   },
   {
     id: "ci-sensitive-note",
     section: "workspace",
     name: "CiSensitiveNote",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Security banner calling out modified CI workflows or container definitions in a change set.",
     column: true,
-    code: `import { CiSensitiveNote } from "@dotrix/ui/components/workspace-cards";\n\n<CiSensitiveNote files={[".github/workflows/ci.yml", "Dockerfile"]} />`,
+    code: `import { CiSensitiveNote } from "@kunl/ui/components/workspace-cards";\n\n<CiSensitiveNote files={[".github/workflows/ci.yml", "Dockerfile"]} />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 520, margin: "0 auto" }}>
         <CiSensitiveNote files={[".github/workflows/ci.yml", "infra/coding/Dockerfile"]} />
@@ -244,10 +244,10 @@ export const WORKSPACE_EXTRA_DOCS: ComponentDoc[] = [
     id: "embedded-coding-run-card",
     section: "workspace",
     name: "EmbeddedCodingRunCard",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Compact coding-session status card embedded inside Project Chat with changed files and quick pane launchers.",
     column: true,
-    code: `import { EmbeddedCodingRunCard } from "@dotrix/ui/components/workspace-cards";\n\n<EmbeddedCodingRunCard title="Add Design System primitives" status="changes_ready" turnCount={3} updatedLabel="2m ago" files={files} />`,
+    code: `import { EmbeddedCodingRunCard } from "@kunl/ui/components/workspace-cards";\n\n<EmbeddedCodingRunCard title="Add Design System primitives" status="changes_ready" turnCount={3} updatedLabel="2m ago" files={files} />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 580, margin: "0 auto" }}>
         <EmbeddedCodingRunCard
@@ -271,10 +271,10 @@ export const WORKSPACE_EXTRA_DOCS: ComponentDoc[] = [
     id: "limit-notice",
     section: "workspace",
     name: "LimitNotice",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Concise warning banner for turn caps, concurrent run limits, or provider quotas.",
     column: true,
-    code: `import { LimitNotice } from "@dotrix/ui/components/workspace-cards";\n\n<LimitNotice title="Turn limit reached" detail="Approve continuation to run more steps." actionLabel="Continue" onAction={resume} />`,
+    code: `import { LimitNotice } from "@kunl/ui/components/workspace-cards";\n\n<LimitNotice title="Turn limit reached" detail="Approve continuation to run more steps." actionLabel="Continue" onAction={resume} />`,
     render: () => (
       <div style={{ width: "100%", maxWidth: 540, margin: "0 auto" }}>
         <LimitNotice
@@ -290,20 +290,20 @@ export const WORKSPACE_EXTRA_DOCS: ComponentDoc[] = [
     id: "session-tabs",
     section: "workspace",
     name: "SessionTabs",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Top recent-session tab bar with attention dot, new-session button, and searchable history dropdown.",
     column: true,
-    code: `import { SessionTabs } from "@dotrix/ui/components/workspace-cards";\n\n<SessionTabs area="code" tabs={tabs} activeId={activeId} onSelect={setActiveId} />`,
+    code: `import { SessionTabs } from "@kunl/ui/components/workspace-cards";\n\n<SessionTabs area="code" tabs={tabs} activeId={activeId} onSelect={setActiveId} />`,
     render: () => <SessionTabsDemo />,
   },
   {
     id: "swarm-pane",
     section: "workspace",
     name: "SwarmPane",
-    importPath: "@dotrix/ui/components/workspace-cards",
+    importPath: "@kunl/ui/components/workspace-cards",
     summary: "Coordinator/worker roster with token-idle states and shared public Swarm message board.",
     column: true,
-    code: `import { SwarmPane } from "@dotrix/ui/components/workspace-cards";\n\n<SwarmPane title="Refactor" status="active" wakeups={4} maxWakeups={20} members={members} messages={messages} />`,
+    code: `import { SwarmPane } from "@kunl/ui/components/workspace-cards";\n\n<SwarmPane title="Refactor" status="active" wakeups={4} maxWakeups={20} members={members} messages={messages} />`,
     render: () => <SwarmPaneDemo />,
   },
 ];

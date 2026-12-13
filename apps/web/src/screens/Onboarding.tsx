@@ -1,6 +1,6 @@
 // Streamlined onboarding: Profile (for new accounts) -> Project (intent + details) -> GitHub (code projects only) -> Project.
 // Model setup is handled inline in Project Chat when the user first opens Agent.
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, authPost, errorMessage, hasSession, unwrap, type Schemas } from "@/lib/api";

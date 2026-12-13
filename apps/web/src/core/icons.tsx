@@ -1,6 +1,6 @@
 // Icons: <Ic n={name} s={size} />, Lucide's default weight (https://lucide.dev): any Lucide name,
 // or one of dotrix's own names (icons-plugin.ts ALIASES), bundled only if src/ names it.
-import { DotrixLogo as Logo, DotrixMark, DotsLoader } from "@dotrix/ui/components/brand";
+import { DotrixLogo as Logo, DotrixMark, DotsLoader } from "@kunl/ui/components/brand";
 import type { CSSProperties } from "react";
 import { ICONS } from "virtual:icons";
 

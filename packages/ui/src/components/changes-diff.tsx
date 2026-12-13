@@ -3,9 +3,9 @@
 import * as React from "react";
 import { CheckCircle2Icon, ChevronDownIcon, ChevronRightIcon, CircleIcon, ShieldAlertIcon } from "lucide-react";
 
-import { Button } from "@dotrix/ui/components/button";
-import { languageOf, useHighlight, type HighlightToken } from "@dotrix/ui/hooks/use-highlight";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Button } from "@kunl/ui/components/button";
+import { languageOf, useHighlight, type HighlightToken } from "@kunl/ui/hooks/use-highlight";
+import { cn } from "@kunl/ui/lib/utils";
 
 export interface DiffLine {
   kind: "add" | "del" | "ctx";

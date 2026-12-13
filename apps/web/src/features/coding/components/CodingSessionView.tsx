@@ -21,11 +21,11 @@ import {
 } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";
 import { useReviewRunQueries } from "@/lib/team";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
-import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";
-import { SelectField } from "@dotrix/ui/components/select";
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@dotrix/ui/components/trace";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { ChatMessage } from "@kunl/ui/components/chat/chat-message";
+import { ChatTranscriptReply } from "@kunl/ui/components/chat/chat-transcript-reply";
+import { SelectField } from "@kunl/ui/components/select";
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from "@kunl/ui/components/trace";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
 import { openTask } from "../../../core/actions";

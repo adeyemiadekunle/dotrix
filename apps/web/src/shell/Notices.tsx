@@ -5,8 +5,8 @@
 // hides the notice, not the decision in the notification bell or Inbox. Desktop system
 // notifications use the same actions.
 import { useEffect, useRef, useState } from "react";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
 
 import { canApplyAgentApproval } from "../core/can";
 import { continueLimited, decideChange, decideCoding } from "../core/agents";

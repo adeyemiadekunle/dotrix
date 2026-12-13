@@ -144,8 +144,8 @@ Sign up, open **Account -> Your models**, and add your provider key.
 
 ### Local admin demo & Chat UI preview
 
-- **Admin demo:** run `pnpm --filter @dotrix/admin dev` and open http://localhost:3300/demo.
-- **Chat UI preview:** run `pnpm --filter @dotrix/web dev` and open http://localhost:3000/dev/chat-ui (components live under `packages/ui/src/components/chat`).
+- **Admin demo:** run `pnpm --filter @kunl/admin dev` and open http://localhost:3300/demo.
+- **Chat UI preview:** run `pnpm --filter @kunl/web dev` and open http://localhost:3000/dev/chat-ui (components live under `packages/ui/src/components/chat`).
 
 ## Deploying
 
@@ -204,7 +204,7 @@ pnpm lint && pnpm format:check                             # ESLint, Ruff, bound
 pnpm check:boundaries && pnpm test:tooling                 # AST domain/package boundaries & script tests
 pnpm build && pnpm typecheck && pnpm test                  # TS builds, types, and Vitest unit tests
 pnpm knip                                                  # unused files, exports, and dependencies
-pnpm --filter @dotrix/web e2e                              # browser E2E suite on fake/rule model
+pnpm --filter @kunl/web e2e                              # browser E2E suite on fake/rule model
 uv run python scripts/release.py check                     # validate release groups & changelogs
 ```
 

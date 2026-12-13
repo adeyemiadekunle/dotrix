@@ -1,8 +1,8 @@
 // A coding session's details popover: where Kai works (cloud sandbox or your computer, repository and
 // branch), background tasks from the session's run/events API, pull request & checks, outputs, usage, and tools/skills.
 import { useState, type ReactNode } from "react";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
 
 import { modelName } from "@/lib/agent";
 import { statusLabel, useCodingEvents, type CodingRun, type CodingSession } from "@/lib/coding";

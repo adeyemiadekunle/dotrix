@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Tabs as UiTabs, TabsList as UiTabsList, TabsPanel as UiTabsPanel, TabsTab as UiTabsTab } from "@ui-sdk/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 type TabsProps = Omit<React.ComponentProps<typeof UiTabs<string>>, "onValueChange"> & {
   onValueChange?: (value: string) => void;

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Textarea as DesignTextarea } from "@kunl/ui/components/textarea";
 
 import { Ic } from "../../../core/icons";
 import { skillFetchedFromGitHub, type GitHubSkillPreview } from "../../../data/account";

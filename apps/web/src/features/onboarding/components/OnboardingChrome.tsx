@@ -1,4 +1,4 @@
-import { AgentIcon } from "@dotrix/ui/components/brand";
+import { AgentIcon } from "@kunl/ui/components/brand";
 import type { ReactNode } from "react";
 
 import { useOneAgentAcp } from "../../../core/features";

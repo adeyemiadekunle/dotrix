@@ -1,6 +1,6 @@
 // The Overview's charts: shadcn/ui charts (https://ui.shadcn.com/charts) on Recharts. Series colours
 // are checked for colour-blind separation and contrast in both themes (--chart-ok, --chart-bad).
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@dotrix/ui/components/chart";
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@kunl/ui/components/chart";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
 import type { Day, ProcessRow } from "./api";

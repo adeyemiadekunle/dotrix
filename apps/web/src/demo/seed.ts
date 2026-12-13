@@ -1,6 +1,6 @@
 // The seeded workspace's tasks and projects; dotrix's data is
 // added in ./seed-dotrix.ts. Tasks get an issue type here (bugs from the bug label).
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
 
 import { dOff, minsAgo, uid } from "../core/utils";
 import type { Data, Member, Project, Task } from "../data/types";

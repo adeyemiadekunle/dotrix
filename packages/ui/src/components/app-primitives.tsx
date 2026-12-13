@@ -3,9 +3,9 @@
 import * as React from "react";
 import { CheckIcon, FolderGit2Icon, LockIcon, Maximize2Icon, Minimize2Icon, SearchIcon, XIcon } from "lucide-react";
 
-import { Badge } from "@dotrix/ui/components/badge";
-import { Button } from "@dotrix/ui/components/button";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Badge } from "@kunl/ui/components/badge";
+import { Button } from "@kunl/ui/components/button";
+import { cn } from "@kunl/ui/lib/utils";
 
 /* ---------- 1. SettingsRow ---------- */
 

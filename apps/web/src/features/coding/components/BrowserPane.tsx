@@ -6,7 +6,7 @@
 // Kai, on a turn coding on this computer, gets one tab of its own in its own session's pane (apps/desktop:
 // browserKai.ts): it asks for it at an address on this computer, that session's pane makes it and says which page it is, and the person
 // watches Kai read, click and type there. A person can turn that off in the pane's menu.
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { createElement, memo, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 import { hostOf, toAddress } from "../../../core/browserUrl";

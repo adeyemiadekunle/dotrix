@@ -18,7 +18,7 @@ import {
   MenuSubTrigger as MenuSubTriggerPrimitive,
 } from "@ui-sdk/react/menu";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export const Menu = MenuRoot;
 export const MenuTrigger = MenuTriggerPrimitive;

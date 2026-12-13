@@ -1,4 +1,4 @@
-import type { Schemas } from "@dotrix/api-client";
+import type { Schemas } from "@kunl/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "../src/ui/toast";

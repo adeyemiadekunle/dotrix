@@ -1,13 +1,13 @@
 // What an agent run waits on, from the API: changes to approve or reject, and checkpoints (a plan
 // to continue, change, or stop). A run resumes once, with every decision, so with several changes
 // waiting the choices are sent together when the last one is made.
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { useState } from "react";
 
 import { useDecide, type Approval, type Decision, type Run } from "@/lib/agent";
 import type { Scope } from "@/lib/issues";
 
-import { Confirmation as ConfirmPrompt } from "@dotrix/ui/components/ai-elements/confirmation";
+import { Confirmation as ConfirmPrompt } from "@kunl/ui/components/ai-elements/confirmation";
 
 import { canApplyAgentApproval } from "../../../core/can";
 import { Ic } from "../../../core/icons";

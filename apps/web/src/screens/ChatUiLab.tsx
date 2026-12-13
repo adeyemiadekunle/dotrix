@@ -1,21 +1,21 @@
-// Dev-only gallery for the coss chat components ported into @dotrix/ui.
+// Dev-only gallery for the coss chat components ported into @kunl/ui.
 // Reach it at /dev/chat-ui — not linked from the app.
-import { ChatCollapsibleMessage } from "@dotrix/ui/components/chat/chat-collapsible-message";
-import { ChatConversation } from "@dotrix/ui/components/chat/chat-conversation";
-import { ChatDatePill } from "@dotrix/ui/components/chat/chat-date-pill";
-import { ChatDeliveryIndicator } from "@dotrix/ui/components/chat/chat-delivery-indicator";
-import { ChatEmptyState, ChatLoadingState, ChatStatusBar } from "@dotrix/ui/components/chat/chat-states";
-import { ChatMessage } from "@dotrix/ui/components/chat/chat-message";
-import { ChatMessageActionToolbar } from "@dotrix/ui/components/chat/chat-message-actions";
-import { ChatMessageText } from "@dotrix/ui/components/chat/chat-message-text";
-import { ChatReactionChip } from "@dotrix/ui/components/chat/chat-reaction-chip";
-import { ChatReactionPicker } from "@dotrix/ui/components/chat/chat-reaction-picker";
-import { ChatReplyReference } from "@dotrix/ui/components/chat/chat-reply-reference";
-import { ChatTranscriptReply } from "@dotrix/ui/components/chat/chat-transcript-reply";
-import { ChatTypingIndicator } from "@dotrix/ui/components/chat/chat-typing-indicator";
-import { ChatUnreadDivider } from "@dotrix/ui/components/chat/chat-unread-divider";
-import { useChatScroll } from "@dotrix/ui/components/chat/hooks/use-chat-scroll";
-import { MenuItem } from "@dotrix/ui/components/chat/ui/menu";
+import { ChatCollapsibleMessage } from "@kunl/ui/components/chat/chat-collapsible-message";
+import { ChatConversation } from "@kunl/ui/components/chat/chat-conversation";
+import { ChatDatePill } from "@kunl/ui/components/chat/chat-date-pill";
+import { ChatDeliveryIndicator } from "@kunl/ui/components/chat/chat-delivery-indicator";
+import { ChatEmptyState, ChatLoadingState, ChatStatusBar } from "@kunl/ui/components/chat/chat-states";
+import { ChatMessage } from "@kunl/ui/components/chat/chat-message";
+import { ChatMessageActionToolbar } from "@kunl/ui/components/chat/chat-message-actions";
+import { ChatMessageText } from "@kunl/ui/components/chat/chat-message-text";
+import { ChatReactionChip } from "@kunl/ui/components/chat/chat-reaction-chip";
+import { ChatReactionPicker } from "@kunl/ui/components/chat/chat-reaction-picker";
+import { ChatReplyReference } from "@kunl/ui/components/chat/chat-reply-reference";
+import { ChatTranscriptReply } from "@kunl/ui/components/chat/chat-transcript-reply";
+import { ChatTypingIndicator } from "@kunl/ui/components/chat/chat-typing-indicator";
+import { ChatUnreadDivider } from "@kunl/ui/components/chat/chat-unread-divider";
+import { useChatScroll } from "@kunl/ui/components/chat/hooks/use-chat-scroll";
+import { MenuItem } from "@kunl/ui/components/chat/ui/menu";
 import { MessageSquareIcon } from "lucide-react";
 
 const LONG_TEXT = `Here's the migration plan I put together for the settings screen.
@@ -80,7 +80,7 @@ export default function ChatUiLab() {
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="flex h-12 shrink-0 items-center border-border border-b px-4 text-sm font-medium">
-        chat/ui lab <span className="ml-2 text-muted-foreground text-xs">@dotrix/ui/components/chat</span>
+        chat/ui lab <span className="ml-2 text-muted-foreground text-xs">@kunl/ui/components/chat</span>
       </header>
 
       <div className="flex min-h-0 flex-1">

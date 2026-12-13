@@ -1,5 +1,5 @@
 // End-to-end tests: the real web app against a real backend with a throwaway database and a
-// deterministic model (apps/backend/scripts/e2e_server.py). Run with `pnpm --filter @dotrix/web e2e`.
+// deterministic model (apps/backend/scripts/e2e_server.py). Run with `pnpm --filter @kunl/web e2e`.
 import { defineConfig, devices } from "@playwright/test";
 
 const API = `http://127.0.0.1:${process.env.DOTRIX_E2E_PORT ?? "8100"}`;

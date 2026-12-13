@@ -9,8 +9,8 @@ RUN corepack enable && corepack prepare pnpm@11.1.2 --activate
 WORKDIR /src
 COPY . .
 # Only the admin console and what it imports (the UI kit): not the web or desktop apps.
-RUN pnpm install --frozen-lockfile --filter "@dotrix/admin..." \
-  && pnpm --filter @dotrix/admin build
+RUN pnpm install --frozen-lockfile --filter "@kunl/admin..." \
+  && pnpm --filter @kunl/admin build
 
 FROM nginx:1.27-alpine
 COPY infra/docker/app/admin.nginx.conf /etc/nginx/conf.d/default.conf

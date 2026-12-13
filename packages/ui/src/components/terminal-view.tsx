@@ -3,8 +3,8 @@
 import * as React from "react";
 import { CheckIcon, CopyIcon, FolderIcon, GitBranchIcon, Loader2Icon, TerminalIcon, Trash2Icon } from "lucide-react";
 
-import { Button } from "@dotrix/ui/components/button";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Button } from "@kunl/ui/components/button";
+import { cn } from "@kunl/ui/lib/utils";
 
 export interface TerminalCommandEntry {
   id: string;

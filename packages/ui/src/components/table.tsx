@@ -1,7 +1,7 @@
 // shadcn/ui's table (https://ui.shadcn.com/docs/components/table), on the design's tokens.
 import * as React from "react";
 
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (

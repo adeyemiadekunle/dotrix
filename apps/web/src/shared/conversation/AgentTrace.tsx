@@ -1,6 +1,6 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 // An agent's work, as shadcn/ui's AI Elements show it (https://ui.shadcn.com/docs/ai-elements), on the shared Trace
-// (@dotrix/ui/components/trace): Reasoning (what the model thought), Chain of Thought (the steps a reply took),
+// (@kunl/ui/components/trace): Reasoning (what the model thought), Chain of Thought (the steps a reply took),
 // Subagent (a specialist's task, its brief, result and evidence), Tool (each of Kai's tool calls, a command
 // opening onto its output), Terminal, Test Results and Stack Trace (what a command printed, read), Plan and Queue
 // (steps to do, messages waiting), Sources and Inline Citation (what a reply read), Confirmation (a change waiting
@@ -8,10 +8,10 @@ import { ActionButton } from "@dotrix/ui/components/action-button";
 // step looks the same wherever it's shown.
 import { useState, type ReactNode } from "react";
 
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@dotrix/ui/components/hover-card";
-import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@dotrix/ui/components/item";
-import { Marker, MarkerContent, MarkerIcon } from "@dotrix/ui/components/marker";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@kunl/ui/components/hover-card";
+import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@kunl/ui/components/item";
+import { Marker, MarkerContent, MarkerIcon } from "@kunl/ui/components/marker";
 
 import {
   Trace,
@@ -23,7 +23,7 @@ import {
   TraceLine,
   TraceTitle,
   type TraceStatus,
-} from "@dotrix/ui/components/trace";
+} from "@kunl/ui/components/trace";
 
 import { agentName } from "@/lib/labels";
 import type { Schemas } from "@/lib/api";

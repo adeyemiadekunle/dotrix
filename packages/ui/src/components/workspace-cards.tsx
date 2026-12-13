@@ -24,12 +24,12 @@ import {
   XIcon,
 } from "lucide-react";
 
-import { Badge } from "@dotrix/ui/components/badge";
-import { Button } from "@dotrix/ui/components/button";
-import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
-import { Input } from "@dotrix/ui/components/input";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Badge } from "@kunl/ui/components/badge";
+import { Button } from "@kunl/ui/components/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
+import { Input } from "@kunl/ui/components/input";
+import { cn } from "@kunl/ui/lib/utils";
 
 /* ---------- 1. EmbeddedCodingRunCard ---------- */
 

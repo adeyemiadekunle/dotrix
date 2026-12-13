@@ -3,9 +3,9 @@
 import * as React from "react";
 import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, GlobeIcon, MonitorIcon, PlusIcon, RotateCwIcon, SmartphoneIcon, XIcon } from "lucide-react";
 
-import { Badge } from "@dotrix/ui/components/badge";
-import { Button } from "@dotrix/ui/components/button";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Badge } from "@kunl/ui/components/badge";
+import { Button } from "@kunl/ui/components/button";
+import { cn } from "@kunl/ui/lib/utils";
 
 export interface BrowserTabItem {
   id: string;

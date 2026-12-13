@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { SelectField } from "@dotrix/ui/components/select";
+import { SelectField } from "@kunl/ui/components/select";
 
 import { applyPatch, closePop, copy, openTask, projMove, toggleDone, toggleFavProj, toggleFavTask, updateTask } from "../../core/actions";
 import { canManageIssues } from "../../core/can";

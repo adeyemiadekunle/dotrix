@@ -1,5 +1,5 @@
 // The console's building blocks, on the design's tokens (design.css) and admin.css.
-import { Empty as EmptyPanel, EmptyDescription, EmptyHeader, EmptyMedia } from "@dotrix/ui/components/chat/ui/empty";
+import { Empty as EmptyPanel, EmptyDescription, EmptyHeader, EmptyMedia } from "@kunl/ui/components/chat/ui/empty";
 import { InboxIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 

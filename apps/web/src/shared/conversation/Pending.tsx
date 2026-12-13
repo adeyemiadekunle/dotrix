@@ -1,5 +1,5 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { ChatLoadingState } from "@dotrix/ui/components/chat/chat-states";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { ChatLoadingState } from "@kunl/ui/components/chat/chat-states";
 
 import { go } from "../../core/nav";
 import { SessionHeader } from "./SessionHeader";

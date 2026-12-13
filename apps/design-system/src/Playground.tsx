@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { CheckIcon, CopyIcon, RotateCcwIcon } from "lucide-react";
 
-import { Button } from "@dotrix/ui/components/button";
+import { Button } from "@kunl/ui/components/button";
 
 export function Playground({
   children,

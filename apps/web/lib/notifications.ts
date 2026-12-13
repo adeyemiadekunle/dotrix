@@ -1,4 +1,4 @@
-import type { Schemas } from "@dotrix/api-client";
+import type { Schemas } from "@kunl/api-client";
 import { useQuery } from "@tanstack/react-query";
 
 import { api, unwrap } from "./api";

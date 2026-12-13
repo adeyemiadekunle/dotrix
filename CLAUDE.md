@@ -154,7 +154,7 @@ Shared coding outcomes (J05): a task's Coding section can show the latest publis
 | `apps/cli` | `dotrix` CLI + MCP server for Claude Code / Codex | Typer |
 | `apps/web` | Web app (a single-page app on the API's origin, app.dotrix.cc) | Vite, React, TanStack Router |
 | `apps/site` | The public site, dotrix.cc: one prerendered page linking to the web app and the downloads (`VITE_APP_URL`, `VITE_DOWNLOADS_URL`); its screenshots are of the seeded workspace | Vite, React (prerendered) |
-| `apps/admin` | The admin console for whoever operates dotrix: its own sign-in (`/v1/admin/*`, `modules/admin`), the platform's health, runs, failures, coding, workspaces and audit log across every workspace (`modules/admin/platform.py`), never what people wrote; Resources: each API replica's and worker's memory, CPU and start time (`core/process_stats.py`, `GET /v1/admin/observe/processes`); tables with pages (`table.tsx`: TanStack Table on shadcn's table and pagination; runs and the audit log paged by the API, `offset` and `total`) and shadcn charts (`charts.tsx`, `@dotrix/ui/components/chart` on Recharts 3) | Vite, React, TanStack Query and Table |
+| `apps/admin` | The admin console for whoever operates dotrix: its own sign-in (`/v1/admin/*`, `modules/admin`), the platform's health, runs, failures, coding, workspaces and audit log across every workspace (`modules/admin/platform.py`), never what people wrote; Resources: each API replica's and worker's memory, CPU and start time (`core/process_stats.py`, `GET /v1/admin/observe/processes`); tables with pages (`table.tsx`: TanStack Table on shadcn's table and pagination; runs and the audit log paged by the API, `offset` and `total`) and shadcn charts (`charts.tsx`, `@kunl/ui/components/chart` on Recharts 3) | Vite, React, TanStack Query and Table |
 | `apps/desktop` | Desktop shell around the web app; codes local turns with the bundled CLI's runner | Electron |
 | `packages/engine` | UI-agnostic agent engine (`dotrix_engine`) | deepagents / LangGraph |
 | `packages/ui`, `api-client` | shadcn/ui components and theme; the typed API client (generated from OpenAPI) | TypeScript |
@@ -175,8 +175,8 @@ pnpm format                               # Prettier (TS, CSS, JSON, YAML; print
 pnpm install && pnpm build && pnpm typecheck
 pnpm test                                 # web unit tests (Vitest, apps/web/src/**/*.test.ts)
 pnpm knip                                 # unused files, exports and dependencies (knip.json)
-pnpm --filter @dotrix/site dev           # the public site on :3200 (prerendered by its build)
-pnpm --filter @dotrix/admin dev          # the admin console on :3300 (forwards /v1/admin to the API)
+pnpm --filter @kunl/site dev           # the public site on :3200 (prerendered by its build)
+pnpm --filter @kunl/admin dev          # the admin console on :3300 (forwards /v1/admin to the API)
 pnpm dev:web                              # web app on :3000 (Vite; forwards /v1, /api, /health to the API, DOTRIX_API_URL in apps/web/.env.local)
 pnpm dev:backend                          # API on :8000, OpenAPI at /docs (python -m dotrix_backend.serve: selector loop on Windows)
 pnpm dev:worker                           # background worker (arq on Redis): agent runs, emails; needed when DOTRIX_JOBS=worker
@@ -185,7 +185,7 @@ pnpm db:revision "add issues"             # autogenerate a migration after model
 infra/deployment/dokploy/migrate.sh [status|backup|upgrade|check]   # on the server: a deployment's migrations (infra/deployment/dokploy/README.md)
 pnpm docker:up                            # dotrix in Docker: migrate, API on :8000, worker, web on :3080 (DOTRIX_DOCKER_WEB_PORT=3000 keeps the native web address); docker:web rebuilds the web, docker:logs, docker:down
 pnpm openapi                              # after any API change: export openapi.json + regenerate the TS client
-pnpm --filter @dotrix/web e2e            # browser tests: fresh dotrix_e2e DB + backend on :8100 + web on :3100, rule-based model
+pnpm --filter @kunl/web e2e            # browser tests: fresh dotrix_e2e DB + backend on :8100 + web on :3100, rule-based model
 python scripts/release.py check           # each release group agrees internally; bump with --component platform|desktop|cli
 ```
 
@@ -350,7 +350,7 @@ Native local runners now detect Claude Code, OpenCode, Codex and fx. Codex requi
 
 ## Web app (`apps/web`)
 
-Vite, React 19, TanStack Router and the typed `@dotrix/api-client`. The app is `src/`, that runs on seeded data at `/w/dotrix` and against the API in a real workspace. It is a static single-page app served on the API's origin: Vite's server forwards `/v1`, `/api` and `/health` to the API locally (`vite.config.ts`), and a reverse proxy does the same in production, so the session cookies the API sets are first-party.
+Vite, React 19, TanStack Router and the typed `@kunl/api-client`. The app is `src/`, that runs on seeded data at `/w/dotrix` and against the API in a real workspace. It is a static single-page app served on the API's origin: Vite's server forwards `/v1`, `/api` and `/health` to the API locally (`vite.config.ts`), and a reverse proxy does the same in production, so the session cookies the API sets are first-party.
 
 ```
 apps/web/
@@ -371,7 +371,7 @@ apps/web/
 ├── pages/(auth)/                the sign-in pages: login, signup (+ finish), forgot/reset password, verify-email, magic link, device, invites/accept
 ├── components/, lib/            what `src/` still imports from the older API-backed app (its pages are gone; the unused modules and exports were deleted 2026-11-09, and knip checks `lib/` like the rest): `lib/api.ts` (`api`, `apiFetch`, `authPost`, `unwrap`, errors), `lib/navigation.tsx`, the TanStack Query hooks Chat, Code and Knowledge use (`lib/agent.ts`, `conversations.ts`, `coding.ts`, …), `components/markdown.tsx` and `components/states.tsx`
 └── e2e/                         Playwright: studio, settings, people, auth, the board and project views, mobile, mentions and Code' panel run against a real workspace (`helpers.ts`: `signUpWithProject` and `createTask` set up through the API); admin, pipelines and research are parked (`test.fixme(true, NOT_WIRED)`) until rewritten
-packages/ui/src/                 consumed as source (no build step), by path: `@dotrix/ui/components/*`, `/lib/*`, `/hooks/*`, `/globals.css`
+packages/ui/src/                 consumed as source (no build step), by path: `@kunl/ui/components/*`, `/lib/*`, `/hooks/*`, `/globals.css`
 ├── components/                  shadcn/ui components (used by the sign-in pages), plus a chat kit (chat-scroller, chat-message, prompt-input, code-block) and `trace` (shadcn AI Elements' line-per-step primitive, on `collapsible`; the web's `components/AgentTrace.tsx` builds Reasoning, Chain of Thought, Subagent, Tool, Terminal, Test Results, Stack Trace, Plan, Queue, Sources, Inline Citation, Confirmation, Checkpoint and Context on it with `item`, `marker` and `hover-card`; `core/agentOutput.ts` reads test runs and stack traces from recorded output)
 └── styles/                      globals.css (Tailwind entry and tokens, imports design.css), design.css (the design: tokens and component classes)
 ```
@@ -390,13 +390,13 @@ packages/ui/src/                 consumed as source (no build step), by path: `@
   - Build and follow them with `href` / `go` and read them with `useRoute()` (`core/nav.ts`). The open task and similar state go in the search string.
   - A new page is a `Route` in `core/nav.ts` (with its path in `href` / `routeOf`), a screen in `screens/`, a case in `shell/Studio.tsx`, and a title in `src/router.tsx`.
 - **UI:**
-  - The design is shadcn-style components in `packages/ui` (Radix primitives under `radix-ui`, styled by `styles/design.css` through `styles/globals.css`) plus Dotrix's own compositions in `apps/web/src`. Shared control adapters live in `packages/ui/src/components` (`action-button`, `selection-input`). Keep semantic variables in `styles/design.css` for Dotrix's board, graph, trace, terminal and diff compositions; never add raw colors to product UI. Preserve saved accent/theme/density/motion preferences and Dotrix logo/agent identities. Browser presentation checks: `pnpm --filter @dotrix/web e2e:design` (seeded/mocked, no database).
+  - The design is shadcn-style components in `packages/ui` (Radix primitives under `radix-ui`, styled by `styles/design.css` through `styles/globals.css`) plus Dotrix's own compositions in `apps/web/src`. Shared control adapters live in `packages/ui/src/components` (`action-button`, `selection-input`). Keep semantic variables in `styles/design.css` for Dotrix's board, graph, trace, terminal and diff compositions; never add raw colors to product UI. Preserve saved accent/theme/density/motion preferences and Dotrix logo/agent identities. Browser presentation checks: `pnpm --filter @kunl/web e2e:design` (seeded/mocked, no database).
   - Icons are Lucide (https://lucide.dev): `Ic` (`core/icons.tsx`), which bundles only the names `src/` uses (`icons-plugin.ts`; a Lucide name, or one of dotrix's own names in its `ALIASES`, kept because projects store theirs in the database), and `lucide-react` (`…Icon` components) in `packages/ui` and the sign-in pages. Typography uses self-hosted Geist for body/headings and Geist Mono for code. Toasts are `toast()` (`ui/toast.tsx`). Agents' faces are `ui/face.tsx`, and what each agent is doing comes from `core/presence.ts`.
   - Write copy in sentence case.
   - **Keep UI copy concise — no embedded guides or instructional clutter.** Do not add usage guides, multi-sentence explanations, verbose `.alert.info` callouts, redundant section leads, or unnecessary helper labels/descriptions to screens, dialogs, forms, or settings rows. Usage guides and walkthroughs belong in Dotrix documentation, not inside the app UI. Keep only concise labels, placeholders, validation/error messages, destructive confirmations, essential short safety warnings (such as write-only secrets or approval boundaries), and accessibility labels.
   - Show people only what they can do. Hide a control they can't use (`allowed(...)` / `canInvite()` in `src/core/can.ts`, from the permissions the API reports for them) rather than letting it fail; the API is what enforces access.
 - **Theme:** Settings → Appearance (System / Light / Dark, the accent, density, motion) is kept in the store's preferences in this browser and applied before the first paint (`applyPrefs` in `core/theme.ts`).
-- The shadcn CLI writes some imports wrongly in this monorepo. After adding a component, fix `from "cn"` → `@dotrix/ui/lib/utils` and `@/hooks/…` → `@dotrix/ui/hooks/…`; its `lucide-react` icons are already correct.
+- The shadcn CLI writes some imports wrongly in this monorepo. After adding a component, fix `from "cn"` → `@kunl/ui/lib/utils` and `@/hooks/…` → `@kunl/ui/hooks/…`; its `lucide-react` icons are already correct.
 
 ## Where things stand (2026-10-30)
 

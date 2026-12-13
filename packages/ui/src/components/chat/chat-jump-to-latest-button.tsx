@@ -2,8 +2,8 @@
 
 import { ArrowDownIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
-import { Button, type ButtonProps } from "@dotrix/ui/components/button";
+import { cn } from "@kunl/ui/lib/utils";
+import { Button, type ButtonProps } from "@kunl/ui/components/button";
 
 export type ChatJumpToLatestButtonProps = Omit<ButtonProps, "children" | "size" | "variant"> & {
   children: ReactNode;

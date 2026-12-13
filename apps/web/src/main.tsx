@@ -1,6 +1,6 @@
 import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
-import "@dotrix/ui/globals.css";
+import "@kunl/ui/globals.css";
 import "./fonts.css";
 import "./dotrix.css";
 

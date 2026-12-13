@@ -12,9 +12,9 @@
   "iconLibrary": "lucide",
   "aliases": {
     "components": "@/components",
-    "hooks": "@dotrix/ui/hooks",
+    "hooks": "@kunl/ui/hooks",
     "lib": "@/lib",
-    "utils": "@dotrix/ui/lib/utils",
-    "ui": "@dotrix/ui/components"
+    "utils": "@kunl/ui/lib/utils",
+    "ui": "@kunl/ui/components"
   }
 }

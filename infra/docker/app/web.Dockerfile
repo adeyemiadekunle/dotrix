@@ -8,9 +8,9 @@ RUN corepack enable && corepack prepare pnpm@11.1.2 --activate
 WORKDIR /src
 COPY . .
 # Only the web app and what it imports (the API client, the UI kit): not the desktop app.
-RUN pnpm install --frozen-lockfile --filter "@dotrix/web..." \
-  && pnpm --filter @dotrix/api-client build \
-  && pnpm --filter @dotrix/web build
+RUN pnpm install --frozen-lockfile --filter "@kunl/web..." \
+  && pnpm --filter @kunl/api-client build \
+  && pnpm --filter @kunl/web build
 
 FROM nginx:1.27-alpine
 COPY infra/docker/app/nginx.conf /etc/nginx/conf.d/default.conf

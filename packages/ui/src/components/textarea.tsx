@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Textarea as UiTextarea } from "@ui-sdk/react/textarea";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 function Textarea({ className, ...props }: React.ComponentProps<typeof UiTextarea>) {
   return (

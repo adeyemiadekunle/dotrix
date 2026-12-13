@@ -1,5 +1,5 @@
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
+import { ActionButton } from "@kunl/ui/components/action-button";
 // The desktop app's own parts of the shell (core/desktop.ts): a bar when a new version is ready
 // ("dotrix 0.2.0 is ready", Restart), and What's new, the releases in the app's CHANGELOG.md, opened from
 // the sidebar or the bar and once on its own after the app updated. In a browser none of it shows.

@@ -3,7 +3,7 @@
 // secret. Every request carries X-Requested-With, which the API requires on cookie-authenticated
 // changes (a page on another site can't send it). An expired session is refreshed once and the
 // request retried, so pages never handle token expiry.
-import { createClient, type ProblemDetail, type Schemas } from "@dotrix/api-client";
+import { createClient, type ProblemDetail, type Schemas } from "@kunl/api-client";
 import { useQuery } from "@tanstack/react-query";
 
 export type { Schemas };

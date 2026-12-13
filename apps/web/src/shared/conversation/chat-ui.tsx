@@ -1,7 +1,7 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { ChatScroller } from "@dotrix/ui/components/chat-scroller";
-import type { PromptStatus } from "@dotrix/ui/components/prompt-input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { ChatScroller } from "@kunl/ui/components/chat-scroller";
+import type { PromptStatus } from "@kunl/ui/components/prompt-input";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@kunl/ui/components/select";
 import {
   useCallback,
   useEffect,

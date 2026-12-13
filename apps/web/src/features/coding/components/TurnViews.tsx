@@ -2,10 +2,10 @@
 // files as the turn leaves it, and the commands it ran. Desktop turns show the live worktree on this computer.
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Splitter } from "@dotrix/ui/components/app-primitives";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
-import { languageOf, useHighlight, type HighlightToken } from "@dotrix/ui/hooks/use-highlight";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Splitter } from "@kunl/ui/components/app-primitives";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
+import { languageOf, useHighlight, type HighlightToken } from "@kunl/ui/hooks/use-highlight";
 
 import { useCodingEvents, useCodingFile, useCodingTerminal, useCodingTree, type CodingRun } from "@/lib/coding";
 import type { Scope } from "@/lib/issues";

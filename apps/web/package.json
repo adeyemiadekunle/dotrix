@@ -1,5 +1,5 @@
 {
-  "name": "@dotrix/web",
+  "name": "@kunl/web",
   "version": "0.4.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
     "e2e:design": "playwright test --config playwright.design.config.ts"
   },
   "dependencies": {
-    "@dotrix/api-client": "workspace:*",
-    "@dotrix/ui": "workspace:*",
+    "@kunl/api-client": "workspace:*",
+    "@kunl/ui": "workspace:*",
     "@fontsource-variable/geist": "^5.3.0",
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@tanstack/react-query": "^5.104.0",

@@ -2,9 +2,9 @@
 
 import * as React from "react";
 
-import { Button } from "@dotrix/ui/components/button";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@dotrix/ui/components/item";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Button } from "@kunl/ui/components/button";
+import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@kunl/ui/components/item";
+import { cn } from "@kunl/ui/lib/utils";
 
 /**
  * A prompt to approve or deny an action before it runs (shadcn/ui AI Elements Confirmation,

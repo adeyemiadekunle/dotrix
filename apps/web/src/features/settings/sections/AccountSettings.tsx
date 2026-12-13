@@ -1,8 +1,8 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { PasswordInput } from "@dotrix/ui/components/password-input";
-import { SelectField } from "@dotrix/ui/components/select";
-import { SelectionInput } from "@dotrix/ui/components/selection-input";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Input as DesignInput } from "@kunl/ui/components/input";
+import { PasswordInput } from "@kunl/ui/components/password-input";
+import { SelectField } from "@kunl/ui/components/select";
+import { SelectionInput } from "@kunl/ui/components/selection-input";
 import { type ReactNode, useState } from "react";
 
 import { ApiError, api, unwrap } from "@/lib/api";

@@ -1,7 +1,7 @@
 import * as React from "react";
 
-import { DotrixMark } from "@dotrix/ui/components/brand";
-import { cn } from "@dotrix/ui/lib/utils";
+import { DotrixMark } from "@kunl/ui/components/brand";
+import { cn } from "@kunl/ui/lib/utils";
 
 /** Centered auth card: brand mark, heading, optional subtitle, body, and switcher footer. */
 function AuthCard({

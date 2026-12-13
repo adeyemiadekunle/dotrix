@@ -2,9 +2,9 @@
 
 import type { ReactElement, ReactNode } from "react";
 import { Children } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "./ui/empty";
-import { Skeleton } from "@dotrix/ui/components/skeleton";
+import { Skeleton } from "@kunl/ui/components/skeleton";
 import { ChatMessageAvatar, ChatMessageContent, ChatMessageHeader, ChatMessageLayout } from "./chat-message-layout";
 
 export type ChatEmptyStateProps = {

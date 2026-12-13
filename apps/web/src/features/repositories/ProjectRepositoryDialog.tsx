@@ -1,6 +1,6 @@
 import type { Schemas } from "@/lib/api";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 

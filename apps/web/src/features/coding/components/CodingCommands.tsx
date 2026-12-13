@@ -1,6 +1,6 @@
-import type { Schemas } from "@dotrix/api-client";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
+import type { Schemas } from "@kunl/api-client";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kunl/ui/components/select";
 import { Ic } from "../../../core/icons";
 
 export type ModelEffort = Schemas["ModelEffortRead"];

@@ -489,7 +489,7 @@
   padding: 16px 24px 24px;
 }
 
-/* An agent's work (components/AgentTrace.tsx, on @dotrix/ui's Trace from shadcn's AI Elements): Reasoning,
+/* An agent's work (components/AgentTrace.tsx, on @kunl/ui's Trace from shadcn's AI Elements): Reasoning,
    Chain of Thought, Subagent and Tool lines under a reply in Chat and a turn in Codes. */
 .agent-trace {
   margin-top: 6px;
@@ -594,7 +594,7 @@
   font-size: 12.5px;
 }
 
-/* Inline conversational PlanCard matching @dotrix/ui PlanCard */
+/* Inline conversational PlanCard matching @kunl/ui PlanCard */
 .agent-plan-inline {
   margin: 6px 0 14px;
   display: flex;

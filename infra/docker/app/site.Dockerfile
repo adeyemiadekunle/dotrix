@@ -12,8 +12,8 @@ ENV VITE_APP_URL=$VITE_APP_URL VITE_DOWNLOADS_URL=$VITE_DOWNLOADS_URL
 ENV VITE_CLOUDFLARE_WEB_ANALYTICS_TOKEN=$VITE_CLOUDFLARE_WEB_ANALYTICS_TOKEN
 WORKDIR /src
 COPY . .
-RUN pnpm install --frozen-lockfile --filter "@dotrix/site..." \
-  && pnpm --filter @dotrix/site build
+RUN pnpm install --frozen-lockfile --filter "@kunl/site..." \
+  && pnpm --filter @kunl/site build
 
 FROM nginx:1.27-alpine
 COPY infra/docker/app/site.nginx.conf /etc/nginx/conf.d/default.conf

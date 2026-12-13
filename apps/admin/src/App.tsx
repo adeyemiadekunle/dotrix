@@ -20,8 +20,8 @@ import {
   OctagonAlertIcon,
   type LucideIcon,
 } from "lucide-react";
-import { DotrixMark } from "@dotrix/ui/components/brand";
-import { PRODUCT_NAME } from "@dotrix/ui/lib/brand";
+import { DotrixMark } from "@kunl/ui/components/brand";
+import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 

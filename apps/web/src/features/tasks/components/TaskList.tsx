@@ -1,7 +1,7 @@
 // Shared task list: the editable cells, a row, the
 // grouped list with inline add and bulk selection, an activity line, and the small task row.
 import { canManageIssues } from "../../../core/can";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { Fragment, useState, type CSSProperties, type MouseEvent, type ReactElement } from "react";
 
 import { openPop, openTask, toggleDone, updateTask } from "../../../core/actions";

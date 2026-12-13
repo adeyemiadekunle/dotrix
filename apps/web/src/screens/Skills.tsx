@@ -1,7 +1,7 @@
 // Dedicated workspace Skills Registry: category navigation, search, trust, provenance, and enablement.
 import { useState } from "react";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Textarea as DesignTextarea } from "@dotrix/ui/components/textarea";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Textarea as DesignTextarea } from "@kunl/ui/components/textarea";
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 
 import { allowed } from "../core/can";

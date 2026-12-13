@@ -1,7 +1,7 @@
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
 import { Ic } from "../../../core/icons";
-import { SelectField } from "@dotrix/ui/components/select";
+import { SelectField } from "@kunl/ui/components/select";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { api, errorMessage, unwrap, type Schemas } from "@/lib/api";

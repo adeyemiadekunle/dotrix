@@ -2,7 +2,7 @@
 
 import { CornerDownRightIcon } from "lucide-react";
 import type { ComponentProps, ReactElement } from "react";
-import { cn } from "@dotrix/ui/lib/utils";
+import { cn } from "@kunl/ui/lib/utils";
 
 export type ChatReplyReferenceProps = Omit<ComponentProps<"button">, "children"> & {
   author: string;

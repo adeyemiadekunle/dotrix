@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { Button } from "@dotrix/ui/components/button";
-import { Checkbox } from "@dotrix/ui/components/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
-import { Input } from "@dotrix/ui/components/input";
-import { SelectField } from "@dotrix/ui/components/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@dotrix/ui/components/tabs";
-import { Textarea } from "@dotrix/ui/components/textarea";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { Button } from "@kunl/ui/components/button";
+import { Checkbox } from "@kunl/ui/components/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
+import { Input } from "@kunl/ui/components/input";
+import { SelectField } from "@kunl/ui/components/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kunl/ui/components/tabs";
+import { Textarea } from "@kunl/ui/components/textarea";
 import { createAgent, registerTools } from "@ui-sdk/react/agent";
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";

@@ -1,4 +1,4 @@
-import { Button } from "@dotrix/ui/components/button";
+import { Button } from "@kunl/ui/components/button";
 
 type GitHubAuthProps = { next?: string; onClick?: never; disabled?: never } | { next?: never; onClick: () => void; disabled: boolean };
 

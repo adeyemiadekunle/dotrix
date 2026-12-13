@@ -34,7 +34,7 @@ class AffectedTests(unittest.TestCase):
 
     def test_single_apps_do_not_rebuild_unrelated_consumers(self):
         result = affected.select(['apps/site/src/App.tsx'])
-        self.assertEqual(result['node_packages'], ['@dotrix/site'])
+        self.assertEqual(result['node_packages'], ['@kunl/site'])
         self.assertFalse(result['python'])
         self.assertFalse(result['e2e'])
         self.assertFalse(result['cli'])

@@ -2,9 +2,9 @@
 
 import * as React from "react";
 
-import { Button } from "@dotrix/ui/components/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Button } from "@kunl/ui/components/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
+import { cn } from "@kunl/ui/lib/utils";
 
 interface ConfirmDialogProps {
   open: boolean;

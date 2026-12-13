@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { getHighlighter, resolveHighlightLang } from "@dotrix/ui/lib/highlighter";
+import { getHighlighter, resolveHighlightLang } from "@kunl/ui/lib/highlighter";
 
 /** One coloured run of a line: its text and both themes' colours (`--shiki-light`, `--shiki-dark`). */
 export interface HighlightToken {

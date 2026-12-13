@@ -1,5 +1,5 @@
-import { Input as DesignInput } from "@dotrix/ui/components/input";
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { Input as DesignInput } from "@kunl/ui/components/input";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { useEffect, useState } from "react";
 import { Ic } from "../../../core/icons";
 import { sharedSecretDeleted, sharedSecrets, sharedSecretSaved, type SharedSecret } from "../../../data/account";

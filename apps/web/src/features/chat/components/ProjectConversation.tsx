@@ -16,10 +16,10 @@ import {
 } from "@/lib/agent";
 import { useCodingSessions, type CodingSession } from "@/lib/coding";
 import { isSwarmActive, isSwarmTrigger, useThreadSwarm } from "@/lib/swarm";
-import { ActionButton } from "@dotrix/ui/components/action-button";
-import { AgentIcon } from "@dotrix/ui/components/brand";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dotrix/ui/components/dialog";
-import { Popover, PopoverPopup, PopoverTrigger } from "@dotrix/ui/components/chat/ui/popover";
+import { ActionButton } from "@kunl/ui/components/action-button";
+import { AgentIcon } from "@kunl/ui/components/brand";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
+import { Popover, PopoverPopup, PopoverTrigger } from "@kunl/ui/components/chat/ui/popover";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { allowed, defaultApproval } from "../../../core/can";

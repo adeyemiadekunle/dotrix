@@ -1,6 +1,6 @@
 // An agent's proposed changes (a document diff, an issue's fields) and checkpoints (a plan to
 // continue, change, or stop), the same in Chat and the Inbox.
-import { ActionButton } from "@dotrix/ui/components/action-button";
+import { ActionButton } from "@kunl/ui/components/action-button";
 import { useState } from "react";
 import { ACTION_OF, alwaysAllow, answerCheckpoint, canAlwaysAllow, decideChange, threadOf } from "../../core/agents";
 import { Ic } from "../../core/icons";

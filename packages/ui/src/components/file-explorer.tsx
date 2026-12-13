@@ -3,12 +3,12 @@
 import * as React from "react";
 import { CheckIcon, ChevronRightIcon, CopyIcon, FileCode2Icon, FileIcon, FolderIcon, FolderOpenIcon } from "lucide-react";
 
-import { Splitter } from "@dotrix/ui/components/app-primitives";
-import { Button } from "@dotrix/ui/components/button";
-import { Checkbox } from "@dotrix/ui/components/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@dotrix/ui/components/collapsible";
-import { languageOf, useHighlight, type HighlightToken } from "@dotrix/ui/hooks/use-highlight";
-import { cn } from "@dotrix/ui/lib/utils";
+import { Splitter } from "@kunl/ui/components/app-primitives";
+import { Button } from "@kunl/ui/components/button";
+import { Checkbox } from "@kunl/ui/components/checkbox";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@kunl/ui/components/collapsible";
+import { languageOf, useHighlight, type HighlightToken } from "@kunl/ui/hooks/use-highlight";
+import { cn } from "@kunl/ui/lib/utils";
 
 export type FileStatus = "unchanged" | "modified" | "added" | "deleted";
 

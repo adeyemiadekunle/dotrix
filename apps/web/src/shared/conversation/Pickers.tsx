@@ -1,4 +1,4 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@dotrix/ui/components/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kunl/ui/components/select";
 import type { ReactNode } from "react";
 
 import type { ApprovalMode } from "@/lib/agent";

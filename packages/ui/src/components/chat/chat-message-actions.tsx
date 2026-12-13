@@ -3,7 +3,7 @@
 import { CornerDownLeftIcon, EllipsisIcon } from "lucide-react";
 import type { ComponentProps, ReactElement, ReactNode, RefObject } from "react";
 import { useMemo, useRef, useState } from "react";
-import { Button } from "@dotrix/ui/components/button";
+import { Button } from "@kunl/ui/components/button";
 import { Menu, MenuPopup, MenuTrigger } from "./ui/menu";
 import { Toolbar, ToolbarButton } from "./ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
