@@ -15,9 +15,10 @@ MAX_FILES_LISTED = 50
 
 
 class TokenBudgetExceeded(Exception):  # noqa: N818 - reads better where it's caught
-    def __init__(self, used: int, budget: int) -> None:
+    def __init__(self, used: int, budget: int, *, partial_reply: str | None = None) -> None:
         super().__init__(f"Token budget reached: {used:,} of {budget:,} tokens used")
         self.used, self.budget = used, budget
+        self.partial_reply = partial_reply
 
 
 class TokenUsage:

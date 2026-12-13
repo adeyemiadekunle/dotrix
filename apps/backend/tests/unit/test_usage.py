@@ -1,4 +1,9 @@
-from dotrix_backend.modules.intelligence.agents.usage import TokenUsage, merge_breakdown
+from dotrix_backend.modules.intelligence.agents.usage import (
+    TokenBudgetExceeded,
+    TokenUsage,
+    merge_breakdown,
+)
+from dotrix_engine.builtins import DEFAULT_RUN_TOKEN_BUDGET
 
 
 def test_usage_accounts_for_reported_tokens_once_across_turn_steps():
@@ -21,3 +26,11 @@ def test_merge_breakdown_preserves_preexisting_usage_and_overrides_stage():
     assert merged["by_agent"]["nova"]["model_calls"] == 3
     assert merged["files_read"]["a"] == 2
     assert merged["stages"]["nova"] == "review"
+
+
+def test_token_budget_default_and_partial_reply_preserved():
+    assert DEFAULT_RUN_TOKEN_BUDGET == 2_000_000
+    exc = TokenBudgetExceeded(2_000_100, 2_000_000, partial_reply="Partial response")
+    assert exc.used == 2_000_100
+    assert exc.budget == 2_000_000
+    assert exc.partial_reply == "Partial response"

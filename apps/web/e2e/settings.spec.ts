@@ -148,7 +148,7 @@ test("agents: a per-run token budget is enabled by default and can be set and cl
   };
   await openNova();
   await expect(input).toHaveAttribute("placeholder", "No limit");
-  await expect(input).toHaveValue("250000");
+  await expect(input).toHaveValue("2000000");
   await input.fill("25000");
   expect(await save()).toMatchObject({ budget_tokens: 25000 });
   await openNova();

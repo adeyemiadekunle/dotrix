@@ -677,4 +677,26 @@ describe("OneAgent ACP clean chat UX & ScratchWorkPanel", () => {
     expect(document.body.textContent).toContain("Model calls");
     expect(document.body.textContent).toContain("Haiku 5.5 · on your key");
   });
+
+  it("renders preserved reply alongside the token budget notice when a run stops at its token budget", () => {
+    const originalStatus = mockRun.status;
+    const originalReply = mockRun.reply;
+    const originalError = (mockRun as { error?: string | null }).error;
+    const originalErrorKind = (mockRun as { error_kind?: string | null }).error_kind;
+    try {
+      (mockRun as { status: string }).status = "failed";
+      (mockRun as { reply: string | null }).reply = "DEMO-2 config complete — run npm install locally.";
+      (mockRun as { error?: string | null }).error = "Stopped: this run reached its token budget (2,000,100 of 2,000,000 tokens).";
+      (mockRun as { error_kind?: string | null }).error_kind = "token_budget";
+
+      const el = mount(<ConversationView id="thread-1" projectId="proj-1" embeddedInProject singleProjectThread oneAgent />);
+      expect(el.textContent).toContain("DEMO-2 config complete — run npm install locally.");
+      expect(el.textContent).toContain("reached its token budget");
+    } finally {
+      (mockRun as { status: string }).status = originalStatus;
+      (mockRun as { reply: string | null }).reply = originalReply;
+      (mockRun as { error?: string | null }).error = originalError;
+      (mockRun as { error_kind?: string | null }).error_kind = originalErrorKind;
+    }
+  });
 });

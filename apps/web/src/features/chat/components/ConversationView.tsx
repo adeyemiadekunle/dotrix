@@ -126,6 +126,7 @@ function RunMessages({
   const limited = run.error_kind === "model_limit";
   const interrupted = run.status === "failed" && run.error_kind === "interrupted";
   const failed = ["failed", "cancelled", "blocked"].includes(run.status) && !limited;
+  const budgetStopped = run.status === "failed" && (run.error_kind === "token_budget" || Boolean(run.error?.includes("token budget")));
   const text = stream ? stream.text : (run.reply ?? "");
   const reply: Msg = {
     id: `${run.id}-reply`,
@@ -133,12 +134,12 @@ function RunMessages({
     by: handleOf(run.agent),
     at: ms(run.finished_at ?? run.updated_at),
     // A failure is said as one, not as the agent's words (the provider's message can be anything: a quota, a refusal).
-    text: failed ? (wasStopped(run) ? "Stopped." : "") : text,
+    text: budgetStopped ? text : failed ? (wasStopped(run) ? "Stopped." : "") : text,
     tokens: (run.input_tokens ?? 0) + (run.output_tokens ?? 0) || undefined,
   };
   const shows = !stream || stream.text;
   const hasApprovals = run.approvals?.some((approval) => !dockApprovals || approval.status !== "pending");
-  const broke = failed && !wasStopped(run);
+  const broke = failed && (!wasStopped(run) || budgetStopped);
   const publication =
     !readOnly && scope && !stream && run.status === "completed" && run.requested_by_id === D().me && !!run.reply ? (
       <PublishChatOutcome scope={scope} runId={run.id} reply={run.reply} compact={codeLayout} />

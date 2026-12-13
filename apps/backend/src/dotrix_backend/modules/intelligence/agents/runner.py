@@ -755,7 +755,7 @@ class AgentRunner:
                         usage.reported_fields.add("cached_input_tokens")
                 await recording.flush()
                 if usage.budget is not None and usage.used > usage.budget:
-                    raise TokenBudgetExceeded(usage.used, usage.budget)
+                    raise TokenBudgetExceeded(usage.used, usage.budget, partial_reply=turn.text.strip() or None)
                 if turn.handoff and await _fx_waits_for_approval(self.session_factory, workspace_id, run_id):
                     await self._finish(run_id, None, usage, speaker=speaker)
                     return
@@ -838,15 +838,21 @@ class AgentRunner:
             if recording is not None:
                 await recording.flush()
             logger.info("agent run %s: %s", run_id, exc)
-            await self._fail(run_id, BUDGET_ERROR.format(used=exc.used, budget=exc.budget), usage,
-                             discard_specialist_result=history_validation_pending)
+            await self._fail(
+                run_id, BUDGET_ERROR.format(used=exc.used, budget=exc.budget), usage,
+                discard_specialist_result=history_validation_pending,
+                error_kind="token_budget", reply=exc.partial_reply,
+            )
         except Exception as exc:
             if recording is not None:
                 await recording.flush()
             if (budget := _budget_error(exc)) is not None:  # raised inside a tool (a subagent)
                 logger.info("agent run %s: %s", run_id, budget)
-                await self._fail(run_id, BUDGET_ERROR.format(used=budget.used, budget=budget.budget), usage,
-                                 discard_specialist_result=history_validation_pending)
+                await self._fail(
+                    run_id, BUDGET_ERROR.format(used=budget.used, budget=budget.budget), usage,
+                    discard_specialist_result=history_validation_pending,
+                    error_kind="token_budget", reply=budget.partial_reply,
+                )
                 return
             if await self._limited(run_id, exc, usage, discard_specialist_result=history_validation_pending):
                 return
@@ -981,12 +987,18 @@ class AgentRunner:
         except TokenBudgetExceeded as exc:
             if recording is not None:
                 await recording.flush()
-            await self._fail(run_id, BUDGET_ERROR.format(used=exc.used, budget=exc.budget), usage)
+            await self._fail(
+                run_id, BUDGET_ERROR.format(used=exc.used, budget=exc.budget), usage,
+                error_kind="token_budget", reply=exc.partial_reply,
+            )
         except Exception as exc:
             if recording is not None:
                 await recording.flush()
             if (budget := _budget_error(exc)) is not None:
-                await self._fail(run_id, BUDGET_ERROR.format(used=budget.used, budget=budget.budget), usage)
+                await self._fail(
+                    run_id, BUDGET_ERROR.format(used=budget.used, budget=budget.budget), usage,
+                    error_kind="token_budget", reply=budget.partial_reply,
+                )
                 return
             if await self._limited(run_id, exc, usage):
                 return
@@ -1122,7 +1134,7 @@ class AgentRunner:
         return True
 
     async def _fail(self, run_id: uuid.UUID, error: str, usage: TokenUsage, *, discard_specialist_result: bool = False,
-                    error_kind: str | None = None) -> None:
+                    error_kind: str | None = None, reply: str | None = None) -> None:
         """Stopped and failed runs keep the tokens they used."""
         async with self.session_factory() as session:
             run = await session.get(AgentRun, run_id, with_for_update=True)
@@ -1154,6 +1166,8 @@ class AgentRunner:
             if discard_specialist_result:
                 run.task_result = None
             tokens = _add_tokens(run, usage)
+            if reply and reply.strip():
+                run.reply = reply
             run.status, run.error, run.error_kind = RunStatus.FAILED, error[:2000], error_kind
             run.updated_at = run.finished_at = _now()
             await add_event(session, run, RunEventKind.STATUS, {"status": "failed", "error": run.error})
