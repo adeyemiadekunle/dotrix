@@ -63,7 +63,7 @@ export function RemoteControlSettings() {
   if (loaded.error) return <div className="alert danger">{loaded.error}</div>;
   if (!data) return <div className="faint">Loading remote control…</div>;
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://app.dotrix.cc";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://app.kunl.cc";
   const remainingSec = pairState ? Math.max(0, Math.ceil((pairState.expiresAt - nowMs) / 1000)) : 0;
   const expired = Boolean(pairState && remainingSec <= 0);
   const pairUrl = pairState && !expired ? `${origin}/remote-pair?code=${encodeURIComponent(pairState.code)}` : "";

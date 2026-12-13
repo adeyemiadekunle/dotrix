@@ -41,8 +41,8 @@ const AuditPage = lazy(() => pages().then((m) => ({ default: m.AuditPage })));
 const TrailPage = lazy(() => pages().then((m) => ({ default: m.TrailPage })));
 const AdminsPage = lazy(() => pages().then((m) => ({ default: m.AdminsPage })));
 
-/** Where people who use dotrix sign in: the web app (`VITE_APP_URL`, set at build time). */
-const APP_URL = (import.meta.env.VITE_APP_URL as string | undefined) ?? "https://app.dotrix.cc";
+/** Where people who use Kunl sign in: the web app (`VITE_APP_URL`, set at build time). */
+const APP_URL = (import.meta.env.VITE_APP_URL as string | undefined) ?? "https://app.kunl.cc";
 
 type AdminPage = { id: string; label: string; icon: LucideIcon; owner?: boolean; liveOnly?: boolean };
 
