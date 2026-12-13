@@ -5434,10 +5434,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Private Session History */
+        /**
+         * Private Session History
+         * @description List your private, project-free coding sessions in this workspace, newest first.
+         */
         get: operations["private_session_history"];
         put?: never;
-        /** Create Private Session */
+        /**
+         * Create Private Session
+         * @description Create a private, requester-owned coding session in this workspace without creating a project.
+         */
         post: operations["create_private_session"];
         delete?: never;
         options?: never;
@@ -5452,7 +5458,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Open Private Session */
+        /**
+         * Open Private Session
+         * @description Open one of your private coding sessions in this workspace.
+         */
         get: operations["open_private_session"];
         put?: never;
         post?: never;

@@ -27130,6 +27130,7 @@
           "coding"
         ],
         "summary": "Create Private Session",
+        "description": "Create a private, requester-owned coding session in this workspace without creating a project.",
         "operationId": "create_private_session",
         "security": [
           {
@@ -27206,6 +27207,7 @@
           "coding"
         ],
         "summary": "Private Session History",
+        "description": "List your private, project-free coding sessions in this workspace, newest first.",
         "operationId": "private_session_history",
         "security": [
           {
@@ -27278,6 +27280,7 @@
           "coding"
         ],
         "summary": "Open Private Session",
+        "description": "Open one of your private coding sessions in this workspace.",
         "operationId": "open_private_session",
         "security": [
           {
