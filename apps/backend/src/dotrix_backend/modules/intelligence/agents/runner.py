@@ -87,7 +87,7 @@ from .specialist_sessions import seal_history, specialist_history, specialist_re
 from .storage_backend import SessionFactory
 from .streams import RunStreams, Streams
 from .unattended import Unattended, accepting, changes_today, effective_specs, team_admin_approval
-from .usage import TokenBudgetExceeded, TokenUsage, merge_breakdown
+from .usage import TokenBudgetExceeded, TokenUsage, billable_tokens, merge_breakdown
 from .work_modes import ModeContext
 from .workspace_runs import (
     read_only,
@@ -592,7 +592,7 @@ class AgentRunner:
                     run.token_budget = lead_agent.spec.budget_tokens
                 usage = TokenUsage(
                     budget=run.token_budget,
-                    used=(run.input_tokens or 0) + (run.output_tokens or 0),
+                    used=billable_tokens(run.input_tokens or 0, run.output_tokens or 0, run.cached_input_tokens or 0),
                     stages=(run.usage or {}).get("stages"),
                 )
                 usage.reported_fields = set((run.usage or {}).get("fx_usage_fields") or [])
@@ -929,7 +929,10 @@ class AgentRunner:
                     # Keep the original budget, including an unlimited run, on
                     # approvals and recovery after settings or defaults change.
                     run.token_budget = lead_agent.spec.budget_tokens
-                usage = TokenUsage(budget=run.token_budget, used=(run.input_tokens or 0) + (run.output_tokens or 0))
+                usage = TokenUsage(
+                    budget=run.token_budget,
+                    used=billable_tokens(run.input_tokens or 0, run.output_tokens or 0, run.cached_input_tokens or 0),
+                )
                 usage.fx_baseline = {name: getattr(run, name) or 0 for name in usage.details()}
                 await session.commit()
                 executing = True
