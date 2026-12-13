@@ -214,7 +214,7 @@ export function Project() {
           </div>
         </div>
         <nav className="tabs" aria-label="Project views">
-          {([["conversation", "Chat", "messages-square"], ...PTABS] as [string, string, string][]).map(([k, n, i]) => (
+          {PTABS.map(([k, n, i]) => (
             <button
               key={k}
               aria-current={tab === k ? "page" : undefined}

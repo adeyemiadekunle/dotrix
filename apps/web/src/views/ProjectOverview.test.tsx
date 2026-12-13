@@ -3,15 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const state = {
-  oneAgentAcp: true,
-  threads: [{ id: "th-1", project: "p-1", title: "Review project plan", at: Date.now() - 60_000 }],
-};
-
 vi.mock("../core/features", () => ({
   personal: () => true,
   tasksLabel: () => "Tasks",
-  useOneAgentAcp: () => state.oneAgentAcp,
 }));
 
 vi.mock("../core/can", () => ({
@@ -39,7 +33,6 @@ vi.mock("../data/live", () => ({
 
 vi.mock("../data/lists", () => ({
   useProjectActivity: () => ({ items: [] }),
-  useThreads: () => ({ items: state.threads }),
 }));
 
 vi.mock("../data/tasks", () => ({
@@ -78,11 +71,10 @@ afterEach(async () => {
   }
   container?.remove();
   container = null;
-  state.oneAgentAcp = true;
 });
 
 describe("ProjectOverview & toActivity", () => {
-  it("hydrates threads via useThreads(), shows Chat under One-Agent ACP, and deduplicates empty purpose edit buttons", () => {
+  it("omits project chat and keeps a single empty purpose action", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
@@ -109,8 +101,7 @@ describe("ProjectOverview & toActivity", () => {
       root!.render(<ProjectOverview p={project} />);
     });
 
-    expect(container.textContent).toContain("Chat");
-    expect(container.textContent).toContain("Review project plan");
+    expect(container.textContent).not.toContain("Chat");
     expect(container.textContent).not.toContain("Ask the agents");
     expect(container.textContent).not.toContain("No conversations yet.");
 
