@@ -15,6 +15,7 @@ from dotrix_cli.platform import PlatformClient, PlatformError  # noqa: E402
 
 WS_ID = "01920000-0000-7000-8000-000000000001"
 SID = "0192abcd-0000-7000-8000-000000000001"
+OLD_SID = "0192abcd-0000-7000-8000-000000000099"
 RID1 = "0192eeee-0000-7000-8000-000000000001"
 RID2 = "0192eeee-0000-7000-8000-000000000002"
 
@@ -65,6 +66,10 @@ class FakePrivatePlatform:
             return self.repos
         if path == f"/workspaces/{WS_ID}/coding/private-sessions":
             return self.sessions
+        if path == f"/workspaces/{WS_ID}/coding/private-sessions/{OLD_SID}":
+            return {**self.sessions[0], "session_id": OLD_SID, "title": "Older session"}
+        if path == f"/workspaces/{WS_ID}/coding/private-sessions/{OLD_SID}/turns":
+            return []
         if path == f"/workspaces/{WS_ID}/coding/private-sessions/{SID}/turns":
             return self.turns
         if path == f"/workspaces/{WS_ID}/coding/private-sessions/{SID}/turns/{RID1}":
@@ -88,7 +93,7 @@ class FakePrivatePlatform:
             status = "queued" if (json or {}).get("decision") == "approve" else "rejected"
             return {"turn": 1, "run_id": RID1, "status": status}
         if path.endswith("/stop"):
-            return {"turn": 1, "run_id": RID1, "status": "stopped"}
+            return None
         if path.endswith("/recover"):
             return {"turn": 1, "run_id": RID1, "status": "failed"}
         raise PlatformError(404, "not_found", f"Unexpected POST {path}")
@@ -140,12 +145,20 @@ def test_private_send_first_and_followup_and_controls(fake_private: FakePrivateP
     fake_private.turns = [{"turn": 1, "run_id": RID1, "status": "awaiting_approval", "message": "x"}]
     assert invoke("approve", SID[:8]).exit_code == 0
     assert invoke("reject", SID[:8], "--reason", "nope").exit_code == 0
-    assert invoke("stop", SID[:8]).exit_code == 0
+    stopped = invoke("stop", SID[:8])
+    assert stopped.exit_code == 0, stopped.output
+    assert "Requested stop on turn 1." in stopped.output
 
     fake_private.turns = [{"turn": 1, "run_id": RID1, "status": "recovery_required", "message": "x"}]
     rec = invoke("recover", SID[:8])
     assert rec.exit_code == 0, rec.output
     assert "failed" in rec.output
+
+
+def test_full_uuid_resolves_session_outside_recent_history(fake_private: FakePrivatePlatform) -> None:
+    res = invoke("show", OLD_SID)
+    assert res.exit_code == 0, res.output
+    assert "Older session" in res.output
 
 
 def test_ambiguous_workspace_fails_cleanly(fake_private: FakePrivatePlatform) -> None:

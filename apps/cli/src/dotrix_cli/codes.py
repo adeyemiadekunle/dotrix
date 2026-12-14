@@ -627,8 +627,15 @@ class PrivateCodes:
         return sorted(rows, key=lambda s: s.get("last_active_at") or "", reverse=True)
 
     def find(self, target: str) -> dict:
-        needle = target.strip().lower()
-        found = [s for s in self.sessions() if s["session_id"].lower().startswith(needle)]
+        needle = target.strip()
+        try:
+            parsed = str(uuid.UUID(needle))
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            return self.client.get(f"{self.base}/{parsed}")
+        prefix = needle.lower()
+        found = [s for s in self.sessions() if s["session_id"].lower().startswith(prefix)]
         if len(found) != 1:
             why = "No private session starts with" if not found else "More than one private session starts with"
             raise PlatformError(404, "not_found", f"{why} {target}: use more of its id.")
@@ -703,7 +710,7 @@ class PrivateCodes:
             return self.client.post(f"{self.base}/{session_id}/first-turn/decision", json=body)
         return self.client.post(f"{self.base}/{session_id}/turns/{run_id}/decision", json=body)
 
-    def stop(self, session_id: str, run_id: str, *, is_first_turn: bool) -> dict:
+    def stop(self, session_id: str, run_id: str, *, is_first_turn: bool) -> dict | None:
         if is_first_turn:
             return self.client.post(f"{self.base}/{session_id}/first-turn/stop")
         return self.client.post(f"{self.base}/{session_id}/turns/{run_id}/stop")
@@ -919,7 +926,10 @@ def private_stop(
     if turn is None:
         cli._fail("Nothing to stop: no private turn is active or waiting.")
     run = cli._platform_call(lambda: pc.stop(session["session_id"], turn["run_id"], is_first_turn=(turn["turn"] == 1)))
-    typer.echo(f"Turn {run['turn']}: {status_label(run.get('status')).lower()}.")
+    if isinstance(run, dict) and run.get("status"):
+        typer.echo(f"Turn {run.get('turn', turn['turn'])}: {status_label(run.get('status')).lower()}.")
+    else:
+        typer.echo(f"Requested stop on turn {turn['turn']}.")
 
 
 @private_app.command("recover")

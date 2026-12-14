@@ -7,7 +7,9 @@ test("the fixed team is listed without standalone agent launch controls", async 
   await expect(agents.locator(".ap-row")).toHaveCount(7);
   await expect(agents.getByText("Kai", { exact: true })).toHaveCount(1);
   await expect(agents.getByRole("button", { name: /Juno Review/ })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Code", exact: true })).toHaveCount(0);
+  await expect(
+    page.getByRole("navigation", { name: "Main" }).getByRole("group", { name: "Experience" }).getByRole("button", { name: "Code", exact: true }),
+  ).toBeVisible();
 });
 
 test("Kai's instructions stay protected and additional guidance is editable", async ({ page }) => {
