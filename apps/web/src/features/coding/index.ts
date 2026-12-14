@@ -29,6 +29,8 @@ export { TurnPlan } from "./components/TurnPlan";
 export { CodingSection } from "./components/TaskCodingSection";
 export { LineCounts, Session } from "./components/CodingSessionView";
 export { NewSession } from "./components/NewSession";
+export { NewPrivateSession } from "./components/NewPrivateSession";
+export { PrivateCodeSessionView } from "./components/PrivateCodeSessionView";
 export { SessionDetails, modeName } from "./components/SessionDetails";
 export { BUSY, ComposerModel, SAMPLE_COMPOSER_MODELS, SAMPLE_EFFORTS, STATUS, SessionRow, WhereItCodes, openCoding } from "./components/SessionShared";
 export { SharedCodingOutcomes } from "./components/SharedCodingOutcomes";

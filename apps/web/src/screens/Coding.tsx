@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { APPROVAL_MODES, modelName, type ApprovalMode } from "@/lib/agent";
 import { useCodingSessions, type CodingRun, type CodingSession } from "@/lib/coding";
+import { usePrivateCodingSessions } from "@/lib/privateCoding";
 import { approvalModes, defaultApproval } from "../core/can";
 import { useOneAgentAcp } from "../core/features";
 import { Ic } from "../core/icons";
@@ -29,8 +30,10 @@ import {
   CommandList,
   FileTree,
   FilesEmpty,
+  NewPrivateSession,
   PaneTabs,
   PanelFrame,
+  PrivateCodeSessionView,
   SessionDetails,
   codingPaneType,
   newCodingPane,
@@ -51,35 +54,77 @@ export function Coding() {
   const oneAgent = useOneAgentAcp();
   const { search } = useRoute();
   const ws = isLive() ? live.ws?.id : undefined;
+  const userId = isLive() ? D().me : undefined;
   const sessionId = search.get("session");
+  const privateId = search.get("private");
+  const isNew = search.get("new") === "1";
   const sessionsQ = useCodingSessions(ws);
+  const privateQ = usePrivateCodingSessions(userId, ws);
   const all = isLive() ? (sessionsQ.data ?? []) : (demoRuntime()?.codingSessions(D()) ?? []);
+  const privateSessions = isLive() ? (privateQ.data ?? []) : [];
   const cs = all.find((c) => c.session_id === sessionId) ?? null;
+  const activePrivate = privateSessions.find((p) => p.session_id === privateId) ?? null;
   const q = S.ui.codingQ.toLowerCase();
   const ordered = all.slice().sort((a, b) => Number(b.pinned) - Number(a.pinned) || ms(b.updated_at) - ms(a.updated_at));
+  const orderedPrivate = privateSessions
+    .slice()
+    .sort((a, b) => ms(b.last_active_at) - ms(a.last_active_at))
+    .filter((p) => !q || `${p.title ?? ""} repo #${p.github_repo_id} ${p.initial_branch ?? ""}`.toLowerCase().includes(q));
   const found = ordered.filter((c) => !q || `${c.issue_key} ${c.title ?? c.issue_title}`.toLowerCase().includes(q));
   const archivedCount = found.filter((c) => c.archived).length;
   const sessions = found.filter((c) => c.archived === Boolean(S.ui.showArchivedSessions));
+  const tabs = [
+    ...orderedPrivate.map((p) => ({
+      id: `private:${p.session_id}`,
+      title: p.title || `Repo #${p.github_repo_id}`,
+      waiting: false,
+      onSelect: () => openCoding(`private=${p.session_id}`),
+    })),
+    ...ordered
+      .filter((c) => !c.archived || c.session_id === sessionId)
+      .map((c) => ({
+        id: c.session_id,
+        title: [c.issue_key, c.title ?? c.issue_title].filter(Boolean).join(" "),
+        waiting: c.status === "awaiting_approval" || c.status === "changes_ready",
+        onSelect: () => openCoding(`session=${c.session_id}`),
+      })),
+  ];
   return (
     <div className="page flush session-page">
       <SessionTabs
         area="code"
-        activeId={sessionId}
-        tabs={ordered
-          .filter((c) => !c.archived || c.session_id === sessionId)
-          .map((c) => ({
-            id: c.session_id,
-            title: [c.issue_key, c.title ?? c.issue_title].filter(Boolean).join(" "),
-            waiting: c.status === "awaiting_approval" || c.status === "changes_ready",
-            onSelect: () => openCoding(`session=${c.session_id}`),
-          }))}
+        activeId={privateId ? `private:${privateId}` : sessionId}
+        tabs={tabs}
+        onNew={isLive() ? () => openCoding("new=1") : undefined}
         copyLink={() => copyText(location.href)}
         query={S.ui.codingQ}
         setQuery={(next) => ((S.ui.codingQ = next), render())}
       >
         {(close) => (
           <nav className="chat-list" aria-label="Sessions">
-            {sessions.length ? (
+            {orderedPrivate.map((p) => (
+              <div key={p.session_id} className={`cs-row ${privateId === p.session_id ? "on" : ""}`}>
+                <button
+                  className={`sitem ${privateId === p.session_id ? "on" : ""}`}
+                  onClick={() => {
+                    close();
+                    openCoding(`private=${p.session_id}`);
+                  }}
+                >
+                  <span className="cs-row-copy">
+                    <span className="cs-row-title">{p.title || `Repo #${p.github_repo_id}`}</span>
+                    <span className="cs-row-foot">
+                      <span className="cs-row-meta">
+                        {p.initial_branch && <span>{p.initial_branch} ·</span>}
+                        <span>{ago(ms(p.last_active_at))}</span>
+                      </span>
+                      <span className="badge">Private</span>
+                    </span>
+                  </span>
+                </button>
+              </div>
+            ))}
+            {sessions.length || orderedPrivate.length ? (
               sessions.map((c) => <SessionRow key={c.session_id} cs={c} on={sessionId === c.session_id} onPick={close} />)
             ) : (
               <p className="session-list-empty">{q ? "No session matches." : "No sessions yet"}</p>
@@ -93,7 +138,17 @@ export function Coding() {
         )}
       </SessionTabs>
       <section className="chat-main">
-        {!isLive() && sessionId ? (
+        {isLive() && isNew && ws ? (
+          <NewPrivateSession userId={userId} workspaceId={ws} />
+        ) : isLive() && privateId && ws ? (
+          <PrivateCodeSessionView
+            key={`${userId ?? ""}:${ws}:${privateId}`}
+            userId={userId}
+            workspaceId={ws}
+            sessionId={privateId}
+            initialSession={activePrivate}
+          />
+        ) : !isLive() && sessionId ? (
           <DemoSession key={sessionId} id={sessionId} />
         ) : sessionId ? (
           cs ? (
@@ -109,8 +164,8 @@ export function Coding() {
           )
         ) : (
           <Pending
-            text={oneAgent ? "Past coding sessions. Open a project to start new work." : "Past coding sessions. Open a project and ask Nova to start new work."}
-            back={["Open projects", () => go("projects")]}
+            text={oneAgent ? "Private and project coding sessions." : "Past coding sessions. Open a project and ask Nova to start new work."}
+            back={isLive() ? ["New private session", () => openCoding("new=1")] : ["Open projects", () => go("projects")]}
           />
         )}
       </section>
