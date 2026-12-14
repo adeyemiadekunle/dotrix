@@ -4,8 +4,10 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { modelName } from "@/lib/agent";
 import {
   isPrivateTurnActive,
+  useHandoffPrivateTurn,
   usePrivateCloudReadiness,
   usePrivateCodingSession,
+  usePrivateSessionHandoffs,
   usePrivateTurn,
   usePrivateTurnDecision,
   usePrivateTurnEvents,
@@ -18,6 +20,7 @@ import {
 } from "@/lib/privateCoding";
 import { parseDiff } from "../../../core/kaiWork";
 import { ago } from "../../../core/utils";
+import { useProjects } from "../../../data/lists";
 import { ChatComposer, ChatComposerInput, ChatSendButton, Pending, SessionHeader } from "../../../shared/conversation";
 import { STATUS, openCoding } from "./SessionShared";
 import { ChangeList } from "./TurnViews";
@@ -87,10 +90,19 @@ function PrivateTurnCard({
 }) {
   const [showEvents, setShowEvents] = useState(isLatest);
   const [showDiff, setShowDiff] = useState(false);
+  const [showHandoff, setShowHandoff] = useState(false);
+  const [handoffProjectId, setHandoffProjectId] = useState("");
+  const [handoffIssueKey, setHandoffIssueKey] = useState("");
+  const [handoffTitle, setHandoffTitle] = useState("");
+  const [handoffSummary, setHandoffSummary] = useState(turn.summary ?? "");
+  const [includeFiles, setIncludeFiles] = useState(false);
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
 
+  const projects = useProjects().items.filter((p) => p.status !== "complete");
   const decide = usePrivateTurnDecision(userId, workspaceId, sessionId);
   const stop = useStopPrivateTurn(userId, workspaceId, sessionId);
   const recover = useRecoverPrivateTurn(userId, workspaceId, sessionId);
+  const handoff = useHandoffPrivateTurn(userId, workspaceId, sessionId);
   const detailQ = usePrivateTurn(userId, workspaceId, sessionId, showDiff || turn.status === "draft_ready" ? turn.run_id : undefined);
 
   const [label, tone] = STATUS[turn.status];
@@ -178,7 +190,101 @@ function PrivateTurnCard({
             {showDiff ? "Hide changes" : "View changes"}
           </ActionButton>
         )}
+
+        {(turn.status === "draft_ready" || turn.status === "no_changes" || turn.status === "pr_opened") && projects.length > 0 && (
+          <ActionButton
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setShowHandoff((v) => {
+                if (!v) {
+                  setHandoffProjectId((prev) => prev || projects[0]?.id || "");
+                  setHandoffSummary((prev) => prev || turn.summary || "");
+                  setRequestId(crypto.randomUUID());
+                }
+                return !v;
+              });
+            }}
+          >
+            {showHandoff ? "Close handoff" : "Hand off to Project"}
+          </ActionButton>
+        )}
       </div>
+
+      {showHandoff && (
+        <form
+          className="card"
+          style={{ padding: 12, display: "flex", flexDirection: "column", gap: 8 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const targetProj = handoffProjectId || projects[0]?.id;
+            if (!targetProj || !handoffSummary.trim() || (!handoffIssueKey.trim() && !handoffTitle.trim())) return;
+            handoff.mutate(
+              {
+                runId: turn.run_id,
+                body: {
+                  client_request_id: requestId,
+                  destination_project_id: targetProj,
+                  destination_issue_key: handoffIssueKey.trim() || null,
+                  title: handoffTitle.trim() || null,
+                  summary: handoffSummary.trim(),
+                  include_diff_summary: includeFiles,
+                },
+              },
+              {
+                onSuccess: () => setShowHandoff(false),
+              },
+            );
+          }}
+        >
+          <select
+            className="input"
+            aria-label="Destination project"
+            value={handoffProjectId || projects[0]?.id || ""}
+            onChange={(e) => setHandoffProjectId(e.target.value)}
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.key} · {p.name}
+              </option>
+            ))}
+          </select>
+          <input
+            className="input"
+            aria-label="Issue key (optional)"
+            placeholder="Issue key (optional, e.g. WEB-12)"
+            value={handoffIssueKey}
+            onChange={(e) => setHandoffIssueKey(e.target.value)}
+          />
+          {!handoffIssueKey.trim() && (
+            <input
+              className="input"
+              aria-label="Task title"
+              placeholder="Task title"
+              value={handoffTitle}
+              onChange={(e) => setHandoffTitle(e.target.value)}
+              required
+            />
+          )}
+          <textarea
+            className="input"
+            aria-label="Handoff summary"
+            placeholder="Selected evidence summary"
+            rows={3}
+            value={handoffSummary}
+            onChange={(e) => setHandoffSummary(e.target.value)}
+            required
+          />
+          <label className="row" style={{ gap: 6, alignItems: "center", fontSize: 12 }}>
+            <input type="checkbox" checked={includeFiles} onChange={(e) => setIncludeFiles(e.target.checked)} />
+            <span>Include changed files</span>
+          </label>
+          <div className="row" style={{ gap: 8 }}>
+            <ActionButton type="submit" className="btn btn-primary btn-sm" disabled={handoff.isPending}>
+              {handoff.isPending ? "Publishing…" : "Publish handoff"}
+            </ActionButton>
+          </div>
+        </form>
+      )}
 
       {showEvents && <TurnEvents userId={userId} workspaceId={workspaceId} sessionId={sessionId} turn={turn} />}
 
@@ -203,6 +309,7 @@ export function PrivateCodeSessionView({
   const sessionQ = usePrivateCodingSession(userId, workspaceId, sessionId, initialSession);
   const readinessQ = usePrivateCloudReadiness(userId, workspaceId, sessionId);
   const turnsQ = usePrivateTurns(userId, workspaceId, sessionId);
+  const handoffsQ = usePrivateSessionHandoffs(userId, workspaceId, sessionId);
   const startTurn = useStartPrivateTurn(userId, workspaceId, sessionId);
 
   if (sessionQ.isLoading && !sessionQ.data) {
@@ -253,6 +360,11 @@ export function PrivateCodeSessionView({
           )}
           {readinessQ.data && <span className="badge green">Cloud ready</span>}
           {readinessQ.isError && <span className="badge amber">Not ready</span>}
+          {(handoffsQ.data ?? []).map((h) => (
+            <span key={h.handoff_id} className="badge">
+              Handed off: {h.destination_issue_key}
+            </span>
+          ))}
         </div>
         <div className="row" style={{ marginLeft: "auto", gap: 8 }}>
           <ActionButton className="btn btn-ghost btn-sm" onClick={() => openCoding("")}>

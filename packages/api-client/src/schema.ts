@@ -5639,6 +5639,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Private Handoff Turn
+         * @description Explicitly publish selected private turn evidence to a same-workspace project issue.
+         */
+        post: operations["private_handoff_turn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/handoffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Private List Handoffs
+         * @description List explicit project handoff receipts for this private session.
+         */
+        get: operations["private_list_handoffs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/decision": {
         parameters: {
             query?: never;
@@ -11609,6 +11649,63 @@ export interface components {
         PrivateTurnCreate: {
             /** Message */
             message: string;
+        };
+        /** PrivateTurnHandoffCreate */
+        PrivateTurnHandoffCreate: {
+            /** Client Request Id */
+            client_request_id: string;
+            /**
+             * Destination Project Id
+             * Format: uuid
+             */
+            destination_project_id: string;
+            /** Destination Issue Key */
+            destination_issue_key?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Summary */
+            summary: string;
+            /**
+             * Include Diff Summary
+             * @default false
+             */
+            include_diff_summary: boolean;
+        };
+        /** PrivateTurnHandoffRead */
+        PrivateTurnHandoffRead: {
+            /**
+             * Handoff Id
+             * Format: uuid
+             */
+            handoff_id: string;
+            /**
+             * Destination Project Id
+             * Format: uuid
+             */
+            destination_project_id: string;
+            /**
+             * Destination Issue Id
+             * Format: uuid
+             */
+            destination_issue_id: string;
+            /** Destination Issue Key */
+            destination_issue_key: string;
+            /** Created Issue */
+            created_issue: boolean;
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Idempotent Replay
+             * @default false
+             */
+            idempotent_replay: boolean;
         };
         /** PrivateTurnRead */
         PrivateTurnRead: {
@@ -32828,6 +32925,120 @@ export interface operations {
             };
             /** @description Conflicts with the current state */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    private_handoff_turn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                run_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrivateTurnHandoffCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateTurnHandoffRead"];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflicts with the current state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Request body or parameters failed validation */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    private_list_handoffs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivateTurnHandoffRead"][];
+                };
+            };
+            /** @description Missing, invalid, or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not found, or not visible to you */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

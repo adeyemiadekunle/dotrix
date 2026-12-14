@@ -19,6 +19,7 @@ const decideMutate = vi.fn();
 const stopMutate = vi.fn();
 const recoverMutate = vi.fn();
 const startMutate = vi.fn();
+const handoffMutate = vi.fn();
 
 const mockState = {
   session: {
@@ -60,6 +61,10 @@ vi.mock("@/lib/agent", () => ({
   modelName: (m: string) => m,
 }));
 
+vi.mock("../../../data/lists", () => ({
+  useProjects: () => ({ items: [{ id: "proj-1", key: "WEB", name: "Web", status: "active" }] }),
+}));
+
 vi.mock("@/lib/privateCoding", () => ({
   isPrivateTurnActive: (s: string) => ["awaiting_approval", "queued", "running", "changes_ready"].includes(s),
   usePrivateCodingSession: () => mockState.session,
@@ -71,6 +76,8 @@ vi.mock("@/lib/privateCoding", () => ({
   useStopPrivateTurn: () => ({ mutate: stopMutate, isPending: false }),
   useRecoverPrivateTurn: () => ({ mutate: recoverMutate, isPending: false }),
   useStartPrivateTurn: () => ({ mutate: startMutate, isPending: false }),
+  usePrivateSessionHandoffs: () => ({ data: [{ handoff_id: "h-1", destination_issue_key: "WEB-4" }] }),
+  useHandoffPrivateTurn: () => ({ mutate: handoffMutate, isPending: false }),
 }));
 
 import { PrivateCodeSessionView } from "./PrivateCodeSessionView";
@@ -162,6 +169,7 @@ describe("PrivateCodeSessionView", () => {
     });
 
     expect(host.textContent).toContain("Fix auth");
+    expect(host.textContent).toContain("Handed off: WEB-4");
     expect(host.textContent).toContain("1.5k in · 500 out · $0.0425");
     expect(host.textContent).toContain("Reading repository");
 

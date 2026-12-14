@@ -442,3 +442,88 @@ async def test_private_code_events_replay_metering_and_recovery(db_client, signu
     assert settled_json["finished_at"] is not None
     # Settled turn can no longer be recovered again
     assert (await db_client.post(recover_url, headers=ada.headers)).status_code == 409
+
+
+async def test_private_code_project_handoff_auth_privacy_and_idempotency(
+    db_client, signup, linked_account, github, add_member,
+):
+    ada, app, factory, ws, url, personal, data, create = linked_account
+    workspace_id = uuid.UUID(ws.split("/")[-1])
+    github.branch_heads = lambda repo, branch: "a" * 40 if (repo, branch) == ("kunemi/api", "main") else None
+    assert (await db_client.put("/v1/me/model-keys/openai", headers=ada.headers, json={"api_key": "test-private-openai-key-123456789"})).status_code == 200
+    data.update(model="openai:gpt-5.5")
+    session = (await create()).json()
+    session_id = uuid.UUID(session["session_id"])
+
+    app.state.settings.coding_fx_upstream_for_new = True
+    app.state.settings.coding_sandbox = "docker-cloud"
+    pending = (await db_client.post(
+        f"{url}/{session_id}/first-turn",
+        headers=ada.headers,
+        json={"message": "SECRET_PRIVATE_PROMPT"},
+    )).json()
+    run_id = uuid.UUID(pending["run_id"])
+
+    async with factory() as db:
+        run = await db.get(CodingRun, run_id, with_for_update=True)
+        run.status = CodingRunStatus.DRAFT_READY
+        run.summary = "Fixed token validation"
+        run.diff = "diff --git a/src/auth.py b/src/auth.py\n+ok\n"
+        await db.commit()
+
+    proj = (await db_client.post(f"{ws}/projects", headers=ada.headers, json={"name": "Portal", "key": "POR"})).json()
+    handoff_url = f"{url}/{session_id}/turns/{run_id}/handoff"
+    payload = {
+        "client_request_id": "handoff-req-1",
+        "destination_project_id": proj["id"],
+        "title": "Validate auth tokens",
+        "summary": "Updated token checks cleanly",
+        "include_diff_summary": True,
+    }
+
+    first = await db_client.post(handoff_url, headers=ada.headers, json=payload)
+    assert first.status_code == 200, first.text
+    h1 = first.json()
+    assert h1["created_issue"] is True
+    assert h1["idempotent_replay"] is False
+    issue_key = h1["destination_issue_key"]
+
+    # Idempotent replay returns same receipt without creating a duplicate issue
+    replay = await db_client.post(handoff_url, headers=ada.headers, json=payload)
+    assert replay.status_code == 200
+    assert replay.json()["handoff_id"] == h1["handoff_id"]
+    assert replay.json()["idempotent_replay"] is True
+
+    # Reusing client_request_id with a different payload conflicts
+    conflict = await db_client.post(handoff_url, headers=ada.headers, json={**payload, "summary": "Changed"})
+    assert conflict.status_code == 409
+
+    # Privacy: shared issue contains sanitized summary + file list, never private prompt or session_id
+    issue = (await db_client.get(f"{ws}/projects/{proj['id']}/issues/{issue_key}", headers=ada.headers)).json()
+    assert "Updated token checks cleanly" in issue["description"]
+    assert "src/auth.py" in issue["description"]
+    assert "SECRET_PRIVATE_PROMPT" not in issue["description"]
+    assert str(session_id) not in issue["description"]
+
+    # Comment handoff onto the existing issue
+    comment = await db_client.post(
+        handoff_url,
+        headers=ada.headers,
+        json={
+            "client_request_id": "handoff-req-2",
+            "destination_project_id": proj["id"],
+            "destination_issue_key": issue_key,
+            "summary": "Follow-up evidence",
+        },
+    )
+    assert comment.status_code == 200
+    assert comment.json()["created_issue"] is False
+
+    # Other workspace member cannot hand off or list private handoffs
+    bob = await signup(email="bob-e09@example.com")
+    await add_member(str(workspace_id), bob.id, Role.ADMIN)
+    assert (await db_client.post(handoff_url, headers=bob.headers, json={**payload, "client_request_id": "bob-1"})).status_code == 404
+    assert (await db_client.get(f"{url}/{session_id}/handoffs", headers=bob.headers)).status_code == 404
+
+    listed = (await db_client.get(f"{url}/{session_id}/handoffs", headers=ada.headers)).json()
+    assert len(listed) == 2

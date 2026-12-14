@@ -1,4 +1,6 @@
 """Private Code metadata. Opening a session never schedules execution."""
+import hashlib
+import json
 import re
 import uuid
 from datetime import UTC, datetime
@@ -17,6 +19,9 @@ from dotrix_backend.modules.identity.auth.models import OAuthAccount
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp
 from dotrix_backend.modules.integrations.connectors.models import GitHubInstallation
 from dotrix_backend.modules.integrations.connectors.service import ConnectorService
+from dotrix_backend.modules.planning.issues.schemas import CommentCreate, IssueCreate
+from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
+from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode, effective
 from dotrix_backend.modules.workspace.workspaces.models import Membership
 from dotrix_backend.modules.workspace.workspaces.permissions import Permission, can
@@ -34,6 +39,7 @@ from .models import (
     CodingRunStatus,
     CodingSession,
     CodingSessionState,
+    ProjectHandoff,
 )
 from .recovery import lease_live, recover
 from .schemas import CodingDecision, CodingEventPage
@@ -438,3 +444,175 @@ async def recover_turn(
         raise Conflict("The turn's worker lease is still active")
     await recover(coding.session, None, coding.settings, run, _no_requeue, by=member.user_id)
     return _receipt(run)
+
+
+class PrivateTurnHandoffCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_request_id: str = Field(min_length=1, max_length=128)
+    destination_project_id: uuid.UUID
+    destination_issue_key: str | None = Field(default=None, max_length=32)
+    title: str | None = Field(default=None, max_length=240)
+    summary: str = Field(min_length=1, max_length=16_000)
+    include_diff_summary: bool = False
+
+
+class PrivateTurnHandoffRead(BaseModel):
+    handoff_id: uuid.UUID
+    destination_project_id: uuid.UUID
+    destination_issue_id: uuid.UUID
+    destination_issue_key: str
+    created_issue: bool
+    title: str
+    summary: str
+    created_at: datetime
+    idempotent_replay: bool = False
+
+
+def _diff_file_paths(diff: str | None) -> list[str]:
+    if not diff:
+        return []
+    paths: list[str] = []
+    seen: set[str] = set()
+    for line in diff.splitlines():
+        if not line.startswith("diff --git "):
+            continue
+        match = re.match(r"^diff --git a/.+ b/(.+)$", line)
+        if not match:
+            continue
+        path = match.group(1).strip()
+        if path and path not in seen:
+            seen.add(path)
+            paths.append(path)
+            if len(paths) >= 50:
+                break
+    return paths
+
+
+def _handoff_digest(session_id: uuid.UUID, run_id: uuid.UUID, data: PrivateTurnHandoffCreate) -> str:
+    payload = {
+        "session_id": str(session_id),
+        "run_id": str(run_id),
+        "destination_project_id": str(data.destination_project_id),
+        "destination_issue_key": (data.destination_issue_key or "").strip().upper(),
+        "title": (data.title or "").strip(),
+        "summary": data.summary.strip(),
+        "include_diff_summary": bool(data.include_diff_summary),
+    }
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def _handoff_read(row: ProjectHandoff, *, replay: bool = False) -> PrivateTurnHandoffRead:
+    return PrivateTurnHandoffRead(
+        handoff_id=row.id,
+        destination_project_id=row.destination_project_id,
+        destination_issue_id=row.destination_issue_id,
+        destination_issue_key=row.destination_issue_key,
+        created_issue=row.created_issue,
+        title=row.title,
+        summary=row.summary,
+        created_at=row.created_at,
+        idempotent_replay=replay,
+    )
+
+
+async def handoff_turn(
+    coding: CodingService,
+    member: Membership,
+    session_id: uuid.UUID,
+    run_id: uuid.UUID,
+    data: PrivateTurnHandoffCreate,
+) -> PrivateTurnHandoffRead:
+    await _authorized(coding, member, session_id)
+    run = await _turn(coding, member, session_id, run_id)
+    digest = _handoff_digest(session_id, run_id, data)
+
+    existing = await coding.session.scalar(
+        select(ProjectHandoff).where(
+            ProjectHandoff.workspace_id == member.workspace_id,
+            ProjectHandoff.actor_user_id == member.user_id,
+            ProjectHandoff.client_request_id == data.client_request_id,
+        )
+    )
+    if existing is not None:
+        if existing.payload_digest != digest:
+            raise Conflict("This client_request_id was already used with a different handoff payload")
+        return _handoff_read(existing, replay=True)
+
+    project = await ProjectRepository(coding.session).visible(member, data.destination_project_id)
+    if project is None:
+        raise NotFound("Project not found")
+
+    clean_summary = data.summary.strip()
+    if not clean_summary:
+        raise ValueError("Handoff summary cannot be empty")
+    body = clean_summary
+    if data.include_diff_summary:
+        paths = _diff_file_paths(run.diff)
+        if paths:
+            body += "\n\nChanged files:\n" + "\n".join(f"- `{p}`" for p in paths)
+
+    issue_service = IssueService(coding.session)
+    actor = IssueActor(member=member)
+    issue_key = (data.destination_issue_key or "").strip()
+    if issue_key:
+        issue_read = await issue_service.comment(project, issue_key, actor, CommentCreate(body=body))
+        created_issue = False
+        handoff_title = (data.title or "").strip() or issue_read.title
+    else:
+        clean_title = (data.title or "").strip()
+        if not clean_title:
+            raise ValueError("Task title is required when creating a new issue")
+        issue_read = await issue_service.create(
+            project,
+            actor,
+            IssueCreate(title=clean_title, description=body, as_agent=None),
+        )
+        created_issue = True
+        handoff_title = issue_read.title
+
+    row = ProjectHandoff(
+        id=uuid7(),
+        workspace_id=member.workspace_id,
+        source_session_id=session_id,
+        source_run_id=run_id,
+        destination_project_id=project.id,
+        destination_issue_id=issue_read.id,
+        destination_issue_key=issue_read.key,
+        actor_user_id=member.user_id,
+        client_request_id=data.client_request_id,
+        payload_digest=digest,
+        title=handoff_title[:240],
+        summary=clean_summary,
+        created_issue=created_issue,
+        created_at=datetime.now(UTC),
+    )
+    coding.session.add(row)
+    AuditLog(coding.session).record(
+        workspace_id=member.workspace_id,
+        action="coding.project_handoff",
+        target=issue_read.key,
+        actor_type=AuthorType.USER,
+        actor_user_id=member.user_id,
+    )
+    await coding.session.commit()
+    return _handoff_read(row, replay=False)
+
+
+async def list_handoffs(
+    coding: CodingService,
+    member: Membership,
+    session_id: uuid.UUID,
+) -> list[PrivateTurnHandoffRead]:
+    await _authorized(coding, member, session_id)
+    rows = await coding.session.scalars(
+        select(ProjectHandoff)
+        .where(
+            ProjectHandoff.workspace_id == member.workspace_id,
+            ProjectHandoff.source_session_id == session_id,
+            ProjectHandoff.actor_user_id == member.user_id,
+        )
+        .order_by(ProjectHandoff.created_at.desc())
+        .limit(50)
+    )
+    return [_handoff_read(row, replay=False) for row in rows]
