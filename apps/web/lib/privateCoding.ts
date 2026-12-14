@@ -173,6 +173,7 @@ export function usePrivateTurnEvents(
 
     const poll = async () => {
       let after = lastSeqRef.current;
+      let hasMore = false;
       try {
         for (let pageIndex = 0; pageIndex < 10; pageIndex += 1) {
           const page = await unwrap(
@@ -192,19 +193,27 @@ export function usePrivateTurnEvents(
               return { scopeKey, events: merged, lastSeq, loading: false, error: null };
             });
           } else {
-            setState((prev) => (prev.scopeKey === scopeKey && prev.loading ? { ...prev, loading: false } : prev));
+            setState((prev) => (prev.scopeKey === scopeKey && (prev.loading || prev.error !== null) ? { ...prev, loading: false, error: null } : prev));
           }
-          if (page.next === null || page.next === undefined) break;
+          if (page.next === null || page.next === undefined) {
+            hasMore = false;
+            break;
+          }
+          hasMore = true;
           after = page.next;
           lastSeqRef.current = Math.max(lastSeqRef.current, page.next);
         }
-        setState((prev) => (prev.scopeKey === scopeKey && prev.loading ? { ...prev, loading: false, error: null } : prev));
+        setState((prev) => (prev.scopeKey === scopeKey && (prev.loading || prev.error !== null) ? { ...prev, loading: false, error: null } : prev));
       } catch (err) {
         if (cancelled || generationRef.current !== gen) return;
         setState((prev) => (prev.scopeKey === scopeKey ? { ...prev, loading: false, error: errorMessage(err) } : prev));
       }
-      if (!cancelled && generationRef.current === gen && active) {
-        timer = setTimeout(() => void poll(), 2000);
+      if (!cancelled && generationRef.current === gen) {
+        if (hasMore) {
+          timer = setTimeout(() => void poll(), 0);
+        } else if (active) {
+          timer = setTimeout(() => void poll(), 2000);
+        }
       }
     };
 

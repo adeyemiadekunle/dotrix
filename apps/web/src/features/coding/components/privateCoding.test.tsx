@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getMock = vi.fn();
 
@@ -18,13 +18,17 @@ vi.mock("@/lib/api", () => ({
   errorMessage: (e: unknown) => (e instanceof Error ? e.message : String(e)),
 }));
 
-vi.mock("../src/ui/toast", () => ({ toast: vi.fn() }));
+vi.mock("../../../ui/toast", () => ({ toast: vi.fn() }));
 
-import { privateCodingKeys, privateSessionHref, usePrivateTurnEvents } from "./privateCoding";
+import { privateCodingKeys, privateSessionHref, usePrivateTurnEvents } from "@/lib/privateCoding";
 
 describe("privateCoding", () => {
   beforeEach(() => {
     getMock.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("scopes cache keys by userId and workspaceId", () => {
@@ -117,6 +121,63 @@ describe("privateCoding", () => {
     const afterSwitch = JSON.parse(host.firstElementChild?.getAttribute("data-events") ?? "[]");
     expect(afterSwitch).toEqual(["0:New user session"]);
     expect(afterSwitch).not.toContain("99:LEAKED");
+
+    act(() => root.unmount());
+  });
+
+  it("clears a transient polling error on a subsequent empty successful response", async () => {
+    vi.useFakeTimers();
+    getMock.mockRejectedValueOnce(new Error("Temporary network error")).mockResolvedValueOnce({ data: { events: [], next: null } });
+
+    function Harness() {
+      const { error } = usePrivateTurnEvents("u1", "ws-1", "sess-1", "run-1", true);
+      return <div data-error={error ?? ""} />;
+    }
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+
+    await act(async () => {
+      root.render(<Harness />);
+    });
+    expect(host.firstElementChild?.getAttribute("data-error")).toBe("Temporary network error");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(host.firstElementChild?.getAttribute("data-error")).toBe("");
+
+    act(() => root.unmount());
+  });
+
+  it("continues replaying remaining pages beyond 10 pages for inactive turns", async () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < 11; i += 1) {
+      getMock.mockResolvedValueOnce({
+        data: {
+          events: [{ seq: i, at: "2026-12-14T00:00:00Z", kind: "step", text: `Ev ${i}` }],
+          next: i < 10 ? i : null,
+        },
+      });
+    }
+
+    function Harness() {
+      const { events } = usePrivateTurnEvents("u1", "ws-1", "sess-1", "run-1", false);
+      return <div data-count={String(events.length)} />;
+    }
+
+    const host = document.createElement("div");
+    const root = createRoot(host);
+
+    await act(async () => {
+      root.render(<Harness />);
+    });
+    expect(host.firstElementChild?.getAttribute("data-count")).toBe("10");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(host.firstElementChild?.getAttribute("data-count")).toBe("11");
 
     act(() => root.unmount());
   });
