@@ -4,6 +4,7 @@ import { SLOT_NAMES, readSlot } from "@/lib/store-slots";
 import { hashTint } from "@/lib/view-models";
 
 import { featuresQuery } from "../../core/features";
+import { defaultWorkspaceHref } from "../../core/productPreference";
 import { S, emptyData, render, setLiveData } from "../store";
 import type { Data } from "../types";
 import { live, onLoaded, type W } from "./core";
@@ -150,7 +151,7 @@ export async function startDestination(): Promise<string> {
     }
     const chosen = wss.find((w) => w.id === me.onboarding_workspace_id);
     const slug = (wss.find((w) => w.slug === last) ?? chosen ?? wss.find((w) => w.kind === "team") ?? wss[0])?.slug;
-    return slug ? `/w/${slug}` : "/onboarding";
+    return slug ? defaultWorkspaceHref(slug, me.default_experience) : "/onboarding";
   } catch {
     return "/login";
   }

@@ -9,8 +9,10 @@ session) or the start of its id.
 
 from __future__ import annotations
 
+import json
 import re
 import time
+import uuid
 from collections.abc import Callable
 from typing import Any
 
@@ -593,3 +595,353 @@ def codes_recover(
     turn = _waiting(cli, turns, "recovery_required", "needs recovery")
     run = cli._platform_call(lambda: codes.recover(turn["id"], "discard" if discard else "check"))
     typer.echo(f"Turn {run['turn']}: {status_label(run['status']).lower()}.")
+
+
+# ---------------------------------------------------------------------------
+# Workspace-scoped private coding sessions (no project link required)
+# ---------------------------------------------------------------------------
+private_app = typer.Typer(
+    help="Workspace-scoped private coding sessions (no project link required).",
+    invoke_without_command=True,
+    no_args_is_help=False,
+)
+codes_app.add_typer(private_app, name="private")
+
+WorkspaceOpt = typer.Option(
+    None,
+    "--workspace",
+    "-w",
+    help="Workspace slug or ID (optional when linked or only one workspace exists)",
+)
+
+
+class PrivateCodes:
+    """Workspace-owned private coding API (no project context)."""
+
+    def __init__(self, client: PlatformClient, workspace_id: str) -> None:
+        self.client, self.workspace_id = client, workspace_id
+        self.base = f"/workspaces/{workspace_id}/coding/private-sessions"
+
+    def sessions(self) -> list[dict]:
+        rows = self.client.get(self.base)
+        return sorted(rows, key=lambda s: s.get("last_active_at") or "", reverse=True)
+
+    def find(self, target: str) -> dict:
+        needle = target.strip()
+        try:
+            parsed = str(uuid.UUID(needle))
+        except ValueError:
+            parsed = None
+        if parsed is not None:
+            return self.client.get(f"{self.base}/{parsed}")
+        prefix = needle.lower()
+        found = [s for s in self.sessions() if s["session_id"].lower().startswith(prefix)]
+        if len(found) != 1:
+            why = "No private session starts with" if not found else "More than one private session starts with"
+            raise PlatformError(404, "not_found", f"{why} {target}: use more of its id.")
+        return found[0]
+
+    def repos(self) -> list[dict]:
+        return self.client.get(f"/workspaces/{self.workspace_id}/github/repos")
+
+    def create(
+        self,
+        *,
+        installation_ref: str,
+        github_repo_id: int,
+        approval_mode: str = "manual",
+        model: str | None = None,
+        title: str | None = None,
+    ) -> dict:
+        body: dict[str, Any] = {
+            "installation_ref": installation_ref,
+            "github_repo_id": github_repo_id,
+            "approval_mode": approval_mode,
+        }
+        if model:
+            body["model"] = model
+        if title:
+            body["title"] = title
+        return self.client.post(self.base, json=body)
+
+    def turns(self, session_id: str) -> list[dict]:
+        rows = self.client.get(f"{self.base}/{session_id}/turns")
+        return sorted(rows, key=lambda t: t["turn"])
+
+    def turn(self, session_id: str, run_id: str) -> dict:
+        return self.client.get(f"{self.base}/{session_id}/turns/{run_id}")
+
+    def events(self, session_id: str, run_id: str) -> list[dict]:
+        out: list[dict] = []
+        after = -1
+        while True:
+            page = self.client.get(
+                f"{self.base}/{session_id}/turns/{run_id}/events",
+                params={"after": after, "limit": 300},
+            )
+            batch = page.get("events") or []
+            out.extend(batch)
+            nxt = page.get("next")
+            if nxt is None:
+                return out
+            after = int(nxt)
+
+    def send(self, session_id: str, message: str, after_run_id: str | None = None) -> dict:
+        if after_run_id is None:
+            return self.client.post(f"{self.base}/{session_id}/first-turn", json={"message": message})
+        return self.client.post(
+            f"{self.base}/{session_id}/turns",
+            json={"message": message, "after_run_id": after_run_id},
+        )
+
+    def decide(
+        self,
+        session_id: str,
+        run_id: str,
+        *,
+        is_first_turn: bool,
+        decision: str,
+        reason: str | None = None,
+    ) -> dict:
+        body: dict[str, Any] = {"decision": decision}
+        if reason is not None:
+            body["reason"] = reason
+        if is_first_turn:
+            return self.client.post(f"{self.base}/{session_id}/first-turn/decision", json=body)
+        return self.client.post(f"{self.base}/{session_id}/turns/{run_id}/decision", json=body)
+
+    def stop(self, session_id: str, run_id: str, *, is_first_turn: bool) -> dict | None:
+        if is_first_turn:
+            return self.client.post(f"{self.base}/{session_id}/first-turn/stop")
+        return self.client.post(f"{self.base}/{session_id}/turns/{run_id}/stop")
+
+    def recover(self, session_id: str, run_id: str) -> dict:
+        return self.client.post(f"{self.base}/{session_id}/turns/{run_id}/recover")
+
+
+def _resolve_workspace_id(cli: Any, client: PlatformClient, workspace: str | None, project: str | None) -> str:
+    if workspace:
+        try:
+            return str(uuid.UUID(workspace.strip()))
+        except ValueError:
+            wss = cli._platform_call(lambda: client.get("/workspaces"))
+            match = next((w for w in wss if w.get("slug") == workspace or str(w.get("id")) == workspace), None)
+            if match is None:
+                cli._fail(f"No workspace matches '{workspace}'.")
+            return str(match["id"])
+
+    if project:
+        try:
+            config = cli._resolve_project(project)
+            state = LinkState.load(config.dotrix_dir)
+            if state is not None:
+                return state.workspace_id
+        except Exception:
+            pass
+
+    wss = cli._platform_call(lambda: client.get("/workspaces"))
+    if len(wss) == 1:
+        return str(wss[0]["id"])
+    if not wss:
+        cli._fail("No workspaces found for this account.")
+    slugs = ", ".join(w.get("slug") or str(w.get("id")) for w in wss)
+    cli._fail(f"Multiple workspaces available ({slugs}). Pass --workspace <slug>.")
+    return ""
+
+
+def _private_ctx(workspace: str | None, project: str | None = ".") -> tuple[PrivateCodes, Any]:
+    from . import cli
+
+    api_url = None
+    if project:
+        try:
+            config = cli._resolve_project(project)
+            state = LinkState.load(config.dotrix_dir)
+            if state is not None:
+                api_url = state.api_url
+        except Exception:
+            pass
+    client = cli._platform_call(lambda: PlatformClient.signed_in(api_url))
+    ws_id = _resolve_workspace_id(cli, client, workspace, project)
+    return PrivateCodes(client, ws_id), cli
+
+
+def _private_latest(cli: Any, pc: PrivateCodes, target: str) -> tuple[dict, list[dict]]:
+    session = cli._platform_call(lambda: pc.find(target))
+    turns = cli._platform_call(lambda: pc.turns(session["session_id"]))
+    if not turns:
+        cli._fail(f"Private session {session['session_id'][:8]} has no turns.")
+    return session, turns
+
+
+@private_app.callback()
+def private_list(
+    ctx: typer.Context,
+    workspace: str | None = WorkspaceOpt,
+    as_json: bool = typer.Option(False, "--json", help="Print JSON output"),
+):
+    """List workspace-scoped private coding sessions."""
+    if ctx.invoked_subcommand is not None:
+        return
+    pc, cli = _private_ctx(workspace)
+    sessions = cli._platform_call(pc.sessions)
+    if as_json:
+        typer.echo(json.dumps(sessions, indent=2))
+        return
+    if not sessions:
+        typer.echo("No private coding sessions yet. Start one with `kunl codes private create --repo owner/name`.")
+        return
+    for s in sessions:
+        title = s.get("title") or f"Repo #{s['github_repo_id']}"
+        branch = f"  {s['initial_branch']}" if s.get("initial_branch") else ""
+        typer.echo(
+            f"{s['session_id'][:8]}  {s.get('state', 'active')}  {title}"
+            + typer.style(f"{branch}  {cli._ago(s.get('last_active_at'))}", dim=True)
+        )
+
+
+@private_app.command("create")
+def private_create(
+    repo: str = typer.Option(..., "--repo", "-r", help="Repository full name (owner/name)"),
+    approvals: str = typer.Option("manual", "--approvals", help="Approval mode: manual, accept-edits or auto"),
+    model: str | None = typer.Option(None, "--model", help="Optional model override"),
+    title: str | None = typer.Option(None, "--title", help="Optional session title"),
+    workspace: str | None = WorkspaceOpt,
+):
+    """Create a standalone private coding session for a connected repository."""
+    pc, cli = _private_ctx(workspace)
+    mode = _approval(cli, approvals) or "manual"
+    repos = cli._platform_call(pc.repos)
+    match = next((r for r in repos if r.get("full_name") == repo), None)
+    if match is None:
+        cli._fail(f"Repository '{repo}' is not connected in this workspace.")
+    created = cli._platform_call(
+        lambda: pc.create(
+            installation_ref=match["installation_ref"],
+            github_repo_id=int(match["github_repo_id"]),
+            approval_mode=mode,
+            model=model,
+            title=title,
+        )
+    )
+    typer.echo(f"Created private session {created['session_id'][:8]} ({created['session_id']}).")
+
+
+@private_app.command("show")
+def private_show(
+    target: str = typer.Argument(..., help="Private session ID or prefix"),
+    events: bool = typer.Option(False, "--events", help="Print durable event log for the latest turn"),
+    diff: bool = typer.Option(False, "--diff", help="Print unified diff for the latest turn"),
+    workspace: str | None = WorkspaceOpt,
+):
+    """Show a private coding session's turns, metering, events, and diff."""
+    pc, cli = _private_ctx(workspace)
+    session = cli._platform_call(lambda: pc.find(target))
+    turns = cli._platform_call(lambda: pc.turns(session["session_id"]))
+    title = session.get("title") or f"Repo #{session['github_repo_id']}"
+    typer.secho(f"{session['session_id'][:8]}  {title}", bold=True)
+    for t in turns:
+        typer.echo(f"Turn {t['turn']}  {status_label(t.get('status'))}  {t['message']}")
+        if t.get("input_tokens") or t.get("output_tokens") or t.get("cost_usd") is not None:
+            cost = f"  ${t['cost_usd']:.4f}" if t.get("cost_usd") is not None else ""
+            typer.secho(f"  tokens: {t.get('input_tokens', 0)} in / {t.get('output_tokens', 0)} out{cost}", dim=True)
+        if t.get("summary"):
+            typer.echo(f"  {t['summary']}")
+        if t.get("error"):
+            typer.secho(f"  {t['error']}", fg=typer.colors.RED)
+    if turns and events:
+        evs = cli._platform_call(lambda: pc.events(session["session_id"], turns[-1]["run_id"]))
+        for ev in evs:
+            typer.echo(f"  [{ev['seq']}] {ev['kind']}: {ev['text']}")
+    if turns and diff:
+        detail = cli._platform_call(lambda: pc.turn(session["session_id"], turns[-1]["run_id"]))
+        echo_diff(detail.get("diff") or "")
+
+
+@private_app.command("send")
+def private_send(
+    target: str = typer.Argument(..., help="Private session ID or prefix"),
+    message: str = typer.Argument(..., help="Prompt for this turn"),
+    workspace: str | None = WorkspaceOpt,
+):
+    """Start the first turn or a follow-up turn in a private coding session."""
+    pc, cli = _private_ctx(workspace)
+    session = cli._platform_call(lambda: pc.find(target))
+    turns = cli._platform_call(lambda: pc.turns(session["session_id"]))
+    after_run_id = turns[-1]["run_id"] if turns else None
+    run = cli._platform_call(lambda: pc.send(session["session_id"], message, after_run_id))
+    typer.echo(f"Turn {run['turn']} ({run['run_id'][:8]}): {status_label(run.get('status')).lower()}.")
+
+
+@private_app.command("approve")
+def private_approve(
+    target: str = typer.Argument(..., help="Private session ID or prefix"),
+    workspace: str | None = WorkspaceOpt,
+):
+    """Approve a waiting private turn."""
+    pc, cli = _private_ctx(workspace)
+    session, turns = _private_latest(cli, pc, target)
+    turn = next((t for t in reversed(turns) if t.get("status") == "awaiting_approval"), None)
+    if turn is None:
+        cli._fail("No private turn is waiting for approval.")
+    run = cli._platform_call(
+        lambda: pc.decide(session["session_id"], turn["run_id"], is_first_turn=(turn["turn"] == 1), decision="approve")
+    )
+    typer.echo(f"Approved turn {run['turn']}: {status_label(run.get('status')).lower()}.")
+
+
+@private_app.command("reject")
+def private_reject(
+    target: str = typer.Argument(..., help="Private session ID or prefix"),
+    reason: str | None = typer.Option(None, "--reason", help="Optional rejection reason"),
+    workspace: str | None = WorkspaceOpt,
+):
+    """Reject a waiting private turn."""
+    pc, cli = _private_ctx(workspace)
+    session, turns = _private_latest(cli, pc, target)
+    turn = next((t for t in reversed(turns) if t.get("status") == "awaiting_approval"), None)
+    if turn is None:
+        cli._fail("No private turn is waiting for approval.")
+    run = cli._platform_call(
+        lambda: pc.decide(
+            session["session_id"],
+            turn["run_id"],
+            is_first_turn=(turn["turn"] == 1),
+            decision="reject",
+            reason=reason,
+        )
+    )
+    typer.echo(f"Rejected turn {run['turn']}.")
+
+
+@private_app.command("stop")
+def private_stop(
+    target: str = typer.Argument(..., help="Private session ID or prefix"),
+    workspace: str | None = WorkspaceOpt,
+):
+    """Request stop on an active or waiting private turn."""
+    pc, cli = _private_ctx(workspace)
+    session, turns = _private_latest(cli, pc, target)
+    turn = next((t for t in reversed(turns) if t.get("status") in ("awaiting_approval", "queued", "running")), None)
+    if turn is None:
+        cli._fail("Nothing to stop: no private turn is active or waiting.")
+    run = cli._platform_call(lambda: pc.stop(session["session_id"], turn["run_id"], is_first_turn=(turn["turn"] == 1)))
+    if isinstance(run, dict) and run.get("status"):
+        typer.echo(f"Turn {run.get('turn', turn['turn'])}: {status_label(run.get('status')).lower()}.")
+    else:
+        typer.echo(f"Requested stop on turn {turn['turn']}.")
+
+
+@private_app.command("recover")
+def private_recover(
+    target: str = typer.Argument(..., help="Private session ID or prefix"),
+    workspace: str | None = WorkspaceOpt,
+):
+    """Settle a private turn stuck in recovery_required after lease expiry."""
+    pc, cli = _private_ctx(workspace)
+    session, turns = _private_latest(cli, pc, target)
+    turn = next((t for t in reversed(turns) if t.get("status") == "recovery_required"), None)
+    if turn is None:
+        cli._fail("No private turn needs recovery.")
+    run = cli._platform_call(lambda: pc.recover(session["session_id"], turn["run_id"]))
+    typer.echo(f"Turn {run['turn']}: {status_label(run.get('status')).lower()}.")

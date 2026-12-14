@@ -120,7 +120,8 @@ describe("Shell One-Agent ACP chrome", () => {
 
     expect(container.querySelector('[data-testid="agents-launcher"]')).toBeNull();
     expect(container.querySelector('header.topbar [aria-label="Account menu"]')).toBeNull();
-    const projectsMatches = (container.querySelector("nav.side")?.textContent ?? "").match(/Projects/g) ?? [];
+    expect(container.querySelector('nav.side [role="group"][aria-label="Experience"]')).not.toBeNull();
+    const projectsMatches = (container.querySelector("#side-projects")?.textContent ?? "").match(/Projects/g) ?? [];
     expect(projectsMatches).toHaveLength(1);
 
     state.oneAgentAcp = false;

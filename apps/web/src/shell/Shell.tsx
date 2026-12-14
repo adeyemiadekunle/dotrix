@@ -9,9 +9,10 @@ import { Ic, WsLogo } from "../core/icons";
 import { allowed } from "../core/can";
 import { newProject } from "../core/more";
 import { go, useRoute, type Route } from "../core/nav";
+import { saveProductPreference } from "../core/productPreference";
 import { MOD, TODAY, diffD, parse } from "../core/utils";
 import { D, S, pColor, projByKey, render, useStudio } from "../data/store";
-import { isDemo } from "../data/live";
+import { isDemo, isLive } from "../data/live";
 import { useMembers, useNotifs, useProjects } from "../data/lists";
 import { useAllTasks } from "../data/tasks";
 import { isMine, tasksLabel, useOneAgentAcp } from "../core/features";
@@ -310,9 +311,58 @@ function Sidebar() {
         </div>
       </div>
       <div className="side-scroll">
+        {!sideCollapsed() && (
+          <div className="row" role="group" aria-label="Experience" style={{ gap: 4, padding: "2px 8px 8px" }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${route !== "codes" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ flex: 1, justifyContent: "center" }}
+              aria-pressed={route !== "codes"}
+              onClick={() => {
+                if (isLive()) void saveProductPreference("projects");
+                go("projects", {}, { search: "" });
+                if (narrow()) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Projects
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${route === "codes" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ flex: 1, justifyContent: "center" }}
+              aria-pressed={route === "codes"}
+              onClick={() => {
+                if (isLive()) void saveProductPreference("code");
+                go("codes", {}, { search: "" });
+                if (narrow()) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Code
+            </button>
+          </div>
+        )}
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
         <SItem route="chat" label="Chat" icon="messages-square" />
+        <SItem
+          route="codes"
+          label="Code"
+          icon="terminal"
+          onClick={() => {
+            if (isLive()) void saveProductPreference("code");
+            go("codes", {}, { search: "" });
+            if (narrow()) {
+              S.ui.mnav = false;
+              render();
+            }
+          }}
+        />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
         {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
         <SItem route="activity" label="Activity" icon="activity" />

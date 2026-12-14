@@ -44316,6 +44316,21 @@
               }
             ],
             "title": "Title"
+          },
+          "default_experience": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "projects",
+                  "code"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Experience"
           }
         },
         "type": "object",
@@ -49784,6 +49799,15 @@
               }
             ],
             "title": "Onboarding Workspace Id"
+          },
+          "default_experience": {
+            "type": "string",
+            "enum": [
+              "projects",
+              "code"
+            ],
+            "title": "Default Experience",
+            "default": "projects"
           }
         },
         "type": "object",
