@@ -62,6 +62,9 @@ function Start() {
   if (!dest) return null;
   if (dest === "/login") return <Navigate to="/login" replace />;
   if (dest === "/onboarding") return <Navigate to="/onboarding" replace />;
+  if (dest.endsWith("/codes")) {
+    return <Navigate to="/w/$ws/$" params={{ ws: dest.slice(3, -6), _splat: "codes" }} replace />;
+  }
   return <Navigate to="/w/$ws" params={{ ws: dest.slice(3) }} replace />;
 }
 function DemoRedirect() {
