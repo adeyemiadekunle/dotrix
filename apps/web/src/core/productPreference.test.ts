@@ -1,38 +1,33 @@
-// @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { defaultWorkspaceHref, getProductPreference, setProductPreference } from "./productPreference";
+const patchMock = vi.fn();
+
+vi.mock("@/lib/api", () => ({
+  api: {
+    PATCH: (...args: unknown[]) => patchMock(...args),
+  },
+}));
+
+import { defaultWorkspaceHref, saveProductPreference } from "./productPreference";
 
 describe("productPreference", () => {
   beforeEach(() => {
-    localStorage.clear();
+    patchMock.mockReset();
   });
 
-  it("defaults to projects when unset", () => {
-    expect(getProductPreference("u1")).toBe("projects");
-    expect(defaultWorkspaceHref("acme", "u1")).toBe("/w/acme");
+  it("defaults to /w/{slug} unless default_experience is code", () => {
+    expect(defaultWorkspaceHref("acme")).toBe("/w/acme");
+    expect(defaultWorkspaceHref("acme", null)).toBe("/w/acme");
+    expect(defaultWorkspaceHref("acme", "projects")).toBe("/w/acme");
+    expect(defaultWorkspaceHref("acme", "code")).toBe("/w/acme/codes");
   });
 
-  it("persists per-user preference and routes to /codes when set to code", () => {
-    setProductPreference("code", "user-a");
-    expect(getProductPreference("user-a")).toBe("code");
-    expect(defaultWorkspaceHref("acme", "user-a")).toBe("/w/acme/codes");
+  it("persists default_experience via PATCH /v1/me and ignores failures", async () => {
+    patchMock.mockResolvedValueOnce({ data: { default_experience: "code" } });
+    await saveProductPreference("code");
+    expect(patchMock).toHaveBeenCalledWith("/v1/me", { body: { default_experience: "code" } });
 
-    setProductPreference("projects", "user-b");
-    expect(getProductPreference("user-b")).toBe("projects");
-    expect(getProductPreference("user-a")).toBe("code");
-  });
-
-  it("falls back safely when localStorage throws", () => {
-    const orig = Storage.prototype.getItem;
-    Storage.prototype.getItem = () => {
-      throw new Error("blocked");
-    };
-    try {
-      expect(getProductPreference("u1")).toBe("projects");
-      expect(defaultWorkspaceHref("acme", "u1")).toBe("/w/acme");
-    } finally {
-      Storage.prototype.getItem = orig;
-    }
+    patchMock.mockRejectedValueOnce(new Error("offline"));
+    await expect(saveProductPreference("projects")).resolves.toBeUndefined();
   });
 });

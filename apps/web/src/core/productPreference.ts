@@ -1,29 +1,15 @@
+import { api } from "@/lib/api";
+
 export type ProductExperience = "code" | "projects";
 
-const KEY_PREFIX = "kunl.productExperience";
-
-function keyFor(userId?: string | null): string {
-  return userId ? `${KEY_PREFIX}.${userId}` : KEY_PREFIX;
+export function defaultWorkspaceHref(slug: string, defaultExperience?: string | null): string {
+  return defaultExperience === "code" ? `/w/${slug}/codes` : `/w/${slug}`;
 }
 
-export function getProductPreference(userId?: string | null): ProductExperience {
+export async function saveProductPreference(experience: ProductExperience): Promise<void> {
   try {
-    const raw = (userId ? localStorage.getItem(keyFor(userId)) : null) ?? localStorage.getItem(KEY_PREFIX);
-    return raw === "code" ? "code" : "projects";
+    await api.PATCH("/v1/me", { body: { default_experience: experience } });
   } catch {
-    return "projects";
+    /* keep navigation responsive even if offline or demo */
   }
-}
-
-export function setProductPreference(experience: ProductExperience, userId?: string | null): void {
-  try {
-    if (userId) localStorage.setItem(keyFor(userId), experience);
-    localStorage.setItem(KEY_PREFIX, experience);
-  } catch {
-    /* ignore storage errors */
-  }
-}
-
-export function defaultWorkspaceHref(slug: string, userId?: string | null): string {
-  return getProductPreference(userId) === "code" ? `/w/${slug}/codes` : `/w/${slug}`;
 }

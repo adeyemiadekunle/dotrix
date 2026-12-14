@@ -40,6 +40,8 @@ class ProfileService:
             user.display_name = data.display_name
         if data.title is not None:
             user.title = data.title or None
+        if data.default_experience is not None:
+            user.default_experience = data.default_experience
         await self.session.commit()
         return UserRead.model_validate(user)
 

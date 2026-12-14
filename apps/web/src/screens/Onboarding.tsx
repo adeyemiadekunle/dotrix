@@ -8,7 +8,7 @@ import { api, authPost, errorMessage, hasSession, unwrap, type Schemas } from "@
 import { useTeams } from "../core/features";
 import { Ic } from "../core/icons";
 import { projectChatHref } from "../core/nav";
-import { setProductPreference } from "../core/productPreference";
+import { saveProductPreference } from "../core/productPreference";
 import { PROJECT_STARTS, projectStart, readProjectStart, type ProjectStart } from "../core/projectSetup";
 import {
   Frame,
@@ -433,8 +433,9 @@ export function Onboarding() {
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => {
-              setProductPreference("code", profile.data?.id);
-              location.assign(`/w/${workspace.slug}/codes?new=1`);
+              void saveProductPreference("code").finally(() => {
+                location.assign(`/w/${workspace.slug}/codes?new=1`);
+              });
             }}
           >
             Start with Kunl Code

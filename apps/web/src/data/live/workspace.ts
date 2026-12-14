@@ -151,7 +151,7 @@ export async function startDestination(): Promise<string> {
     }
     const chosen = wss.find((w) => w.id === me.onboarding_workspace_id);
     const slug = (wss.find((w) => w.slug === last) ?? chosen ?? wss.find((w) => w.kind === "team") ?? wss[0])?.slug;
-    return slug ? defaultWorkspaceHref(slug, me.id) : "/onboarding";
+    return slug ? defaultWorkspaceHref(slug, me.default_experience) : "/onboarding";
   } catch {
     return "/login";
   }

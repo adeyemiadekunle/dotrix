@@ -11872,6 +11872,8 @@ export interface components {
             display_name?: string | null;
             /** Title */
             title?: string | null;
+            /** Default Experience */
+            default_experience?: ("projects" | "code") | null;
         };
         /**
          * ProjectAccessLevel
@@ -14165,6 +14167,12 @@ export interface components {
             created_at: string;
             /** Onboarding Workspace Id */
             onboarding_workspace_id?: string | null;
+            /**
+             * Default Experience
+             * @default projects
+             * @enum {string}
+             */
+            default_experience: "projects" | "code";
         };
         /** VersionDiff */
         VersionDiff: {

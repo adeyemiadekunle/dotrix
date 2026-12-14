@@ -46,6 +46,7 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     onboarding_workspace_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(
         "workspaces.id", name="fk_users_onboarding_workspace", ondelete="SET NULL", use_alter=True,
     ))
+    default_experience: Mapped[str] = mapped_column(String(16), default="projects", server_default="projects")
     # Notification kinds they turned off (Settings → Notifications); approvals can't be.
     muted_notifications: Mapped[list[str]] = mapped_column(ARRAY(String(16)), default=list, server_default="{}")
     # How notifications reach their inbox: "immediately" (batched each minute), "daily" (a

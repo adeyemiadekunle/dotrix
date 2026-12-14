@@ -9,10 +9,10 @@ import { Ic, WsLogo } from "../core/icons";
 import { allowed } from "../core/can";
 import { newProject } from "../core/more";
 import { go, useRoute, type Route } from "../core/nav";
-import { setProductPreference } from "../core/productPreference";
+import { saveProductPreference } from "../core/productPreference";
 import { MOD, TODAY, diffD, parse } from "../core/utils";
 import { D, S, pColor, projByKey, render, useStudio } from "../data/store";
-import { isDemo } from "../data/live";
+import { isDemo, isLive } from "../data/live";
 import { useMembers, useNotifs, useProjects } from "../data/lists";
 import { useAllTasks } from "../data/tasks";
 import { isMine, tasksLabel, useOneAgentAcp } from "../core/features";
@@ -319,7 +319,7 @@ function Sidebar() {
               style={{ flex: 1, justifyContent: "center" }}
               aria-pressed={route !== "codes"}
               onClick={() => {
-                setProductPreference("projects", d.me);
+                if (isLive()) void saveProductPreference("projects");
                 go("projects", {}, { search: "" });
                 if (narrow()) {
                   S.ui.mnav = false;
@@ -335,7 +335,7 @@ function Sidebar() {
               style={{ flex: 1, justifyContent: "center" }}
               aria-pressed={route === "codes"}
               onClick={() => {
-                setProductPreference("code", d.me);
+                if (isLive()) void saveProductPreference("code");
                 go("codes", {}, { search: "" });
                 if (narrow()) {
                   S.ui.mnav = false;
@@ -355,7 +355,7 @@ function Sidebar() {
           label="Code"
           icon="terminal"
           onClick={() => {
-            setProductPreference("code", d.me);
+            if (isLive()) void saveProductPreference("code");
             go("codes", {}, { search: "" });
             if (narrow()) {
               S.ui.mnav = false;

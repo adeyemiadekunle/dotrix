@@ -107,6 +107,9 @@ class TokenPair(BaseModel):
     expires_in: int  # access token lifetime, seconds
 
 
+DefaultExperience = Literal["projects", "code"]
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -118,6 +121,7 @@ class UserRead(BaseModel):
     avatar_updated_at: datetime | None = Field(description="When their photo last changed; null without one")
     created_at: datetime
     onboarding_workspace_id: uuid.UUID | None = None
+    default_experience: DefaultExperience = "projects"
 
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
@@ -128,6 +132,7 @@ class ProfileUpdate(BaseModel):
 
     display_name: DisplayName | None = None
     title: Title | None = None
+    default_experience: DefaultExperience | None = None
 
 
 class LinkedAccount(BaseModel):
