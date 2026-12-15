@@ -11,6 +11,8 @@ export type PrivateTurnSummary = Schemas["PrivateTurnSummary"];
 export type PrivateTurnRead = Schemas["PrivateTurnRead"];
 export type CodingEventRead = Schemas["CodingEventRead"];
 export type CloudTurnReadiness = Schemas["CloudTurnReadiness"];
+export type PrivateTurnHandoffCreate = Schemas["PrivateTurnHandoffCreate"];
+export type PrivateTurnHandoffRead = Schemas["PrivateTurnHandoffRead"];
 type CodingRunStatus = Schemas["CodingRunStatus"];
 
 const ACTIVE_STATUSES: CodingRunStatus[] = ["awaiting_approval", "queued", "running", "changes_ready"];
@@ -27,6 +29,8 @@ export const privateCodingKeys = {
     ["private-coding", "turns", userId ?? "", workspaceId ?? "", sessionId ?? ""] as const,
   turn: (userId: string | undefined, workspaceId: string | undefined, sessionId: string | undefined, runId: string | undefined) =>
     ["private-coding", "turn", userId ?? "", workspaceId ?? "", sessionId ?? "", runId ?? ""] as const,
+  handoffs: (userId: string | undefined, workspaceId: string | undefined, sessionId: string | undefined) =>
+    ["private-coding", "handoffs", userId ?? "", workspaceId ?? "", sessionId ?? ""] as const,
 };
 
 export function privateSessionHref(workspaceSlug: string, sessionId: string): string {
@@ -239,6 +243,7 @@ function useInvalidatePrivate(userId: string | undefined, workspaceId: string | 
       void queryClient.invalidateQueries({ queryKey: privateCodingKeys.session(userId, workspaceId, sessionId) });
       void queryClient.invalidateQueries({ queryKey: privateCodingKeys.readiness(userId, workspaceId, sessionId) });
       void queryClient.invalidateQueries({ queryKey: privateCodingKeys.turns(userId, workspaceId, sessionId) });
+      void queryClient.invalidateQueries({ queryKey: privateCodingKeys.handoffs(userId, workspaceId, sessionId) });
       void queryClient.invalidateQueries({ queryKey: ["private-coding", "turn", userId ?? "", workspaceId ?? "", sessionId] });
     }
   };
@@ -332,6 +337,35 @@ export function useRecoverPrivateTurn(userId: string | undefined, workspaceId: s
           params: { path: { workspace_id: workspaceId!, session_id: sessionId!, run_id: runId } },
         }),
       ),
+    onError: (e) => toast(errorMessage(e), { kind: "err" }),
+    onSettled: invalidate,
+  });
+}
+
+export function usePrivateSessionHandoffs(userId: string | undefined, workspaceId: string | undefined, sessionId: string | undefined) {
+  return useQuery({
+    queryKey: privateCodingKeys.handoffs(userId, workspaceId, sessionId),
+    queryFn: () =>
+      unwrap(
+        api.GET("/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/handoffs", {
+          params: { path: { workspace_id: workspaceId!, session_id: sessionId! } },
+        }),
+      ),
+    enabled: Boolean(userId && workspaceId && sessionId),
+  });
+}
+
+export function useHandoffPrivateTurn(userId: string | undefined, workspaceId: string | undefined, sessionId: string | undefined) {
+  const invalidate = useInvalidatePrivate(userId, workspaceId, sessionId);
+  return useMutation({
+    mutationFn: ({ runId, body }: { runId: string; body: PrivateTurnHandoffCreate }) =>
+      unwrap(
+        api.POST("/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/handoff", {
+          params: { path: { workspace_id: workspaceId!, session_id: sessionId!, run_id: runId } },
+          body,
+        }),
+      ),
+    onSuccess: (res) => toast(`Handed off to ${res.destination_issue_key}`),
     onError: (e) => toast(errorMessage(e), { kind: "err" }),
     onSettled: invalidate,
   });

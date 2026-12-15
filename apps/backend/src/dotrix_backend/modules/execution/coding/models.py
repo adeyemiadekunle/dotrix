@@ -28,6 +28,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -458,6 +459,28 @@ class CodingRunner(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ProjectHandoff(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
+    """Explicit, idempotent evidence handoff from a private Code turn into a same-workspace Project issue."""
+
+    __tablename__ = "project_handoffs"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "actor_user_id", "client_request_id", name="uq_project_handoffs_idempotency"),
+    )
+
+    source_session_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    source_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    destination_project_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
+    destination_issue_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("issues.id", ondelete="CASCADE"), index=True)
+    destination_issue_key: Mapped[str] = mapped_column(String(32))
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    client_request_id: Mapped[str] = mapped_column(String(128))
+    payload_digest: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(240))
+    summary: Mapped[str] = mapped_column(Text)
+    created_issue: Mapped[bool] = mapped_column(default=False, server_default=false())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 def waiting_patch(bytes_value: bytes | None, text_value: str | None) -> bytes | None:

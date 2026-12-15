@@ -260,6 +260,12 @@ BODIES: dict[tuple[str, str], dict[str, Any]] = {
     ("POST", "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/decision"): {
         "decision": "approve",
     },
+    ("POST", "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/handoff"): {
+        "client_request_id": "01a0e000-0000-7000-8000-000000000023",
+        "destination_project_id": "01a0e000-0000-7000-8000-000000000024",
+        "title": "Handoff summary",
+        "summary": "Selected summary",
+    },
     ("POST", "/v1/workspaces/{workspace_id}/projects/{project_id}/agent/runs/{run_id}/publications"): {
         "request_id": "01a0e000-0000-7000-8000-000000000011",
         "destination": "task", "title": "Selected outcome", "content": "Only selected shared content",

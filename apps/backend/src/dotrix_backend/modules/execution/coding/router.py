@@ -513,6 +513,26 @@ async def private_recover_turn(
     return await private_sessions.recover_turn(coding, member, session_id, run_id)
 
 
+@workspace_router.post("/private-sessions/{session_id}/turns/{run_id}/handoff", responses=errors(404, 409, 422))
+async def private_handoff_turn(
+    session_id: uuid.UUID,
+    run_id: uuid.UUID,
+    data: private_sessions.PrivateTurnHandoffCreate,
+    member: Instructor,
+    coding: Coding,
+) -> private_sessions.PrivateTurnHandoffRead:
+    """Explicitly publish selected private turn evidence to a same-workspace project issue."""
+    return await private_sessions.handoff_turn(coding, member, session_id, run_id, data)
+
+
+@workspace_router.get("/private-sessions/{session_id}/handoffs")
+async def private_list_handoffs(
+    session_id: uuid.UUID, member: Instructor, coding: Coding,
+) -> list[private_sessions.PrivateTurnHandoffRead]:
+    """List explicit project handoff receipts for this private session."""
+    return await private_sessions.list_handoffs(coding, member, session_id)
+
+
 @workspace_router.post("/private-sessions/{session_id}/turns/{run_id}/decision")
 async def private_follow_up_decision(
     session_id: uuid.UUID, run_id: uuid.UUID, data: CodingDecision, member: Instructor, coding: Coding,

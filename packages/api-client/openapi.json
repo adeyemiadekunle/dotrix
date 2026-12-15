@@ -28267,6 +28267,198 @@
         }
       }
     },
+    "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/handoff": {
+      "post": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Private Handoff Turn",
+        "description": "Explicitly publish selected private turn evidence to a same-workspace project issue.",
+        "operationId": "private_handoff_turn",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivateTurnHandoffCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivateTurnHandoffRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request body or parameters failed validation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/handoffs": {
+      "get": {
+        "tags": [
+          "coding"
+        ],
+        "summary": "Private List Handoffs",
+        "description": "List explicit project handoff receipts for this private session.",
+        "operationId": "private_list_handoffs",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PrivateTurnHandoffRead"
+                  },
+                  "title": "Response Private List Handoffs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, or expired credentials",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found, or not visible to you",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns/{run_id}/decision": {
       "post": {
         "tags": [
@@ -43779,6 +43971,122 @@
           "message"
         ],
         "title": "PrivateTurnCreate"
+      },
+      "PrivateTurnHandoffCreate": {
+        "properties": {
+          "client_request_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Client Request Id"
+          },
+          "destination_project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Destination Project Id"
+          },
+          "destination_issue_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination Issue Key"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 16000,
+            "minLength": 1,
+            "title": "Summary"
+          },
+          "include_diff_summary": {
+            "type": "boolean",
+            "title": "Include Diff Summary",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "client_request_id",
+          "destination_project_id",
+          "summary"
+        ],
+        "title": "PrivateTurnHandoffCreate"
+      },
+      "PrivateTurnHandoffRead": {
+        "properties": {
+          "handoff_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Handoff Id"
+          },
+          "destination_project_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Destination Project Id"
+          },
+          "destination_issue_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Destination Issue Id"
+          },
+          "destination_issue_key": {
+            "type": "string",
+            "title": "Destination Issue Key"
+          },
+          "created_issue": {
+            "type": "boolean",
+            "title": "Created Issue"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "idempotent_replay": {
+            "type": "boolean",
+            "title": "Idempotent Replay",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "handoff_id",
+          "destination_project_id",
+          "destination_issue_id",
+          "destination_issue_key",
+          "created_issue",
+          "title",
+          "summary",
+          "created_at"
+        ],
+        "title": "PrivateTurnHandoffRead"
       },
       "PrivateTurnRead": {
         "properties": {
