@@ -44001,7 +44001,8 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 240
+                "maxLength": 200,
+                "minLength": 1
               },
               {
                 "type": "null"

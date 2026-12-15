@@ -5,9 +5,10 @@ import re
 import uuid
 from datetime import UTC, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 from uuid_utils.compat import uuid7
@@ -19,7 +20,7 @@ from dotrix_backend.modules.identity.auth.models import OAuthAccount
 from dotrix_backend.modules.integrations.connectors.github_app import GitHubApp
 from dotrix_backend.modules.integrations.connectors.models import GitHubInstallation
 from dotrix_backend.modules.integrations.connectors.service import ConnectorService
-from dotrix_backend.modules.planning.issues.schemas import CommentCreate, IssueCreate
+from dotrix_backend.modules.planning.issues.schemas import CommentCreate, IssueCreate, Title
 from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
 from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
 from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode, effective
@@ -452,9 +453,25 @@ class PrivateTurnHandoffCreate(BaseModel):
     client_request_id: str = Field(min_length=1, max_length=128)
     destination_project_id: uuid.UUID
     destination_issue_key: str | None = Field(default=None, max_length=32)
-    title: str | None = Field(default=None, max_length=240)
+    title: Title | None = None
     summary: str = Field(min_length=1, max_length=16_000)
     include_diff_summary: bool = False
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def _blank_title_to_none(cls, value: object) -> object:
+        if isinstance(value, str):
+            stripped = value.strip()
+            return stripped or None
+        return value
+
+    @model_validator(mode="after")
+    def _validate_handoff_inputs(self) -> "PrivateTurnHandoffCreate":
+        if not self.summary.strip():
+            raise ValueError("Handoff summary cannot be empty")
+        if not (self.destination_issue_key or "").strip() and self.title is None:
+            raise ValueError("Task title is required when creating a new issue")
+        return self
 
 
 class PrivateTurnHandoffRead(BaseModel):
@@ -516,6 +533,21 @@ def _handoff_read(row: ProjectHandoff, *, replay: bool = False) -> PrivateTurnHa
     )
 
 
+async def _find_existing_handoff(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    client_request_id: str,
+) -> ProjectHandoff | None:
+    return await session.scalar(
+        select(ProjectHandoff).where(
+            ProjectHandoff.workspace_id == workspace_id,
+            ProjectHandoff.actor_user_id == actor_user_id,
+            ProjectHandoff.client_request_id == client_request_id,
+        )
+    )
+
+
 async def handoff_turn(
     coding: CodingService,
     member: Membership,
@@ -524,15 +556,11 @@ async def handoff_turn(
     data: PrivateTurnHandoffCreate,
 ) -> PrivateTurnHandoffRead:
     await _authorized(coding, member, session_id)
-    run = await _turn(coding, member, session_id, run_id)
+    run = await _turn(coding, member, session_id, run_id, lock=True)
     digest = _handoff_digest(session_id, run_id, data)
 
-    existing = await coding.session.scalar(
-        select(ProjectHandoff).where(
-            ProjectHandoff.workspace_id == member.workspace_id,
-            ProjectHandoff.actor_user_id == member.user_id,
-            ProjectHandoff.client_request_id == data.client_request_id,
-        )
+    existing = await _find_existing_handoff(
+        coding.session, member.workspace_id, member.user_id, data.client_request_id,
     )
     if existing is not None:
         if existing.payload_digest != digest:
@@ -544,8 +572,6 @@ async def handoff_turn(
         raise NotFound("Project not found")
 
     clean_summary = data.summary.strip()
-    if not clean_summary:
-        raise ValueError("Handoff summary cannot be empty")
     body = clean_summary
     if data.include_diff_summary:
         paths = _diff_file_paths(run.diff)
@@ -556,20 +582,18 @@ async def handoff_turn(
     actor = IssueActor(member=member)
     issue_key = (data.destination_issue_key or "").strip()
     if issue_key:
-        issue_read = await issue_service.comment(project, issue_key, actor, CommentCreate(body=body))
+        issue = await issue_service._stage_comment(project, issue_key, actor, CommentCreate(body=body))
         created_issue = False
-        handoff_title = (data.title or "").strip() or issue_read.title
+        handoff_title = data.title or issue.title
     else:
-        clean_title = (data.title or "").strip()
-        if not clean_title:
-            raise ValueError("Task title is required when creating a new issue")
-        issue_read = await issue_service.create(
+        assert data.title is not None
+        issue = await issue_service._insert(
             project,
             actor,
-            IssueCreate(title=clean_title, description=body, as_agent=None),
+            IssueCreate(title=data.title, description=body, as_agent=None),
         )
         created_issue = True
-        handoff_title = issue_read.title
+        handoff_title = issue.title
 
     row = ProjectHandoff(
         id=uuid7(),
@@ -577,8 +601,8 @@ async def handoff_turn(
         source_session_id=session_id,
         source_run_id=run_id,
         destination_project_id=project.id,
-        destination_issue_id=issue_read.id,
-        destination_issue_key=issue_read.key,
+        destination_issue_id=issue.id,
+        destination_issue_key=issue.key,
         actor_user_id=member.user_id,
         client_request_id=data.client_request_id,
         payload_digest=digest,
@@ -591,11 +615,24 @@ async def handoff_turn(
     AuditLog(coding.session).record(
         workspace_id=member.workspace_id,
         action="coding.project_handoff",
-        target=issue_read.key,
+        target=issue.key,
         actor_type=AuthorType.USER,
         actor_user_id=member.user_id,
     )
-    await coding.session.commit()
+    try:
+        await coding.session.commit()
+    except IntegrityError as err:
+        await coding.session.rollback()
+        existing = await _find_existing_handoff(
+            coding.session, member.workspace_id, member.user_id, data.client_request_id,
+        )
+        if existing is None:
+            raise
+        if existing.payload_digest != digest:
+            raise Conflict(
+                "This client_request_id was already used with a different handoff payload"
+            ) from err
+        return _handoff_read(existing, replay=True)
     return _handoff_read(row, replay=False)
 
 

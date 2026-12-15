@@ -260,6 +260,7 @@ function PrivateTurnCard({
               className="input"
               aria-label="Task title"
               placeholder="Task title"
+              maxLength={200}
               value={handoffTitle}
               onChange={(e) => setHandoffTitle(e.target.value)}
               required

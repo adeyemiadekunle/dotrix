@@ -655,7 +655,10 @@ class IssueService:
                 await self.session.flush()
         return await self.get(project, issue.key)
 
-    async def comment(self, project: Project, key: str, actor: IssueActor, data: CommentCreate) -> IssueRead:
+    async def _stage_comment(
+        self, project: Project, key: str, actor: IssueActor, data: CommentCreate,
+    ) -> Issue:
+        """Stage a comment, mentions and watcher notifications; the caller commits."""
         issue = await self._by_key(project, key)
         if actor.agent is not None:
             self._check_agent_owns(actor, issue)
@@ -669,6 +672,10 @@ class IssueService:
             project, issue.id, f"{issue.key} {issue.title}", "a new comment", issue.updated_at,
             actor_user_id=actor.user_id, actor_agent=actor.agent_name, excerpt=data.body, skip=mentioned,
         )
+        return issue
+
+    async def comment(self, project: Project, key: str, actor: IssueActor, data: CommentCreate) -> IssueRead:
+        issue = await self._stage_comment(project, key, actor, data)
         await self.session.commit()
         return await self.get(project, issue.key)
 
