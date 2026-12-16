@@ -498,7 +498,7 @@ for (const width of [390, 1440]) {
     const dialog = await openKaiControls(page);
     const model = dialog.locator(".composer-model");
     await expect(model).toContainText("GPT-5.4");
-    const stop = dialog.locator(".dotrix-composer").getByRole("button", { name: "Stop coding turn", exact: true });
+    const stop = dialog.locator(".kunl-composer").getByRole("button", { name: "Stop coding turn", exact: true });
     await expect(stop).toBeEnabled();
     const modelBounds = (await model.boundingBox())!;
     const stopBounds = (await stop.boundingBox())!;

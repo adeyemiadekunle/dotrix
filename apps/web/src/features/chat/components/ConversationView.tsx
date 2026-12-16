@@ -948,7 +948,7 @@ export function ConversationComposer({
     </ComplexSelector>
   );
   return (
-    <div className="dotrix-composer-wrap">
+    <div className="kunl-composer-wrap">
       {!!suggestions?.length && !text.trim() && !submitting && !draftOnly && (
         <div className="nova-chat-suggestions" role="region" aria-label={oneAgent ? "Suggested prompts" : "Suggested by Nova"}>
           <span>{oneAgent ? "Suggested" : "Suggested by Nova"}</span>
@@ -1438,7 +1438,7 @@ export function ConversationView({
           {headerActions}
         </SessionHeader>
         <ChatLayout
-          className={singleProjectThread ? "dotrix-chat-layout project-code-chat" : "dotrix-chat-layout"}
+          className={singleProjectThread ? "kunl-chat-layout project-code-chat" : "kunl-chat-layout"}
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
             readOnly ? (

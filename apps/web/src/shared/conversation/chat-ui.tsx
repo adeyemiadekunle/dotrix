@@ -39,7 +39,7 @@ export function ChatLayout({
   children: ReactNode;
 }) {
   return (
-    <div className={`dotrix-chat-layout ${className}`.trim()} data-density={density}>
+    <div className={`kunl-chat-layout ${className}`.trim()} data-density={density}>
       {children}
       {composer}
     </div>
@@ -202,7 +202,7 @@ export function Selector({
             id={listId}
             role="listbox"
             aria-label={label}
-            data-dotrix-select-listbox=""
+            data-kunl-select-listbox=""
             className="cmp-select-pop"
             style={coords}
             onKeyDown={(event) => {
@@ -306,10 +306,10 @@ export function ComplexSelector({ label, value, placement = "below", isDisabled,
     const onDown = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element) || root.current?.contains(target)) return;
-      if (target.closest('[data-radix-popper-content-wrapper], [data-slot="select-content"][data-open], [data-dotrix-select-listbox]')) {
+      if (target.closest('[data-radix-popper-content-wrapper], [data-slot="select-content"][data-open], [data-kunl-select-listbox]')) {
         return;
       }
-      if (document.querySelector('[data-slot="select-content"][data-open], [data-dotrix-select-listbox]')) {
+      if (document.querySelector('[data-slot="select-content"][data-open], [data-kunl-select-listbox]')) {
         return;
       }
       const listbox = target.closest('[role="listbox"]');
@@ -322,7 +322,7 @@ export function ComplexSelector({ label, value, placement = "below", isDisabled,
       close();
     };
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape" && !document.querySelector('[data-slot="select-content"][data-open], [data-dotrix-select-listbox]')) {
+      if (event.key === "Escape" && !document.querySelector('[data-slot="select-content"][data-open], [data-kunl-select-listbox]')) {
         close();
       }
     };
@@ -558,7 +558,7 @@ export function ChatComposer({
   return (
     <form
       {...props}
-      className={["dotrix-composer", "compact-composer", value ? "has-text" : "", className].filter(Boolean).join(" ")}
+      className={["kunl-composer", "compact-composer", value ? "has-text" : "", className].filter(Boolean).join(" ")}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit?.(event);

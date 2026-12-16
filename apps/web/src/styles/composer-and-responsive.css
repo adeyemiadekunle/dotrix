@@ -292,21 +292,21 @@
       margin-left: 0;
       width: 100%;
     }
-    .dotrix-task-drawer .drawer-h {
+    .kunl-task-drawer .drawer-h {
       gap: 6px;
       padding-inline: 12px;
       flex-wrap: wrap;
     }
-    .dotrix-task-drawer .drawer-h > .pillbtn {
+    .kunl-task-drawer .drawer-h > .pillbtn {
       max-width: 128px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .dotrix-task-drawer .drawer-b {
+    .kunl-task-drawer .drawer-b {
       padding-inline: 16px;
     }
-    .dotrix-modal #f-sub {
+    .kunl-modal #f-sub {
       min-width: 0;
       width: 100%;
     }
@@ -435,18 +435,18 @@
   transform: none;
 }
 
-.dotrix-chat-layout {
+.kunl-chat-layout {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
 }
-.dotrix-chat-layout > .chat-scroll {
+.kunl-chat-layout > .chat-scroll {
   flex: 1;
   min-height: 0;
 }
 /* Shared Chat & Code composer: always-2-row editor, calm toolbar pills, and single-scroll + options popover. */
-.dotrix-composer,
+.kunl-composer,
 .compact-composer {
   position: relative;
   display: flex;
@@ -461,7 +461,7 @@
     border-color var(--dur),
     box-shadow var(--dur);
 }
-.dotrix-composer:focus-within,
+.kunl-composer:focus-within,
 .compact-composer:focus-within {
   border-color: var(--border-strong);
   box-shadow:
@@ -488,7 +488,7 @@
 .cmp-header + .cmp-body {
   padding-top: 8px;
 }
-.dotrix-composer .composer-textarea {
+.kunl-composer .composer-textarea {
   display: block;
   width: 100%;
   min-height: 44px;
@@ -504,10 +504,10 @@
   outline: none;
   overflow-y: auto;
 }
-.dotrix-composer .composer-textarea::placeholder {
+.kunl-composer .composer-textarea::placeholder {
   color: var(--text-3);
 }
-.dotrix-composer .composer-textarea:disabled {
+.kunl-composer .composer-textarea:disabled {
   cursor: not-allowed;
   opacity: 0.65;
 }
@@ -532,14 +532,14 @@
 .cmp-toolbar-left {
   flex: 1;
 }
-.dotrix-composer .cmp-controls-right {
+.kunl-composer .cmp-controls-right {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
   margin-left: auto;
 }
-.dotrix-composer .cmp-plus-btn {
+.kunl-composer .cmp-plus-btn {
   width: 30px;
   height: 30px;
   padding: 0;
@@ -549,8 +549,8 @@
   color: var(--text-2);
   flex-shrink: 0;
 }
-.dotrix-composer .cmp-plus-btn:hover:not(:disabled),
-.dotrix-composer .cmp-plus-btn[aria-expanded="true"] {
+.kunl-composer .cmp-plus-btn:hover:not(:disabled),
+.kunl-composer .cmp-plus-btn[aria-expanded="true"] {
   background: var(--surface-3);
   border-color: transparent;
   color: var(--text);
@@ -644,7 +644,7 @@
   min-width: 0;
   flex-shrink: 0;
 }
-.dotrix-composer .cmp-approval-trigger {
+.kunl-composer .cmp-approval-trigger {
   height: 28px;
   padding: 0 8px;
   gap: 5px;
@@ -658,19 +658,19 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.dotrix-composer .cmp-approval-trigger:hover:not(:disabled),
-.dotrix-composer .cmp-approval-trigger[data-state="open"] {
+.kunl-composer .cmp-approval-trigger:hover:not(:disabled),
+.kunl-composer .cmp-approval-trigger[data-state="open"] {
   background: var(--surface-2);
   border-color: transparent;
   color: var(--text);
 }
-.dotrix-composer .cmp-approval-trigger.amber {
+.kunl-composer .cmp-approval-trigger.amber {
   border-color: color-mix(in srgb, var(--amber) 34%, var(--border));
   background: color-mix(in srgb, var(--amber) 10%, transparent);
   color: var(--amber);
 }
-.dotrix-composer .cmp-approval-trigger.amber:hover:not(:disabled),
-.dotrix-composer .cmp-approval-trigger.amber[data-state="open"] {
+.kunl-composer .cmp-approval-trigger.amber:hover:not(:disabled),
+.kunl-composer .cmp-approval-trigger.amber[data-state="open"] {
   border-color: color-mix(in srgb, var(--amber) 50%, var(--border));
   background: color-mix(in srgb, var(--amber) 16%, transparent);
   color: var(--amber);
@@ -678,7 +678,7 @@
 .compact-composer .composer-model {
   max-width: min(200px, 36vw);
 }
-.dotrix-composer .cmp-model-static {
+.kunl-composer .cmp-model-static {
   height: 28px;
   padding: 0 8px;
   font-size: 12.5px;
@@ -688,7 +688,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dotrix-composer .kt-send {
+.kunl-composer .kt-send {
   width: 32px;
   height: 32px;
   border-radius: 999px;
@@ -704,7 +704,7 @@
   .cmp-footer-left {
     gap: 3px;
   }
-  .dotrix-composer .cmp-plus-btn {
+  .kunl-composer .cmp-plus-btn {
     width: 26px;
     height: 26px;
   }
@@ -719,7 +719,7 @@
   .cmp-status-badge > span {
     max-width: 60px;
   }
-  .dotrix-composer .cmp-approval-trigger {
+  .kunl-composer .cmp-approval-trigger {
     height: 26px;
     padding: 0 6px;
     font-size: 11px;
@@ -729,13 +729,13 @@
   .compact-composer .composer-model {
     max-width: min(124px, 34vw);
   }
-  .dotrix-composer .composer-model [data-slot="select-trigger"],
-  .dotrix-composer .composer-model .cmp-select-trigger {
+  .kunl-composer .composer-model [data-slot="select-trigger"],
+  .kunl-composer .composer-model .cmp-select-trigger {
     height: 26px;
     padding: 0 6px;
     font-size: 11.5px;
   }
-  .dotrix-composer .kt-send {
+  .kunl-composer .kt-send {
     width: 28px;
     height: 28px;
   }
@@ -745,11 +745,11 @@
     display: none;
   }
   /* The effort picker keeps only its gauge; its menu still names every level. */
-  .dotrix-composer .cmp-effort-trigger [data-slot="select-value"] {
+  .kunl-composer .cmp-effort-trigger [data-slot="select-value"] {
     display: none;
   }
   /* With it, the mode chip keeps only its icon too (Build's hammer, Plan's list), so the row still fits. */
-  .dotrix-composer:has(.cmp-effort-trigger) .cmp-footer-left > .cmp-status-badge.accent > span {
+  .kunl-composer:has(.cmp-effort-trigger) .cmp-footer-left > .cmp-status-badge.accent > span {
     display: none;
   }
   .cmp-toolbar {
@@ -759,7 +759,7 @@
   .cmp-footer-left {
     gap: 3px;
   }
-  .dotrix-composer .cmp-plus-btn {
+  .kunl-composer .cmp-plus-btn {
     width: 26px;
     height: 26px;
   }
@@ -774,7 +774,7 @@
   .cmp-status-badge > span {
     max-width: 60px;
   }
-  .dotrix-composer .cmp-approval-trigger {
+  .kunl-composer .cmp-approval-trigger {
     height: 26px;
     padding: 0 6px;
     font-size: 11px;
@@ -784,18 +784,18 @@
   .compact-composer .composer-model {
     max-width: min(124px, 34vw);
   }
-  .dotrix-composer .composer-model [data-slot="select-trigger"],
-  .dotrix-composer .composer-model .cmp-select-trigger {
+  .kunl-composer .composer-model [data-slot="select-trigger"],
+  .kunl-composer .composer-model .cmp-select-trigger {
     height: 26px;
     padding: 0 6px;
     font-size: 11.5px;
   }
-  .dotrix-composer .kt-send {
+  .kunl-composer .kt-send {
     width: 28px;
     height: 28px;
   }
 }
-.dotrix-composer-wrap {
+.kunl-composer-wrap {
   position: relative;
 }
 .new-conversation {
