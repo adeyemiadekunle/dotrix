@@ -21,28 +21,28 @@ from uuid_utils.compat import uuid7
 from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401  (pytest fixture)
 )
-from dotrix_backend.core.email import get_email_sender
-from dotrix_backend.core.errors import Conflict, Forbidden
-from dotrix_backend.core.jobs import InlineJobs, JobContext
-from dotrix_backend.core.security import create_access_token
-from dotrix_backend.core.storage import get_storage, optional_storage
-from dotrix_backend.jobs import JOBS
-from dotrix_backend.main import create_app
-from dotrix_backend.modules.intelligence.agents import fx_pilot
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.core.email import get_email_sender
+from kunl_backend.core.errors import Conflict, Forbidden
+from kunl_backend.core.jobs import InlineJobs, JobContext
+from kunl_backend.core.security import create_access_token
+from kunl_backend.core.storage import get_storage, optional_storage
+from kunl_backend.jobs import JOBS
+from kunl_backend.main import create_app
+from kunl_backend.modules.intelligence.agents import fx_pilot
+from kunl_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
     ChatRuntime,
     RunKind,
     RunStatus,
 )
-from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
-from dotrix_backend.modules.knowledge.models import KnowledgeFile, KnowledgeVersion
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
+from kunl_backend.modules.intelligence.agents.runner import AgentRunner
+from kunl_backend.modules.knowledge.models import KnowledgeFile, KnowledgeVersion
+from kunl_backend.modules.workspace.workspaces.models import Membership, Role
 
 
 def _has_fx() -> bool:
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     return bool(shutil.which("node")) and (_HOST / "node_modules" / "libfx").is_dir()
 
@@ -180,7 +180,7 @@ async def test_fx_build_passes_trusted_call_id_to_standalone_kai_handoff(fx, mon
             return ("text", "The handoff was handled.")
         return ("call", "spawn_coding", {"objective": "Create a private smoke-test note", "location": "cloud"})
 
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.spawn.spawn_coding", spawn)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.spawn.spawn_coding", spawn)
     with chat_server(respond) as url:
         monkeypatch.setitem(fx_pilot._FX_ENDPOINTS, "openai", url)
         response = await fx.client.post(f"{fx.base}/runs", headers=fx.headers, json={
@@ -579,7 +579,7 @@ async def test_fx_workspace_cross_project_chat_reads_only_and_fails_closed_on_re
 
 
 async def test_google_genai_routes_to_fx_and_handles_tool_calls(fx, monkeypatch):
-    from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
+    from kunl_backend.modules.intelligence.model_keys.models import UserModelKey
 
     async with fx.sessions() as session:
         session.add(UserModelKey(

@@ -4,15 +4,15 @@ import asyncio
 import pytest
 from pydantic import ValidationError
 
-from dotrix_engine import permissions
-from dotrix_engine.builtins import BUILTIN_HANDLES, builtin, builtin_specs
-from dotrix_engine.catalog import action_for
-from dotrix_engine.contracts import AgentPolicy, AgentSpec
-from dotrix_engine.outputs import result_instructions, result_tool, stage_tool
-from dotrix_engine.permissions import Access
-from dotrix_engine.pipelines import instructions as pipeline_instructions
-from dotrix_engine.prompts import role_for_agent_name
-from dotrix_engine.work_modes import planning_spec
+from kunl_engine import permissions
+from kunl_engine.builtins import BUILTIN_HANDLES, builtin, builtin_specs
+from kunl_engine.catalog import action_for
+from kunl_engine.contracts import AgentPolicy, AgentSpec
+from kunl_engine.outputs import result_instructions, result_tool, stage_tool
+from kunl_engine.permissions import Access
+from kunl_engine.pipelines import instructions as pipeline_instructions
+from kunl_engine.prompts import role_for_agent_name
+from kunl_engine.work_modes import planning_spec
 
 PATHS = [
     "project.md", "docs/README.md", "vision.md", "roadmap.md", "current-state.md",

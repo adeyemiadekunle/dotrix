@@ -1,8 +1,8 @@
 import asyncio
 import uuid
 
-from dotrix_backend.modules.intelligence.agents.activity import activity_label
-from dotrix_backend.modules.intelligence.agents.streams import RunStreams
+from kunl_backend.modules.intelligence.agents.activity import activity_label
+from kunl_backend.modules.intelligence.agents.streams import RunStreams
 
 
 def test_labels_say_what_the_pm_is_doing() -> None:

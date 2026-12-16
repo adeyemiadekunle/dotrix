@@ -5,9 +5,9 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from dotrix_cli.cli import app
-from dotrix_cli.platform import PlatformClient
-from dotrix_engine.project_defaults import FILENAME
+from kunl_cli.cli import app
+from kunl_cli.platform import PlatformClient
+from kunl_engine.project_defaults import FILENAME
 
 cli = CliRunner()
 

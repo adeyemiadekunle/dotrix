@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_backend.modules.intelligence.agents.context import _memory_sections
-from dotrix_backend.modules.intelligence.agents.models import ChatRuntime, RunKind, WorkMode
-from dotrix_backend.modules.knowledge.repo_knowledge.package_managers import RepoMemoryFact
+from kunl_backend.modules.intelligence.agents.context import _memory_sections
+from kunl_backend.modules.intelligence.agents.models import ChatRuntime, RunKind, WorkMode
+from kunl_backend.modules.knowledge.repo_knowledge.package_managers import RepoMemoryFact
 
 
 async def test_memory_sections_respect_runtime_work_mode_and_isolation(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -20,8 +20,8 @@ async def test_memory_sections_respect_runtime_work_mode_and_isolation(monkeypat
     fact = RepoMemoryFact(package_manager="pnpm", lockfiles=["pnpm-lock.yaml"], commit_sha="a" * 40)
     fact_fn = AsyncMock(return_value=fact)
 
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.context.ProjectMemory.note", note_fn)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.context.repository_fact", fact_fn)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.context.ProjectMemory.note", note_fn)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.context.repository_fact", fact_fn)
 
     # Non-interactive / delegated / briefing / automation / coding_outcome runs receive neither notes nor repo hints.
     for blocked in (

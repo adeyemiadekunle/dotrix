@@ -28,20 +28,20 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.core.email import OutboxEmailSender, get_email_sender
-from dotrix_backend.core.jobs import InlineJobs, JobContext
-from dotrix_backend.core.settings import Settings, get_database_settings
-from dotrix_backend.core.storage import MemoryBlobStorage, get_storage, optional_storage
-from dotrix_backend.db.session import create_sessionmaker
-from dotrix_backend.jobs import JOBS
-from dotrix_backend.main import create_app
-from dotrix_backend.modules.identity.auth.schemas import TermsVersion
-from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
-from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
-from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
-from dotrix_engine.testing import ScriptedModel, ScriptedServer
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.core.email import OutboxEmailSender, get_email_sender
+from kunl_backend.core.jobs import InlineJobs, JobContext
+from kunl_backend.core.settings import Settings, get_database_settings
+from kunl_backend.core.storage import MemoryBlobStorage, get_storage, optional_storage
+from kunl_backend.db.session import create_sessionmaker
+from kunl_backend.jobs import JOBS
+from kunl_backend.main import create_app
+from kunl_backend.modules.identity.auth.schemas import TermsVersion
+from kunl_backend.modules.intelligence.agents.llm import ModelUnavailable
+from kunl_backend.modules.intelligence.agents.runner import AgentRunner
+from kunl_backend.modules.knowledge.code.checkouts import CodeCheckouts
+from kunl_backend.modules.workspace.workspaces.models import Membership, Role
+from kunl_engine.testing import ScriptedModel, ScriptedServer
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 # For tests that never open a connection; no credentials.
@@ -185,7 +185,7 @@ class AgentScript:
 
     def factory(self, project: object, model: str | None = None, keys: dict | None = None,
                 *, agent: str = "pm", child: bool = False):
-        from dotrix_backend.modules.intelligence.agents.fx_pilot import _Connection
+        from kunl_backend.modules.intelligence.agents.fx_pilot import _Connection
 
         self.models_used.append(model)
         self.keys_used.append(keys)

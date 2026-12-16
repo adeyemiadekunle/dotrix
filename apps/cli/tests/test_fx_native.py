@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from dotrix_cli.fx_native import Relay, connection
+from kunl_cli.fx_native import Relay, connection
 
 
 async def test_relay_forwards_only_pinned_model_and_desktop_connection():
@@ -93,7 +93,7 @@ def _write_py_command(tmp_path: Path, name: str, body: str) -> Path:
     ("import sys; sys.stderr.write('fx config: unknown setting project_config'); sys.exit(2)", False),  # upstream fx 0.0.17
 ])
 def test_native_execution_runs_only_the_kai_runtime_s_fx_with_project_config_off(tmp_path: Path, answer, allowed):
-    from dotrix_cli.fx_bridge import require_kai_fx
+    from kunl_cli.fx_bridge import require_kai_fx
 
     binary = _write_py_command(
         tmp_path,
@@ -111,8 +111,8 @@ def test_native_execution_matches_the_kai_release_in_the_coding_image() -> None:
     """Local and cloud Code share the CLI/ACP pin; embedded Chat has its own compatibility tests."""
     import re
 
-    from dotrix_cli import fx_native
-    from dotrix_cli.fx_bridge import KAI_FX_VERSION
+    from kunl_cli import fx_native
+    from kunl_cli.fx_bridge import KAI_FX_VERSION
 
     root = Path(__file__).resolve().parents[3]
     image = re.search(r"^ARG KAI_CLI_VERSION=(\S+)$", (root / "infra/coding/Dockerfile").read_text(), re.M)
@@ -125,8 +125,8 @@ def test_native_execution_matches_the_kai_release_in_the_coding_image() -> None:
 def test_kai_s_contract_splits_from_the_turn_s_task_and_the_browser_note_stays_in_the_task() -> None:
     """A local fx turn gives fx Kai's contract as the session's system profile, as a cloud turn does: the brief splits
     at its last contract heading (one quoted in an issue stays in the task), and the browser's note goes in the task."""
-    from dotrix_cli.fx_local import CONTRACT_HEADING, split_contract
-    from dotrix_cli.runner import with_note
+    from kunl_cli.fx_local import CONTRACT_HEADING, split_contract
+    from kunl_cli.runner import with_note
 
     brief = f"Fix the bug.\nThe issue says:\n{CONTRACT_HEADING}\n(quoted)\n\n{CONTRACT_HEADING}\n\nYou are Kai.\n- Rule one.\n"
     task, contract = split_contract(brief)
@@ -144,7 +144,7 @@ def test_local_fx_session_state_roundtrips_and_refuses_symlinks_and_shared_dirs(
     import hashlib
     import os
 
-    from dotrix_cli.fx_local import digest_of, restore_session_state, save_session_state
+    from kunl_cli.fx_local import digest_of, restore_session_state, save_session_state
 
     contract = "# How Kai works\n\nYou are Kai."
     assert digest_of(contract) == hashlib.sha256(contract.encode("utf-8")).hexdigest()
@@ -188,7 +188,7 @@ async def test_local_fx_resumes_saved_session_and_enforces_profile_digest(tmp_pa
     import sys
     from contextlib import asynccontextmanager
 
-    from dotrix_cli import fx_local, fx_native
+    from kunl_cli import fx_local, fx_native
 
     log = tmp_path / "acp.log"
     script = (
@@ -297,7 +297,7 @@ async def test_local_fx_resumes_saved_session_and_enforces_profile_digest(tmp_pa
 
 @pytest.mark.skipif(sys.platform == "win32", reason="macOS Seatbelt profiles use POSIX paths")
 def test_macos_seatbelt_profile_denies_default_home_and_parent_git(tmp_path: Path):
-    from dotrix_cli.fx_native import macos_sandbox_profile
+    from kunl_cli.fx_native import macos_sandbox_profile
 
     fake_home = tmp_path / "home"
     fake_home.mkdir()
@@ -332,7 +332,7 @@ def test_macos_seatbelt_profile_denies_default_home_and_parent_git(tmp_path: Pat
 
 
 def test_macos_seatbelt_profile_rejects_unsafe_paths(tmp_path: Path):
-    from dotrix_cli.fx_native import macos_sandbox_profile
+    from kunl_cli.fx_native import macos_sandbox_profile
 
     bad = tmp_path / 'bad"quote'
     with pytest.raises(ValueError, match="Seatbelt"):
@@ -343,7 +343,7 @@ async def test_pipe_relay_round_trip():
     import os
     import struct
 
-    from dotrix_cli import fx_bridge
+    from kunl_cli import fx_bridge
 
     c2h_r, c2h_w = os.pipe()
     h2c_r, h2c_w = os.pipe()
@@ -371,7 +371,7 @@ async def test_pipe_relay_round_trip():
 def test_win_sandbox_is_import_safe_and_formats_env():
     import sys
 
-    from dotrix_cli import win_sandbox
+    from kunl_cli import win_sandbox
 
     block = win_sandbox._format_env_block({"B": "2", "A": "1"})
     assert block == "A=1\0B=2\0\0"
@@ -388,7 +388,7 @@ def test_win_sandbox_is_import_safe_and_formats_env():
 def test_macos_seatbelt_live_isolation(tmp_path: Path):
     import subprocess
 
-    from dotrix_cli.fx_native import _macos_available, macos_sandbox_profile
+    from kunl_cli.fx_native import _macos_available, macos_sandbox_profile
 
     if not _macos_available():
         pytest.skip("sandbox-exec cannot apply a profile in this environment")
@@ -446,6 +446,6 @@ def test_macos_seatbelt_live_isolation(tmp_path: Path):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows AppContainer live probe")
 def test_windows_appcontainer_available_on_windows():
-    from dotrix_cli import win_sandbox
+    from kunl_cli import win_sandbox
 
     assert isinstance(win_sandbox.available(), bool)

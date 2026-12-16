@@ -1,4 +1,4 @@
-from dotrix_backend.modules.intelligence.agents.document_results import (
+from kunl_backend.modules.intelligence.agents.document_results import (
     document_glob,
     document_grep,
     perform_string_replacement,

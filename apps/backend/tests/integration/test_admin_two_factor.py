@@ -10,10 +10,10 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.operations.admin import service as admin_service
-from dotrix_backend.modules.operations.admin.accounts import create_admin, reset_admin_two_factor
-from dotrix_backend.modules.operations.admin.models import (
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.modules.operations.admin import service as admin_service
+from kunl_backend.modules.operations.admin.accounts import create_admin, reset_admin_two_factor
+from kunl_backend.modules.operations.admin.models import (
     AdminRecoveryCode,
     AdminSession,
     AdminUser,
@@ -267,7 +267,7 @@ async def test_a_session_from_before_enrolment_was_required_must_enrol_too(db_cl
 async def test_the_activity_trail_records_two_factor_actions_and_a_sign_in_only_once_complete(
     db_client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    from dotrix_backend.modules.operations.admin.models import AdminEvent
+    from kunl_backend.modules.operations.admin.models import AdminEvent
 
     async def actions() -> list[str]:
         return list(await db_session.scalars(select(AdminEvent.action).order_by(AdminEvent.created_at, AdminEvent.id)))

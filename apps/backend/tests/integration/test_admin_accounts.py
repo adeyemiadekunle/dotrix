@@ -8,8 +8,8 @@ from httpx import AsyncClient
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.email import OutboxEmailSender
-from dotrix_backend.modules.operations.admin.models import AdminInvite, AdminSession, AdminUser
+from kunl_backend.core.email import OutboxEmailSender
+from kunl_backend.modules.operations.admin.models import AdminInvite, AdminSession, AdminUser
 
 from .test_admin import ADMIN, _admin
 

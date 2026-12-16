@@ -6805,7 +6805,7 @@ export interface components {
         /**
          * AgentFields
          * @description An agent's contract without its handle (the handle is in the path). Validated against
-         *     `dotrix_engine.contracts.AgentSpec` on save (422 with the reason).
+         *     `kunl_engine.contracts.AgentSpec` on save (422 with the reason).
          */
         AgentFields: {
             /** Name */
@@ -13610,7 +13610,7 @@ export interface components {
             agent: string;
             /**
              * Stage
-             * @description A pipeline stage the agent reported (dotrix_engine.pipelines)
+             * @description A pipeline stage the agent reported (kunl_engine.pipelines)
              */
             stage: string;
             /** Input Tokens */
@@ -14425,7 +14425,7 @@ export interface components {
         };
         /**
          * WorkMode
-         * @description How the person is working in the conversation (dotrix_engine.work_modes). Changes wait for
+         * @description How the person is working in the conversation (kunl_engine.work_modes). Changes wait for
          *     approval in every mode; only Build engages Kai (agents/work_modes.py).
          * @enum {string}
          */

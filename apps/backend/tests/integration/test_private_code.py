@@ -11,27 +11,27 @@ from unittest.mock import AsyncMock
 import pytest
 from sqlalchemy import select
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.core.types import Role
-from dotrix_backend.modules.execution.coding.models import (
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.core.types import Role
+from kunl_backend.modules.execution.coding.models import (
     CodingRepositoryBinding,
     CodingRun,
     CodingRunEvent,
     CodingRunStatus,
     CodingSession,
 )
-from dotrix_backend.modules.execution.coding.recovery import recover
-from dotrix_backend.modules.execution.coding.runner import CodingWorker
-from dotrix_backend.modules.execution.coding.sandbox import (
+from kunl_backend.modules.execution.coding.recovery import recover
+from kunl_backend.modules.execution.coding.runner import CodingWorker
+from kunl_backend.modules.execution.coding.sandbox import (
     ExecResult,
     LocalSandbox,
     OpenShellSandbox,
 )
-from dotrix_backend.modules.execution.coding.service import CodingService
-from dotrix_backend.modules.identity.auth.models import OAuthAccount
-from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
-from dotrix_execution.engines.fx import Fx
+from kunl_backend.modules.execution.coding.service import CodingService
+from kunl_backend.modules.identity.auth.models import OAuthAccount
+from kunl_backend.modules.integrations.connectors.github_app import get_github_app
+from kunl_backend.modules.workspace.workspaces.models import Membership, Workspace
+from kunl_execution.engines.fx import Fx
 
 
 @pytest.fixture
@@ -281,7 +281,7 @@ async def test_private_patch(db_client, linked_account, github, monkeypatch, tmp
     if private_provider:
         settings.one_agent_fx_upstream_bin = private_provider[0]
     else:
-        monkeypatch.setattr("dotrix_backend.modules.execution.coding.upstream.run_upstream", scripted_turn)
+        monkeypatch.setattr("kunl_backend.modules.execution.coding.upstream.run_upstream", scripted_turn)
     sandbox = ScriptedSandbox()
     if image := os.environ.get("KUNL_TEST_PRIVATE_OPENSHELL_IMAGE"):
         settings.coding_image = image

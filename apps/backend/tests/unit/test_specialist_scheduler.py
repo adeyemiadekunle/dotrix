@@ -1,11 +1,11 @@
 import uuid
 from types import SimpleNamespace
 
-from dotrix_backend.modules.intelligence.agents.delegation import ready_tasks
-from dotrix_backend.modules.intelligence.agents.models import RunStatus
-from dotrix_backend.modules.intelligence.agents.specialist_sessions import _policy_fingerprint
-from dotrix_engine.builtins import builtin
-from dotrix_engine.permissions import Access
+from kunl_backend.modules.intelligence.agents.delegation import ready_tasks
+from kunl_backend.modules.intelligence.agents.models import RunStatus
+from kunl_backend.modules.intelligence.agents.specialist_sessions import _policy_fingerprint
+from kunl_engine.builtins import builtin
+from kunl_engine.permissions import Access
 
 
 def task(key, *, status=RunStatus.WAITING_DEPENDENCY, writes=False, dependencies=(), result=None,

@@ -1,8 +1,8 @@
 """The fx pilot uses fixed providers and the requesting person's credentials."""
 import pytest
 
-from dotrix_backend.modules.intelligence.agents.fx_pilot import _connection
-from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
+from kunl_backend.modules.intelligence.agents.fx_pilot import _connection
+from kunl_backend.modules.intelligence.agents.llm import ModelUnavailable
 
 
 def test_fx_pilot_resolves_a_fixed_openai_endpoint_without_exposing_the_key():
@@ -35,7 +35,7 @@ def test_fx_pilot_rejects_missing_keys_or_unapproved_provider_endpoints(model, k
 
 
 def test_fx_pilot_e2e_model_requires_flag_and_decides_deterministically():
-    from dotrix_backend.modules.intelligence.agents.e2e_fx import decide_e2e_response
+    from kunl_backend.modules.intelligence.agents.e2e_fx import decide_e2e_response
 
     with pytest.raises(ModelUnavailable, match="DOTRIX_E2E_MODELS=true"):
         _connection("e2e:rules", {}, e2e_models=False)
@@ -90,7 +90,7 @@ def test_fx_pilot_e2e_model_requires_flag_and_decides_deterministically():
 
 
 def test_fx_bindings_name_the_pinned_artifact_and_keep_todays_upgrades():
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from kunl_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._VERSION == f"libfx-{fx_pilot._LIBFX}-chat-3"
     assert fx_pilot._DURABLE_VERSION == f"libfx-{fx_pilot._LIBFX}-delegation-3"
@@ -101,7 +101,7 @@ def test_fx_bindings_name_the_pinned_artifact_and_keep_todays_upgrades():
 
 
 def test_the_kai_runtime_resumes_bindings_made_on_fx_0_0_16():
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from kunl_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.17-kai.1") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -111,7 +111,7 @@ def test_the_kai_runtime_resumes_bindings_made_on_fx_0_0_16():
 
 
 def test_kai_2_resumes_bindings_made_on_kai_1_and_on_fx_0_0_16():
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from kunl_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.17-kai.2") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -122,7 +122,7 @@ def test_kai_2_resumes_bindings_made_on_kai_1_and_on_fx_0_0_16():
 
 
 def test_kai_3_resumes_bindings_made_on_kai_2_kai_1_and_on_fx_0_0_16():
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from kunl_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.17-kai.3") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -134,7 +134,7 @@ def test_kai_3_resumes_bindings_made_on_kai_2_kai_1_and_on_fx_0_0_16():
 
 
 def test_0_0_18_kai_1_resumes_bindings_made_on_every_0_0_17_kai_and_on_fx_0_0_16():
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from kunl_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.18-kai.1") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -147,7 +147,7 @@ def test_0_0_18_kai_1_resumes_bindings_made_on_every_0_0_17_kai_and_on_fx_0_0_16
 
 
 def test_0_0_18_kai_2_resumes_bindings_made_on_0_0_18_kai_1_every_0_0_17_kai_and_on_fx_0_0_16():
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from kunl_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.18-kai.2") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -161,7 +161,7 @@ def test_0_0_18_kai_2_resumes_bindings_made_on_0_0_18_kai_1_every_0_0_17_kai_and
 
 
 def test_0_0_19_kai_1_resumes_bindings_made_on_0_0_18_kai_2_and_earlier():
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
+    from kunl_backend.modules.intelligence.agents import fx_pilot
 
     assert fx_pilot._earlier_bindings("0.0.19-kai.1") == {
         "libfx-0.0.15-pilot-1": True, "libfx-0.0.15-delegation-1": True,
@@ -176,8 +176,8 @@ def test_0_0_19_kai_1_resumes_bindings_made_on_0_0_18_kai_2_and_earlier():
 
 
 def test_a_later_artifact_upgrades_only_the_bindings_it_was_shown_to_resume(monkeypatch):
-    from dotrix_backend.modules.intelligence.agents import fx_pilot
-    from dotrix_engine.runtimes import fx as fx_module
+    from kunl_backend.modules.intelligence.agents import fx_pilot
+    from kunl_engine.runtimes import fx as fx_module
 
     monkeypatch.setitem(fx_module.LIBFX_ARTIFACTS, "0.0.17-test", ("0.0.16",))
     monkeypatch.setitem(fx_module.LIBFX_ARTIFACTS, "0.0.18-test", ())
@@ -201,7 +201,7 @@ def test_a_later_artifact_upgrades_only_the_bindings_it_was_shown_to_resume(monk
     (None, {"openai": "key"}, False, False),
 ])
 def test_fx_supports_model_checks_provider_and_key(model, keys, e2e, expected):
-    from dotrix_backend.modules.intelligence.agents.fx_pilot import fx_supports_model
+    from kunl_backend.modules.intelligence.agents.fx_pilot import fx_supports_model
 
     assert fx_supports_model(model, keys, e2e_models=e2e) is expected
 
@@ -209,12 +209,12 @@ def test_fx_supports_model_checks_provider_and_key(model, keys, e2e, expected):
 def test_fx_change_tools_allows_non_pm_specialist_and_rejects_mismatch():
     import uuid
 
-    from dotrix_backend.core.crypto import Secrets
-    from dotrix_backend.modules.intelligence.agents.fx_tools import fx_change_tools
-    from dotrix_backend.modules.intelligence.agents.runtime_tools import RuntimeRunScope
-    from dotrix_backend.modules.intelligence.agents.unattended import Unattended
-    from dotrix_engine.builtins import builtin
-    from dotrix_engine.contracts import AgentPolicy
+    from kunl_backend.core.crypto import Secrets
+    from kunl_backend.modules.intelligence.agents.fx_tools import fx_change_tools
+    from kunl_backend.modules.intelligence.agents.runtime_tools import RuntimeRunScope
+    from kunl_backend.modules.intelligence.agents.unattended import Unattended
+    from kunl_engine.builtins import builtin
+    from kunl_engine.contracts import AgentPolicy
 
     docs = builtin("documentation")
     product = builtin("product")

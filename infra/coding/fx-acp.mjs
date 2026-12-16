@@ -592,7 +592,7 @@ function refusedWorker(input) {
 const subagentCalls = new Map(); // the main session's subagent call id → the worker it names
 const workers = new Map(); // child session id → worker name
 const pendingDelegations = new Set();
-const MAX_ACTIVE_HELPERS = 3; // Keep in sync with dotrix_engine.coding_helpers.AT_ONCE.
+const MAX_ACTIVE_HELPERS = 3; // Keep in sync with kunl_engine.coding_helpers.AT_ONCE.
 const parseJson = (text) => {
   try {
     return JSON.parse(text);

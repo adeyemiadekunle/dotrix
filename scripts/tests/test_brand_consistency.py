@@ -20,7 +20,7 @@ class BrandConsistencyTests(unittest.TestCase):
                 values = re.findall(r'^export const PRODUCT_NAME = "([^"]+)";$', source, re.MULTILINE)
                 self.assertEqual(values, ["Kunl"])
 
-        path = "packages/engine/src/dotrix_engine/brand.py"
+        path = "packages/engine/src/kunl_engine/brand.py"
         tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
         values = [
             ast.literal_eval(node.value)

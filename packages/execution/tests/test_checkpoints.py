@@ -1,17 +1,17 @@
-"""Unit tests for `dotrix_execution.checkpoints` and `dotrix_execution.capabilities`."""
+"""Unit tests for `kunl_execution.checkpoints` and `kunl_execution.capabilities`."""
 from __future__ import annotations
 
 import uuid
 
 import pytest
 
-from dotrix_execution.capabilities import capability_instructions, describe_capabilities
-from dotrix_execution.checkpoints import (
+from kunl_execution.capabilities import capability_instructions, describe_capabilities
+from kunl_execution.checkpoints import (
     capture_checkpoint,
     decode_checkpoint,
     encode_checkpoint,
 )
-from dotrix_execution.providers.base import ExecResult
+from kunl_execution.providers.base import ExecResult
 
 
 class _FakeBox:

@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from dotrix_backend.modules.execution.coding.models import (
+from kunl_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingRun,
     CodingRunStatus,
     PrState,
 )
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 
 @pytest.fixture

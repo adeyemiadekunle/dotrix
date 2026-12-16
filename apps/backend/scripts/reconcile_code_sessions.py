@@ -9,8 +9,8 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from dotrix_backend.core.settings import get_database_settings
-from dotrix_backend.db.session import create_engine
+from kunl_backend.core.settings import get_database_settings
+from kunl_backend.db.session import create_engine
 
 # Use the same evidence classification as the standalone, pre-migration psql report.
 AUDIT = Path(__file__).with_name("audit_code_sessions.sql").read_text(encoding="utf-8")

@@ -124,7 +124,7 @@ jobs:
           uv run pytest -v -o faulthandler_timeout=90 "${shard_targets[@]}"
       - name: fx delegation handoff
         if: matrix.group == 'unit' && (contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend'))
-        run: node --test packages/engine/src/dotrix_engine/runtimes/fx_host/handoff.test.mjs
+        run: node --test packages/engine/src/kunl_engine/runtimes/fx_host/handoff.test.mjs
       - name: Migrations apply cleanly and match the models
         if: matrix.group == 'unit' && contains(fromJSON(needs.changes.outputs.components), 'backend')
         working-directory: apps/backend

@@ -9,18 +9,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BANNED = {
-    "packages/engine": {"apps", "dotrix_backend", "dotrix_cli", "fastapi", "typer"},
+    "packages/engine": {"apps", "kunl_backend", "kunl_cli", "fastapi", "typer"},
     "packages/execution": {
         "apps",
-        "dotrix_backend",
-        "dotrix_cli",
+        "kunl_backend",
+        "kunl_cli",
         "fastapi",
         "typer",
         "sqlalchemy",
         "alembic",
     },
-    "apps/cli": {"apps", "dotrix_backend"},
-    "apps/backend": {"apps", "dotrix_cli"},
+    "apps/cli": {"apps", "kunl_backend"},
+    "apps/backend": {"apps", "kunl_cli"},
 }
 
 BACKEND_MODULE_DOMAINS: dict[str, str] = {
@@ -168,19 +168,19 @@ def _module_targets(
         if isinstance(node, ast.Import):
             for alias in node.names:
                 parts = alias.name.split(".")
-                if len(parts) >= 3 and parts[0] == "dotrix_backend" and parts[1] == "modules":
+                if len(parts) >= 3 and parts[0] == "kunl_backend" and parts[1] == "modules":
                     tgt = _resolve_target(parts[2:], None, submodules)
                     if tgt:
                         targets.append((node.lineno, tgt))
         elif isinstance(node, ast.ImportFrom):
             if node.level == 0 and node.module:
                 parts = node.module.split(".")
-                if parts == ["dotrix_backend", "modules"]:
+                if parts == ["kunl_backend", "modules"]:
                     for alias in node.names:
                         tgt = _resolve_target([], alias.name, submodules)
                         if tgt:
                             targets.append((node.lineno, tgt))
-                elif len(parts) >= 3 and parts[0] == "dotrix_backend" and parts[1] == "modules":
+                elif len(parts) >= 3 and parts[0] == "kunl_backend" and parts[1] == "modules":
                     if len(parts) == 3 and any(a.name.split(".")[0] in submodules for a in node.names):
                         for alias in node.names:
                             tgt = _resolve_target(parts[2:], alias.name, submodules)
@@ -191,7 +191,7 @@ def _module_targets(
                         if tgt:
                             targets.append((node.lineno, tgt))
             elif node.level > 0 and len(rel.parts) >= 2:
-                # Resolve relative import base against `dotrix_backend/<rel.parent>`.
+                # Resolve relative import base against `kunl_backend/<rel.parent>`.
                 pkg_parts = list(rel.parts[:-1])
                 up = node.level - 1
                 if up <= len(pkg_parts):
@@ -231,7 +231,7 @@ def backend_domain_violations(
         for entry in sorted(modules_dir.iterdir()):
             if entry.is_dir() and not entry.name.startswith("__") and entry.name not in domains:
                 errors.append(
-                    f"apps/backend/src/dotrix_backend/modules/{entry.name}: unmapped module (add to BACKEND_MODULE_DOMAINS)"
+                    f"apps/backend/src/kunl_backend/modules/{entry.name}: unmapped module (add to BACKEND_MODULE_DOMAINS)"
                 )
 
     seen_allowlisted: set[tuple[str, str]] = set()
@@ -253,7 +253,7 @@ def backend_domain_violations(
                         seen_allowlisted.add(edge)
                     else:
                         errors.append(
-                            f"apps/backend/src/dotrix_backend/{rel_posix}:{line}: {area} cannot import modules.{tgt_mod} ({tgt_domain})"
+                            f"apps/backend/src/kunl_backend/{rel_posix}:{line}: {area} cannot import modules.{tgt_mod} ({tgt_domain})"
                         )
                 elif tgt_domain not in allowed.get(src_domain, set()):
                     edge = (rel_posix, tgt_mod)
@@ -261,7 +261,7 @@ def backend_domain_violations(
                         seen_allowlisted.add(edge)
                     else:
                         errors.append(
-                            f"apps/backend/src/dotrix_backend/{rel_posix}:{line}: disallowed {src_domain} -> {tgt_domain} import (modules.{tgt_mod})"
+                            f"apps/backend/src/kunl_backend/{rel_posix}:{line}: disallowed {src_domain} -> {tgt_domain} import (modules.{tgt_mod})"
                         )
 
     for rel_posix, tgt_mod in sorted(allowlist - seen_allowlisted):
@@ -283,7 +283,7 @@ def main() -> int:
         for path in sorted((ROOT / folder / "src").rglob("*.py")):
             for line, name in violations(path.read_text(), banned):
                 failures.append(f"{path.relative_to(ROOT)}:{line}: forbidden dependency {name}")
-    failures.extend(backend_domain_violations(ROOT / "apps/backend/src/dotrix_backend"))
+    failures.extend(backend_domain_violations(ROOT / "apps/backend/src/kunl_backend"))
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1

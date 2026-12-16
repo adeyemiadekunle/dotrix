@@ -1,6 +1,6 @@
 """Kai's helpers (`fx` agent profiles): one definition, the same workers everywhere."""
 
-from dotrix_engine.coding_helpers import (
+from kunl_engine.coding_helpers import (
     AT_ONCE,
     HELPERS_RULE,
     READ,

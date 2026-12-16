@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import ScriptedModel, tool_call
+from kunl_backend.modules.intelligence.agents.runner import AgentRunner
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import ScriptedModel, tool_call
 
 
 class GatedModel(ScriptedModel):

@@ -1,7 +1,7 @@
 """Tests for KUNL_LOCAL_FX_UPSTREAM_BIN / DOTRIX_LOCAL_FX_UPSTREAM_BIN resolution."""
 from __future__ import annotations
 
-from dotrix_cli.fx_upstream import candidate_binary
+from kunl_cli.fx_upstream import candidate_binary
 
 
 def test_candidate_binary_prefers_kunl_env_with_dotrix_fallback() -> None:

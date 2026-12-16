@@ -8,11 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
-from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.execution.service import RunDispatcher
-from dotrix_backend.modules.intelligence.agents.queue import RunQueue
-from dotrix_backend.worker import coding_run
+from kunl_backend.modules.execution.coding.models import CodingRun, CodingRunStatus
+from kunl_backend.modules.execution.models import RunDispatch
+from kunl_backend.modules.execution.service import RunDispatcher
+from kunl_backend.modules.intelligence.agents.queue import RunQueue
+from kunl_backend.worker import coding_run
 
 from .test_observe import _coding_run, _personal_ws
 
@@ -85,7 +85,7 @@ async def test_pre_outbox_coding_job_adopts_queued_work_but_never_restarts_runni
     signup, db_client: AsyncClient, db_session: AsyncSession, redis, monkeypatch,
 ) -> None:
     run, _, dispatcher, factory = await _setup(signup, db_client, db_session, redis, dispatch_generation=0)
-    monkeypatch.setattr("dotrix_backend.worker.RunQueue", lambda _: dispatcher.queue)
+    monkeypatch.setattr("kunl_backend.worker.RunQueue", lambda _: dispatcher.queue)
     ctx = {"jobs": SimpleNamespace(session_factory=factory, coding=None), "redis": redis}
     operations = select(RunDispatch).where(RunDispatch.coding_run_id == run.id)
 

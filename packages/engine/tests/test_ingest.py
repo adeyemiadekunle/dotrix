@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_engine.ingest import SUPPORTED_EXTENSIONS, UnsupportedDocument, to_markdown
+from kunl_engine.ingest import SUPPORTED_EXTENSIONS, UnsupportedDocument, to_markdown
 
 
 def _docx(text: str) -> bytes:
@@ -110,7 +110,7 @@ def test_a_workbook_with_the_misspelled_show_zeroes_still_converts() -> None:
 
 def test_importing_ingest_loads_no_converter() -> None:
     """The API imports this module but never converts: no PDF, Office or HTML library may load with it."""
-    code = ("import sys, dotrix_engine.ingest; "
+    code = ("import sys, kunl_engine.ingest; "
             "print(sorted(m for m in ('pdfminer', 'pdfplumber', 'mammoth', 'pptx', 'openpyxl', 'bs4', 'markdownify', "
             "'lxml', 'magika', 'pandas', 'onnxruntime') if m in sys.modules))")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()

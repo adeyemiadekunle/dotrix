@@ -9,8 +9,8 @@ import struct
 
 import pytest
 
-from dotrix_cli import fx_native, network_allow
-from dotrix_cli.network_allow import Rule, parse, permits
+from kunl_cli import fx_native, network_allow
+from kunl_cli.network_allow import Rule, parse, permits
 
 
 def test_entries_name_hosts_subdomains_and_ports():

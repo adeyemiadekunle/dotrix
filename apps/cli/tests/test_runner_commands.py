@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from dotrix_cli.fx_native import build_command_sandbox_argv
-from dotrix_cli.runner import LeaseLost, LocalRunner
+from kunl_cli.fx_native import build_command_sandbox_argv
+from kunl_cli.runner import LeaseLost, LocalRunner
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -53,7 +53,7 @@ def _setup_repo(tmp_path: Path) -> tuple[Path, str]:
 def test_build_command_sandbox_argv_current_host_and_fail_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from dotrix_cli import fx_native
+    from kunl_cli import fx_native
 
     root = tmp_path / "repo"
     root.mkdir()
@@ -142,7 +142,7 @@ async def test_local_runner_work_command_isolated_worktree_and_heartbeat_stop(tm
             raise AssertionError(f"Unexpected path {path}")
 
     async def fake_exec(argv, *, cwd, env, timeout, cancel=None):
-        from dotrix_engine.repo_workspace import run_bounded_command
+        from kunl_engine.repo_workspace import run_bounded_command
 
         return await run_bounded_command(argv, cwd=cwd, env=env, timeout=timeout, cancel=cancel)
 

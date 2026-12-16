@@ -14,13 +14,13 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from httpx import AsyncClient
 from pydantic import SecretStr
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.identity.auth.github import GitHubOAuth, get_github
-from dotrix_backend.modules.integrations.connectors.github_app import (
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.identity.auth.github import GitHubOAuth, get_github
+from kunl_backend.modules.integrations.connectors.github_app import (
     GitHubAppClient,
     get_github_app,
 )
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
@@ -261,8 +261,8 @@ def fx_artifact_across_restarts(monkeypatch):
     writer, reader = os.environ.get("DOTRIX_FX_RESTART_WRITER"), os.environ.get("DOTRIX_FX_RESTART_READER")
     if not (writer and reader):
         return
-    from dotrix_engine.runtimes import FxRuntime
-    from dotrix_engine.runtimes import fx as fx_module
+    from kunl_engine.runtimes import FxRuntime
+    from kunl_engine.runtimes import fx as fx_module
 
     for host in (writer, reader):  # this switch is the evidence for an entry in LIBFX_ARTIFACTS
         version = json.loads((Path(host) / "package.json").read_text())["dependencies"]["libfx"]

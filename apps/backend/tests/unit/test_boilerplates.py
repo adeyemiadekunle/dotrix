@@ -7,11 +7,11 @@ import tomllib
 import httpx
 import pytest
 
-from dotrix_backend.modules.integrations.connectors.github_app import (
+from kunl_backend.modules.integrations.connectors.github_app import (
     GitHubAppClient,
     GitHubUnavailable,
 )
-from dotrix_engine.boilerplates import BOILERPLATES, render_boilerplate
+from kunl_engine.boilerplates import BOILERPLATES, render_boilerplate
 
 
 def test_every_non_blank_boilerplate_renders_valid_configs_ci_and_agents_md() -> None:

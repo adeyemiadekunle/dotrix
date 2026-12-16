@@ -1,8 +1,8 @@
 """Team Members can decide eligible approvals they requested. Knowledge and closure require managers."""
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import tool_call
 
 
 async def _team(db_client: AsyncClient, signup, create_team, add_member):

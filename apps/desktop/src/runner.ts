@@ -321,7 +321,7 @@ export class Runners {
 
 // -- helpers -----------------------------------------------------------------------------------
 
-// What the CLI prints with --json (dotrix_cli: cli.py `_json_line`, runner.py `notify`).
+// What the CLI prints with --json (kunl_cli: cli.py `_json_line`, runner.py `notify`).
 interface CliEvent {
   event?: string;
   text?: string;
@@ -367,7 +367,7 @@ export function sameOrigin(url: string, other: string): boolean {
 
 /** Stop a runner, and with it the coding tool it started; resolves once the runner has ended. On
  *  Windows the whole tree goes at once. Elsewhere SIGINT lets the CLI stop the tool's own process group
- *  first (dotrix_cli: runner.py), and SIGKILL follows only if it hasn't ended in 10 s. */
+ *  first (kunl_cli: runner.py), and SIGKILL follows only if it hasn't ended in 10 s. */
 function terminate(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null || !child.pid) return Promise.resolve();
   const ended = new Promise<void>((resolve) => child.once("close", () => resolve()));

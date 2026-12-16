@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fake_platform import FakePlatform, coding_run, coding_session  # noqa: E402
 
-from dotrix_cli import cli as cli_module  # noqa: E402
-from dotrix_cli import codes as codes_module  # noqa: E402
+from kunl_cli import cli as cli_module  # noqa: E402
+from kunl_cli import codes as codes_module  # noqa: E402
 
 SID = "0192abcd-0000-7000-8000-000000000001"
 EVENTS = [

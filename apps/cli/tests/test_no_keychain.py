@@ -13,8 +13,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fake_platform import FakePlatform  # noqa: E402
 
-from dotrix_cli import cli as cli_module  # noqa: E402
-from dotrix_cli.platform import (  # noqa: E402
+from kunl_cli import cli as cli_module  # noqa: E402
+from kunl_cli.platform import (  # noqa: E402
     Credential,
     KeychainUnavailable,
     KeyringStore,
@@ -53,7 +53,7 @@ def test_login_revokes_the_token_it_could_not_store(no_keychain, monkeypatch) ->
     platform = FakePlatform()
     platform.device_polls = ["ok"]
     monkeypatch.setattr(cli_module, "PlatformClient", lambda url, token=None: platform.client(token))
-    monkeypatch.setattr("dotrix_cli.platform.time.sleep", lambda s: None)
+    monkeypatch.setattr("kunl_cli.platform.time.sleep", lambda s: None)
     result = CliRunner().invoke(cli_module.app, ["login", "--api-url", "http://fake", "--no-browser"])
     assert result.exit_code == 1 and "no OS keychain" in result.output
     revoked = [r for r in platform.requests if r.method == "DELETE"]
@@ -86,8 +86,8 @@ def test_login_and_whoami_speak_json_for_the_desktop_app(monkeypatch) -> None:
         platform = FakePlatform()
         platform.device_polls = ["ok"]
         monkeypatch.setattr(cli_module, "PlatformClient", lambda url, token=None: platform.client(token))
-        monkeypatch.setattr("dotrix_cli.platform.time.sleep", lambda s: None)
-        monkeypatch.setattr("dotrix_cli.platform.webbrowser.open", lambda url: pytest.fail("no browser with --json"))
+        monkeypatch.setattr("kunl_cli.platform.time.sleep", lambda s: None)
+        monkeypatch.setattr("kunl_cli.platform.webbrowser.open", lambda url: pytest.fail("no browser with --json"))
         result = CliRunner().invoke(cli_module.app, ["login", "--api-url", "http://fake", "--json",
                                                      "--client-name", "dotrix desktop"])
         assert result.exit_code == 0, result.output

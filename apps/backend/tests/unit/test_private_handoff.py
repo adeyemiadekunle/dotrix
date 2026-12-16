@@ -10,9 +10,9 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
 
-from dotrix_backend.core.errors import Conflict
-from dotrix_backend.modules.execution.coding.models import ProjectHandoff
-from dotrix_backend.modules.execution.coding.private_sessions import (
+from kunl_backend.core.errors import Conflict
+from kunl_backend.modules.execution.coding.models import ProjectHandoff
+from kunl_backend.modules.execution.coding.private_sessions import (
     PrivateTurnHandoffCreate,
     _diff_file_paths,
     _handoff_digest,
@@ -140,11 +140,11 @@ async def test_handoff_turn_commits_atomically_and_handles_integrity_conflict() 
     )
 
     with (
-        patch("dotrix_backend.modules.execution.coding.private_sessions._authorized", new=AsyncMock()),
-        patch("dotrix_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)) as mock_turn,
-        patch("dotrix_backend.modules.execution.coding.private_sessions.ProjectRepository") as mock_proj_repo,
-        patch("dotrix_backend.modules.execution.coding.private_sessions.IssueService") as mock_issue_cls,
-        patch("dotrix_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
+        patch("kunl_backend.modules.execution.coding.private_sessions._authorized", new=AsyncMock()),
+        patch("kunl_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)) as mock_turn,
+        patch("kunl_backend.modules.execution.coding.private_sessions.ProjectRepository") as mock_proj_repo,
+        patch("kunl_backend.modules.execution.coding.private_sessions.IssueService") as mock_issue_cls,
+        patch("kunl_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
     ):
         mock_proj_repo.return_value.visible = AsyncMock(return_value=project)
         issue_svc = mock_issue_cls.return_value
@@ -187,11 +187,11 @@ async def test_handoff_turn_commits_atomically_and_handles_integrity_conflict() 
     session.scalar = AsyncMock(side_effect=[None, winner])
 
     with (
-        patch("dotrix_backend.modules.execution.coding.private_sessions._authorized", new=AsyncMock()),
-        patch("dotrix_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)),
-        patch("dotrix_backend.modules.execution.coding.private_sessions.ProjectRepository") as mock_proj_repo,
-        patch("dotrix_backend.modules.execution.coding.private_sessions.IssueService") as mock_issue_cls,
-        patch("dotrix_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
+        patch("kunl_backend.modules.execution.coding.private_sessions._authorized", new=AsyncMock()),
+        patch("kunl_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)),
+        patch("kunl_backend.modules.execution.coding.private_sessions.ProjectRepository") as mock_proj_repo,
+        patch("kunl_backend.modules.execution.coding.private_sessions.IssueService") as mock_issue_cls,
+        patch("kunl_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
     ):
         mock_proj_repo.return_value.visible = AsyncMock(return_value=project)
         mock_issue_cls.return_value._insert = AsyncMock(return_value=staged_issue)
@@ -214,11 +214,11 @@ async def test_handoff_turn_commits_atomically_and_handles_integrity_conflict() 
     session.scalar = AsyncMock(side_effect=[None, winner])
 
     with (
-        patch("dotrix_backend.modules.execution.coding.private_sessions._authorized", new=AsyncMock()),
-        patch("dotrix_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)),
-        patch("dotrix_backend.modules.execution.coding.private_sessions.ProjectRepository") as mock_proj_repo,
-        patch("dotrix_backend.modules.execution.coding.private_sessions.IssueService") as mock_issue_cls,
-        patch("dotrix_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
+        patch("kunl_backend.modules.execution.coding.private_sessions._authorized", new=AsyncMock()),
+        patch("kunl_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)),
+        patch("kunl_backend.modules.execution.coding.private_sessions.ProjectRepository") as mock_proj_repo,
+        patch("kunl_backend.modules.execution.coding.private_sessions.IssueService") as mock_issue_cls,
+        patch("kunl_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
         pytest.raises(Conflict),
     ):
         mock_proj_repo.return_value.visible = AsyncMock(return_value=project)

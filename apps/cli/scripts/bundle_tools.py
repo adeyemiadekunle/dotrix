@@ -7,7 +7,7 @@
 - Bubblewrap (Linux), built static from its pinned release in a pinned Alpine container, so it runs on any
   distribution. macOS's Seatbelt and Windows's AppContainer come with the OS.
 
-Each lands in `<out>/bin/` with its license under `<out>/bin/licenses/`, where `dotrix_cli.bundled` finds it.
+Each lands in `<out>/bin/` with its license under `<out>/bin/licenses/`, where `kunl_cli.bundled` finds it.
 A download whose SHA-256 differs from its pin stops the build. Run it on the platform it builds for.
 """
 from __future__ import annotations

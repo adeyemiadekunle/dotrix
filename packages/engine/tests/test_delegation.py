@@ -2,8 +2,8 @@
 import pytest
 from pydantic import ValidationError
 
-from dotrix_engine.builtins import builtin, configure_builtin, role_instructions
-from dotrix_engine.delegation import SpecialistBatch
+from kunl_engine.builtins import builtin, configure_builtin, role_instructions
+from kunl_engine.delegation import SpecialistBatch
 
 
 def task(key, depends_on=()):

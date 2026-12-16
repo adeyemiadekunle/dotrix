@@ -2,8 +2,8 @@
 Coding runs that start at once under Accept edits are in test_coding.py."""
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import tool_call
 
 
 async def _team(db_client: AsyncClient, signup, create_team, add_member):

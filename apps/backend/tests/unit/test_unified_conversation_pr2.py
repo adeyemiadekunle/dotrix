@@ -8,27 +8,27 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import dotrix_backend.db.models  # noqa: F401
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding.models import (
+import kunl_backend.db.models  # noqa: F401
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingLocation,
     CodingOrigin,
     CodingRunStatus,
 )
-from dotrix_backend.modules.execution.coding.planning import escalation_for
-from dotrix_backend.modules.execution.coding.service import CodingService
-from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
-from dotrix_backend.modules.intelligence.agents.fx_tools import _MODE_TOOLS
-from dotrix_backend.modules.intelligence.agents.models import RunStatus, WorkMode
-from dotrix_backend.modules.intelligence.agents.spawn import (
+from kunl_backend.modules.execution.coding.planning import escalation_for
+from kunl_backend.modules.execution.coding.service import CodingService
+from kunl_backend.modules.intelligence.agents.delegation import DelegationService
+from kunl_backend.modules.intelligence.agents.fx_tools import _MODE_TOOLS
+from kunl_backend.modules.intelligence.agents.models import RunStatus, WorkMode
+from kunl_backend.modules.intelligence.agents.spawn import (
     SpawnCoding,
     SpawnContextRef,
     spawn_coding,
 )
-from dotrix_backend.modules.intelligence.agents.work_modes import ModeContext, lead_tools
-from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.modules.intelligence.agents.work_modes import ModeContext, lead_tools
+from kunl_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 
 def _settings() -> Settings:
@@ -172,8 +172,8 @@ async def test_spawn_coding_deduplicates_idempotent_calls() -> None:
         ]
     )
 
-    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+    from kunl_backend.modules.workspace.projects.repository import ProjectRepository
+    from kunl_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     mp = pytest.MonkeyPatch()
     mp.setattr(ProjectRepository, "get", AsyncMock(return_value=SimpleNamespace(id=proj_id, workspace_id=ws_id)))
@@ -193,10 +193,10 @@ async def test_spawn_coding_deduplicates_idempotent_calls() -> None:
 
 
 async def test_spawn_coding_validates_context_refs_and_rejects_traversal(monkeypatch: pytest.MonkeyPatch) -> None:
-    from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-    from dotrix_backend.modules.planning.issues.service import IssueService
-    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+    from kunl_backend.modules.knowledge.repository import KnowledgeRepository
+    from kunl_backend.modules.planning.issues.service import IssueService
+    from kunl_backend.modules.workspace.projects.repository import ProjectRepository
+    from kunl_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     ws_id, proj_id, thread_id, run_id, user_id = (uuid.uuid4() for _ in range(5))
     session = AsyncMock()
@@ -416,7 +416,7 @@ async def test_pull_request_webhook_closes_idle_sessions_and_handles_standalone(
     expect_closed: bool,
     expect_issue_event: bool,
 ) -> None:
-    from dotrix_backend.modules.integrations.connectors.webhook import _pull_request
+    from kunl_backend.modules.integrations.connectors.webhook import _pull_request
 
     ws_id, session_id = uuid.uuid4(), uuid.uuid4()
     row = SimpleNamespace(
@@ -461,9 +461,9 @@ async def test_pull_request_webhook_closes_idle_sessions_and_handles_standalone(
 
 
 async def test_spawn_coding_bounds_note_under_5000_chars_with_many_large_docs(monkeypatch: pytest.MonkeyPatch) -> None:
-    from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+    from kunl_backend.modules.knowledge.repository import KnowledgeRepository
+    from kunl_backend.modules.workspace.projects.repository import ProjectRepository
+    from kunl_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     ws_id, proj_id, thread_id, run_id, user_id = (uuid.uuid4() for _ in range(5))
     session = AsyncMock()
@@ -536,7 +536,7 @@ def test_spawn_coding_rejects_invalid_branch_at_tool_boundary(bad_branch: str) -
 
 @pytest.mark.parametrize("lease_state", ["cancelled", "expired", "superseded"])
 async def test_inactive_nova_handoff_does_not_admit_a_child(monkeypatch: pytest.MonkeyPatch, lease_state: str) -> None:
-    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
+    from kunl_backend.modules.workspace.projects.repository import ProjectRepository
 
     ws_id, proj_id, thread_id, run_id, user_id = (uuid.uuid4() for _ in range(5))
     origin = SimpleNamespace(
@@ -568,7 +568,7 @@ async def test_inactive_nova_handoff_does_not_admit_a_child(monkeypatch: pytest.
 async def test_auto_handoff_never_starts_cloud_without_approval(
     runner_ready, requested, expected_location, expected_approval
 ) -> None:
-    from dotrix_backend.modules.intelligence.agents.work_modes import (
+    from kunl_backend.modules.intelligence.agents.work_modes import (
         handoff_approval,
         handoff_location,
     )

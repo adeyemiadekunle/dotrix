@@ -7,13 +7,13 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.email import EmailMessage, EmailSendError, OutboxEmailSender
-from dotrix_backend.core.jobs import JobContext
-from dotrix_backend.jobs import check_operator_alerts
-from dotrix_backend.modules.intelligence.agents.models import RunStatus
-from dotrix_backend.modules.operations.admin.alerts import conditions, evaluate
-from dotrix_backend.modules.operations.admin.models import AdminAlert, AdminUser
-from dotrix_backend.modules.operations.admin.schemas import (
+from kunl_backend.core.email import EmailMessage, EmailSendError, OutboxEmailSender
+from kunl_backend.core.jobs import JobContext
+from kunl_backend.jobs import check_operator_alerts
+from kunl_backend.modules.intelligence.agents.models import RunStatus
+from kunl_backend.modules.operations.admin.alerts import conditions, evaluate
+from kunl_backend.modules.operations.admin.models import AdminAlert, AdminUser
+from kunl_backend.modules.operations.admin.schemas import (
     DependencyCheck,
     PlatformHealth,
     StuckRun,
@@ -273,7 +273,7 @@ async def test_the_registered_job_runs_and_the_console_lists_alerts(
 
 
 def test_alert_emails_accept_a_comma_list_or_json(monkeypatch: pytest.MonkeyPatch) -> None:
-    from dotrix_backend.core.settings import Settings
+    from kunl_backend.core.settings import Settings
 
     # Settings read the whole environment: give it the one required value CI doesn't set.
     monkeypatch.setenv("DOTRIX_JWT_SECRET", "test-secret-for-settings-parsing-only-0123456789")

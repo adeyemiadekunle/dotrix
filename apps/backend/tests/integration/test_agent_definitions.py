@@ -3,8 +3,8 @@ that use them (docs/architecture.md)."""
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import tool_call
 
 SECURITY = {
     "name": "Security reviewer",
@@ -130,7 +130,7 @@ async def test_contracts_are_checked(world, db_client: AsyncClient, patch: dict,
 async def test_workspace_and_project_guidance_compose_without_replacing_the_role(world, db_client: AsyncClient, db_session) -> None:
     from uuid import UUID
 
-    from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    from kunl_backend.modules.intelligence.agent_definitions.repository import (
         AgentDefinitionRepository,
     )
     ada, _, _, ws, base = await world()

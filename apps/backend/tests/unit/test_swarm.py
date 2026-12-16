@@ -15,12 +15,12 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from cryptography.fernet import Fernet
 
-from dotrix_backend.api.features import get_features
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.core.errors import Conflict, NotFound, Unprocessable
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.intelligence.agents import acp_host
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.api.features import get_features
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.core.errors import Conflict, NotFound, Unprocessable
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.intelligence.agents import acp_host
+from kunl_backend.modules.intelligence.agents.models import (
     AgentRun,
     AgentRuntimeBinding,
     ChatRuntime,
@@ -28,10 +28,10 @@ from dotrix_backend.modules.intelligence.agents.models import (
     RunStatus,
     WorkMode,
 )
-from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
-from dotrix_backend.modules.intelligence.agents.service import AgentService
-from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
-from dotrix_backend.modules.intelligence.swarm import (
+from kunl_backend.modules.intelligence.agents.schemas import RunCreate
+from kunl_backend.modules.intelligence.agents.service import AgentService
+from kunl_backend.modules.intelligence.agents.usage import TokenUsage
+from kunl_backend.modules.intelligence.swarm import (
     SwarmMember,
     SwarmMessage,
     SwarmRuntimeCoordinator,
@@ -44,17 +44,17 @@ from dotrix_backend.modules.intelligence.swarm import (
     resolve_wakeup_targets,
     validate_member_name,
 )
-from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspace.workspaces.models import (
+from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+from kunl_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from kunl_backend.modules.workspace.workspaces.models import (
     Membership,
     Role,
     Workspace,
     WorkspaceKind,
 )
-from dotrix_engine.builtins import builtin
-from dotrix_engine.contracts import PM_HANDLE
-from dotrix_engine.runtimes import RuntimeTool, RuntimeToolError, TurnResult
+from kunl_engine.builtins import builtin
+from kunl_engine.contracts import PM_HANDLE
+from kunl_engine.runtimes import RuntimeTool, RuntimeToolError, TurnResult
 
 
 def _settings(*, swarm_enabled: bool = True, max_wakeups: int = 30, fx_bin: str = "fx") -> Settings:
@@ -243,11 +243,11 @@ async def test_swarm_sleep_wake_disjoint_ownership_verifier_and_wakeup_cap(monke
     secrets = Secrets(Fernet.generate_key().decode())
     settings = _settings(swarm_enabled=True, max_wakeups=10)
 
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.cancel_run_workspace_commands", AsyncMock(return_value=0))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.cancel_run_workspace_commands", AsyncMock(return_value=0))
 
     worker_events: list[tuple[str, int, set[str], bytes | None, str]] = []
 
@@ -333,9 +333,9 @@ async def test_swarm_sleep_wake_disjoint_ownership_verifier_and_wakeup_cap(monke
     # Infinite ping-pong hits max_wakeups cleanly and stops the swarm.
     ws2, p2, t2, u2, r2 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     st2, sess2 = _build_swarm_harness(ws_id=ws2, proj_id=p2, thread_id=t2, user_id=u2, run_id=r2)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=st2["runs"][r2]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=st2["member"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=st2["project"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=st2["runs"][r2]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=st2["member"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=st2["project"]))
 
     async def loop_worker(member: SwarmMember, tools: tuple[RuntimeTool, ...], _p: str, _b: bytes | None):
         bp = next(t for t in tools if t.name == "board_post")
@@ -421,11 +421,11 @@ for line in sys.stdin:
     settings = _settings(swarm_enabled=True, fx_bin=str(fx_bin))
 
     monkeypatch.setattr(acp_host, "admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
     monkeypatch.setattr(acp_host, "connected_repo_for_project", AsyncMock(return_value=SimpleNamespace(full_name="acme/demo")))
     monkeypatch.setattr(acp_host.ProjectRepository, "get", AsyncMock(return_value=state["project"]))
     monkeypatch.setattr(acp_host.AgentDefinitionRepository, "resolve", AsyncMock(return_value=[SimpleNamespace(spec=builtin(PM_HANDLE))]))
@@ -500,12 +500,12 @@ async def test_swarm_worker_tools_repo_exec_and_live_stop_kill_cancellation(
 
     cancel_cmds_runtime = AsyncMock(return_value=1)
     cancel_cmds_service = AsyncMock(return_value=1)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.runtime.cancel_run_workspace_commands", cancel_cmds_runtime)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.swarm.service.cancel_run_workspace_commands", cancel_cmds_service)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.admit_runtime_run", AsyncMock(return_value=state["runs"][run_id]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.MembershipRepository.get", AsyncMock(return_value=state["member"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.ProjectRepository.get", AsyncMock(return_value=state["project"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.runtime.cancel_run_workspace_commands", cancel_cmds_runtime)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.swarm.service.cancel_run_workspace_commands", cancel_cmds_service)
 
     repo_exec_mock = AsyncMock(return_value="passed")
     repo_patch_mock = AsyncMock(return_value="patched")

@@ -1,7 +1,7 @@
 """Tests for pure lazy scratch workspace operations and path/size guards."""
 import pytest
 
-from dotrix_execution import (
+from kunl_execution import (
     MAX_FILE_BYTES,
     MAX_SCRATCH_FILES,
     MAX_WORKSPACE_BYTES,

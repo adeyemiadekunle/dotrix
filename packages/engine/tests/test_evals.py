@@ -8,15 +8,15 @@ import httpx
 import pytest
 import yaml
 
-from dotrix_engine.builtins import builtin_specs, introduce, role_instructions
-from dotrix_engine.catalog import action_for, group, tool_name
-from dotrix_engine.contracts import PM_HANDLE, AgentPolicy
-from dotrix_engine.outputs import PIPELINES as OUTPUT_PIPELINES
-from dotrix_engine.outputs import result_instructions, result_tool, stage_tool
-from dotrix_engine.pipelines import PIPELINES, checkpoint_tool
-from dotrix_engine.pipelines import instructions as pipeline_instructions
-from dotrix_engine.prompts import LEAD_GUIDE
-from dotrix_engine.web import WEB_GUIDE, FakeSearch, PageFetcher, SearchHit, build_web_tools
+from kunl_engine.builtins import builtin_specs, introduce, role_instructions
+from kunl_engine.catalog import action_for, group, tool_name
+from kunl_engine.contracts import PM_HANDLE, AgentPolicy
+from kunl_engine.outputs import PIPELINES as OUTPUT_PIPELINES
+from kunl_engine.outputs import result_instructions, result_tool, stage_tool
+from kunl_engine.pipelines import PIPELINES, checkpoint_tool
+from kunl_engine.pipelines import instructions as pipeline_instructions
+from kunl_engine.prompts import LEAD_GUIDE
+from kunl_engine.web import WEB_GUIDE, FakeSearch, PageFetcher, SearchHit, build_web_tools
 
 CASES = [
     pytest.param(case, id=f"{path.stem}: {case['name']}")

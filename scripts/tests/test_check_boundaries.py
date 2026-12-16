@@ -22,12 +22,12 @@ class CheckBoundariesTests(unittest.TestCase):
         self.assertEqual(boundaries.main(), 0)
 
     def test_detects_forbidden_package_dependency(self) -> None:
-        found = boundaries.violations("import dotrix_backend.core.settings\n", {"dotrix_backend"})
-        self.assertEqual(found, [(1, "dotrix_backend.core.settings")])
+        found = boundaries.violations("import kunl_backend.core.settings\n", {"kunl_backend"})
+        self.assertEqual(found, [(1, "kunl_backend.core.settings")])
 
     def test_rejects_unmapped_backend_module(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "dotrix_backend"
+            root = Path(tmp) / "kunl_backend"
             (root / "modules" / "brand_new").mkdir(parents=True)
             errors = boundaries.backend_domain_violations(
                 root,
@@ -40,12 +40,12 @@ class CheckBoundariesTests(unittest.TestCase):
 
     def test_rejects_disallowed_cross_domain_and_core_imports(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "dotrix_backend"
+            root = Path(tmp) / "kunl_backend"
             (root / "core").mkdir(parents=True)
             (root / "modules" / "issues").mkdir(parents=True)
             (root / "modules" / "coding").mkdir(parents=True)
-            (root / "core" / "bad.py").write_text("from dotrix_backend.modules.issues import service\n")
-            (root / "modules" / "issues" / "service.py").write_text("from dotrix_backend.modules.coding import runner\n")
+            (root / "core" / "bad.py").write_text("from kunl_backend.modules.issues import service\n")
+            (root / "modules" / "issues" / "service.py").write_text("from kunl_backend.modules.coding import runner\n")
             errors = boundaries.backend_domain_violations(
                 root,
                 domains={"issues": "planning", "coding": "execution"},
@@ -58,10 +58,10 @@ class CheckBoundariesTests(unittest.TestCase):
 
     def test_allowlist_permits_known_edge_and_rejects_stale_entry(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "dotrix_backend"
+            root = Path(tmp) / "kunl_backend"
             (root / "modules" / "issues").mkdir(parents=True)
             (root / "modules" / "coding").mkdir(parents=True)
-            (root / "modules" / "issues" / "service.py").write_text("from dotrix_backend.modules.coding import runner\n")
+            (root / "modules" / "issues" / "service.py").write_text("from kunl_backend.modules.coding import runner\n")
             domains = {"issues": "planning", "coding": "execution"}
             allowed = {"planning": {"planning"}, "execution": {"execution"}}
 
@@ -84,13 +84,13 @@ class CheckBoundariesTests(unittest.TestCase):
 
     def test_detects_parent_package_and_relative_parent_imports(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "dotrix_backend"
+            root = Path(tmp) / "kunl_backend"
             (root / "core").mkdir(parents=True)
             (root / "modules" / "issues").mkdir(parents=True)
             (root / "modules" / "coding").mkdir(parents=True)
-            (root / "core" / "bad_parent.py").write_text("from dotrix_backend.modules import issues\n")
+            (root / "core" / "bad_parent.py").write_text("from kunl_backend.modules import issues\n")
             (root / "modules" / "issues" / "service.py").write_text("from .. import coding\n")
-            (root / "modules" / "issues" / "abs_parent.py").write_text("from dotrix_backend.modules import coding\n")
+            (root / "modules" / "issues" / "abs_parent.py").write_text("from kunl_backend.modules import coding\n")
             errors = boundaries.backend_domain_violations(
                 root,
                 domains={"issues": "planning", "coding": "execution"},

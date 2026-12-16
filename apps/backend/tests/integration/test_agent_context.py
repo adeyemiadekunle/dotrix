@@ -9,10 +9,10 @@ from httpx import AsyncClient
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.intelligence.agents.context import _index
-from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.knowledge.repository import KnowledgeRepository
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.intelligence.agents.context import _index
+from kunl_backend.modules.knowledge.models import KnowledgeFile
+from kunl_backend.modules.knowledge.repository import KnowledgeRepository
+from kunl_engine.testing import tool_call
 
 
 @pytest.fixture

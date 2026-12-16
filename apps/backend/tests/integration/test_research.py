@@ -9,12 +9,12 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.modules.intelligence.agents.models import AgentRunOutput
-from dotrix_backend.modules.intelligence.research.models import ResearchSource, WebPage
-from dotrix_backend.modules.intelligence.research.service import WebResearch
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
-from dotrix_engine.web import FakeSearch, PageFetcher, SearchHit
+from kunl_backend.modules.intelligence.agents.models import AgentRunOutput
+from kunl_backend.modules.intelligence.research.models import ResearchSource, WebPage
+from kunl_backend.modules.intelligence.research.service import WebResearch
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import tool_call
+from kunl_engine.web import FakeSearch, PageFetcher, SearchHit
 
 GOV = "https://www.gov.uk/vat-rates"
 BLOG = "https://blog.example/vat-tips"
@@ -273,9 +273,9 @@ async def test_only_reports_are_saved_as_notes(world, db_client: AsyncClient, ag
 
 async def test_the_end_to_end_model_researches_on_the_fake_web(world, db_client: AsyncClient, agent_script) -> None:
     """What the browser test drives: the rule-based model on the canned web."""
-    from dotrix_backend.modules.intelligence.agents.e2e_fx import decide_e2e_response
-    from dotrix_backend.modules.intelligence.research.service import fake_web_research
-    from dotrix_engine.testing import ScriptedModel
+    from kunl_backend.modules.intelligence.agents.e2e_fx import decide_e2e_response
+    from kunl_backend.modules.intelligence.research.service import fake_web_research
+    from kunl_engine.testing import ScriptedModel
 
     ada, _, _, base = await world()
     runner = db_client._transport.app.state.runner  # type: ignore[attr-defined]

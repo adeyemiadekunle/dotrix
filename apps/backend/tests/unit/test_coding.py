@@ -8,12 +8,12 @@ import uuid
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding import guard
-from dotrix_backend.modules.execution.coding.models import RETIRED_CODING_AGENTS, CodingAgent
-from dotrix_backend.modules.execution.coding.sandbox import run_process, sandbox_policy
-from dotrix_backend.modules.execution.coding.schemas import RunnerHeartbeat, RunnerResult
-from dotrix_backend.modules.execution.coding.tools import (
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding import guard
+from kunl_backend.modules.execution.coding.models import RETIRED_CODING_AGENTS, CodingAgent
+from kunl_backend.modules.execution.coding.sandbox import run_process, sandbox_policy
+from kunl_backend.modules.execution.coding.schemas import RunnerHeartbeat, RunnerResult
+from kunl_backend.modules.execution.coding.tools import (
     FX_PROVIDERS,
     Fx,
     choose_agent,
@@ -130,9 +130,9 @@ async def test_openshell_opens_its_sandbox_with_the_sessions_hosts(tmp_path, mon
     import json
     import uuid
 
-    from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.execution.coding.sandbox import OpenShellSandbox
-    from dotrix_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx
+    from kunl_backend.core.settings import Settings
+    from kunl_backend.modules.execution.coding.sandbox import OpenShellSandbox
+    from kunl_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx
 
     calls, policies = [], []
 
@@ -154,8 +154,8 @@ async def test_openshell_opens_its_sandbox_with_the_sessions_hosts(tmp_path, mon
 
 
 def test_a_secret_host_is_inspected_by_its_provider_not_relayed() -> None:
-    from dotrix_backend.modules.execution.coding.sandbox import secret_profile
-    from dotrix_backend.modules.execution.coding.secrets import HostSecret
+    from kunl_backend.modules.execution.coding.sandbox import secret_profile
+    from kunl_backend.modules.execution.coding.secrets import HostSecret
 
     policy = sandbox_policy(["registry.npmjs.org", "pypi.org"], ["registry.npmjs.org"])
     assert policy["network_policies"]["project_hosts"]["endpoints"] == [{"host": "pypi.org", "port": 443, "tls": "skip"}]
@@ -173,10 +173,10 @@ def test_a_secret_host_is_inspected_by_its_provider_not_relayed() -> None:
 async def test_openshell_attaches_a_provider_per_secret_and_removes_them(tmp_path, monkeypatch) -> None:
     import uuid
 
-    from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.execution.coding.sandbox import OpenShellSandbox
-    from dotrix_backend.modules.execution.coding.secrets import HostSecret
-    from dotrix_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx
+    from kunl_backend.core.settings import Settings
+    from kunl_backend.modules.execution.coding.sandbox import OpenShellSandbox
+    from kunl_backend.modules.execution.coding.secrets import HostSecret
+    from kunl_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx
 
     calls, envs, profiles = [], [], []
 
@@ -209,10 +209,10 @@ async def test_openshell_attaches_a_provider_per_secret_and_removes_them(tmp_pat
 async def test_openshell_detaches_a_setup_only_secret(tmp_path, monkeypatch) -> None:
     import uuid
 
-    from dotrix_backend.core.settings import Settings
-    from dotrix_backend.modules.execution.coding.sandbox import OpenShellSandbox
-    from dotrix_backend.modules.execution.coding.secrets import HostSecret
-    from dotrix_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx
+    from kunl_backend.core.settings import Settings
+    from kunl_backend.modules.execution.coding.sandbox import OpenShellSandbox
+    from kunl_backend.modules.execution.coding.secrets import HostSecret
+    from kunl_backend.modules.execution.coding.tools import FX_PROVIDERS, Fx
 
     calls = []
 
@@ -256,7 +256,7 @@ async def test_a_process_is_streamed_and_killed_on_cancel_or_timeout() -> None:
 def test_processes_run_on_a_selector_loop_too(tmp_path) -> None:
     """The API and the worker use a selector loop on Windows (for psycopg), which can't start
     subprocesses: commands and git still run there, with threads reading the pipes."""
-    from dotrix_backend.modules.knowledge.code.checkouts import run_git
+    from kunl_backend.modules.knowledge.code.checkouts import run_git
 
     async def check() -> None:
         lines: list[str] = []
@@ -288,8 +288,8 @@ def test_processes_run_on_a_selector_loop_too(tmp_path) -> None:
 def test_the_agent_gets_files_exactly_as_committed(tmp_path) -> None:
     """No line-ending conversion on the way to the sandbox, whatever this machine's git does
     (Git for Windows sets core.autocrlf=true): otherwise every line of an edited file changes."""
-    from dotrix_backend.modules.execution.coding.runner import _export
-    from dotrix_backend.modules.knowledge.code.checkouts import run_git
+    from kunl_backend.modules.execution.coding.runner import _export
+    from kunl_backend.modules.knowledge.code.checkouts import run_git
 
     async def check() -> None:
         repo = tmp_path / "host"
@@ -322,7 +322,7 @@ def test_a_run_uses_only_a_supplied_personal_key() -> None:
 
 
 def test_a_session_codes_on_its_model_and_the_engine_follows_it() -> None:
-    from dotrix_backend.modules.execution.coding.tools import engine_for, kai_models
+    from kunl_backend.modules.execution.coding.tools import engine_for, kai_models
 
     settings = _settings(coding_fx_model="openai:gpt-6.1")
     keys = {"anthropic", "openai", "xai", "google_genai"}
@@ -358,7 +358,7 @@ def test_a_runner_base_commit_accepts_a_real_id_or_none():
 
 
 def test_agent_browser_mcp_selector_and_step_descriptions() -> None:
-    from dotrix_backend.modules.execution.coding.tools import (
+    from kunl_backend.modules.execution.coding.tools import (
         AGENT_BROWSER_MCP,
         BROWSER_MCP,
         Fx,
@@ -385,7 +385,7 @@ def test_agent_browser_mcp_selector_and_step_descriptions() -> None:
 def test_a_runner_may_report_kai_s_helpers_as_background_tasks() -> None:
     """A local turn's helpers are listed as a cloud turn's (`background-<state>`, `ref` `worker:<id>`), and a claim says
     the platform takes them: a runner that doesn't see it (an older platform) reports them as steps."""
-    from dotrix_backend.modules.execution.coding.schemas import CodingClaim
+    from kunl_backend.modules.execution.coding.schemas import CodingClaim
 
     beat = RunnerHeartbeat.model_validate({"lease_token": 1, "events": [
         {"kind": "background-running", "text": "explorer: find the answer", "ref": "worker:ae4ac377"},

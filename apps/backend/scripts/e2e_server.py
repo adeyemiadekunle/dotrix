@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from dotrix_backend.core.settings import Settings, get_database_settings
+from kunl_backend.core.settings import Settings, get_database_settings
 
 BACKEND = Path(__file__).resolve().parents[1]
 PORT = os.environ.get("DOTRIX_E2E_PORT", "8100")
@@ -80,7 +80,7 @@ def main() -> None:
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=BACKEND, env=env, check=True)
     print(f"e2e backend: {make_url(url).database} on :{PORT}", flush=True)
     raise SystemExit(
-        subprocess.call([sys.executable, "-m", "dotrix_backend.serve", "--port", PORT], env=env)
+        subprocess.call([sys.executable, "-m", "kunl_backend.serve", "--port", PORT], env=env)
     )
 
 

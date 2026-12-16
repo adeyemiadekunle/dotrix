@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding.slots import RunSlots, Stopped
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding.slots import RunSlots, Stopped
 
 
 def _settings(**values) -> Settings:

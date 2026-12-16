@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from dotrix_cli.fx_local import allowed, prepare_profile
-from dotrix_cli.web_mcp import ResearchMcp
+from kunl_cli.fx_local import allowed, prepare_profile
+from kunl_cli.web_mcp import ResearchMcp
 
 
 @pytest.mark.parametrize("endpoint", [None, "http://searxng:8080"])

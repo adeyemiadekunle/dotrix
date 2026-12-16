@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts, RepoRef, remove_tree
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.knowledge.code.checkouts import CodeCheckouts, RepoRef, remove_tree
+from kunl_engine.testing import tool_call
 
 
 def _git(root: Path, *args: str) -> str:

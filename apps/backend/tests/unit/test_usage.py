@@ -1,9 +1,9 @@
-from dotrix_backend.modules.intelligence.agents.usage import (
+from kunl_backend.modules.intelligence.agents.usage import (
     TokenBudgetExceeded,
     TokenUsage,
     merge_breakdown,
 )
-from dotrix_engine.builtins import DEFAULT_RUN_TOKEN_BUDGET
+from kunl_engine.builtins import DEFAULT_RUN_TOKEN_BUDGET
 
 
 def test_usage_accounts_for_reported_tokens_once_across_turn_steps():

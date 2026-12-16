@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from httpx import AsyncClient
 
-from dotrix_backend.main import API_VERSION
+from kunl_backend.main import API_VERSION
 
 
 async def test_liveness(client: AsyncClient) -> None:

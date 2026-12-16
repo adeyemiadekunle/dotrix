@@ -7,13 +7,13 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import dotrix_backend.db.models  # noqa: F401
-from dotrix_backend.core.errors import NotFound
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding.schemas import CodingRunCreate, StandaloneCodingCreate
-from dotrix_backend.modules.execution.coding.service import CodingService
-from dotrix_backend.modules.workspace.projects.schemas import ProjectRead, ProjectUpdate
-from dotrix_backend.modules.workspace.projects.service import ProjectService
+import kunl_backend.db.models  # noqa: F401
+from kunl_backend.core.errors import NotFound
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding.schemas import CodingRunCreate, StandaloneCodingCreate
+from kunl_backend.modules.execution.coding.service import CodingService
+from kunl_backend.modules.workspace.projects.schemas import ProjectRead, ProjectUpdate
+from kunl_backend.modules.workspace.projects.service import ProjectService
 
 
 def test_project_schemas_expose_unified_conversation_flag() -> None:
@@ -121,7 +121,7 @@ async def test_coding_service_verify_thread_access_enforces_ownership() -> None:
 
 
 async def test_thread_linked_coding_runs_bind_origin_run_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    from dotrix_backend.modules.workspace.projects.service import ProjectRepository
+    from kunl_backend.modules.workspace.projects.service import ProjectRepository
 
     session = AsyncMock()
     service = CodingService(
@@ -168,8 +168,8 @@ async def test_thread_linked_coding_runs_bind_origin_run_id(monkeypatch: pytest.
 
 
 async def test_workspace_threads_accepts_project_id_filter() -> None:
-    from dotrix_backend.modules.intelligence.agents.service import AgentService
-    from dotrix_backend.modules.workspace.workspaces.models import Role
+    from kunl_backend.modules.intelligence.agents.service import AgentService
+    from kunl_backend.modules.workspace.workspaces.models import Role
 
     statements: list[object] = []
 

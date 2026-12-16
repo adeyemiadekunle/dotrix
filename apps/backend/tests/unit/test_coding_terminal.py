@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from dotrix_backend.core.errors import Unprocessable
-from dotrix_backend.modules.execution.coding.files import TurnFiles
+from kunl_backend.core.errors import Unprocessable
+from kunl_backend.modules.execution.coding.files import TurnFiles
 
 
 def _init_repo(tmp_path: Path) -> tuple[Path, str]:
@@ -38,7 +38,7 @@ async def test_cloud_terminal_git_status_diff_ls_cat_and_help(tmp_path: Path) ->
     files = TurnFiles(session=None, checkouts=None)  # type: ignore[arg-type]
 
     async def fake_prepared(_run):
-        from dotrix_backend.modules.execution.coding.files import _apply
+        from kunl_backend.modules.execution.coding.files import _apply
         after = await _apply(repo, base_sha, diff.encode())
         return repo, base_sha, after
 

@@ -1,7 +1,7 @@
 """Work modes: each has its guidance for the agent talking to the person; an unknown one fails."""
 import pytest
 
-from dotrix_engine.work_modes import WORK_MODES, guide
+from kunl_engine.work_modes import WORK_MODES, guide
 
 
 def test_each_mode_has_its_guidance() -> None:

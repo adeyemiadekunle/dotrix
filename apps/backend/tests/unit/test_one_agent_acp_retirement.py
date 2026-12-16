@@ -8,23 +8,23 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from dotrix_backend.core.errors import Conflict, Unprocessable
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.automation.automations.models import Automation
-from dotrix_backend.modules.automation.automations.schemas import AutomationCreate, AutomationUpdate
-from dotrix_backend.modules.automation.automations.service import AutomationService
-from dotrix_backend.modules.intelligence.agent_definitions.router import (
+from kunl_backend.core.errors import Conflict, Unprocessable
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.automation.automations.models import Automation
+from kunl_backend.modules.automation.automations.schemas import AutomationCreate, AutomationUpdate
+from kunl_backend.modules.automation.automations.service import AutomationService
+from kunl_backend.modules.intelligence.agent_definitions.router import (
     list_my_agent_preferences,
     remove_my_agent_preference,
     save_my_agent_preference,
 )
-from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentPreferenceSave
-from dotrix_backend.modules.intelligence.agents.models import ChatRuntime
-from dotrix_backend.modules.operations.admin.platform import PlatformObserve
-from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-from dotrix_backend.modules.workspace.projects.models import Project
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
-from dotrix_engine.contracts import PM_HANDLE
+from kunl_backend.modules.intelligence.agent_definitions.schemas import AgentPreferenceSave
+from kunl_backend.modules.intelligence.agents.models import ChatRuntime
+from kunl_backend.modules.operations.admin.platform import PlatformObserve
+from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+from kunl_backend.modules.workspace.projects.models import Project
+from kunl_backend.modules.workspace.workspaces.models import Membership, Role
+from kunl_engine.contracts import PM_HANDLE
 
 
 async def test_admin_legacy_drain_inventory_tracks_undrained_and_drained_states() -> None:
@@ -145,15 +145,15 @@ async def test_my_agents_preferences_locked_for_retired_roles_and_unlocked_on_ro
     pref_payload = AgentPreferenceSave(instructions="Prefer bullet points", model=None)
 
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agent_definitions.router.AgentPreferences.list",
+        "kunl_backend.modules.intelligence.agent_definitions.router.AgentPreferences.list",
         AsyncMock(return_value=[MagicMock()]),
     )
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agent_definitions.router.AgentPreferences.save",
+        "kunl_backend.modules.intelligence.agent_definitions.router.AgentPreferences.save",
         AsyncMock(return_value=MagicMock()),
     )
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agent_definitions.router.AgentPreferences.remove",
+        "kunl_backend.modules.intelligence.agent_definitions.router.AgentPreferences.remove",
         AsyncMock(return_value=None),
     )
 
@@ -238,10 +238,10 @@ async def test_automations_reject_new_retired_roles_while_keeping_existing_ones_
     runner_off = SimpleNamespace(settings=settings_off)
 
     monkeypatch.setattr(
-        "dotrix_backend.modules.automation.automations.service.AgentDefinitionRepository.resolve",
+        "kunl_backend.modules.automation.automations.service.AgentDefinitionRepository.resolve",
         AsyncMock(return_value=[SimpleNamespace(spec=SimpleNamespace(handle="research")), SimpleNamespace(spec=SimpleNamespace(handle=PM_HANDLE))]),
     )
-    monkeypatch.setattr("dotrix_backend.modules.automation.automations.service.AuditLog", lambda _s: SimpleNamespace(record=lambda **_kw: None))
+    monkeypatch.setattr("kunl_backend.modules.automation.automations.service.AuditLog", lambda _s: SimpleNamespace(record=lambda **_kw: None))
 
     svc_on = AutomationService(_FakeSession(), runner_on)  # type: ignore[arg-type]
 

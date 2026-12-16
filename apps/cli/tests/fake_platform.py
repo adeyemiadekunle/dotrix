@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from dotrix_cli.platform import PlatformClient
+from kunl_cli.platform import PlatformClient
 
 WS, PID = "ws-1", "proj-1"
 KB = f"/v1/workspaces/{WS}/projects/{PID}/knowledge"

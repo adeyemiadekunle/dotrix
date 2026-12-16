@@ -9,15 +9,15 @@ from datetime import UTC, datetime
 from httpx import AsyncClient
 from sqlalchemy import select, update
 
-from dotrix_backend.modules.intelligence.agents.events import (
+from kunl_backend.modules.intelligence.agents.events import (
     RecordingStream,
     RunRecorder,
     follow_run,
 )
-from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunEventKind, RunStatus
-from dotrix_backend.modules.intelligence.agents.streams import RedisRunStreams, RunStreams
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.intelligence.agents.models import AgentRun, RunEventKind, RunStatus
+from kunl_backend.modules.intelligence.agents.streams import RedisRunStreams, RunStreams
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import tool_call
 
 
 async def _project(db_client: AsyncClient, signup, create_team, add_member):
@@ -180,7 +180,7 @@ async def test_parallel_activity_writes_keep_every_label(
 async def test_nova_s_thinking_is_kept_apart_from_its_reply(
     db_client: AsyncClient, signup, create_team, add_member, agent_script
 ) -> None:
-    from dotrix_engine.testing import assistant_message
+    from kunl_engine.testing import assistant_message
 
     ada, _, _, base = await _project(db_client, signup, create_team, add_member)
     thought = "This isn't about the project: no documents to read, I'll answer directly."

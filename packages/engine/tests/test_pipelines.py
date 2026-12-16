@@ -1,9 +1,9 @@
 """Pipelines: stage guidance, the defaults, and the checkpoint tool contract."""
 import asyncio
 
-from dotrix_engine.builtins import builtin_specs
-from dotrix_engine.outputs import SCHEMAS
-from dotrix_engine.pipelines import DEFAULTS, MODES, PIPELINES, checkpoint_tool, instructions
+from kunl_engine.builtins import builtin_specs
+from kunl_engine.outputs import SCHEMAS
+from kunl_engine.pipelines import DEFAULTS, MODES, PIPELINES, checkpoint_tool, instructions
 
 
 def test_every_pipeline_is_well_formed() -> None:

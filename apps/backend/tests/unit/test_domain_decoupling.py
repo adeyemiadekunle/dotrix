@@ -7,14 +7,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-import dotrix_backend.db.models  # noqa: F401
-from dotrix_backend.api import wiring  # noqa: F401
-from dotrix_backend.core import events, types
-from dotrix_backend.modules.integrations.connectors import webhook
-from dotrix_backend.modules.knowledge.search.service import KnowledgeIndex
-from dotrix_backend.modules.planning.activity.schemas import ActivityKind
-from dotrix_backend.modules.planning.activity.service import ActivityService
-from dotrix_backend.modules.workspace.workspaces import models as ws_models
+import kunl_backend.db.models  # noqa: F401
+from kunl_backend.api import wiring  # noqa: F401
+from kunl_backend.core import events, types
+from kunl_backend.modules.integrations.connectors import webhook
+from kunl_backend.modules.knowledge.search.service import KnowledgeIndex
+from kunl_backend.modules.planning.activity.schemas import ActivityKind
+from kunl_backend.modules.planning.activity.service import ActivityService
+from kunl_backend.modules.workspace.workspaces import models as ws_models
 
 
 def test_shared_workspace_enums_keep_identity() -> None:

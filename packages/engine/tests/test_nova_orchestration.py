@@ -2,9 +2,9 @@
 import pytest
 from pydantic import ValidationError
 
-from dotrix_engine.builtins import PM_INSTRUCTIONS
-from dotrix_engine.delegation import SpecialistBatch, SpecialistTask
-from dotrix_engine.pipelines import instructions as pipeline_instructions
+from kunl_engine.builtins import PM_INSTRUCTIONS
+from kunl_engine.delegation import SpecialistBatch, SpecialistTask
+from kunl_engine.pipelines import instructions as pipeline_instructions
 
 
 def _task(key: str, agent: str, *, depends_on: list[str] | None = None, allow_partial: bool = False) -> SpecialistTask:

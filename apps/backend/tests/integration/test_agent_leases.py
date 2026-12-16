@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 from httpx import AsyncClient
 from sqlalchemy import select, update
 
-from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.execution.service import expire_agent_leases
-from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from kunl_backend.modules.execution.models import RunDispatch
+from kunl_backend.modules.execution.service import expire_agent_leases
+from kunl_backend.modules.intelligence.agents.models import AgentRun, RunStatus
 
 
 async def _team(db_client: AsyncClient, signup, create_team, add_member):

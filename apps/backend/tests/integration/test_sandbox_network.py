@@ -18,9 +18,9 @@ from apps.backend.tests.integration.test_coding import (  # noqa: F401  (fixture
     coding,
     origin,
 )
-from dotrix_backend.modules.execution.coding.models import CodingSession
-from dotrix_backend.modules.execution.coding.warm import WarmPool
-from dotrix_backend.modules.governance.audit.models import AuditEvent
+from kunl_backend.modules.execution.coding.models import CodingSession
+from kunl_backend.modules.execution.coding.warm import WarmPool
+from kunl_backend.modules.governance.audit.models import AuditEvent
 
 
 class SleepingSandbox(TranscriptSandbox):

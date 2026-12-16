@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 from pydantic import ValidationError
 
-from dotrix_engine.planning import ExecutionSpec, ExecutionTask, paths_overlap
+from kunl_engine.planning import ExecutionSpec, ExecutionTask, paths_overlap
 
 
 def task(number, path):

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_cli.runner import BROWSER_TOKEN_ENV, LocalRunner, Outcome, Tool, parse_line
+from kunl_cli.runner import BROWSER_TOKEN_ENV, LocalRunner, Outcome, Tool, parse_line
 
 
 def test_unrelated_host_credentials_do_not_reach_a_tool_process(monkeypatch, tmp_path: Path) -> None:
@@ -18,7 +18,7 @@ def test_unrelated_host_credentials_do_not_reach_a_tool_process(monkeypatch, tmp
     import subprocess
     import sys
 
-    from dotrix_cli.runner import _env
+    from kunl_cli.runner import _env
 
     (tmp_path / ".fx").mkdir()
     (tmp_path / ".fx" / "settings.json").write_text(json.dumps({
@@ -45,7 +45,7 @@ def test_unrelated_host_credentials_do_not_reach_a_tool_process(monkeypatch, tmp
 
 
 def test_provider_keys_and_settings_are_scoped_to_fx(tmp_path: Path) -> None:
-    from dotrix_cli.toolenv import tool_environment
+    from kunl_cli.toolenv import tool_environment
 
     home = tmp_path / "home"
     (home / ".fx").mkdir(parents=True)
@@ -91,7 +91,7 @@ def test_fx_errors_become_error_events() -> None:
 
 def test_fx_with_the_desktop_apps_browser_gets_only_its_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The desktop app hands its runner the Browser pane's MCP server (this computer only, behind a token)."""
-    from dotrix_cli.runner import browser_tools, describe, write_browser_config
+    from kunl_cli.runner import browser_tools, describe, write_browser_config
 
     assert browser_tools({}) is None
     assert browser_tools({"DOTRIX_BROWSER_MCP_URL": "http://127.0.0.1:4411/mcp"}) is None  # no token
@@ -117,7 +117,7 @@ def test_fx_with_the_desktop_apps_browser_gets_only_its_config(tmp_path: Path, m
 
 
 def test_an_older_tool_refusing_an_option_says_to_update_it() -> None:
-    from dotrix_cli.runner import _unknown_option
+    from kunl_cli.runner import _unknown_option
 
     assert _unknown_option("error: unknown option '--safe-mode'")
     assert not _unknown_option("Invalid API key · Please run /login")
@@ -126,7 +126,7 @@ def test_an_older_tool_refusing_an_option_says_to_update_it() -> None:
 async def test_output_lines_of_any_length_are_read() -> None:
     import asyncio
 
-    from dotrix_cli.runner import MAX_LINE, read_lines
+    from kunl_cli.runner import MAX_LINE, read_lines
 
     stream = asyncio.StreamReader()  # its default limit is 64 KiB: `readline` would fail on these
     huge = json.dumps({"type": "text", "text": "x" * 200_000})
@@ -419,11 +419,11 @@ async def test_failed_native_turn_does_not_publish_its_partial_edits(tmp_path, m
     script = ('import json,sys; open("a.txt", "w").write("partial"); '
               'print(json.dumps({"type":"error","message":"Local policy was not loaded"})); sys.exit(1)')
     monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
-    monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
-    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
+    monkeypatch.setattr("kunl_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("kunl_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     runner = LocalRunner(api=Api(), repo=_checkout(tmp_path, {"a.txt": b"original"}), workspace_id="w",
                          project_id="p", runner_id="r1", tool="fx", isolation="none", worktrees=tmp_path / "trees", echo=lambda _: None)
     await runner.work({**_RUN, "tool": "fx"})
@@ -528,7 +528,7 @@ def _flaky_runner(tmp_path: Path, errors: list, **kwargs):
 async def _serve_until(runner, stop, monkeypatch, done) -> None:
     import asyncio
 
-    from dotrix_cli import runner as runner_module
+    from kunl_cli import runner as runner_module
 
     monkeypatch.setattr(runner_module, "BACKOFF_START", 0.01)
     monkeypatch.setattr(runner_module, "BACKOFF_MAX", 0.02)
@@ -545,7 +545,7 @@ async def _serve_until(runner, stop, monkeypatch, done) -> None:
 async def test_serve_waits_out_a_transient_failure(tmp_path: Path, monkeypatch, status: int) -> None:
     import asyncio
 
-    from dotrix_cli.platform import PlatformError
+    from kunl_cli.platform import PlatformError
 
     errors = [PlatformError(status, "unreachable", "Can't reach"), PlatformError(status, "unreachable", "Can't reach")]
     said: list[str] = []
@@ -563,7 +563,7 @@ async def test_serve_still_stops_on_an_auth_error(tmp_path: Path, monkeypatch) -
 
     import pytest
 
-    from dotrix_cli.platform import PlatformError
+    from kunl_cli.platform import PlatformError
 
     runner, _ = _flaky_runner(tmp_path, [PlatformError(401, "unauthorized", "Signed out")])
     with pytest.raises(PlatformError) as caught:
@@ -574,8 +574,8 @@ async def test_serve_still_stops_on_an_auth_error(tmp_path: Path, monkeypatch) -
 async def test_stop_ends_the_wait_between_retries(tmp_path: Path, monkeypatch) -> None:
     import asyncio
 
-    from dotrix_cli import runner as runner_module
-    from dotrix_cli.platform import PlatformError
+    from kunl_cli import runner as runner_module
+    from kunl_cli.platform import PlatformError
 
     monkeypatch.setattr(runner_module, "BACKOFF_START", 30.0)
     monkeypatch.setattr(runner_module, "BACKOFF_MAX", 60.0)
@@ -627,11 +627,11 @@ async def test_a_local_fx_turn_gets_steers_from_the_heartbeat_and_reports_them(t
         return await spawn(*argv, **kwargs)
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", recording)
-    monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
-    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
+    monkeypatch.setattr("kunl_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("kunl_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     runner = LocalRunner(api=Api(), repo=_checkout(tmp_path, {"a.txt": b"a\n"}), workspace_id="w", project_id="p",
                          runner_id="r1", tool="fx", isolation="none", worktrees=tmp_path / "trees", echo=lambda _: None,
                          beat_seconds=0.1, events_seconds=0.1)
@@ -688,11 +688,11 @@ async def test_managed_local_fx_turn_persists_session_and_resumes_on_follow_up(t
         return Tool(name, [sys.executable, "-c", fake_driver, "--profile", str(profile)])
 
     monkeypatch.setattr(Tool, "named", fake_named)
-    monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
-    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda p, *args, **kwargs: (p / ".fx").mkdir(parents=True, exist_ok=True))
+    monkeypatch.setattr("kunl_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("kunl_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_local.prepare_profile", lambda p, *args, **kwargs: (p / ".fx").mkdir(parents=True, exist_ok=True))
     runner = LocalRunner(api=Api(), repo=_checkout(tmp_path, {"a.txt": b"a\n"}), workspace_id="w", project_id="p",
                          runner_id="r1", tool="fx", isolation="none", worktrees=tmp_path / "trees", echo=lambda _: None)
     assert await runner.once() is True
@@ -720,7 +720,7 @@ async def test_managed_worktree_leaves_unpublished_and_interrupted_edits_in_plac
     session = str(uuid4())
     tree = runner.worktrees / ".sessions" / "p" / session
     tree.parent.mkdir(parents=True)
-    from dotrix_cli.runner import git
+    from kunl_cli.runner import git
 
     await git(checkout, "worktree", "add", "-q", "--detach", str(tree), "HEAD")
     (tree / "a.txt").write_text("unpublished\n")
@@ -763,8 +763,8 @@ def test_worktree_commands_restore_binary_edits_without_overwriting_an_existing_
 
     from typer.testing import CliRunner
 
-    from dotrix_cli import cli
-    from dotrix_cli.sync import LinkState
+    from kunl_cli import cli
+    from kunl_cli.sync import LinkState
 
     repo = _checkout(tmp_path, {"file.bin": b"\0original", ".gitignore": b"ignored*.txt\n", "deleted.txt": b"old"})
     state_dir = tmp_path / "link"
@@ -867,11 +867,11 @@ def _parallel_runner(tmp_path: Path, monkeypatch, parallel: int, sessions: int):
         "open(os.path.join(log, me + '.end'), 'w').write(str(seen))\n"  # how many turns had started by its end
     )
     monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
-    monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
-    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
+    monkeypatch.setattr("kunl_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("kunl_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     waiting = [{**_RUN, "run_id": f"run-00000{i}", "issue_key": f"KUN-{i}", "tool": "fx", "managed_worktree": True,
                 "session_id": str(uuid_module.uuid4())} for i in range(sessions)]
     results: dict[str, dict] = {}
@@ -932,11 +932,11 @@ async def test_stopping_the_runner_stops_every_turn_in_progress(tmp_path, monkey
     script = (f"import os, time; open(os.path.join({str(started)!r}, os.path.basename(os.getcwd())), 'w').close(); "
               "time.sleep(60)")
     monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
-    monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
-    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
+    monkeypatch.setattr("kunl_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("kunl_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     import uuid as uuid_module
 
     waiting = [{**_RUN, "run_id": f"run-00000{i}", "tool": "fx", "managed_worktree": True,
@@ -967,7 +967,7 @@ def test_each_session_gets_a_browser_pane_token_of_its_own():
     import hashlib
     import hmac
 
-    from dotrix_cli.runner import BROWSER_URL_ENV, browser_tools, turn_token
+    from kunl_cli.runner import BROWSER_URL_ENV, browser_tools, turn_token
 
     environ = {BROWSER_URL_ENV: "http://127.0.0.1:4411/mcp", BROWSER_TOKEN_ENV: "folder-secret"}
     url, token = browser_tools(environ, session="s-1")
@@ -995,11 +995,11 @@ async def test_a_sessions_next_turn_waits_for_its_last_to_end_and_clean_up(tmp_p
         "open(os.path.join(log, f'turn-{len(os.listdir(log))}-overlap-{overlap}'), 'w').close()\n"
     )
     monkeypatch.setattr(Tool, "named", lambda *args, **kwargs: Tool("fx", [sys.executable, "-c", script]))
-    monkeypatch.setattr("dotrix_cli.runner.found_tools", lambda: [])
-    monkeypatch.setattr("dotrix_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
+    monkeypatch.setattr("kunl_cli.runner.found_tools", lambda: [])
+    monkeypatch.setattr("kunl_cli.fx_local.NATIVE_FX_POLICY_VALIDATED", True)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_local.prepare_profile", lambda *args, **kwargs: None)
     session = str(uuid_module.uuid4())
     # The platform hands out the follow-up as soon as the first turn's result is in, before it has cleaned up.
     waiting = [{**_RUN, "run_id": f"run-00000{turn}", "turn": turn, "tool": "fx", "managed_worktree": True,
@@ -1028,7 +1028,7 @@ async def test_a_sessions_next_turn_waits_for_its_last_to_end_and_clean_up(tmp_p
 
 def test_a_runner_codes_as_many_turns_at_once_as_this_computer_s_memory_holds() -> None:
     """One turn per 4 GB, rounded (a "16 GB" machine reports a little less), from 1 to 4; 3 when it can't tell."""
-    from dotrix_cli.runner import GIB, default_parallel
+    from kunl_cli.runner import GIB, default_parallel
 
     assert [default_parallel(int(g * GIB)) for g in (2, 3.7, 7.8, 11.8, 15.8, 64)] == [1, 1, 2, 3, 4, 4]
     assert default_parallel(0) == 3

@@ -2,8 +2,8 @@
 idle ones found for closing, and a limit of 0 keeping none."""
 import uuid
 
-from dotrix_backend.modules.execution.coding.sandbox import ExecResult
-from dotrix_backend.modules.execution.coding.warm import WarmPool
+from kunl_backend.modules.execution.coding.sandbox import ExecResult
+from kunl_backend.modules.execution.coding.warm import WarmPool
 
 
 class Box:

@@ -1,6 +1,6 @@
 # Coding runs: sandbox setup
 
-Kai, the coding agent, works on an issue in a sandbox: from "Start coding" on the issue, or "New session" in Codes (`CloudRepoExecutor` in unified Project Chat also reuses these sandboxes in command-only mode with zero model keys). Underneath, Kai uses an isolated runtime adapter in `packages/execution` (`dotrix_execution`) and `apps/backend/src/dotrix_backend/modules/execution/coding/tools.py`. People only ever see Kai; the engine is never named in a step, failure, commit or PR.
+Kai, the coding agent, works on an issue in a sandbox: from "Start coding" on the issue, or "New session" in Codes (`CloudRepoExecutor` in unified Project Chat also reuses these sandboxes in command-only mode with zero model keys). Underneath, Kai uses an isolated runtime adapter in `packages/execution` (`kunl_execution`) and `apps/backend/src/kunl_backend/modules/execution/coding/tools.py`. People only ever see Kai; the engine is never named in a step, failure, commit or PR.
 
 | Engine | Runs on | Chosen when |
 | --- | --- | --- |
@@ -149,7 +149,7 @@ off. A run whose worker stopped, or whose push or PR response was lost, becomes
 | `DOTRIX_CODING_FORK_OWNER` | none | The organisation branches are pushed to as a fork (required in staging and production) |
 
 You also need the GitHub App, with Contents (write) and Pull requests (write). For Juno on Kai's PRs
-(`apps/backend/src/dotrix_backend/modules/execution/coding/github_reviews.py`), also give it **Actions (read)**, **Checks (read)** and **Issues (write)** (a person's "Open on GitHub" on
+(`apps/backend/src/kunl_backend/modules/execution/coding/github_reviews.py`), also give it **Actions (read)**, **Checks (read)** and **Issues (write)** (a person's "Open on GitHub" on
 one of Juno's findings), and subscribe
 it to the **Check suite** event: Juno's review is posted on the PR as a comment (never an approval), and
 a failed check suite on Kai's commit gets Juno's look at the failed jobs' logs, posted on the PR, with
@@ -277,7 +277,7 @@ model, and nothing else.
 ```shell
 export ANTHROPIC_API_KEY=sk-ant-...
 openshell provider create --name check-claude --type dotrix-claude-code --credential ANTHROPIC_API_KEY
-python -c "from dotrix_backend.modules.execution.coding.sandbox import sandbox_policy; import json; print(json.dumps(sandbox_policy()))" > /tmp/policy.yaml
+python -c "from kunl_backend.modules.execution.coding.sandbox import sandbox_policy; import json; print(json.dumps(sandbox_policy()))" > /tmp/policy.yaml
 openshell sandbox create --name check --from dotrix-coding:latest --policy /tmp/policy.yaml \
   --provider check-claude --detach -- sleep infinity
 mkdir -p /tmp/repo && echo 'x = 1' > /tmp/repo/a.py && git -C /tmp/repo init -q && git -C /tmp/repo add -A \
@@ -318,7 +318,7 @@ coding tool signed in on that computer; the platform never sends a key or a GitH
 With Docker Sandboxes (`sbx`) installed, each turn runs in a microVM of its own with only its
 worktree mounted, and may run commands; without it the tool only edits files. The patch comes
 back to the platform, which checks and pushes it like a cloud turn. See
-`apps/cli/src/dotrix_cli/runner.py`.
+`apps/cli/src/kunl_cli/runner.py`.
 
 ### fx 0.0.17 update
 

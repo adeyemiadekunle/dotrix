@@ -3,8 +3,8 @@ would pass the limit is refused (413 `storage_full`), usage is summed from the r
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.core.storage import MemoryBlobStorage
+from kunl_backend.core.settings import Settings
+from kunl_backend.core.storage import MemoryBlobStorage
 
 MB = 1_000_000
 ADMIN = {"email": "admin@example.com", "name": "Admin", "password": "admin secret 123"}
@@ -114,7 +114,7 @@ async def test_duplicate_is_refused_when_it_would_not_fit(db_client: AsyncClient
 async def test_a_workspace_limit_overrides_the_setting_both_ways(
     db_client: AsyncClient, db_session, world, limit
 ) -> None:
-    from dotrix_backend.modules.workspace.workspaces.models import Workspace
+    from kunl_backend.modules.workspace.workspaces.models import Workspace
 
     limit(1)
     ada, team, base = await world()
@@ -173,7 +173,7 @@ async def test_over_the_limit_still_reads_downloads_and_deletes(
 async def test_moving_a_project_needs_room_in_the_destination(
     db_client: AsyncClient, world, limit, db_session
 ) -> None:
-    from dotrix_backend.modules.workspace.workspaces.models import Workspace
+    from kunl_backend.modules.workspace.workspaces.models import Workspace
 
     limit(0)
     ada, team, base = await world()

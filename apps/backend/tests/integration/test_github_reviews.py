@@ -15,13 +15,13 @@ from apps.backend.tests.integration.test_coding import (  # noqa: F401  (fixture
     coding,
     origin,
 )
-from dotrix_backend.modules.execution.coding.github_reviews import (
+from kunl_backend.modules.execution.coding.github_reviews import (
     diff_lines,
     post_review,
     review_comments,
 )
-from dotrix_backend.modules.governance.audit.models import AuditEvent
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.governance.audit.models import AuditEvent
+from kunl_engine.testing import tool_call
 
 DIFF = """diff --git a/src/payments.py b/src/payments.py
 index 1111111..2222222 100644
@@ -219,10 +219,10 @@ async def _post_again(db_client, github, db_session, coding_run_id: str, field: 
     """Set a claim on the turn's review, then run the job again with the fake GitHub (or one that breaks)."""
     from types import SimpleNamespace
 
-    from dotrix_backend.core.jobs import JobContext
-    from dotrix_backend.modules.execution.coding.models import CodingRun
-    from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
-    from dotrix_backend.modules.intelligence.agents.models import AgentRun
+    from kunl_backend.core.jobs import JobContext
+    from kunl_backend.modules.execution.coding.models import CodingRun
+    from kunl_backend.modules.integrations.connectors.github_app import get_github_app
+    from kunl_backend.modules.intelligence.agents.models import AgentRun
 
     app = db_client._transport.app  # type: ignore[attr-defined]
     client = app.dependency_overrides[get_github_app]()
@@ -289,7 +289,7 @@ async def test_the_api_never_returns_a_claim_as_a_link(
 async def test_a_failed_ci_is_still_looked_at_when_the_queue_was_down_for_the_first_delivery(
     db_client: AsyncClient, coding, github, origin: Path, claude: ScriptedClaude, agent_script,  # noqa: F811
 ) -> None:
-    from dotrix_backend.core.jobs import get_jobs
+    from kunl_backend.core.jobs import get_jobs
 
     class Down:
         async def enqueue(self, name: str, **kwargs: object) -> None:

@@ -14,13 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_backend.modules.intelligence.agents.runtime_tools import (
+from kunl_backend.modules.intelligence.agents.runtime_tools import (
     RuntimeRunScope,
     scoped_knowledge_tools,
 )
-from dotrix_engine.builtins import builtin
-from dotrix_engine.runtimes import AgentRuntimeConfig, FxRuntime
-from dotrix_engine.runtimes import fx as fx_module
+from kunl_engine.builtins import builtin
+from kunl_engine.runtimes import AgentRuntimeConfig, FxRuntime
+from kunl_engine.runtimes import fx as fx_module
 
 from . import test_runtime_tools as shared
 
@@ -184,7 +184,7 @@ async def test_a_saved_write_result_is_replayed_without_reexecuting_on_the_other
     """D7: a side-effecting write completed and journaled by the writer is never re-executed on the reader."""
     import threading
 
-    from dotrix_engine.runtimes import RuntimeTool
+    from kunl_engine.runtimes import RuntimeTool
 
     run, _, _, _, journal = journal_world
     result_saved = asyncio.Event()

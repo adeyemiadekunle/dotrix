@@ -7,11 +7,11 @@ from typing import Any
 from arq.worker import Worker
 from httpx import AsyncClient
 
-from dotrix_backend.core.email import EmailMessage, OutboxEmailSender
-from dotrix_backend.core.jobs import JobContext, QueuedEmailSender, QueuedJobs
-from dotrix_backend.core.ratelimit import Limit, RedisRateLimiter
-from dotrix_backend.jobs import JOBS
-from dotrix_backend.worker import job_function
+from kunl_backend.core.email import EmailMessage, OutboxEmailSender
+from kunl_backend.core.jobs import JobContext, QueuedEmailSender, QueuedJobs
+from kunl_backend.core.ratelimit import Limit, RedisRateLimiter
+from kunl_backend.jobs import JOBS
+from kunl_backend.worker import job_function
 
 
 def _worker(redis: Any, queue: str, ctx: JobContext, jobs: dict[str, Any] = JOBS) -> Worker:

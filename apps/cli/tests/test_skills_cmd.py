@@ -8,9 +8,9 @@ from typing import Any
 
 from typer.testing import CliRunner
 
-from dotrix_cli import skills_cmd
-from dotrix_cli.cli import app
-from dotrix_cli.skills_cmd import discover_local_skills, slugify_skill_id
+from kunl_cli import skills_cmd
+from kunl_cli.cli import app
+from kunl_cli.skills_cmd import discover_local_skills, slugify_skill_id
 
 
 class _FakeClient:

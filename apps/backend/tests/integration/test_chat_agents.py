@@ -4,9 +4,9 @@ from cryptography.fernet import Fernet
 from httpx import AsyncClient
 from pydantic import SecretStr
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import assistant_message, tool_call
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import assistant_message, tool_call
 
 GEMINI = "google_genai:gemini-3.8-flash"
 CLAUDE = "anthropic:claude-sonnet-5"  # the tests' default model (make_settings)
@@ -158,7 +158,7 @@ async def test_a_conversation_keeps_its_model_until_an_explicit_switch(project, 
 async def test_delegated_specialists_use_their_model_override_or_project_default(
     project, db_client: AsyncClient, agent_script, connected
 ) -> None:
-    from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentFields
+    from kunl_backend.modules.intelligence.agent_definitions.schemas import AgentFields
 
     ada, _, base = await project()
     await connected(ada, "google_genai")

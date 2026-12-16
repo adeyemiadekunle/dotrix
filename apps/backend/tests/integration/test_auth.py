@@ -3,9 +3,9 @@ from uuid import UUID
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.email import OutboxEmailSender
-from dotrix_backend.modules.identity.auth.models import User
-from dotrix_backend.modules.identity.auth.schemas import TermsVersion
+from kunl_backend.core.email import OutboxEmailSender
+from kunl_backend.modules.identity.auth.models import User
+from kunl_backend.modules.identity.auth.schemas import TermsVersion
 
 # -- sign-up ------------------------------------------------------------------------
 

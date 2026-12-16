@@ -3,9 +3,9 @@ import pytest
 from fastapi import Response
 from pydantic import ValidationError
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.identity.auth.schemas import TokenPair
-from dotrix_backend.modules.identity.web.session import set_session
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.identity.auth.schemas import TokenPair
+from kunl_backend.modules.identity.web.session import set_session
 
 BASE = {
     "database_url": "postgresql+asyncpg://localhost/unused",
@@ -88,7 +88,7 @@ def test_every_required_setting_is_in_env_example() -> None:
     `cp .env.example .env` gives a server that starts."""
     from pathlib import Path
 
-    from dotrix_backend.core.settings import Settings
+    from kunl_backend.core.settings import Settings
 
     example = (Path(__file__).resolve().parents[4] / ".env.example").read_text(encoding="utf-8")
     names = {
@@ -106,7 +106,7 @@ def test_agent_scripts_are_on_locally_and_off_when_deployed_unless_set(env: str,
 
 
 def test_backend_env_is_exclusive_and_unrelated_cwd_env_is_ignored(tmp_path, monkeypatch):
-    from dotrix_backend.core.settings import Settings, settings_env_file
+    from kunl_backend.core.settings import Settings, settings_env_file
 
     backend = tmp_path / 'backend.env'
     legacy = tmp_path / 'root.env'
@@ -153,7 +153,7 @@ def test_one_agent_fx_upstream_enabled_defaults_and_rollback(tmp_path) -> None:
 
 
 def test_kunl_env_prefix_works_and_wins_over_legacy_dotrix(tmp_path, monkeypatch) -> None:
-    from dotrix_backend.core.settings import Settings
+    from kunl_backend.core.settings import Settings
 
     empty_env = tmp_path / "empty.env"
     empty_env.write_text("")

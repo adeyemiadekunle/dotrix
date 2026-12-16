@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from dotrix_backend.modules.execution.coding import parallel
-from dotrix_backend.modules.execution.coding.runner import RunFailed
-from dotrix_backend.modules.execution.coding.sandbox import LocalSandbox
-from dotrix_backend.modules.execution.coding.slots import RunSlots
+from kunl_backend.modules.execution.coding import parallel
+from kunl_backend.modules.execution.coding.runner import RunFailed
+from kunl_backend.modules.execution.coding.sandbox import LocalSandbox
+from kunl_backend.modules.execution.coding.slots import RunSlots
 
 
 @pytest.mark.parametrize("dependent", [True, False])

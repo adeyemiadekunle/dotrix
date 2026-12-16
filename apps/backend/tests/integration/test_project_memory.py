@@ -4,18 +4,18 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
-from dotrix_backend.modules.intelligence.agents.context import _memory_sections
-from dotrix_backend.modules.intelligence.agents.models import ChatRuntime, RunKind, WorkMode
-from dotrix_backend.modules.knowledge.repo_knowledge.models import (
+from kunl_backend.modules.integrations.connectors.models import ConnectedRepo, GitHubInstallation
+from kunl_backend.modules.intelligence.agents.context import _memory_sections
+from kunl_backend.modules.intelligence.agents.models import ChatRuntime, RunKind, WorkMode
+from kunl_backend.modules.knowledge.repo_knowledge.models import (
     PathStatus,
     RepoPath,
     RepoSnapshot,
 )
-from dotrix_backend.modules.knowledge.repo_knowledge.package_managers import repository_fact
-from dotrix_backend.modules.workspace.projects.models import Project
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.inventory import classify
+from kunl_backend.modules.knowledge.repo_knowledge.package_managers import repository_fact
+from kunl_backend.modules.workspace.projects.models import Project
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.inventory import classify
 
 
 async def _project(db_client, team, headers, key):

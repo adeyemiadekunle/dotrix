@@ -37,7 +37,7 @@ docker run --rm --env DOTRIX_DATABASE_URL --workdir /app/apps/backend \
   "dotrix-backend:$tag" alembic check
 ```
 
-In Railway, set the start command to `python -m dotrix_backend.worker` and configure one replica with sleep disabled and no public domain. Set the same values from `staging-secrets.json` as runtime variables. Also set `DOTRIX_APP_URL=https://cf-pilot.dotrix.cc`, `DOTRIX_ENV=staging`, `DOTRIX_JOBS=worker`, `DOTRIX_RATE_LIMITS=redis`, `DOTRIX_CODING_SANDBOX=off`, `DOTRIX_EMAIL_BACKEND=cloudflare`, and `DOTRIX_S3_REGION=auto` (plus `DOTRIX_ONE_AGENT_ACP` / `DOTRIX_ONE_AGENT_SUBAGENTS_ENABLED` if overriding the default unified `fx acp` rollout flags). Verify the worker connects and starts processing before deploying the API.
+In Railway, set the start command to `python -m kunl_backend.worker` and configure one replica with sleep disabled and no public domain. Set the same values from `staging-secrets.json` as runtime variables. Also set `DOTRIX_APP_URL=https://cf-pilot.dotrix.cc`, `DOTRIX_ENV=staging`, `DOTRIX_JOBS=worker`, `DOTRIX_RATE_LIMITS=redis`, `DOTRIX_CODING_SANDBOX=off`, `DOTRIX_EMAIL_BACKEND=cloudflare`, and `DOTRIX_S3_REGION=auto` (plus `DOTRIX_ONE_AGENT_ACP` / `DOTRIX_ONE_AGENT_SUBAGENTS_ENABLED` if overriding the default unified `fx acp` rollout flags). Verify the worker connects and starts processing before deploying the API.
 Set `DOTRIX_ADMIN_URL=https://cf-admin-pilot.dotrix.cc` for operator links and `DOTRIX_DEPLOYMENT_REVISION` to the full SHA of the deployed worker image. Keep the Access settings and bootstrap token on the Cloudflare side.
 
 ```bash

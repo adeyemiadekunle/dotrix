@@ -3,8 +3,8 @@ import json
 
 import httpx
 
-from dotrix_backend.modules.knowledge.repo_knowledge import advisories as adv
-from dotrix_engine.dependencies import Dependency
+from kunl_backend.modules.knowledge.repo_knowledge import advisories as adv
+from kunl_engine.dependencies import Dependency
 
 
 def _dep(name: str, eco: str = "pypi", declared: str | None = None, locked: str | None = None, scope: str = "runtime"):

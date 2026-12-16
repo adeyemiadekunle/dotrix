@@ -1,12 +1,12 @@
-"""Property-based tests and exhaustive invariant proofs for dotrix_engine."""
+"""Property-based tests and exhaustive invariant proofs for kunl_engine."""
 from __future__ import annotations
 
 import random
 
 import pytest
 
-from dotrix_engine.coding_helpers import AT_ONCE, RUNNER_AT_ONCE, helper_share
-from dotrix_engine.network_policy import (
+from kunl_engine.coding_helpers import AT_ONCE, RUNNER_AT_ONCE, helper_share
+from kunl_engine.network_policy import (
     DEFAULT_PORT,
     Entry,
     InvalidEntry,

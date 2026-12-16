@@ -82,7 +82,7 @@ def test_upstream_local_code_edits_executes_resumes_and_stops():
         (profile / ".fx/settings.json").write_text(json.dumps(settings))
         binary = os.environ["DOTRIX_TEST_UPSTREAM_FX"]
         standalone = os.environ.get("DOTRIX_TEST_STANDALONE_CLI")
-        driver = [standalone, "_local-fx"] if standalone else [sys.executable, "-m", "dotrix_cli.fx_local"]
+        driver = [standalone, "_local-fx"] if standalone else [sys.executable, "-m", "kunl_cli.fx_local"]
         argv = [*driver, "--profile", str(profile), "--upstream-bin", binary]
         env = dict(os.environ, FIXTURE_KEY="fake-test-key")
         first = subprocess.run(argv, cwd=repo, env=env, input="Make the changes", capture_output=True, text=True, timeout=30)

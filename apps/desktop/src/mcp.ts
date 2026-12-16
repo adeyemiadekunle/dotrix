@@ -22,7 +22,7 @@ export interface ToolSet {
   call(name: string, args: Record<string, unknown>, caller: string): Promise<Content[]>;
 }
 
-/** A session's own token under a caller's: its ID and an HMAC of it (dotrix_cli: runner.py `turn_token`). A runner
+/** A session's own token under a caller's: its ID and an HMAC of it (kunl_cli: runner.py `turn_token`). A runner
  *  hands each turn's coding tool only its session's, so turns side by side in one folder are told apart and none
  *  can act as another; checking it needs no word from the runner first. */
 export function turnToken(token: string, session: string): string {

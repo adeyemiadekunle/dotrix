@@ -6,10 +6,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.errors import Forbidden
-from dotrix_backend.modules.knowledge.service import Actor, KnowledgeService
-from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.core.errors import Forbidden
+from kunl_backend.modules.knowledge.service import Actor, KnowledgeService
+from kunl_backend.modules.workspace.projects.repository import ProjectRepository
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 
 @pytest.fixture

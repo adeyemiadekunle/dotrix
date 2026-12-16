@@ -7,12 +7,12 @@ import httpx
 import pytest
 from sqlalchemy import select, update
 
-from dotrix_backend.core.errors import Conflict
-from dotrix_backend.modules.identity.auth.models import OAuthAccount
-from dotrix_backend.modules.integrations.connectors.github_app import get_github_app
-from dotrix_backend.modules.integrations.connectors.import_models import GitHubImportedIssue
-from dotrix_backend.modules.planning.issues.service import IssueService
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
+from kunl_backend.core.errors import Conflict
+from kunl_backend.modules.identity.auth.models import OAuthAccount
+from kunl_backend.modules.integrations.connectors.github_app import get_github_app
+from kunl_backend.modules.integrations.connectors.import_models import GitHubImportedIssue
+from kunl_backend.modules.planning.issues.service import IssueService
+from kunl_backend.modules.workspace.workspaces.models import Membership, Role
 
 
 def source(number, **fields):
@@ -160,8 +160,8 @@ async def test_failed_insert_rolls_back_and_deleted_tasks_are_not_resurrected(db
 async def test_expired_previews_and_changed_connections_do_not_write(db_client, backlog, db_session, change):
     from datetime import timedelta
 
-    from dotrix_backend.modules.integrations.connectors.import_models import GitHubImportPreview
-    from dotrix_backend.modules.integrations.connectors.models import GitHubInstallation
+    from kunl_backend.modules.integrations.connectors.import_models import GitHubImportPreview
+    from kunl_backend.modules.integrations.connectors.models import GitHubInstallation
 
     owner, _, base, _, _, _, _ = await backlog()
     data = await preview(db_client, base, owner)
@@ -178,7 +178,7 @@ async def test_expired_previews_and_changed_connections_do_not_write(db_client, 
 
 
 async def test_requester_losing_permissions_during_github_read_cannot_commit(db_client, backlog, db_session, monkeypatch):
-    from dotrix_backend.modules.planning.issues.models import Issue
+    from kunl_backend.modules.planning.issues.models import Issue
 
     owner, _, base, _, _, client, _ = await backlog()
     data = await preview(db_client, base, owner)
@@ -201,7 +201,7 @@ async def test_requester_losing_permissions_during_github_read_cannot_commit(db_
 async def test_preview_retention_does_not_lose_deduplication(db_client, backlog, db_session):
     from datetime import timedelta
 
-    from dotrix_backend.modules.integrations.connectors.issue_import import cleanup_import_previews
+    from kunl_backend.modules.integrations.connectors.issue_import import cleanup_import_previews
 
     owner, _, base, _, _, _, _ = await backlog()
     data = await preview(db_client, base, owner)
@@ -243,7 +243,7 @@ async def test_selection_and_visibility_acknowledgement_are_enforced(db_client, 
 
 
 async def test_removed_manual_link_requires_verification_retry(db_client, backlog, db_session, monkeypatch):
-    from dotrix_backend.modules.planning.issues.models import Issue
+    from kunl_backend.modules.planning.issues.models import Issue
 
     owner, _, base, _, _, client, _ = await backlog()
     created = await db_client.post(f"{base}/issues", headers=owner.headers, json={
@@ -273,14 +273,14 @@ async def test_removed_manual_link_requires_verification_retry(db_client, backlo
 
 
 async def test_import_keeps_history_and_notifications_without_starting_automations(db_client, backlog, db_session, agent_script):
-    from dotrix_backend.modules.automation.automations.models import AutomationEventRow
-    from dotrix_backend.modules.governance.audit.models import AuditEvent
-    from dotrix_backend.modules.intelligence.agents.models import AgentRun
-    from dotrix_backend.modules.operations.notifications.models import (
+    from kunl_backend.modules.automation.automations.models import AutomationEventRow
+    from kunl_backend.modules.governance.audit.models import AuditEvent
+    from kunl_backend.modules.intelligence.agents.models import AgentRun
+    from kunl_backend.modules.operations.notifications.models import (
         Notification,
         NotificationKind,
     )
-    from dotrix_backend.modules.planning.issues.models import (
+    from kunl_backend.modules.planning.issues.models import (
         Issue,
         IssueEvent,
         IssueEventKind,

@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fake_platform import FakePlatform, approval  # noqa: E402
 
-from dotrix_cli import cli as cli_module  # noqa: E402
+from kunl_cli import cli as cli_module  # noqa: E402
 
 PLAN = {"summary": "Three specialists, eight steps", "plan": ["Spec it", "Assess impact"]}
 

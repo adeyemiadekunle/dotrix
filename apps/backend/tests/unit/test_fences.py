@@ -1,4 +1,4 @@
-from dotrix_backend.modules.execution.coding.fences import defuse, fence, label
+from kunl_backend.modules.execution.coding.fences import defuse, fence, label
 
 
 def test_fence_format_is_stable():
