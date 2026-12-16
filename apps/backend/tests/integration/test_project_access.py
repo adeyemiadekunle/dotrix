@@ -100,3 +100,28 @@ async def test_the_approvals_queue_leaves_out_projects_you_cant_see(
     await db_client.patch(base, json={"access": "restricted"}, headers=ada.headers)
     assert (await db_client.get(f"{ws}/approvals", headers=bob.headers)).json() == []
     assert len((await db_client.get(f"{ws}/approvals", headers=ada.headers)).json()) == 1
+
+
+async def test_restricted_project_deep_links_return_404_to_non_members(
+    signup, create_team, add_member, db_client: AsyncClient, agent_script
+) -> None:
+    ada, bob, _, ws, base = await _setup(signup, create_team, add_member, db_client)
+    issue = await db_client.post(f"{base}/issues", json={"type": "task", "title": "Secret work"}, headers=ada.headers)
+    assert issue.status_code == 201, issue.text
+    key = issue.json()["key"]
+
+    agent_script.say("Noted.")
+    run = (await db_client.post(f"{base}/agent/runs", json={"message": "Scope"}, headers=ada.headers)).json()
+    thread_id = run["thread_id"]
+
+    await db_client.patch(base, json={"access": "restricted"}, headers=ada.headers)
+
+    for path in (
+        f"{base}/issues/{key}",
+        f"{base}/knowledge/files/project.md",
+        f"{base}/agent/threads",
+        f"{base}/agent/threads/{thread_id}/runs",
+        f"{base}/coding/runs",
+    ):
+        res = await db_client.get(path, headers=bob.headers)
+        assert res.status_code == 404, f"Expected 404 for {path}, got {res.status_code}"

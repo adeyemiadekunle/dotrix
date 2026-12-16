@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://dotrix.cc/sitemap.xml
+Sitemap: https://kunl.cc/sitemap.xml

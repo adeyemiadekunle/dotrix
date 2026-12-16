@@ -33,6 +33,13 @@ _ACTIVE_AGENT_RUN_STATUSES = (
     "waiting_children",
     "waiting_dependency",
 )
+_ACTIVE_CODING_RUN_STATUSES = (
+    "queued",
+    "awaiting_approval",
+    "running",
+    "changes_ready",
+    "recovery_required",
+)
 
 
 class KeyTaken(Conflict):
@@ -188,6 +195,18 @@ class ProjectService:
             )
             if active is not None:
                 raise Conflict("An agent run is still working or waiting for approval; stop it or decide it first")
+        coding_runs = _table("coding_runs")
+        if coding_runs is not None:
+            active_coding = await self.session.scalar(
+                select(coding_runs.c.id)
+                .where(
+                    coding_runs.c.project_id == project.id,
+                    coding_runs.c.status.in_(_ACTIVE_CODING_RUN_STATUSES),
+                )
+                .limit(1)
+            )
+            if active_coding is not None:
+                raise Conflict("A coding run is still active or waiting for approval; stop or decide it first")
         documents = _table("documents")
         issue_attachments = _table("issue_attachments")
         keys = [
@@ -274,6 +293,18 @@ class ProjectService:
             )
             if active is not None:
                 raise Conflict("An agent run is still working or waiting for approval; stop it or decide it first")
+        coding_runs = _table("coding_runs")
+        if coding_runs is not None:
+            active_coding = await self.session.scalar(
+                select(coding_runs.c.id)
+                .where(
+                    coding_runs.c.project_id == project.id,
+                    coding_runs.c.status.in_(_ACTIVE_CODING_RUN_STATUSES),
+                )
+                .limit(1)
+            )
+            if active_coding is not None:
+                raise Conflict("A coding run is still active or waiting for approval; stop or decide it first")
         # Its uploads must fit in the other workspace's storage limit.
         await ensure_room(self.session, target_id, settings, await project_bytes(self.session, project.id))
 
