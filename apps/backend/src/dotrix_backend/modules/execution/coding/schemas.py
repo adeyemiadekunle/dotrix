@@ -370,7 +370,7 @@ class CodingClaim(BaseModel):
     """A local turn this runner now holds: code it in a worktree, then report the result."""
 
     run_id: uuid.UUID
-    project_id: uuid.UUID
+    project_id: uuid.UUID | None = None
     session_id: uuid.UUID
     lease_token: int = Field(description="Send it with every heartbeat and the result; a newer one fences this off")
     lease_seconds: int = Field(description="Heartbeat well within this, or the turn needs recovery")

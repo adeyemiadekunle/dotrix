@@ -267,18 +267,18 @@ export function useCreatePrivateSession(userId: string | undefined, workspaceId:
 export function useStartPrivateTurn(userId: string | undefined, workspaceId: string | undefined, sessionId: string | undefined) {
   const invalidate = useInvalidatePrivate(userId, workspaceId, sessionId);
   return useMutation({
-    mutationFn: ({ message, afterRunId }: { message: string; afterRunId?: string | null }) =>
+    mutationFn: ({ message, afterRunId, location = "cloud" }: { message: string; afterRunId?: string | null; location?: "cloud" | "local" }) =>
       afterRunId
         ? unwrap(
             api.POST("/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/turns", {
               params: { path: { workspace_id: workspaceId!, session_id: sessionId! } },
-              body: { message, after_run_id: afterRunId },
+              body: { message, after_run_id: afterRunId, location },
             }),
           )
         : unwrap(
             api.POST("/v1/workspaces/{workspace_id}/coding/private-sessions/{session_id}/first-turn", {
               params: { path: { workspace_id: workspaceId!, session_id: sessionId! } },
-              body: { message },
+              body: { message, location },
             }),
           ),
     onError: (e) => toast(errorMessage(e), { kind: "err" }),

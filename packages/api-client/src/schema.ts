@@ -8085,11 +8085,8 @@ export interface components {
              * Format: uuid
              */
             run_id: string;
-            /**
-             * Project Id
-             * Format: uuid
-             */
-            project_id: string;
+            /** Project Id */
+            project_id?: string | null;
             /**
              * Session Id
              * Format: uuid
@@ -11593,6 +11590,8 @@ export interface components {
         PrivateFollowUp: {
             /** Message */
             message: string;
+            /** @default cloud */
+            location: components["schemas"]["CodingLocation"];
             /**
              * After Run Id
              * Format: uuid
@@ -11649,6 +11648,8 @@ export interface components {
         PrivateTurnCreate: {
             /** Message */
             message: string;
+            /** @default cloud */
+            location: components["schemas"]["CodingLocation"];
         };
         /** PrivateTurnHandoffCreate */
         PrivateTurnHandoffCreate: {
@@ -11717,6 +11718,8 @@ export interface components {
              */
             run_id: string;
             status: components["schemas"]["CodingRunStatus"];
+            /** @default cloud */
+            location: components["schemas"]["CodingLocation"];
             /** Model */
             model: string;
             /** Message */
@@ -11769,6 +11772,8 @@ export interface components {
              */
             run_id: string;
             status: components["schemas"]["CodingRunStatus"];
+            /** @default cloud */
+            location: components["schemas"]["CodingLocation"];
             /** Model */
             model: string;
             /** Message */

@@ -15,6 +15,7 @@ import hmac
 import json
 import os
 import platform as platform_info
+import re
 import shlex
 import shutil
 import signal
@@ -400,6 +401,17 @@ async def git_bytes(
 
 async def git(cwd: Path, *args: str, check: bool = True, env: Mapping[str, str] | None = None) -> str:
     return (await git_bytes(cwd, *args, check=check, env=env)).decode(errors="replace")
+
+
+def _github_repo_from_remote(url: str) -> str | None:
+    """Extract lowercase `owner/repo` from a GitHub HTTPS or SSH remote URL."""
+    cleaned = url.strip().rstrip("/")
+    match = re.fullmatch(
+        r"(?:https?://(?:[^@/]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?",
+        cleaned,
+        re.IGNORECASE,
+    )
+    return match.group(1).lower() if match else None
 
 
 def managed_worktree_path(root: Path, project_id: str, session_id: str) -> Path:
@@ -885,10 +897,10 @@ class LocalRunner:
 
     async def work(self, run: dict[str, Any], turn: _Turn | None = None) -> None:
         turn = turn if turn is not None else _Turn()
-        if not run.get("managed_worktree") or run["project_id"] != self.project_id:
+        if not run.get("managed_worktree") or (run["project_id"] is not None and run["project_id"] != self.project_id):
             await self._work(run, turn)
             return
-        tree = managed_worktree_path(self.worktrees, self.project_id, run["session_id"])
+        tree = managed_worktree_path(self.worktrees, run["project_id"] or "private", run["session_id"])
         tree.parent.mkdir(parents=True, exist_ok=True)
         active = tree.with_suffix(".active")
         try:
@@ -1011,11 +1023,21 @@ class LocalRunner:
                     raise LeaseLost() from exc
                 raise
 
-        if run["project_id"] != self.project_id:  # never code a turn against another project's checkout
-            await report("failed", error="Claimed by a runner for another project's checkout; ask again")
-            return
+        if run["project_id"] is not None:
+            if run["project_id"] != self.project_id:  # never code a turn against another project's checkout
+                await report("failed", error="Claimed by a runner for another project's checkout; ask again")
+                return
+        else:
+            try:
+                remote_url = (await git(self.repo, "remote", "get-url", self.remote)).strip()
+            except RuntimeError:
+                remote_url = ""
+            expected_repo = (run.get("repo_full_name") or "").strip().lower()
+            if not expected_repo or _github_repo_from_remote(remote_url) != expected_repo:
+                await report("failed", error="Claimed by a runner for another repository's checkout; ask again")
+                return
         ref = run.get("branch") or run["base_branch"]
-        self.echo(f"{run['issue_key']} turn {run['turn']}: {run['title']}")
+        self.echo(f"{run.get('issue_key') or run['repo_full_name']} turn {run['turn']}: {run['title']}")
         fetch_ref = f"refs/dotrix/local/{run['run_id']}-{token}" if managed is not None else None
         # Turns side by side share the checkout's refs (and, for a legacy turn, its FETCH_HEAD): one at a time here.
         failure: str | None = None
@@ -1038,7 +1060,9 @@ class LocalRunner:
                         await self._managed_checkout(tree, fetched, first_turn=run["turn"] == 1)
                     else:
                         # Legacy sessions preserve the existing per-attempt checkout layout.
-                        tree = self.worktrees / run["project_id"] / f"{run['issue_key'].lower()}-{run['run_id'][-6:]}-{token}"
+                        scope = run["project_id"] or "private"
+                        key_prefix = (run.get("issue_key") or "private").lower()
+                        tree = self.worktrees / scope / f"{key_prefix}-{run['run_id'][-6:]}-{token}"
                         tree.parent.mkdir(parents=True, exist_ok=True)
                         await git(self.repo, "worktree", "add", "-q", "--detach", str(tree), fetched)
                 except RuntimeError as exc:

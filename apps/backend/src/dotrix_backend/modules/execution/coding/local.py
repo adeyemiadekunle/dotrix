@@ -21,7 +21,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dotrix_backend.core.errors import Conflict, NotFound, Unprocessable
@@ -35,7 +35,12 @@ from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalM
 from dotrix_backend.modules.workspace.workspaces.models import Membership, Workspace
 
 from . import guard
-from .authorization import AUTHORITY_LOST, authorized_project, authorized_project_requester
+from .authorization import (
+    AUTHORITY_LOST,
+    authorized_project,
+    authorized_project_requester,
+    repository_scope,
+)
 from .inputs import steer_states_in, take_steers_in
 from .live import LiveReplies
 from .models import (
@@ -144,23 +149,50 @@ class LocalRunners:
         )
         if managed_worktrees:
             bound = bound.where(CodingSession.local_worktree_runner_id != runner.id)
+        project_ids = [uuid.UUID(p) for p in runner.project_ids]
+        if self.settings.standalone_code_enabled:
+            scope_filter = (
+                or_(CodingRun.project_id.in_(project_ids), CodingRun.project_id.is_(None))
+                if project_ids
+                else CodingRun.project_id.is_(None)
+            )
+        else:
+            scope_filter = CodingRun.project_id.in_(project_ids or [uuid.uuid4()])
         run = await self.session.scalar(select(CodingRun).where(
             ~bound.exists(),
             CodingRun.workspace_id == member.workspace_id, CodingRun.requested_by_id == member.user_id,
             CodingRun.location == CodingLocation.LOCAL, CodingRun.agent == CodingAgent.FX,
             CodingRun.status == CodingRunStatus.QUEUED,
             CodingRun.accepted_at.is_(None), CodingRun.revert_of.is_(None), CodingRun.stop_requested.is_(False),
-            CodingRun.project_id.in_([uuid.UUID(p) for p in runner.project_ids] or [uuid.uuid4()]),
+            scope_filter,
         ).order_by(CodingRun.created_at).limit(1).with_for_update(skip_locked=True))
         if run is None:
             await self.session.commit()
             return CodingClaimed(run=None)
-        # Checked now, not when it was asked for: they may have lost the project or the right since.
-        project = await authorized_project(self.session, run)
-        if project is None:
-            finish_run(self.session, run, CodingRunStatus.FAILED, error=AUTHORITY_LOST)
-            await self.session.commit()
-            return CodingClaimed(run=None)
+        # Checked now, not when it was asked for: they may have lost the project/repo or the right since.
+        if run.project_id is None:
+            scope = await repository_scope(
+                self.session,
+                workspace_id=run.workspace_id,
+                requester_id=run.requested_by_id,
+                session_id=run.session_id,
+                project_id=None,
+                source_repo_id=run.source_repo_id,
+            )
+            if scope is None:
+                finish_run(self.session, run, CodingRunStatus.FAILED, error=AUTHORITY_LOST)
+                await self.session.commit()
+                return CodingClaimed(run=None)
+            claim_title = (run.note or "Private Code")[:120]
+            claim_network: list[str] = []
+        else:
+            project = await authorized_project(self.session, run)
+            if project is None:
+                finish_run(self.session, run, CodingRunStatus.FAILED, error=AUTHORITY_LOST)
+                await self.session.commit()
+                return CodingClaimed(run=None)
+            claim_title = await issue_title(self.session, run)
+            claim_network = for_run(await self.session.get(Workspace, run.workspace_id), project, run.network_snapshot)
         session = await self.session.get(CodingSession, run.session_id)
         if managed_worktrees and run.turn == 1 and run.lease_token == 0:
             session = await _session_row(self.session, run)
@@ -177,10 +209,10 @@ class LocalRunners:
         claim = CodingClaim(
             run_id=run.id, project_id=run.project_id, session_id=run.session_id, lease_token=run.lease_token,
             lease_seconds=self.settings.coding_lease_seconds, issue_key=run.issue_key,
-            title=await issue_title(self.session, run), turn=run.turn, brief=run.brief, tool=run.agent,
+            title=claim_title, turn=run.turn, brief=run.brief, tool=run.agent,
             repo_full_name=run.repo_full_name, base_branch=run.base_branch, branch=run.branch, source_sha=run.source_sha,
             managed_worktree=use_worktree,
-            network=for_run(await self.session.get(Workspace, run.workspace_id), project, run.network_snapshot),
+            network=claim_network,
         )
         await self.session.commit()
         return CodingClaimed(run=claim)
@@ -263,6 +295,10 @@ class LocalRunners:
             elif reasons:
                 finish_run(self.session, run, CodingRunStatus.FAILED, error="Not pushed: " + "; ".join(reasons[:5]),
                            summary=summary)
+            elif run.project_id is None:
+                run.diff = patch.decode("utf-8", errors="replace")
+                run.files_changed = files
+                finish_run(self.session, run, CodingRunStatus.DRAFT_READY, summary=summary)
             elif (held := guard.needs_a_person(run.approval_mode or ApprovalMode.MANUAL.value, paths))[0]:
                 await ready_for_acceptance(self.session, run, patch, files, summary, ci_sensitive=held[1])
             else:
