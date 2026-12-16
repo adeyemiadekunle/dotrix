@@ -266,6 +266,59 @@ function Sidebar() {
       inert={narrow() && !u.mnav ? true : undefined}
     >
       <div className="side-top">
+        {sideCollapsed() ? (
+          <div className="row" role="group" aria-label="Experience" style={{ justifyContent: "center", marginBottom: 6 }}>
+            <button
+              type="button"
+              className="ibtn ibtn-sm"
+              data-tip={route === "codes" ? "Switch to Projects" : "Switch to Code"}
+              data-tip-pos="right"
+              aria-label={route === "codes" ? "Switch to Projects" : "Switch to Code"}
+              onClick={() => {
+                const next = route === "codes" ? "projects" : "code";
+                if (isLive()) void saveProductPreference(next);
+                go(next === "code" ? "codes" : "projects", {}, { search: "" });
+              }}
+            >
+              <Ic n={route === "codes" ? "folder-kanban" : "terminal"} s={15} />
+            </button>
+          </div>
+        ) : (
+          <div className="row" role="group" aria-label="Experience" style={{ gap: 4, marginBottom: 6 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${route !== "codes" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ flex: 1, justifyContent: "center" }}
+              aria-pressed={route !== "codes"}
+              onClick={() => {
+                if (isLive()) void saveProductPreference("projects");
+                go("projects", {}, { search: "" });
+                if (narrow()) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Projects
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${route === "codes" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ flex: 1, justifyContent: "center" }}
+              aria-pressed={route === "codes"}
+              onClick={() => {
+                if (isLive()) void saveProductPreference("code");
+                go("codes", {}, { search: "" });
+                if (narrow()) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Code
+            </button>
+          </div>
+        )}
         <div className="row" style={{ gap: 2 }}>
           <button
             className="ws grow"
@@ -311,58 +364,9 @@ function Sidebar() {
         </div>
       </div>
       <div className="side-scroll">
-        {!sideCollapsed() && (
-          <div className="row" role="group" aria-label="Experience" style={{ gap: 4, padding: "2px 8px 8px" }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${route !== "codes" ? "btn-secondary" : "btn-ghost"}`}
-              style={{ flex: 1, justifyContent: "center" }}
-              aria-pressed={route !== "codes"}
-              onClick={() => {
-                if (isLive()) void saveProductPreference("projects");
-                go("projects", {}, { search: "" });
-                if (narrow()) {
-                  S.ui.mnav = false;
-                  render();
-                }
-              }}
-            >
-              Projects
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${route === "codes" ? "btn-secondary" : "btn-ghost"}`}
-              style={{ flex: 1, justifyContent: "center" }}
-              aria-pressed={route === "codes"}
-              onClick={() => {
-                if (isLive()) void saveProductPreference("code");
-                go("codes", {}, { search: "" });
-                if (narrow()) {
-                  S.ui.mnav = false;
-                  render();
-                }
-              }}
-            >
-              Code
-            </button>
-          </div>
-        )}
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
         <SItem route="chat" label="Chat" icon="messages-square" />
-        <SItem
-          route="codes"
-          label="Code"
-          icon="terminal"
-          onClick={() => {
-            if (isLive()) void saveProductPreference("code");
-            go("codes", {}, { search: "" });
-            if (narrow()) {
-              S.ui.mnav = false;
-              render();
-            }
-          }}
-        />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
         {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
         <SItem route="activity" label="Activity" icon="activity" />
