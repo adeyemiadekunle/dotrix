@@ -1,6 +1,6 @@
 import type { Schemas } from "@/lib/api";
 import { ActionButton } from "@kunl/ui/components/action-button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@kunl/ui/components/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -116,9 +116,11 @@ export function ProjectRepositoryDialog({ project, workspaceId, hint, onClose }:
         )}
         {error && <p role="alert">{error}</p>}
         <DialogFooter>
-          <ActionButton className="btn btn-secondary" disabled={busy} onClick={onClose}>
-            Cancel
-          </ActionButton>
+          <DialogClose asChild>
+            <button type="button" className="btn btn-secondary" disabled={busy}>
+              Cancel
+            </button>
+          </DialogClose>
           <ActionButton className="btn btn-primary" disabled={busy || !selected || unchanged} onClick={() => selected && void connect(selected)}>
             {busy ? "Connecting…" : project.repo ? "Replace repository" : "Connect to project"}
           </ActionButton>

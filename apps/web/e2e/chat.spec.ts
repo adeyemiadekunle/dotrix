@@ -199,6 +199,7 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
   await approval.getByRole("button", { name: "Approve", exact: true }).click();
   expect((await decided).ok()).toBe(true);
   await expect(specialist).toContainText("Done");
+  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   await bell.click();
   await expect(popover.getByText("Nothing needs your approval.")).toBeVisible();
   await popover.getByRole("button", { name: "Open Inbox", exact: true }).click();
