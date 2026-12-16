@@ -178,6 +178,7 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
     expect(alert && composer && alert.y + alert.height < composer.y).toBe(true);
   }).toPass();
 
+  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   const bell = page.locator(".topbar").getByRole("button", { name: "Notifications", exact: true });
   const popover = page.getByRole("dialog", { name: "Notifications", exact: true });
   await bell.click();

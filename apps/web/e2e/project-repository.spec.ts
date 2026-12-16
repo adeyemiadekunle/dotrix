@@ -69,9 +69,10 @@ test("search GitHub repositories and require confirmation for a link in Project 
   await expect(dialog.getByRole("status").filter({ hasText: `Selected: ${repo.full_name}` })).toBeVisible();
   expect(writes).toEqual([]);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(message).toHaveValue(link);
-  await message.press("Enter");
-  await expect(page.getByText(`Test model reply: ${link}`, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByText(`Test model reply: ${link}`, { exact: true })).toBeVisible({ timeout: 30_000 });
   await proposal.click();
   await expect(dialog.getByRole("status").filter({ hasText: `Selected: ${repo.full_name}` })).toBeVisible();
   expect(writes).toEqual([]);

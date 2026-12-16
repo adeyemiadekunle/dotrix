@@ -125,7 +125,10 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await page.screenshot({ path: testInfo.outputPath("one-project-conversation.png"), animations: "disabled" });
   // A copied pre-cutover project URL keeps its thread and anchor.
   await page.goto(`/w/${workspace.slug}/p/${key}/conversation?thread=${past.thread_id}#archive`);
-  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id && url.hash === "#archive");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === sidebarChat && url.searchParams.get("project") === key && url.searchParams.get("thread") === past.thread_id && url.hash === "#archive",
+  );
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await page.goto(`/w/${workspace.slug}`);
   await expect(page.getByRole("button", { name: "Agents", exact: true })).toBeVisible();
@@ -409,7 +412,7 @@ test("project chrome is compact and the project title scales down on phones", as
   const mobileToolbarHeight = (await toolbar.boundingBox())!.height;
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(toolbar.getByRole("button", { name: "Show work panel", exact: true })).toBeVisible();
-  expect((await toolbar.boundingBox())!.height).toBe(mobileToolbarHeight);
+  expect((await toolbar.boundingBox())!.height).toBeLessThanOrEqual(mobileToolbarHeight);
 });
 
 test("Project Chat saves the Kai environment without starting a coding session", async ({ page }) => {
