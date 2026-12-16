@@ -266,6 +266,42 @@ function Sidebar() {
       inert={narrow() && !u.mnav ? true : undefined}
     >
       <div className="side-top">
+        {!sideCollapsed() && (
+          <div className="row" role="group" aria-label="Experience" style={{ gap: 4, marginBottom: 6 }}>
+            <button
+              type="button"
+              className={`btn btn-sm ${route !== "codes" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ flex: 1, justifyContent: "center" }}
+              aria-pressed={route !== "codes"}
+              onClick={() => {
+                if (isLive()) void saveProductPreference("projects");
+                go("projects", {}, { search: "" });
+                if (narrow()) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Projects
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${route === "codes" ? "btn-secondary" : "btn-ghost"}`}
+              style={{ flex: 1, justifyContent: "center" }}
+              aria-pressed={route === "codes"}
+              onClick={() => {
+                if (isLive()) void saveProductPreference("code");
+                go("codes", {}, { search: "" });
+                if (narrow()) {
+                  S.ui.mnav = false;
+                  render();
+                }
+              }}
+            >
+              Code
+            </button>
+          </div>
+        )}
         <div className="row" style={{ gap: 2 }}>
           <button
             className="ws grow"
@@ -311,60 +347,26 @@ function Sidebar() {
         </div>
       </div>
       <div className="side-scroll">
-        {!sideCollapsed() && (
-          <div className="row" role="group" aria-label="Experience" style={{ gap: 4, padding: "2px 8px 8px" }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${route !== "codes" ? "btn-secondary" : "btn-ghost"}`}
-              style={{ flex: 1, justifyContent: "center" }}
-              aria-pressed={route !== "codes"}
-              onClick={() => {
-                if (isLive()) void saveProductPreference("projects");
-                go("projects", {}, { search: "" });
-                if (narrow()) {
-                  S.ui.mnav = false;
-                  render();
-                }
-              }}
-            >
-              Projects
-            </button>
-            <button
-              type="button"
-              className={`btn btn-sm ${route === "codes" ? "btn-secondary" : "btn-ghost"}`}
-              style={{ flex: 1, justifyContent: "center" }}
-              aria-pressed={route === "codes"}
-              onClick={() => {
-                if (isLive()) void saveProductPreference("code");
-                go("codes", {}, { search: "" });
-                if (narrow()) {
-                  S.ui.mnav = false;
-                  render();
-                }
-              }}
-            >
-              Code
-            </button>
-          </div>
-        )}
         <SItem route="home" label="Home" icon="house" />
         <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
         <SItem route="chat" label="Chat" icon="messages-square" />
-        <SItem
-          route="codes"
-          label="Code"
-          icon="terminal"
-          onClick={() => {
-            if (isLive()) void saveProductPreference("code");
-            go("codes", {}, { search: "" });
-            if (narrow()) {
-              S.ui.mnav = false;
-              render();
-            }
-          }}
-        />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
         {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
+        {sideCollapsed() && (
+          <SItem
+            route="codes"
+            label="Code"
+            icon="terminal"
+            onClick={() => {
+              if (isLive()) void saveProductPreference("code");
+              go("codes", {}, { search: "" });
+              if (narrow()) {
+                S.ui.mnav = false;
+                render();
+              }
+            }}
+          />
+        )}
         <SItem route="activity" label="Activity" icon="activity" />
         <SItem route="skills" label="Skills" icon="scroll-text" />
         <div className="sgroup" id="side-projects">
