@@ -313,7 +313,8 @@ test("the + menu opens and cancels without touching the draft", async ({ page })
 
   await box.fill("Ship it");
   await plus.click();
-  await page.mouse.click(20, 20); // a click away cancels, and the draft is untouched
+  await expect(menu).toBeVisible();
+  await page.mouse.click(600, 20); // a click away cancels, and the draft is untouched
   await expect(menu).toBeHidden();
   await expect(box).toHaveText("Ship it");
 
