@@ -118,7 +118,7 @@ async def test_restricted_project_deep_links_return_404_to_non_members(
 
     for path in (
         f"{base}/issues/{key}",
-        f"{base}/knowledge/files?path=project.md",
+        f"{base}/knowledge/files/project.md",
         f"{base}/agent/threads",
         f"{base}/agent/threads/{thread_id}",
         f"{base}/coding/sessions",
