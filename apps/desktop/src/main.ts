@@ -21,7 +21,7 @@ import { createWorktreeBranch, ownWorktree, worktreeEditorUrl, worktreeFile, wor
 
 const WEB_URL = webUrl();
 // The web app is served on the API's origin, so the runner talks to the same one unless told otherwise.
-const API_URL = process.env.DOTRIX_API_URL ?? new URL(WEB_URL).origin;
+const API_URL = process.env.KUNL_API_URL ?? process.env.DOTRIX_API_URL ?? new URL(WEB_URL).origin;
 if (stagingBuild()) {
   const profile = path.join(app.getPath("appData"), "dotrix-staging");
   mkdirSync(profile, { recursive: true });
