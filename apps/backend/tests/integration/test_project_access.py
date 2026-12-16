@@ -120,8 +120,8 @@ async def test_restricted_project_deep_links_return_404_to_non_members(
         f"{base}/issues/{key}",
         f"{base}/knowledge/files/project.md",
         f"{base}/agent/threads",
-        f"{base}/agent/threads/{thread_id}",
-        f"{base}/coding/sessions",
+        f"{base}/agent/threads/{thread_id}/runs",
+        f"{base}/coding/runs",
     ):
         res = await db_client.get(path, headers=bob.headers)
         assert res.status_code == 404, f"Expected 404 for {path}, got {res.status_code}"
