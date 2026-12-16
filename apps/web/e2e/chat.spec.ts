@@ -369,7 +369,7 @@ test("workspace Chat requires a project while Code opens standalone private sess
   await expect(page.getByText("Start a project to chat")).toBeVisible();
   await page.goto(`/w/${slug}/codes?new=1`);
   await expect(page.getByText("New private session")).toBeVisible();
-  await expect(page.getByRole("button", { name: "New session", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("main").getByRole("button", { name: "New session", exact: true })).toHaveCount(1);
 });
 
 test("active project chat can queue, cancel, and steer without losing a failed draft", async ({ page }) => {
