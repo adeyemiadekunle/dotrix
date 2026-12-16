@@ -94,7 +94,7 @@ test("the agents answer, and a change waits for approval before it happens", asy
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("What's open?");
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/p\/KUM\/chat\?thread=/);
+  await expect(page).toHaveURL((url) => url.pathname.endsWith("/chat") && url.searchParams.get("project") === "KUM" && Boolean(url.searchParams.get("thread")));
   await expect(page.locator('[data-sender="assistant"] [data-slot="chat-message-bubble"]').getByText("Test model reply: What's open?")).toBeVisible({
     timeout: 30_000,
   });

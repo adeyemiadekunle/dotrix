@@ -2,7 +2,7 @@ import { allowed, canManageIssues } from "../core/can";
 import { ActionButton } from "@kunl/ui/components/action-button";
 // Project page: header and a tab per view, saved views as
 // extra tabs. dotrix adds Knowledge (the project's documents the agents read and keep current).
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 
 import { Ic } from "../core/icons";
 import { personal } from "../core/features";
@@ -14,7 +14,6 @@ import { D, canSee, projByKey } from "../data/store";
 import { isLive, live } from "../data/live";
 import { useProjectTasks } from "../data/tasks";
 import type { Project as P } from "../data/types";
-import { ProjectConversation } from "../features/chat";
 import { LCOLS, ListView } from "../features/tasks";
 import { applyView, groupTasks, viewOf, ViewToolbar } from "../shell/viewEngine";
 import { AvStack, Empty, PIcon } from "../ui/helpers";
@@ -97,6 +96,15 @@ function TaskViewBody({ type, k, p }: { type: string; k: string; p: P }) {
 
 const svInit: Record<string, boolean> = {};
 
+function LegacyProjectChatRedirect({ projectKey, search }: { projectKey: string; search: URLSearchParams }) {
+  useEffect(() => {
+    const next = new URLSearchParams(search);
+    next.set("project", projectKey);
+    go("chat", {}, { replace: true, search: next.toString() });
+  }, [projectKey, search]);
+  return null;
+}
+
 export function Project() {
   const { params, search } = useRoute();
   const p = projByKey(params.id);
@@ -104,7 +112,8 @@ export function Project() {
   if (!p) return <Empty icon="file-question" title="Page not found" text="That project doesn't exist or was deleted." />;
   if (!canSee(p)) return <Denied p={p} />;
   // Files moved into Knowledge: old Files links open there.
-  const tab = params.tab === "files" ? "knowledge" : params.tab || "conversation";
+  const tab = params.tab === "files" ? "knowledge" : params.tab || "overview";
+  if (tab === "conversation" || tab === "chat") return <LegacyProjectChatRedirect projectKey={p.key} search={search} />;
   const views = D().savedViews.filter((v) => v.project === p.id);
   const key = "p:" + p.id;
   const workspaceId = isLive() && allowed("projects:manage") ? live.ws?.id : undefined;
@@ -139,7 +148,6 @@ export function Project() {
       ) : (
         <GitHubIssueImport scope={isLive() && live.ws ? { workspaceId: live.ws.id, projectId: p.id } : undefined} projectKey={p.key} />
       );
-  else if (tab === "conversation") body = <ProjectConversation key={p.id} p={p} onRepositoryLink={!p.repo ? openRepository : undefined} />;
   else if (tab === "overview") body = <ProjectOverview p={p} onRepository={openRepository} />;
   else if (tab === "knowledge")
     body = (

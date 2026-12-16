@@ -474,7 +474,7 @@ function Sidebar() {
                     <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
                       {(
                         [
-                          ["conversation", "Chat", "messages-square"],
+                          ["overview", "Overview", "layout-dashboard"],
                           ["board", "Board", "square-kanban"],
                           ["list", "List", "list"],
                           ["knowledge", "Knowledge", "book-open"],

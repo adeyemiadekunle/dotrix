@@ -60,8 +60,10 @@ const SIMPLE: Partial<Record<Route, string>> = {
   codes: "codes",
 };
 
-export function projectChatHref(slug: string, key: string): string {
-  return `/w/${slug}/p/${key}/chat`;
+export function projectChatHref(slug: string, key: string, extra?: Record<string, string> | string): string {
+  const params = typeof extra === "string" ? new URLSearchParams(extra) : new URLSearchParams(extra ?? {});
+  params.set("project", key);
+  return `/w/${slug}/chat?${params.toString()}`;
 }
 
 function href(route: Route, params: Params = {}): string {
@@ -69,7 +71,8 @@ function href(route: Route, params: Params = {}): string {
   if (route === "home") return base;
   if (route === "project") {
     const tab = params.tab;
-    if (!tab || tab === "conversation" || tab === "chat") return projectChatHref(currentSlug(), params.id!);
+    if (!tab) return `${base}/p/${params.id}/overview`;
+    if (tab === "conversation" || tab === "chat") return projectChatHref(currentSlug(), params.id!);
     return `${base}/p/${params.id}/${tab}`;
   }
   if (route === "member") return `${base}/members/${params.id}`;
@@ -84,7 +87,10 @@ export function routeOf(pathname: string): { route: Route | "notfound"; params: 
   if (!m) return { route: "notfound", params: {} };
   const [first, second, third] = (m[1] ?? "").split("/").filter(Boolean);
   if (!first) return { route: "home", params: {} };
-  if (first === "p" && second) return { route: "project", params: { id: second, tab: !third || third === "chat" ? "conversation" : third } };
+  if (first === "p" && second) {
+    const tab = !third ? "overview" : third === "chat" ? "conversation" : third;
+    return { route: "project", params: { id: second, tab } };
+  }
   if (first === "members" && second) return { route: "member", params: { id: second } };
   if (first === "teams" && second) return { route: "team", params: { id: second } };
   if (first === "settings") return { route: "settings", params: { sec: second } };
@@ -104,7 +110,13 @@ export function setRouter(r: AnyRouter) {
 }
 /** Go somewhere; `replace` keeps the history entry, `search` sets the query. */
 export function go(route: Route, params: Params = {}, opt: { replace?: boolean; search?: string } = {}) {
-  void router?.navigate({ href: href(route, params) + (opt.search ? `?${opt.search}` : ""), replace: opt.replace });
+  const target = href(route, params);
+  if (!opt.search) return void router?.navigate({ href: target, replace: opt.replace });
+  const qIndex = target.indexOf("?");
+  if (qIndex === -1) return void router?.navigate({ href: `${target}?${opt.search}`, replace: opt.replace });
+  const merged = new URLSearchParams(target.slice(qIndex + 1));
+  for (const [k, v] of new URLSearchParams(opt.search)) merged.set(k, v);
+  void router?.navigate({ href: `${target.slice(0, qIndex)}?${merged.toString()}`, replace: opt.replace });
 }
 export function back() {
   router?.history.back();

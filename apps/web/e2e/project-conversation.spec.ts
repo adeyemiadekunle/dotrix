@@ -281,13 +281,13 @@ test("New chat starts a fresh prompt and History lists both chats", async ({ pag
   await expect(composer).toBeVisible();
 });
 
-test("the collapsed sidebar project icon opens Project Chat", async ({ page }) => {
+test("the collapsed sidebar project icon opens Project Overview", async ({ page }) => {
   const { workspace, key } = await signUpWithProject(page, "Sidebar project", "SIDE");
   await page.goto(`/w/${workspace.slug}`);
   await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   const project = page.getByRole("link", { name: "Sidebar project", exact: true });
   await project.locator(".pico").click();
-  await expect(page).toHaveURL(new RegExp(`/p/${key}/chat$`));
+  await expect(page).toHaveURL(new RegExp(`/p/${key}/overview$`));
   await expect(page.getByRole("heading", { name: "Sidebar project", exact: true })).toBeVisible();
 });
 

@@ -42,16 +42,19 @@ test("approve a coding run from the Inbox", async ({ page }) => {
   await expect(page.locator("#main-content").getByRole("button", { name: "Approve" })).toHaveCount(0);
 });
 
-test("the command palette finds a project and opens its Chat", async ({ page }) => {
+test("the command palette finds a project and opens its Overview", async ({ page }) => {
   await page.goto("/w/dotrix");
   await expect(page.getByRole("button", { name: "Search and commands", exact: true })).toBeVisible();
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command menu" });
   await palette.getByRole("combobox").fill("Website Redesign");
   await palette.getByRole("option", { name: /^Website Redesign/ }).click();
-  await expect(page).toHaveURL(/\/p\/WEB\/chat$/);
+  await expect(page).toHaveURL(/\/p\/WEB\/overview$/);
   await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Chat history", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Overview", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test("the agents panel shows who needs you, and approving from it settles the change", async ({ page }) => {

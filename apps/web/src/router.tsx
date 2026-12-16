@@ -89,13 +89,20 @@ const workspace = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws",
 // Keep old URLs working without reserializing their query string or hash.
 function LegacyProjectConversationRedirect() {
   useEffect(() => {
-    const oldPath = location.pathname;
-    const newPath = oldPath.replace(/^(\/w\/[^/]+\/p\/[^/]+)\/conversation\/?$/i, "$1/chat");
-    if (newPath !== oldPath) router.history.replace(newPath + location.search + location.hash);
+    const match = location.pathname.match(/^(\/w\/[^/]+)\/p\/([^/]+)\/(?:chat|conversation)\/?$/i);
+    if (!match) return;
+    const params = new URLSearchParams(location.search);
+    params.set("project", decodeURIComponent(match[2]!));
+    router.history.replace(`${match[1]}/chat?${params.toString()}${location.hash}`);
   }, []);
   return null;
 }
 
+const legacyProjectChat = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/w/$ws/p/$project/chat",
+  component: LegacyProjectConversationRedirect,
+});
 const legacyProjectConversation = createRoute({
   getParentRoute: () => rootRoute,
   path: "/w/$ws/p/$project/conversation",
@@ -103,7 +110,17 @@ const legacyProjectConversation = createRoute({
 });
 const workspaceAny = createRoute({ getParentRoute: () => rootRoute, path: "/w/$ws/$", component: StudioRoute });
 
-const routeTree = rootRoute.addChildren([auth.addChildren(authRoutes), home, demoRoot, demoAny, chatUiLab, workspace, legacyProjectConversation, workspaceAny]);
+const routeTree = rootRoute.addChildren([
+  auth.addChildren(authRoutes),
+  home,
+  demoRoot,
+  demoAny,
+  chatUiLab,
+  workspace,
+  legacyProjectChat,
+  legacyProjectConversation,
+  workspaceAny,
+]);
 
 export const router = createRouter({
   routeTree,
