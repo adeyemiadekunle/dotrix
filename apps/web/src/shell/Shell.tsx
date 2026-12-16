@@ -20,6 +20,7 @@ import { Av } from "../ui/helpers";
 import { PopLayer } from "../overlays/PopLayer";
 import { Toasts } from "../ui/toast";
 import { AgentsLauncher, AgentsPanel, agentsShown, inSessionArea } from "./AgentsPanel";
+import { CodeSidebarNav } from "./CodeSidebarNav";
 import { desktopApp } from "../core/desktop";
 import { UpdateBar, openWhatsNew, useKaiBrowserNotice, useWhatsNewAfterUpdate } from "./DesktopApp";
 import { ApprovalBell, Notices } from "./Notices";
@@ -280,7 +281,7 @@ function Sidebar() {
                 go(next === "code" ? "codes" : "projects", {}, { search: "" });
               }}
             >
-              <Ic n={route === "codes" ? "folder-kanban" : "terminal"} s={15} />
+              <Ic n={route === "codes" ? "terminal" : "folder-kanban"} s={15} />
             </button>
           </div>
         ) : (
@@ -364,118 +365,133 @@ function Sidebar() {
         </div>
       </div>
       <div className="side-scroll">
-        <SItem route="home" label="Home" icon="house" />
-        <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
-        <SItem route="chat" label="Chat" icon="messages-square" />
-        <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
-        {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
-        <SItem route="activity" label="Activity" icon="activity" />
-        <SItem route="skills" label="Skills" icon="scroll-text" />
-        <div className="sgroup" id="side-projects">
-          <div className="sgroup-h">
-            <button
-              type="button"
-              className="link"
-              style={{
-                color: route === "projects" ? "var(--text)" : "inherit",
-                fontWeight: "inherit",
-                fontSize: "inherit",
-                textDecoration: "none",
-              }}
-              onClick={() => {
-                go("projects");
-                if (narrow() && S.ui.mnav) {
-                  S.ui.mnav = false;
-                  render();
-                }
-              }}
-            >
-              Projects
-            </button>
-            <span className="sp" />
-            {allowed("projects:manage") && (
-              <button className="ibtn ibtn-xs" onClick={newProject} data-tip="New project  P" aria-label="New project">
-                <Ic n="plus" s={14} />
-              </button>
-            )}
-          </div>
-          {projs.map((p) => {
-            const open = Boolean(u.expanded[p.id]);
-            const on = inProj === p.id;
-            return (
-              <div className="sproj" key={p.id}>
-                <div
-                  className={`sitem ${on ? "on" : ""}`}
-                  role="link"
-                  tabIndex={0}
-                  onClick={() => go("project", { id: p.key })}
-                  onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key })}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    openPop(e.currentTarget, "ctx", { ctx: "project", id: p.id });
+        {route === "codes" ? (
+          <CodeSidebarNav
+            collapsed={sideCollapsed()}
+            unreadInbox={unreadInbox}
+            onNavigate={() => {
+              if (narrow() && S.ui.mnav) {
+                S.ui.mnav = false;
+                render();
+              }
+            }}
+          />
+        ) : (
+          <>
+            <SItem route="home" label="Home" icon="house" />
+            <SItem route="inbox" label="Inbox" icon="inbox" ct={unreadInbox || ""} dot />
+            <SItem route="chat" label="Chat" icon="messages-square" />
+            <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
+            {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
+            <SItem route="activity" label="Activity" icon="activity" />
+            <SItem route="skills" label="Skills" icon="scroll-text" />
+            <div className="sgroup" id="side-projects">
+              <div className="sgroup-h">
+                <button
+                  type="button"
+                  className="link"
+                  style={{
+                    color: route === "projects" ? "var(--text)" : "inherit",
+                    fontWeight: "inherit",
+                    fontSize: "inherit",
+                    textDecoration: "none",
                   }}
-                  data-tip={sideCollapsed() ? p.name : undefined}
-                  data-tip-pos="right"
-                  aria-label={sideCollapsed() ? p.name : undefined}
+                  onClick={() => {
+                    go("projects");
+                    if (narrow() && S.ui.mnav) {
+                      S.ui.mnav = false;
+                      render();
+                    }
+                  }}
                 >
-                  <span className="pico" style={css({ "--c": pColor(p) })} aria-hidden="true">
-                    <Ic n={p.icon} s={12} />
-                  </span>
-                  <span className="trunc">{p.name}</span>
-                  {p.fav && (
-                    <span className="fav">
-                      <Ic n="star" s={11} />
-                    </span>
-                  )}
-                  {p.private && (
-                    <span className="faint" style={{ marginLeft: 4 }}>
-                      <Ic n="lock" s={11} />
-                    </span>
-                  )}
-                  <span className="sdot" style={{ background: PSTAT[p.status].c }} title={PSTAT[p.status].name} />
-                  <span className="hov">
-                    <span
-                      className="ibtn ibtn-xs"
-                      onClick={(e) => {
-                        e.stopPropagation();
+                  Projects
+                </button>
+                <span className="sp" />
+                {allowed("projects:manage") && (
+                  <button className="ibtn ibtn-xs" onClick={newProject} data-tip="New project  P" aria-label="New project">
+                    <Ic n="plus" s={14} />
+                  </button>
+                )}
+              </div>
+              {projs.map((p) => {
+                const open = Boolean(u.expanded[p.id]);
+                const on = inProj === p.id;
+                return (
+                  <div className="sproj" key={p.id}>
+                    <div
+                      className={`sitem ${on ? "on" : ""}`}
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => go("project", { id: p.key })}
+                      onKeyDown={(e) => e.key === "Enter" && go("project", { id: p.key })}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
                         openPop(e.currentTarget, "ctx", { ctx: "project", id: p.id });
                       }}
-                      aria-label="Project options"
+                      data-tip={sideCollapsed() ? p.name : undefined}
+                      data-tip-pos="right"
+                      aria-label={sideCollapsed() ? p.name : undefined}
                     >
-                      <Ic n="ellipsis" s={14} />
-                    </span>
-                    <span
-                      className="ibtn ibtn-xs"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        u.expanded[p.id] = !open;
-                        rerender();
-                      }}
-                      aria-label="Expand"
-                    >
-                      <Ic n="chevron-right" s={13} cls={`chev ${open ? "open" : ""}`} />
-                    </span>
-                  </span>
-                </div>
-                <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
-                  {(
-                    [
-                      ["conversation", "Chat", "messages-square"],
-                      ["board", "Board", "square-kanban"],
-                      ["list", "List", "list"],
-                      ["knowledge", "Knowledge", "book-open"],
-                    ] as const
-                  ).map(([tab, n, i]) => (
-                    <button key={tab} className={`sitem ${on && params.tab === tab ? "on" : ""}`} onClick={() => go("project", { id: p.key, tab })}>
-                      <Ic n={i} s={14} />
-                      <span>{n}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                      <span className="pico" style={css({ "--c": pColor(p) })} aria-hidden="true">
+                        <Ic n={p.icon} s={12} />
+                      </span>
+                      <span className="trunc">{p.name}</span>
+                      {p.fav && (
+                        <span className="fav">
+                          <Ic n="star" s={11} />
+                        </span>
+                      )}
+                      {p.private && (
+                        <span className="faint" style={{ marginLeft: 4 }}>
+                          <Ic n="lock" s={11} />
+                        </span>
+                      )}
+                      <span className="sdot" style={{ background: PSTAT[p.status].c }} title={PSTAT[p.status].name} />
+                      <span className="hov">
+                        <span
+                          className="ibtn ibtn-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openPop(e.currentTarget, "ctx", { ctx: "project", id: p.id });
+                          }}
+                          aria-label="Project options"
+                        >
+                          <Ic n="ellipsis" s={14} />
+                        </span>
+                        <span
+                          className="ibtn ibtn-xs"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            u.expanded[p.id] = !open;
+                            rerender();
+                          }}
+                          aria-label="Expand"
+                        >
+                          <Ic n="chevron-right" s={13} cls={`chev ${open ? "open" : ""}`} />
+                        </span>
+                      </span>
+                    </div>
+                    <div className={`sub ${open && !sideCollapsed() ? "open" : ""}`}>
+                      {(
+                        [
+                          ["conversation", "Chat", "messages-square"],
+                          ["board", "Board", "square-kanban"],
+                          ["list", "List", "list"],
+                          ["knowledge", "Knowledge", "book-open"],
+                        ] as const
+                      ).map(([tab, n, i]) => (
+                        <button key={tab} className={`sitem ${on && params.tab === tab ? "on" : ""}`} onClick={() => go("project", { id: p.key, tab })}>
+                          <Ic n={i} s={14} />
+                          <span>{n}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
       </div>
       <div className="side-bot">
         {desktopApp() && (

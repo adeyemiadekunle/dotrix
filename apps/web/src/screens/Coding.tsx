@@ -163,10 +163,20 @@ export function Coding() {
             />
           )
         ) : (
-          <Pending
-            text={oneAgent ? "Private and project coding sessions." : "Past coding sessions. Open a project and ask Nova to start new work."}
-            back={isLive() ? ["New private session", () => openCoding("new=1")] : ["Open projects", () => go("projects")]}
-          />
+          <div className="chat-scroll" style={{ display: "flex" }}>
+            <div className="chat-pending">
+              <span>{oneAgent ? "Private and project coding sessions." : "Past coding sessions. Open a project and ask Nova to start new work."}</span>
+              {isLive() ? (
+                <ActionButton className="btn btn-primary btn-sm" onClick={() => openCoding("new=1")}>
+                  New private session
+                </ActionButton>
+              ) : (
+                <ActionButton className="btn btn-secondary btn-sm" onClick={() => go("projects")}>
+                  Open projects
+                </ActionButton>
+              )}
+            </div>
+          </div>
         )}
       </section>
     </div>

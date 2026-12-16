@@ -18,6 +18,7 @@ vi.mock("../core/can", () => ({
 
 vi.mock("../core/desktop", () => ({
   desktopApp: () => null,
+  desktopBrowser: () => null,
 }));
 
 vi.mock("../core/nav", () => ({
