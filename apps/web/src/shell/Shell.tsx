@@ -266,7 +266,24 @@ function Sidebar() {
       inert={narrow() && !u.mnav ? true : undefined}
     >
       <div className="side-top">
-        {!sideCollapsed() && (
+        {sideCollapsed() ? (
+          <div className="row" role="group" aria-label="Experience" style={{ justifyContent: "center", marginBottom: 6 }}>
+            <button
+              type="button"
+              className="ibtn ibtn-sm"
+              data-tip={route === "codes" ? "Switch to Projects" : "Switch to Code"}
+              data-tip-pos="right"
+              aria-label={route === "codes" ? "Switch to Projects" : "Switch to Code"}
+              onClick={() => {
+                const next = route === "codes" ? "projects" : "code";
+                if (isLive()) void saveProductPreference(next);
+                go(next === "code" ? "codes" : "projects", {}, { search: "" });
+              }}
+            >
+              <Ic n={route === "codes" ? "folder-kanban" : "terminal"} s={15} />
+            </button>
+          </div>
+        ) : (
           <div className="row" role="group" aria-label="Experience" style={{ gap: 4, marginBottom: 6 }}>
             <button
               type="button"
@@ -352,21 +369,6 @@ function Sidebar() {
         <SItem route="chat" label="Chat" icon="messages-square" />
         <SItem route="mytasks" label={tasksLabel()} icon="circle-check" ct={myOpen || ""} />
         {sideCollapsed() && <SItem route="projects" label="Projects" icon="folder-kanban" />}
-        {sideCollapsed() && (
-          <SItem
-            route="codes"
-            label="Code"
-            icon="terminal"
-            onClick={() => {
-              if (isLive()) void saveProductPreference("code");
-              go("codes", {}, { search: "" });
-              if (narrow()) {
-                S.ui.mnav = false;
-                render();
-              }
-            }}
-          />
-        )}
         <SItem route="activity" label="Activity" icon="activity" />
         <SItem route="skills" label="Skills" icon="scroll-text" />
         <div className="sgroup" id="side-projects">
