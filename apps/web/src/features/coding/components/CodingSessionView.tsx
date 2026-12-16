@@ -734,7 +734,9 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
                 {project && cs.thread_id && !inProjectDialog && (
                   <ActionButton
                     className="btn btn-sm btn-secondary"
-                    onClick={() => go("chat", {}, { search: `project=${encodeURIComponent(project.key)}&thread=${encodeURIComponent(cs.thread_id)}` })}
+                    onClick={() =>
+                      cs.thread_id && go("chat", {}, { search: `project=${encodeURIComponent(project.key)}&thread=${encodeURIComponent(cs.thread_id)}` })
+                    }
                   >
                     Back to Project Chat
                   </ActionButton>
