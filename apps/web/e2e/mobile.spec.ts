@@ -73,5 +73,5 @@ test("New Chat stays above the bottom navigation and can scroll on short screens
   await expect.poll(aboveNavigation).toBe(true);
   await submit.click({ trial: true });
   await expect(editor).toContainText("Draft line 12");
-  await expect(page).toHaveURL(/thread=new$/);
+  await expect(page).toHaveURL((url) => url.searchParams.get("thread") === "new");
 });

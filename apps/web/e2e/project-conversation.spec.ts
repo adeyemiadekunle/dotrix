@@ -35,7 +35,7 @@ test("Project Chat stays in one place, with private history you can resume", asy
   const reply = (text: string) => page.locator('[data-sender="assistant"]').getByText(`Test model reply: ${text}`, { exact: true });
   const mainNav = page.getByRole("navigation", { name: "Main" });
 
-  await page.goto(`/w/${workspace.slug}/p/${key}`);
+  await page.goto(home);
   await expect(reply("What is our launch checklist?")).toBeVisible();
   await expect(page.locator(".project-code-chat .project-code-composer")).toBeVisible();
   await expect(page.locator(".project-code-reply").getByText("Test model reply: What is our launch checklist?")).toBeVisible();
@@ -265,7 +265,7 @@ test("New chat starts a fresh prompt and History lists both chats", async ({ pag
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await expect(page).toHaveURL(/thread=new$/);
+  await expect(page).toHaveURL((url) => url.searchParams.get("thread") === "new");
   await expect(page.locator('[data-sender="assistant"]')).toHaveCount(0);
   const threadsBefore = await page.request.get(`/v1/workspaces/${workspace.id}/threads?project_id=${project.id}`);
   expect(await threadsBefore.json()).toHaveLength(1);
@@ -369,23 +369,31 @@ test("project chrome is compact and the project title scales down on phones", as
   const name = "Docker UI Smoke Test";
   const { workspace, project, key } = await signUpWithProject(page, name, "SMOKE");
   const run = await sendBeforeRollout(page, `/v1/workspaces/${workspace.id}/projects/${project.id}`, "Show the project");
+  const overview = `/w/${workspace.slug}/p/${key}/overview`;
   const home = `/w/${workspace.slug}/p/${key}/chat`;
   await page.setViewportSize({ width: 924, height: 812 });
-  await page.goto(`${home}?thread=${run.thread_id}`);
+  await page.goto(overview);
   const title = page.getByRole("heading", { name, exact: true });
   const header = page.locator(".proj-h");
+  await expect(title).toHaveCSS("font-size", "19px");
+  expect((await header.boundingBox())!.height).toBeLessThan(90);
+
+  for (const width of [518, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(title).toHaveCSS("font-size", "16px");
+  }
+
+  await page.setViewportSize({ width: 924, height: 812 });
+  await page.goto(`${home}?thread=${run.thread_id}`);
   const toolbar = page.locator(".project-chat-toolbar");
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
-  await expect(title).toHaveCSS("font-size", "19px");
   await expect(toolbar).toBeVisible();
-  expect((await header.boundingBox())!.height).toBeLessThan(90);
   const wideToolbarHeight = (await toolbar.boundingBox())!.height;
   expect(wideToolbarHeight).toBeLessThan(38);
   await expect(toolbar).toHaveCSS("column-gap", "4px");
 
   for (const width of [518, 320]) {
     await page.setViewportSize({ width, height: 812 });
-    await expect(title).toHaveCSS("font-size", "16px");
     await expect(composer).toBeVisible();
     const layout = await toolbar.evaluate((el) => {
       const buttons = [...el.querySelectorAll("button")].filter((button) => button.getBoundingClientRect().width > 0);

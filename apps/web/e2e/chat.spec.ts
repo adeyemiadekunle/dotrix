@@ -29,9 +29,8 @@ async function addProject(page: Page, name: string, key: string) {
 async function openChat(page: Page, search = "?project=KUM") {
   const params = new URLSearchParams(search);
   const project = params.get("project") ?? "KUM";
-  await page.goto(`/w/${slugOf(page)}/p/${project}/chat`);
-  await expect(page.getByRole("navigation", { name: "Project views" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
+  await page.goto(`/w/${slugOf(page)}/chat?project=${encodeURIComponent(project)}`);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
 }
 
 async function pickChatOption(page: Page, label: "Approvals", name: string | RegExp) {
