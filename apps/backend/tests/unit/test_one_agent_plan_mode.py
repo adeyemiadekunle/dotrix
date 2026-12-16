@@ -13,10 +13,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from cryptography.fernet import Fernet
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.intelligence.agents import acp_host
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.intelligence.agents import acp_host
+from kunl_backend.modules.intelligence.agents.models import (
     AgentRun,
     AgentRuntimeBinding,
     ChatRuntime,
@@ -24,19 +24,19 @@ from dotrix_backend.modules.intelligence.agents.models import (
     RunStatus,
     WorkMode,
 )
-from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
-from dotrix_backend.modules.intelligence.agents.service import AgentService
-from dotrix_backend.modules.intelligence.agents.unattended import Unattended
-from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspace.workspaces.models import (
+from kunl_backend.modules.intelligence.agents.schemas import RunCreate
+from kunl_backend.modules.intelligence.agents.service import AgentService
+from kunl_backend.modules.intelligence.agents.unattended import Unattended
+from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+from kunl_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from kunl_backend.modules.workspace.workspaces.models import (
     Membership,
     Role,
     Workspace,
     WorkspaceKind,
 )
-from dotrix_engine.builtins import builtin
-from dotrix_engine.contracts import PM_HANDLE, AgentPolicy
+from kunl_engine.builtins import builtin
+from kunl_engine.contracts import PM_HANDLE, AgentPolicy
 
 
 def _write_fake_fx_plan_mode(tmp_path: Path, capture_file: Path) -> Path:
@@ -143,11 +143,11 @@ async def test_create_run_defaults_interactive_work_mode_by_runtime(monkeypatch:
         runner.start = AsyncMock()
         svc = AgentService(session, runner)
         monkeypatch.setattr(
-            "dotrix_backend.modules.intelligence.agents.service.run_keys",
+            "kunl_backend.modules.intelligence.agents.service.run_keys",
             AsyncMock(return_value=SimpleNamespace(keys={"openai": "sk-test"})),
         )
         monkeypatch.setattr(
-            "dotrix_backend.modules.intelligence.agents.service.default_model",
+            "kunl_backend.modules.intelligence.agents.service.default_model",
             AsyncMock(return_value=SimpleNamespace(value="openai:gpt-5")),
         )
         monkeypatch.setattr(svc, "get", AsyncMock(return_value=MagicMock()))
@@ -238,7 +238,7 @@ async def test_acp_plan_mode_strips_writes_and_preserves_session_continuity(
         return run
 
     monkeypatch.setattr(acp_host, "admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", fake_admit)
     monkeypatch.setattr(acp_host, "connected_repo_for_project", AsyncMock(return_value=SimpleNamespace(full_name="acme/demo")))
     monkeypatch.setattr(acp_host.ProjectRepository, "get", AsyncMock(return_value=project))
     monkeypatch.setattr(acp_host.AgentDefinitionRepository, "resolve", AsyncMock(return_value=[SimpleNamespace(spec=pm_spec)]))
@@ -251,7 +251,7 @@ async def test_acp_plan_mode_strips_writes_and_preserves_session_continuity(
         lambda *_a, **_kw: SimpleNamespace(model="gpt-5", base_url="https://api.openai.com/v1", api_key="sk-test"),
     )
 
-    from dotrix_engine.runtimes import RuntimeTool
+    from kunl_engine.runtimes import RuntimeTool
 
     monkeypatch.setattr(
         acp_host,

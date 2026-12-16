@@ -8,16 +8,16 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from dotrix_cli import cli
-from dotrix_cli.platform import PlatformError
-from dotrix_cli.remote import (
+from kunl_cli import cli
+from kunl_cli.platform import PlatformError
+from kunl_cli.remote import (
     normalize_approval_mode,
     resolve_workspace_slug,
     session_web_url,
     start_remote_session,
     web_base_url,
 )
-from dotrix_cli.sync import LinkState
+from kunl_cli.sync import LinkState
 
 
 class _FakeClient:
@@ -135,7 +135,7 @@ def test_remote_cli_command_prints_web_url_and_opens_browser(tmp_path: Path, mon
         async def once(self) -> bool:
             return True
 
-    monkeypatch.setattr("dotrix_cli.runner.LocalRunner", _FakeRunner)
+    monkeypatch.setattr("kunl_cli.runner.LocalRunner", _FakeRunner)
 
     result = CliRunner().invoke(cli.app, ["remote", "Fix tests", "--once", "--open", "--json"])
     assert result.exit_code == 0, result.output

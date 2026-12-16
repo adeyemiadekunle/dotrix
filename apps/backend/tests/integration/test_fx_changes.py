@@ -20,44 +20,44 @@ from sqlalchemy import select, update
 from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401  (a fixture)
 )
-from dotrix_backend.core.email import get_email_sender
-from dotrix_backend.core.jobs import InlineJobs, JobContext
-from dotrix_backend.core.security import create_access_token
-from dotrix_backend.core.storage import get_storage, optional_storage
-from dotrix_backend.jobs import JOBS
-from dotrix_backend.main import create_app
-from dotrix_backend.modules.execution.service import expire_agent_leases
-from dotrix_backend.modules.governance.audit.models import AuditEvent
-from dotrix_backend.modules.intelligence.agents import fx_pilot
-from dotrix_backend.modules.intelligence.agents.fx_tools import (
+from kunl_backend.core.email import get_email_sender
+from kunl_backend.core.jobs import InlineJobs, JobContext
+from kunl_backend.core.security import create_access_token
+from kunl_backend.core.storage import get_storage, optional_storage
+from kunl_backend.jobs import JOBS
+from kunl_backend.main import create_app
+from kunl_backend.modules.execution.service import expire_agent_leases
+from kunl_backend.modules.governance.audit.models import AuditEvent
+from kunl_backend.modules.intelligence.agents import fx_pilot
+from kunl_backend.modules.intelligence.agents.fx_tools import (
     CUT_OFF,
     approval_key,
     call_key,
     fx_change_tools,
 )
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
     AgentRuntimeCall,
     ConversationPlan,
     RunStatus,
 )
-from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
-from dotrix_backend.modules.intelligence.agents.runtime_tools import RuntimeRunScope
-from dotrix_backend.modules.intelligence.agents.unattended import Unattended
-from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
-from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.knowledge.service import KnowledgeService
-from dotrix_backend.modules.workspace.workspaces.models import Workspace
-from dotrix_engine.builtins import builtin
-from dotrix_engine.contracts import AgentPolicy
-from dotrix_engine.runtimes import FxRuntime, RuntimeHandoff, RuntimeToolContext
+from kunl_backend.modules.intelligence.agents.runner import AgentRunner
+from kunl_backend.modules.intelligence.agents.runtime_tools import RuntimeRunScope
+from kunl_backend.modules.intelligence.agents.unattended import Unattended
+from kunl_backend.modules.intelligence.model_keys.models import UserModelKey
+from kunl_backend.modules.knowledge.models import KnowledgeFile
+from kunl_backend.modules.knowledge.service import KnowledgeService
+from kunl_backend.modules.workspace.workspaces.models import Workspace
+from kunl_engine.builtins import builtin
+from kunl_engine.contracts import AgentPolicy
+from kunl_engine.runtimes import FxRuntime, RuntimeHandoff, RuntimeToolContext
 
 PLAN = {"file_path": "/dotrix/progress/plan.md", "content": "# Plan\n\nShip it.\n"}
 
 
 def _has_fx() -> bool:
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     return bool(shutil.which("node")) and (_HOST / "node_modules" / "libfx").is_dir()
 
@@ -283,7 +283,7 @@ async def test_a_cut_off_fx_turn_recovers_from_its_journal_without_changing_the_
             attempt = asyncio.create_task(fx.runner.execute(run_id, payload))
             try:
                 await asyncio.wait_for(written.wait(), 30)
-                from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
+                from kunl_backend.modules.intelligence.agents.models import AgentRuntimeBinding
 
                 async with sessions() as session:
                     binding = await session.scalar(select(AgentRuntimeBinding).where(
@@ -442,7 +442,7 @@ async def test_fx_runs_with_a_token_budget_and_stops_at_its_next_step_once_used(
     """Nova's budget per run (its contract's `budget_tokens`) doesn't keep fx out; once a run has used it, its
     next step (here, after a decision) stops before asking the model again, and the decided change doesn't
     go through."""
-    from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentFields
+    from kunl_backend.modules.intelligence.agent_definitions.schemas import AgentFields
 
     existing, sessions, _ = nova_pilot_world
     async with fx_chat(nova_pilot_world, db_client, outbox, storage, checkouts) as fx:
@@ -479,7 +479,7 @@ async def test_a_run_bound_by_an_earlier_fx_version_runs_on_this_one(nova_pilot_
     from datetime import UTC, datetime
 
     from apps.backend.tests.integration.test_runtime_tools import model_server
-    from dotrix_backend.modules.intelligence.agents.models import (
+    from kunl_backend.modules.intelligence.agents.models import (
         AgentRuntimeBinding,
         AgentRuntimeJournal,
     )

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_execution import (
+from kunl_execution import (
     CommandOnlyTool,
     RepoPathError,
     RepoWorkspaceCommand,
@@ -21,7 +21,7 @@ from dotrix_execution import (
     is_ci_sensitive_path,
     validate_repo_path,
 )
-from dotrix_execution.providers.local import LocalSandbox
+from kunl_execution.providers.local import LocalSandbox
 
 
 def _init_git_repo(root: Path) -> Path:

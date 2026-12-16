@@ -19,7 +19,7 @@ from apps.backend.tests.integration.test_runtime_tools import (
     nova_pilot_world,  # noqa: F401  (a fixture)
 )
 from apps.backend.tests.script_benchmark import instrument
-from dotrix_backend.modules.knowledge.models import KnowledgeFile
+from kunl_backend.modules.knowledge.models import KnowledgeFile
 
 FACTS = {  # one fact a file, so the answer shows every file was read
     "research/costs.md": "Each turn costs about 4 cents.",

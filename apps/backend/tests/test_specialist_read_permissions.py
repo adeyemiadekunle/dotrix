@@ -1,8 +1,8 @@
 """Project specialist reads stay scoped without widening cross-project contracts."""
-from dotrix_backend.modules.intelligence.agents.fx_pilot import _specialist_directory
-from dotrix_backend.modules.intelligence.agents.runner import _read_only_specialist
-from dotrix_backend.modules.intelligence.agents.workspace_runs import read_only
-from dotrix_engine.builtins import builtin, builtin_specs
+from kunl_backend.modules.intelligence.agents.fx_pilot import _specialist_directory
+from kunl_backend.modules.intelligence.agents.runner import _read_only_specialist
+from kunl_backend.modules.intelligence.agents.workspace_runs import read_only
+from kunl_engine.builtins import builtin, builtin_specs
 
 
 def test_project_specialist_keeps_authorized_reads_but_no_writes():

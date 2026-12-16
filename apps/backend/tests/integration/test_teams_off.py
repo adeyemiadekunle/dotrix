@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.core.settings import Settings
+from kunl_backend.core.settings import Settings
 
 
 def _settings(client: AsyncClient) -> Settings:

@@ -8,11 +8,11 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend import admin_cli
-from dotrix_backend.core.email import OutboxEmailSender
-from dotrix_backend.core.jobs import JobContext
-from dotrix_backend.jobs import cleanup_expired
-from dotrix_backend.modules.operations.admin.models import AdminEvent, AdminUser
+from kunl_backend import admin_cli
+from kunl_backend.core.email import OutboxEmailSender
+from kunl_backend.core.jobs import JobContext
+from kunl_backend.jobs import cleanup_expired
+from kunl_backend.modules.operations.admin.models import AdminEvent, AdminUser
 
 from .test_admin import ADMIN, _admin
 from .test_admin_accounts import PASSWORD, _browser, _invite_and_accept, _invite_token  # noqa: F401
@@ -129,7 +129,7 @@ async def test_the_storage_limit_change_is_recorded_without_the_old_audit_changi
     assert (await db_client.put("/v1/admin/storage-limit", json=body)).status_code == 204  # unchanged: nothing recorded
     events = [e for e in await _events(db_session) if e.action == "admin.storage_limit_changed"]
     assert [(e.actor_email, e.workspace) for e in events] == [(ADMIN["email"], ws["slug"])]
-    from dotrix_backend.modules.governance.audit.models import AuditEvent
+    from kunl_backend.modules.governance.audit.models import AuditEvent
 
     assert await db_session.scalar(select(AuditEvent.id).where(AuditEvent.action == "workspace.storage_limit_updated"))
 

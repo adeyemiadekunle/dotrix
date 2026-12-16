@@ -6,13 +6,13 @@ import json
 import httpx
 import pytest
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.knowledge.search.embeddings import (
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.knowledge.search.embeddings import (
     GeminiHttpEmbedder,
     OpenAIHttpEmbedder,
     build_embedder,
 )
-from dotrix_backend.modules.knowledge.search.models import EMBEDDING_DIMENSIONS
+from kunl_backend.modules.knowledge.search.models import EMBEDDING_DIMENSIONS
 
 
 async def test_openai_http_embedder_orders_results_and_handles_empty_input():

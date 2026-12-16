@@ -9,12 +9,12 @@ from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.model_prices import cost_of
-from dotrix_backend.modules.execution.coding.models import CodingRunStatus
-from dotrix_backend.modules.governance.audit.models import AuditEvent, AuthorType
-from dotrix_backend.modules.governance.audit.service import AuditLog
-from dotrix_backend.modules.intelligence.agents.models import RunStatus
-from dotrix_backend.modules.operations.admin.schemas import (
+from kunl_backend.core.model_prices import cost_of
+from kunl_backend.modules.execution.coding.models import CodingRunStatus
+from kunl_backend.modules.governance.audit.models import AuditEvent, AuthorType
+from kunl_backend.modules.governance.audit.service import AuditLog
+from kunl_backend.modules.intelligence.agents.models import RunStatus
+from kunl_backend.modules.operations.admin.schemas import (
     GrowthSnapshot,
     ReleaseDownloads,
     WebsiteTraffic,
@@ -260,7 +260,7 @@ async def test_admin_cookie_writes_require_csrf_header(db_client: AsyncClient) -
 async def test_health_covers_each_dependency_and_survives_a_failing_one(
     db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from dotrix_backend.core.storage import MemoryBlobStorage
+    from kunl_backend.core.storage import MemoryBlobStorage
 
     await _admin(db_client)
     app = db_client._transport.app  # type: ignore[attr-defined]
@@ -287,7 +287,7 @@ async def test_health_covers_each_dependency_and_survives_a_failing_one(
 async def test_health_counts_old_unsent_notifications_and_mirrors_coding_slots(
     signup, db_client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from dotrix_backend.modules.operations.notifications.models import (
+    from kunl_backend.modules.operations.notifications.models import (
         Notification,
         NotificationKind,
     )
@@ -383,7 +383,7 @@ async def test_a_specialists_tokens_count_under_the_model_it_ran_on(
 
 
 async def test_processes_show_what_the_backend_costs_to_run(db_client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from dotrix_backend.core.process_stats import ProcessStats
+    from kunl_backend.core.process_stats import ProcessStats
 
     assert (await db_client.get("/v1/admin/observe/processes")).status_code == 401
     await _admin(db_client)

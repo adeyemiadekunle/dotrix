@@ -19,20 +19,20 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.core.email import get_email_sender
-from dotrix_backend.core.errors import Conflict, Forbidden, Unprocessable
-from dotrix_backend.core.jobs import InlineJobs, JobContext
-from dotrix_backend.core.security import create_access_token
-from dotrix_backend.core.storage import get_storage, optional_storage
-from dotrix_backend.jobs import JOBS
-from dotrix_backend.main import create_app
-from dotrix_backend.modules.identity.auth.models import User
-from dotrix_backend.modules.intelligence.agent_definitions.models import AgentPreference
-from dotrix_backend.modules.intelligence.agents import fx_pilot, runtime_journal, runtime_tools
-from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
-from dotrix_backend.modules.intelligence.agents.llm import ModelUnavailable
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.core.email import get_email_sender
+from kunl_backend.core.errors import Conflict, Forbidden, Unprocessable
+from kunl_backend.core.jobs import InlineJobs, JobContext
+from kunl_backend.core.security import create_access_token
+from kunl_backend.core.storage import get_storage, optional_storage
+from kunl_backend.jobs import JOBS
+from kunl_backend.main import create_app
+from kunl_backend.modules.identity.auth.models import User
+from kunl_backend.modules.intelligence.agent_definitions.models import AgentPreference
+from kunl_backend.modules.intelligence.agents import fx_pilot, runtime_journal, runtime_tools
+from kunl_backend.modules.intelligence.agents.delegation import DelegationService
+from kunl_backend.modules.intelligence.agents.llm import ModelUnavailable
+from kunl_backend.modules.intelligence.agents.models import (
     AgentRun,
     AgentRuntimeBinding,
     AgentRuntimeCheckpoint,
@@ -42,29 +42,29 @@ from dotrix_backend.modules.intelligence.agents.models import (
     RunStatus,
     WorkMode,
 )
-from dotrix_backend.modules.intelligence.agents.runner import AgentRunner
-from dotrix_backend.modules.intelligence.agents.runtime_journal import JournalFenced, RuntimeJournal
-from dotrix_backend.modules.intelligence.agents.runtime_sessions import (
+from kunl_backend.modules.intelligence.agents.runner import AgentRunner
+from kunl_backend.modules.intelligence.agents.runtime_journal import JournalFenced, RuntimeJournal
+from kunl_backend.modules.intelligence.agents.runtime_sessions import (
     RuntimeIdentity,
     bind_runtime_session,
     get_runtime_session,
 )
-from dotrix_backend.modules.intelligence.agents.runtime_tools import (
+from kunl_backend.modules.intelligence.agents.runtime_tools import (
     RuntimeRunScope,
     scoped_knowledge_tools,
 )
-from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
-from dotrix_backend.modules.knowledge.models import KnowledgeFile
-from dotrix_backend.modules.workspace.projects.models import Project, ProjectSource
-from dotrix_backend.modules.workspace.workspaces.models import (
+from kunl_backend.modules.intelligence.model_keys.models import UserModelKey
+from kunl_backend.modules.knowledge.models import KnowledgeFile
+from kunl_backend.modules.workspace.projects.models import Project, ProjectSource
+from kunl_backend.modules.workspace.workspaces.models import (
     Membership,
     Role,
     Workspace,
     WorkspaceKind,
 )
-from dotrix_engine.builtins import builtin
-from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
-from dotrix_engine.runtimes import (
+from kunl_engine.builtins import builtin
+from kunl_engine.delegation import SpecialistBatch, SpecialistResult
+from kunl_engine.runtimes import (
     AgentRuntimeConfig,
     FxRuntime,
     RuntimeHandoff,
@@ -72,7 +72,7 @@ from dotrix_engine.runtimes import (
     RuntimeToolContext,
     fx_configuration_digest,
 )
-from dotrix_engine.testing import ScriptedModel, ScriptedServer, tool_call
+from kunl_engine.testing import ScriptedModel, ScriptedServer, tool_call
 
 
 @pytest.fixture
@@ -411,8 +411,8 @@ async def test_runtime_journal_rejects_unreadable_data_and_oversize_writes(journ
 
 @pytest.mark.parametrize("settlement", ["completion", "sweep", "expired"])
 async def test_failed_fx_parent_cancels_its_unstarted_specialists(journal_world, settlement):
-    from dotrix_backend.modules.execution.service import expire_agent_leases
-    from dotrix_backend.modules.intelligence.agents.coding_outcomes import sweep_team
+    from kunl_backend.modules.execution.service import expire_agent_leases
+    from kunl_backend.modules.intelligence.agents.coding_outcomes import sweep_team
 
     run, sessions, secrets, _, _ = journal_world
     stopped = []
@@ -447,7 +447,7 @@ async def test_failed_fx_parent_cancels_its_unstarted_specialists(journal_world,
 
 
 async def test_fx_delegation_cannot_commit_after_its_lease_expires(journal_world, monkeypatch):
-    from dotrix_backend.modules.intelligence.agents import delegation
+    from kunl_backend.modules.intelligence.agents import delegation
 
     run, sessions, secrets, _, _ = journal_world
     async with sessions() as session:
@@ -498,7 +498,7 @@ async def test_expired_fx_worker_cannot_renew_or_clear_the_lease(journal_world, 
 
 async def test_fx_restarts_an_interrupted_read_from_the_database_journal(journal_world, monkeypatch):
     """A killed fx host resumes its open turn using the Postgres journal."""
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -568,7 +568,7 @@ async def test_fx_restarts_an_interrupted_read_from_the_database_journal(journal
 
 async def test_fx_handoff_survives_process_restart_with_the_real_scheduler(journal_world):
     """Persist the handoff, release the parent, and read one saved child result on resume."""
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -669,7 +669,7 @@ async def test_fx_handoff_survives_process_restart_with_the_real_scheduler(journ
 
 async def test_fx_repeats_a_completed_turn_after_losing_the_host_response(journal_world):
     """The saved result must be recoverable without charging for a second model turn."""
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -704,7 +704,7 @@ async def test_fx_repeats_a_completed_turn_after_losing_the_host_response(journa
 
 @pytest.mark.parametrize("record", [b"not json", b'{"format":"libfx-journal-v2","events":[]}'])
 async def test_fx_refuses_an_unknown_or_invalid_journal_format(journal_world, record):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -721,7 +721,7 @@ async def test_fx_refuses_an_unknown_or_invalid_journal_format(journal_world, re
 
 @pytest.mark.parametrize("final_finish", ["length", "content_filter"])
 async def test_fx_replay_does_not_treat_a_truncated_or_refused_answer_as_complete(journal_world, final_finish):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -775,7 +775,7 @@ async def test_binding_requires_current_membership_and_an_unexpired_lease(runtim
 
 
 async def test_binding_does_not_commit_if_the_lease_expires_during_policy_lookup(runtime_world, db_session, monkeypatch):
-    from dotrix_backend.modules.intelligence.agents import runtime_sessions
+    from kunl_backend.modules.intelligence.agents import runtime_sessions
 
     _, _, _, run, scope, sessions = runtime_world
     run.lease_expires_at = datetime.now(UTC) + timedelta(seconds=2)
@@ -1008,7 +1008,7 @@ async def nova_pilot_world(engine):
 
 
 async def test_fx_nova_pilot_uses_admitted_run_and_personal_credentials(nova_pilot_world, monkeypatch):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1051,7 +1051,7 @@ async def test_fx_nova_pilot_uses_admitted_run_and_personal_credentials(nova_pil
 
 
 async def test_fx_replays_the_text_only_retry_without_repeating_model_calls(nova_pilot_world, monkeypatch):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1100,7 +1100,7 @@ async def test_fx_nova_pilot_rejects_stale_owners(nova_pilot_world):
 
 
 async def test_fx_nova_pilot_includes_only_the_requesters_prior_conversation(nova_pilot_world, monkeypatch):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1132,7 +1132,7 @@ async def test_live_fx_chat_on_anthropic_reads_project_knowledge(
 ):
     """fx chat through the public API on a real Anthropic model (its OpenAI-compatible endpoint): Nova
     reads the project's knowledge with the platform's tools, and a follow-up keeps the conversation."""
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1179,7 +1179,7 @@ async def test_fx_chat_runs_through_api_and_keeps_its_runtime(
     nova_pilot_world, db_client, monkeypatch, outbox, storage, checkouts,
 ):
     """Exercise public chat with real libfx, real tools, and separate database connections."""
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1289,7 +1289,7 @@ async def test_fx_chat_delegates_through_real_child_runner_and_returns_the_saved
     nova_pilot_world, db_client, agent_script, outbox, storage, checkouts,
 ):
     """Public chat runs Nova in fx and a cheaper specialist through Dotrix's scheduler."""
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1337,7 +1337,7 @@ async def test_fx_chat_delegates_through_real_child_runner_and_returns_the_saved
 
 @pytest.mark.parametrize("revoked", ["membership", "lease"])
 async def test_fx_nova_pilot_stops_returning_results_after_revocation(nova_pilot_world, monkeypatch, revoked):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1379,7 +1379,7 @@ async def test_fx_nova_pilot_stops_returning_results_after_revocation(nova_pilot
 
 
 async def test_fx_nova_pilot_cancellation_does_not_silently_replay(nova_pilot_world, monkeypatch):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1415,7 +1415,7 @@ async def test_fx_nova_pilot_cancellation_does_not_silently_replay(nova_pilot_wo
 
 async def test_runtime_reads_real_project_knowledge_through_scoped_tools(runtime_world):
     _, _, _, _, scope, sessions = runtime_world
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1438,7 +1438,7 @@ async def test_runtime_reads_real_project_knowledge_through_scoped_tools(runtime
 
 async def test_fx_handoff_uses_the_real_delegation_scheduler(runtime_world, db_session):
     """An in-memory fx journal hands off to the real scheduler and returns its saved result."""
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")
@@ -1516,8 +1516,8 @@ async def test_fx_handoff_uses_the_real_delegation_scheduler(runtime_world, db_s
 
 
 async def test_fx_context_guidance_is_private_encrypted_and_stable_on_recovery(nova_pilot_world, monkeypatch):
-    from dotrix_backend.modules.intelligence.rules.models import WorkspaceRule
-    from dotrix_engine.runtimes import TurnResult
+    from kunl_backend.modules.intelligence.rules.models import WorkspaceRule
+    from kunl_engine.runtimes import TurnResult
 
     run, sessions, secrets = nova_pilot_world
     configs = []
@@ -1570,7 +1570,7 @@ async def test_fx_context_guidance_is_private_encrypted_and_stable_on_recovery(n
 
 
 async def test_fx_project_reads_share_builders_and_recheck_access(runtime_world, db_session):
-    from dotrix_backend.modules.intelligence.agents.runtime_tools import scoped_project_tools
+    from kunl_backend.modules.intelligence.agents.runtime_tools import scoped_project_tools
 
     _, _, _, run, scope, sessions = runtime_world
     run.agent = None
@@ -1598,7 +1598,7 @@ async def test_fx_project_reads_share_builders_and_recheck_access(runtime_world,
 
 
 async def test_fx_code_and_web_reads_are_filtered_and_cannot_return_after_revocation(runtime_world, db_session):
-    from dotrix_backend.modules.intelligence.agents.runtime_tools import scoped_project_tools
+    from kunl_backend.modules.intelligence.agents.runtime_tools import scoped_project_tools
 
     _, _, _, run, scope, sessions = runtime_world
     run.agent = None

@@ -14,23 +14,23 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from cryptography.fernet import Fernet
 
-from dotrix_backend.api.features import get_features
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.core.errors import Conflict, Unprocessable
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.intelligence.agent_definitions.router import (
+from kunl_backend.api.features import get_features
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.core.errors import Conflict, Unprocessable
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.intelligence.agent_definitions.router import (
     delete_agent,
     delete_project_agent,
     get_agent,
     restore_agent_version,
     save_agent,
 )
-from dotrix_backend.modules.intelligence.agent_definitions.schemas import (
+from kunl_backend.modules.intelligence.agent_definitions.schemas import (
     AgentFields,
     AgentSave,
 )
-from dotrix_backend.modules.intelligence.agents import acp_host
-from dotrix_backend.modules.intelligence.agents.acp_subagents import (
+from kunl_backend.modules.intelligence.agents import acp_host
+from kunl_backend.modules.intelligence.agents.acp_subagents import (
     ACTIVE_SUBAGENT_STATUSES,
     MAX_ACP_SUBAGENTS,
     AcpSubagentCoordinator,
@@ -38,11 +38,11 @@ from dotrix_backend.modules.intelligence.agents.acp_subagents import (
     bind_child_tool,
     reconcile_subagent_approvals,
 )
-from dotrix_backend.modules.intelligence.agents.delegation import (
+from kunl_backend.modules.intelligence.agents.delegation import (
     DelegationRefused,
     DelegationService,
 )
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.modules.intelligence.agents.models import (
     AcpSubagent,
     AgentApproval,
     AgentRun,
@@ -54,21 +54,21 @@ from dotrix_backend.modules.intelligence.agents.models import (
     RunStatus,
     WorkMode,
 )
-from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
-from dotrix_backend.modules.intelligence.agents.service import AgentService
-from dotrix_backend.modules.intelligence.agents.usage import TokenBudgetExceeded, TokenUsage
-from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspace.workspaces.models import (
+from kunl_backend.modules.intelligence.agents.schemas import RunCreate
+from kunl_backend.modules.intelligence.agents.service import AgentService
+from kunl_backend.modules.intelligence.agents.usage import TokenBudgetExceeded, TokenUsage
+from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+from kunl_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from kunl_backend.modules.workspace.workspaces.models import (
     Membership,
     Role,
     Workspace,
     WorkspaceKind,
 )
-from dotrix_engine.builtins import builtin
-from dotrix_engine.contracts import PM_HANDLE
-from dotrix_engine.delegation import SpecialistBatch, SpecialistTask
-from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolError, TurnResult
+from kunl_engine.builtins import builtin
+from kunl_engine.contracts import PM_HANDLE
+from kunl_engine.delegation import SpecialistBatch, SpecialistTask
+from kunl_engine.runtimes import RuntimeTool, RuntimeToolContext, RuntimeToolError, TurnResult
 
 
 def _write_fake_fx_subagents(tmp_path: Path) -> Path:
@@ -350,11 +350,11 @@ async def test_slice4_switchover_rollback_and_retirement(monkeypatch: pytest.Mon
     access = ProjectAccess(project=project, member=member)
 
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agents.service.run_keys",
+        "kunl_backend.modules.intelligence.agents.service.run_keys",
         AsyncMock(return_value=SimpleNamespace(keys={"openai": "sk-test"})),
     )
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agents.service.default_model",
+        "kunl_backend.modules.intelligence.agents.service.default_model",
         AsyncMock(return_value=SimpleNamespace(value="openai:gpt-5.5")),
     )
 
@@ -441,7 +441,7 @@ async def test_slice4_switchover_rollback_and_retirement(monkeypatch: pytest.Mon
         base_version=0,
     )
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agent_definitions.router.AgentDefinitionService.get",
+        "kunl_backend.modules.intelligence.agent_definitions.router.AgentDefinitionService.get",
         AsyncMock(return_value=MagicMock()),
     )
     assert await get_agent("research", member, def_sess) is not None
@@ -455,7 +455,7 @@ async def test_slice4_switchover_rollback_and_retirement(monkeypatch: pytest.Mon
         await delete_project_agent("docs", access, def_sess, dummy_settings_on)
 
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agent_definitions.router.AgentDefinitionService.save",
+        "kunl_backend.modules.intelligence.agent_definitions.router.AgentDefinitionService.save",
         AsyncMock(return_value=MagicMock()),
     )
     assert await save_agent("research", payload, member, def_sess, dummy_settings_off, connected) is not None
@@ -482,13 +482,13 @@ async def test_slice4_fx_acp_subagent_flag_gate_and_real_child_no_nesting(
         return state["runs"][rid]
 
     monkeypatch.setattr(acp_host, "admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.repo_executor.connected_repo_for_project", AsyncMock(return_value=None))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=member))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.MembershipRepository.get", AsyncMock(return_value=member))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.repo_executor.connected_repo_for_project", AsyncMock(return_value=None))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_tools.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
     monkeypatch.setattr(acp_host.ProjectRepository, "get", AsyncMock(return_value=project))
     monkeypatch.setattr(acp_host.AgentDefinitionRepository, "resolve", AsyncMock(return_value=[SimpleNamespace(spec=builtin(PM_HANDLE))]))
     monkeypatch.setattr(acp_host, "run_keys", AsyncMock(return_value=SimpleNamespace(keys={"openai": "sk-test"})))
@@ -504,7 +504,7 @@ async def test_slice4_fx_acp_subagent_flag_gate_and_real_child_no_nesting(
         error: str | None = None
 
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agents.storage_backend.PlatformKnowledgeBackend.aread",
+        "kunl_backend.modules.intelligence.agents.storage_backend.PlatformKnowledgeBackend.aread",
         AsyncMock(return_value=_FakeDocRead()),
     )
 
@@ -576,10 +576,10 @@ async def test_slice4_cap_queue_reconnect_writes_budget_and_stop(monkeypatch: py
     async def fake_admit(_s, _w, rid, _t, **_kw):
         return state["runs"][rid]
 
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=state["membership"]))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=state["membership"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
 
     settings = Settings(env="development", jwt_secret="x" * 32, one_agent_subagents_enabled=True, one_agent_max_subagents=5)
     conn = SimpleNamespace(model="gpt-5.5", base_url="https://api.openai.com/v1", api_key="sk-test")
@@ -761,12 +761,12 @@ async def test_slice4_cap_queue_reconnect_writes_budget_and_stop(monkeypatch: py
 async def test_slice4_pr438_child_auth_native_gate_and_approval_slot_release(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from dotrix_backend.core.errors import Forbidden
-    from dotrix_backend.modules.intelligence.agents.runtime_tools import (
+    from kunl_backend.core.errors import Forbidden
+    from kunl_backend.modules.intelligence.agents.runtime_tools import (
         RuntimeRunScope,
         _authorize_read,
     )
-    from dotrix_engine.runtimes import RuntimeHandoff
+    from kunl_engine.runtimes import RuntimeHandoff
 
     ws_id, proj_id, thread_id, user_id, run_id = (
         uuid.uuid4(),
@@ -828,15 +828,15 @@ async def test_slice4_pr438_child_auth_native_gate_and_approval_slot_release(
     async def fake_admit(_s, _w, rid, _t, **_kw):
         return state["runs"][rid]
 
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=member))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.ProjectRepository.get", AsyncMock(return_value=project))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.ProjectRepository.can_see", AsyncMock(return_value=True))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_tools.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.MembershipRepository.get", AsyncMock(return_value=member))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.get", AsyncMock(return_value=project))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.acp_subagents.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_tools.ProjectRepository.get", AsyncMock(return_value=project))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_tools.ProjectRepository.can_see", AsyncMock(return_value=True))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_tools.MembershipRepository.get", AsyncMock(return_value=member))
     monkeypatch.setattr(
-        "dotrix_backend.modules.intelligence.agents.runtime_tools.AgentDefinitionRepository.resolve",
+        "kunl_backend.modules.intelligence.agents.runtime_tools.AgentDefinitionRepository.resolve",
         AsyncMock(return_value=[SimpleNamespace(spec=builtin(PM_HANDLE))]),
     )
 

@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HOST = ROOT / "packages/engine/src/dotrix_engine/runtimes/fx_host"
+HOST = ROOT / "packages/engine/src/kunl_engine/runtimes/fx_host"
 # GitHub Actions artifacts from the original Kai publish runs. The archive digest
 # authenticates all members, including licenses. npm also checks its lockfile.
 SDK = (15160244338, "ba61aef4fdbd5f2ae1b0f1c2c9bd5b1520d0dc28b91ba022367a9f6a2f0c1859")

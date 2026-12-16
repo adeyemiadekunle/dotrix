@@ -4,7 +4,7 @@ import json
 import httpx
 import pytest
 
-from dotrix_backend.core.email import (
+from kunl_backend.core.email import (
     CloudflareEmailSender,
     ConsoleEmailSender,
     EmailMessage,
@@ -13,9 +13,9 @@ from dotrix_backend.core.email import (
     build_email_sender,
     text_to_html,
 )
-from dotrix_backend.core.jobs import JobContext
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.jobs import send_email
+from kunl_backend.core.jobs import JobContext
+from kunl_backend.core.settings import Settings
+from kunl_backend.jobs import send_email
 
 MESSAGE = EmailMessage(to="ada@example.com", subject="Reset your dotrix password", body="Reset: http://app.test/reset?token=abc")
 ACCOUNT_ID = "1" * 32

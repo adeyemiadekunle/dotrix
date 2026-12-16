@@ -1,5 +1,5 @@
 """The repository inventory's classification: what a path is, its domains, and whether it's read."""
-from dotrix_engine.inventory import DOMAINS, GAP_HINTS, classify
+from kunl_engine.inventory import DOMAINS, GAP_HINTS, classify
 
 
 def test_paths_are_classified_by_what_they_are() -> None:
@@ -40,7 +40,7 @@ def test_every_domain_names_its_gap() -> None:
 async def test_a_checkout_that_moves_while_read_is_read_again(tmp_path, monkeypatch) -> None:
     import subprocess
 
-    from dotrix_engine import inventory
+    from kunl_engine import inventory
 
     def git(*args: str) -> str:
         return subprocess.run(["git", "-C", str(tmp_path), "-c", "user.email=a@b.c", "-c", "user.name=A", *args],

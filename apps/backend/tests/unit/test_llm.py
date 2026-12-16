@@ -1,7 +1,7 @@
 import pytest
 
-from dotrix_backend.modules.intelligence.agents.fx_pilot import _connection
-from dotrix_backend.modules.intelligence.agents.llm import (
+from kunl_backend.modules.intelligence.agents.fx_pilot import _connection
+from kunl_backend.modules.intelligence.agents.llm import (
     ModelUnavailable,
     limit_error,
     limit_resets_in,

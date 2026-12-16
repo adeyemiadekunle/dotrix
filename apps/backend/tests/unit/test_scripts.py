@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from dotrix_backend.core.errors import Conflict, Forbidden, NotFound
-from dotrix_backend.modules.intelligence.agents.scripts import (
+from kunl_backend.core.errors import Conflict, Forbidden, NotFound
+from kunl_backend.modules.intelligence.agents.scripts import (
     LIMITS,
     MAX_RESULT,
     SCRIPT_TOOL,
@@ -17,7 +17,7 @@ from dotrix_backend.modules.intelligence.agents.scripts import (
     run_script,
     script_runtime_tool,
 )
-from dotrix_engine.runtimes import RuntimeTool, RuntimeToolContext
+from kunl_engine.runtimes import RuntimeTool, RuntimeToolContext
 
 QUERY = {"type": "object", "properties": {"query": {"type": "string"}, "limit": {"type": "integer", "default": 8}},
          "required": ["query"]}

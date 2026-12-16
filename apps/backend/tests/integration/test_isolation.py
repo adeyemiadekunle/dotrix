@@ -15,14 +15,14 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.execution.coding.models import (
+from kunl_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingRun,
     CodingRunner,
     CodingRunStatus,
 )
-from dotrix_backend.modules.intelligence.agents.models import ThreadRepoWorkspace, WorkspaceCommand
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.intelligence.agents.models import ThreadRepoWorkspace, WorkspaceCommand
+from kunl_engine.testing import tool_call
 
 SCOPES = ("{workspace_id}",)
 

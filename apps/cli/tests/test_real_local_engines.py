@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_cli.fx_local import prepare_profile
-from dotrix_cli.fx_native import available as native_fx_available
-from dotrix_cli.runner import Outcome, Tool, parse_line, write_browser_config
-from dotrix_cli.toolenv import tool_environment
+from kunl_cli.fx_local import prepare_profile
+from kunl_cli.fx_native import available as native_fx_available
+from kunl_cli.runner import Outcome, Tool, parse_line, write_browser_config
+from kunl_cli.toolenv import tool_environment
 
 FX = os.environ.get("DOTRIX_TEST_FX")
 DESKTOP = Path(__file__).resolve().parents[3] / "apps/desktop/dist/mcp.js"
@@ -184,7 +184,7 @@ def test_real_native_fx_is_refused_without_model_requests(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     with model_server("chat", lambda *_: None) as (_, requests, gets):
-        result = subprocess.run([sys.executable, "-m", "dotrix_cli.fx_local", "--profile", str(tmp_path / "missing")],
+        result = subprocess.run([sys.executable, "-m", "kunl_cli.fx_local", "--profile", str(tmp_path / "missing")],
             input="Read the browser and fetch a web page.", text=True, capture_output=True, cwd=repo,
             env={**os.environ, "PATH": str(Path(FX).parent) + os.pathsep + os.environ["PATH"]}, timeout=10)
     assert result.returncode == 1 and "requires Linux Bubblewrap" in result.stdout
@@ -208,7 +208,7 @@ def test_real_fx_stop_kills_background_commands_in_the_namespace(tmp_path):
                "PATH": str(Path(FX).parent) + os.pathsep + os.environ["PATH"]}
         profile = tmp_path / "isolated"
         prepare_profile(profile, env)
-        process = subprocess.Popen([sys.executable, "-m", "dotrix_cli.fx_local", "--profile", str(profile)],
+        process = subprocess.Popen([sys.executable, "-m", "kunl_cli.fx_local", "--profile", str(profile)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=repo, env=env)
         try:
             process.stdin.write("Run the shell command.")
@@ -245,7 +245,7 @@ def test_real_fx_local_offers_the_model_its_shell_and_file_tools(tmp_path):
                "PATH": str(Path(FX).parent) + os.pathsep + os.environ["PATH"]}
         profile = tmp_path / "isolated"
         prepare_profile(profile, env)
-        subprocess.run([sys.executable, "-m", "dotrix_cli.fx_local", "--profile", str(profile)],
+        subprocess.run([sys.executable, "-m", "kunl_cli.fx_local", "--profile", str(profile)],
             input="Hello.", capture_output=True, text=True, cwd=repo, env=env, timeout=30)
     listed = {tool.get("function", {}).get("name") for tool in requests[0].get("tools", [])}
     assert {"shell", "read_file", "edit_file", "write_file"} <= listed
@@ -290,7 +290,7 @@ def test_real_local_fx_delegates_to_a_read_only_helper(tmp_path):
                "PATH": str(Path(FX).parent) + os.pathsep + os.environ["PATH"]}
         profile = tmp_path / "isolated"
         prepare_profile(profile, env)
-        result = subprocess.run([sys.executable, "-m", "dotrix_cli.fx_local", "--profile", str(profile)],
+        result = subprocess.run([sys.executable, "-m", "kunl_cli.fx_local", "--profile", str(profile)],
                                 input="Delegate a read.", capture_output=True, text=True, cwd=repo, env=env, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
     assert child_requests, result.stdout
@@ -318,7 +318,7 @@ def test_real_fx_provider_failure_after_an_edit_is_a_failed_turn(tmp_path):
                "PATH": str(Path(FX).parent) + os.pathsep + os.environ["PATH"]}
         profile = tmp_path / "isolated"
         prepare_profile(profile, env)
-        result = subprocess.run([sys.executable, "-m", "dotrix_cli.fx_local", "--profile", str(profile)],
+        result = subprocess.run([sys.executable, "-m", "kunl_cli.fx_local", "--profile", str(profile)],
             input="Edit the file.", capture_output=True, text=True, cwd=repo, env=env, timeout=20)
         assert (repo / "partial.txt").read_text() == "partial"
         assert result.returncode != 0
@@ -328,7 +328,7 @@ def test_real_fx_provider_failure_after_an_edit_is_a_failed_turn(tmp_path):
 @pytest.mark.skipif(not FX or not native_fx_available(), reason="Needs tested fx and Linux namespaces")
 async def test_real_cloud_driver_protocol_and_resume_inside_namespace(tmp_path, monkeypatch):
     """Real Node driver + fx binary, scripted provider and OS isolation; not a deployed Docker test."""
-    from dotrix_cli import fx_native
+    from kunl_cli import fx_native
 
     node = shutil.which("node")
     if not node:
@@ -389,7 +389,7 @@ def test_real_fx_local_turn_takes_a_steer_from_its_inbox(tmp_path, stop):
     import signal
     import uuid as uuid_module
 
-    from dotrix_cli.runner import drop_steer
+    from kunl_cli.runner import drop_steer
 
     sent, release = threading.Event(), threading.Event()
 

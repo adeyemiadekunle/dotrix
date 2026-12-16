@@ -8,12 +8,12 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from dotrix_backend.modules.intelligence.agents import fx_pilot
-from dotrix_backend.modules.intelligence.agents.models import AgentRuntimeBinding
-from dotrix_backend.modules.intelligence.agents.unattended import Unattended, effective_specs
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
-from dotrix_engine.contracts import AgentPolicy, AgentSpec
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.intelligence.agents import fx_pilot
+from kunl_backend.modules.intelligence.agents.models import AgentRuntimeBinding
+from kunl_backend.modules.intelligence.agents.unattended import Unattended, effective_specs
+from kunl_backend.modules.workspace.workspaces.models import Membership, Role
+from kunl_engine.contracts import AgentPolicy, AgentSpec
+from kunl_engine.testing import tool_call
 
 WRITER = {
     "name": "Writer",
@@ -193,7 +193,7 @@ async def test_an_automation_acts_unasked_only_with_its_own_switch(
 
 
 def _member(role: Role, permissions: list[str] | None = None) -> Membership:
-    from dotrix_backend.modules.workspace.workspaces.models import Workspace
+    from kunl_backend.modules.workspace.workspaces.models import Workspace
 
     member = Membership(user_id=uuid.uuid4(), role=role)
     member.workspace = Workspace(member_permissions=permissions or [])

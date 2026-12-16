@@ -3,9 +3,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from dotrix_backend.core.email import EmailMessage, EmailSendError
-from dotrix_backend.core.operations import ObservedEmailSender, Operations
-from dotrix_backend.modules.intelligence.agents.streams import RedisRunStreams
+from kunl_backend.core.email import EmailMessage, EmailSendError
+from kunl_backend.core.operations import ObservedEmailSender, Operations
+from kunl_backend.modules.intelligence.agents.streams import RedisRunStreams
 
 
 async def test_operations_snapshot_exposes_only_aggregate_telemetry() -> None:

@@ -6,8 +6,8 @@ import pytest
 from apps.backend.tests.integration import test_live_scripts as benchmark
 from apps.backend.tests.integration.test_live_scripts import LARGE_FILES, MATCHES, RECORDS
 from apps.backend.tests.script_benchmark import instrument, result_bytes
-from dotrix_backend.modules.intelligence.agents import scripts
-from dotrix_engine.runtimes.fx import FxRuntime
+from kunl_backend.modules.intelligence.agents import scripts
+from kunl_engine.runtimes.fx import FxRuntime
 
 
 def test_corpus_requires_both_predicates_and_contains_large_distractors():
@@ -53,7 +53,7 @@ async def test_scripts_count_inner_reads_but_only_outer_result_reaches_fx(monkey
 async def test_benchmark_balances_fresh_trials_and_preserves_failed_quality_reports(monkeypatch, tmp_path, strategy):
     import json
 
-    from dotrix_backend.core.settings import Settings
+    from kunl_backend.core.settings import Settings
 
     original = Settings.model_construct(agent_scripts=False)
     runner = SimpleNamespace(settings=original)

@@ -4,8 +4,8 @@ from datetime import timedelta
 import jwt
 import pytest
 
-from dotrix_backend.core import security
-from dotrix_backend.core.errors import Unauthorized
+from kunl_backend.core import security
+from kunl_backend.core.errors import Unauthorized
 
 SECRET = "unit-test-secret-that-is-long-enough-to-use"
 

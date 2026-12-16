@@ -4,10 +4,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_backend.modules.execution.coding.authorization import authorized_project_requester
-from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+from kunl_backend.modules.execution.coding.authorization import authorized_project_requester
+from kunl_backend.modules.workspace.projects.repository import ProjectRepository
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.modules.workspace.workspaces.repository import MembershipRepository
 
 
 @pytest.mark.parametrize(("role", "visible", "allowed"), [

@@ -8,10 +8,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-import dotrix_backend.db.models  # noqa: F401
-from dotrix_backend.core.errors import NotFound
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding.models import (
+import kunl_backend.db.models  # noqa: F401
+from kunl_backend.core.errors import NotFound
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingLocation,
     CodingOrigin,
@@ -19,9 +19,9 @@ from dotrix_backend.modules.execution.coding.models import (
     CodingRunStatus,
     PrState,
 )
-from dotrix_backend.modules.execution.coding.service import CodingService
-from dotrix_backend.modules.execution.coordinator import RunCoordinator, route_for_run
-from dotrix_backend.modules.execution.lifecycle import (
+from kunl_backend.modules.execution.coding.service import CodingService
+from kunl_backend.modules.execution.coordinator import RunCoordinator, route_for_run
+from kunl_backend.modules.execution.lifecycle import (
     agent_escalation,
     agent_state,
     coding_state,
@@ -30,12 +30,12 @@ from dotrix_backend.modules.execution.lifecycle import (
     summarize_agent_run,
     summarize_coding_run,
 )
-from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.execution.service import accept_operation
-from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunKind, RunStatus, WorkMode
-from dotrix_backend.modules.intelligence.agents.router import list_thread_runs
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_backend.worker import dispatch_runs, reconcile_coding_runs
+from kunl_backend.modules.execution.models import RunDispatch
+from kunl_backend.modules.execution.service import accept_operation
+from kunl_backend.modules.intelligence.agents.models import AgentRun, RunKind, RunStatus, WorkMode
+from kunl_backend.modules.intelligence.agents.router import list_thread_runs
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.worker import dispatch_runs, reconcile_coding_runs
 
 
 def _now() -> datetime:
@@ -282,12 +282,12 @@ async def test_worker_ticks_route_through_run_coordinator_and_record_metrics() -
     }
 
     with (
-        patch("dotrix_backend.modules.intelligence.agents.coding_outcomes.sweep_team", new=AsyncMock()),
-        patch("dotrix_backend.worker.deliver_for_job", new=AsyncMock()),
-        patch("dotrix_backend.worker.RunQueue", return_value=queue),
-        patch("dotrix_backend.modules.execution.coordinator.expire_agent_leases", new=AsyncMock(return_value=2)) as exp_agent,
-        patch("dotrix_backend.modules.execution.coordinator.RunDispatcher") as dispatcher_cls,
-        patch("dotrix_backend.modules.execution.coordinator.expire_coding_leases", new=AsyncMock(return_value=1)) as exp_coding,
+        patch("kunl_backend.modules.intelligence.agents.coding_outcomes.sweep_team", new=AsyncMock()),
+        patch("kunl_backend.worker.deliver_for_job", new=AsyncMock()),
+        patch("kunl_backend.worker.RunQueue", return_value=queue),
+        patch("kunl_backend.modules.execution.coordinator.expire_agent_leases", new=AsyncMock(return_value=2)) as exp_agent,
+        patch("kunl_backend.modules.execution.coordinator.RunDispatcher") as dispatcher_cls,
+        patch("kunl_backend.modules.execution.coordinator.expire_coding_leases", new=AsyncMock(return_value=1)) as exp_coding,
     ):
         dispatcher_instance = dispatcher_cls.return_value
         dispatcher_instance.sweep = AsyncMock(return_value=3)
@@ -435,7 +435,7 @@ async def test_list_conversation_runs_preserves_redacted_specialist_status_and_e
     )
 
     with patch(
-        "dotrix_backend.modules.execution.coordinator.specialist_result_visible",
+        "kunl_backend.modules.execution.coordinator.specialist_result_visible",
         new=AsyncMock(return_value=False),
     ):
         result = await list_thread_runs(thread_id, access, SimpleNamespace(session=session))

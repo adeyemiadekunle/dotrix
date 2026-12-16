@@ -1,10 +1,10 @@
-"""Tests for OpenAI-compatible SSE scripted model helpers in dotrix_engine.testing."""
+"""Tests for OpenAI-compatible SSE scripted model helpers in kunl_engine.testing."""
 import asyncio
 import json
 
 import httpx
 
-from dotrix_engine.testing import ScriptedModel, ScriptedServer, assistant_message, tool_call
+from kunl_engine.testing import ScriptedModel, ScriptedServer, assistant_message, tool_call
 
 
 def test_scripted_server_streams_text_thinking_tool_calls_and_usage() -> None:

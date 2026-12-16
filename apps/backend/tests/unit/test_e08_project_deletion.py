@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from dotrix_backend.core.errors import Conflict
-from dotrix_backend.modules.execution.coding.models import CodingRun  # noqa: F401
-from dotrix_backend.modules.intelligence.agents.models import AgentRun  # noqa: F401
-from dotrix_backend.modules.workspace.projects.service import ProjectService
+from kunl_backend.core.errors import Conflict
+from kunl_backend.modules.execution.coding.models import CodingRun  # noqa: F401
+from kunl_backend.modules.intelligence.agents.models import AgentRun  # noqa: F401
+from kunl_backend.modules.workspace.projects.service import ProjectService
 
 
 def _project_and_actor():
@@ -50,7 +50,7 @@ async def test_project_delete_succeeds_and_audits_when_idle() -> None:
     session.delete = AsyncMock()
     session.commit = AsyncMock()
 
-    with patch("dotrix_backend.modules.workspace.projects.service.AuditLog") as mock_audit:
+    with patch("kunl_backend.modules.workspace.projects.service.AuditLog") as mock_audit:
         mock_audit.return_value.record = MagicMock()
         keys = await ProjectService(session).delete(project, actor)
 

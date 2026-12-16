@@ -6,11 +6,11 @@ import re
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.core.jobs import JobContext
-from dotrix_backend.jobs import index_knowledge
-from dotrix_backend.modules.knowledge.search.models import EMBEDDING_DIMENSIONS
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from kunl_backend.core.jobs import JobContext
+from kunl_backend.jobs import index_knowledge
+from kunl_backend.modules.knowledge.search.models import EMBEDDING_DIMENSIONS
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import tool_call
 
 # The fake embedder knows a few synonyms, so a paraphrase lands near the original, as with a
 # real embedding model; keyword search alone can't find those.

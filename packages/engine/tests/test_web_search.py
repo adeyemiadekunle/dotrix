@@ -1,5 +1,5 @@
 """Deterministic test search provider."""
-from dotrix_engine.web.search import FakeSearch, SearchHit
+from kunl_engine.web.search import FakeSearch, SearchHit
 
 
 async def test_fake_search_matches_by_phrase_and_records_queries() -> None:

@@ -1,7 +1,7 @@
 import pytest
 
-from dotrix_backend.core.redis import redis_connection_settings
-from dotrix_backend.core.settings import Settings
+from kunl_backend.core.redis import redis_connection_settings
+from kunl_backend.core.settings import Settings
 
 
 def test_redis_tls_checks_the_hostname_and_uses_the_provider_ca() -> None:

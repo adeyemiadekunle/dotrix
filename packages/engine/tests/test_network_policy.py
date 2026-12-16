@@ -1,7 +1,7 @@
 """The network policy's one format (network_policy): entries, presets, the workspace limit and its checks."""
 import pytest
 
-from dotrix_engine import network_policy as np
+from kunl_engine import network_policy as np
 
 
 def test_entries_are_names_with_an_optional_port_and_443_is_the_default():

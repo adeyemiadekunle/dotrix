@@ -8,10 +8,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.core.email import OutboxEmailSender
-from dotrix_backend.core.ratelimit import MemoryRateLimiter
-from dotrix_backend.modules.identity.auth.models import User
-from dotrix_backend.modules.identity.auth.schemas import TermsVersion
+from kunl_backend.core.email import OutboxEmailSender
+from kunl_backend.core.ratelimit import MemoryRateLimiter
+from kunl_backend.modules.identity.auth.models import User
+from kunl_backend.modules.identity.auth.schemas import TermsVersion
 
 
 async def test_sign_in_with_an_emailed_link(db_client: AsyncClient, signup, outbox: OutboxEmailSender, email_token) -> None:

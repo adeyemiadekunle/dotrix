@@ -6,17 +6,17 @@ import pytest
 from cryptography.fernet import Fernet
 from sqlalchemy import select, update
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.modules.intelligence.agents.models import (
     AgentRun,
     ChatRuntime,
     RunKind,
     RunStatus,
 )
-from dotrix_backend.modules.intelligence.model_keys.models import UserModelKey
-from dotrix_backend.modules.intelligence.model_keys.service import PersonalKeys
-from dotrix_backend.modules.workspace.projects.models import Project, ProjectSource
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.modules.intelligence.model_keys.models import UserModelKey
+from kunl_backend.modules.intelligence.model_keys.service import PersonalKeys
+from kunl_backend.modules.workspace.projects.models import Project, ProjectSource
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 
 def checks(data):
@@ -133,7 +133,7 @@ async def test_existing_repository_intention_uses_real_connection_not_saved_url(
 
 
 async def test_new_codebase_guidance_keeps_planning_before_connection_and_coding_permissions(db_client, github_world, github, db_session):
-    from dotrix_backend.modules.integrations.connectors.models import ConnectedRepo
+    from kunl_backend.modules.integrations.connectors.models import ConnectedRepo
 
     owner, member, ws, project, _ = await github_world()
     app = db_client._transport.app

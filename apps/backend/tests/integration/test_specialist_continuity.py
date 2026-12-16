@@ -10,34 +10,34 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import delete, select, update
 from uuid_utils.compat import uuid7
 
-from dotrix_backend.core.email import get_email_sender
-from dotrix_backend.core.errors import Conflict, Forbidden
-from dotrix_backend.core.jobs import InlineJobs, JobContext
-from dotrix_backend.core.security import create_access_token
-from dotrix_backend.core.storage import get_storage, optional_storage
-from dotrix_backend.jobs import JOBS
-from dotrix_backend.main import create_app
-from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.core.email import get_email_sender
+from kunl_backend.core.errors import Conflict, Forbidden
+from kunl_backend.core.jobs import InlineJobs, JobContext
+from kunl_backend.core.security import create_access_token
+from kunl_backend.core.storage import get_storage, optional_storage
+from kunl_backend.jobs import JOBS
+from kunl_backend.main import create_app
+from kunl_backend.modules.intelligence.agents.delegation import DelegationService
+from kunl_backend.modules.intelligence.agents.models import (
     AgentRun,
     AgentSpecialistSession,
     RunKind,
     RunStatus,
     WorkMode,
 )
-from dotrix_backend.modules.intelligence.agents.runner import _LEASE, AgentRunner
-from dotrix_backend.modules.intelligence.agents.specialist_sessions import (
+from kunl_backend.modules.intelligence.agents.runner import _LEASE, AgentRunner
+from kunl_backend.modules.intelligence.agents.specialist_sessions import (
     _current_policy,
     specialist_history,
 )
-from dotrix_backend.modules.intelligence.agents.usage import TokenUsage
-from dotrix_backend.modules.workspace.projects.models import (
+from kunl_backend.modules.intelligence.agents.usage import TokenUsage
+from kunl_backend.modules.workspace.projects.models import (
     Project,
     ProjectSource,
 )
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
-from dotrix_engine.delegation import SpecialistBatch, SpecialistResult
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.workspace.workspaces.models import Membership, Role
+from kunl_engine.delegation import SpecialistBatch, SpecialistResult
+from kunl_engine.testing import tool_call
 
 pytest_plugins = ["apps.backend.tests.integration.test_runtime_tools"]
 
@@ -48,7 +48,7 @@ def _batch(brief: str, agent: str = "research", *, changes_project: bool = False
 
 
 async def test_private_sessions_serialize_work_and_resume_with_saved_history(nova_pilot_world, monkeypatch):
-    from dotrix_backend.modules.intelligence.agents import specialist_sessions
+    from kunl_backend.modules.intelligence.agents import specialist_sessions
 
     root, sessions, secrets = nova_pilot_world
     async with sessions() as session:
@@ -290,14 +290,14 @@ async def test_cancelling_a_parent_releases_its_specialist_session(nova_pilot_wo
 
 @pytest.mark.parametrize("change", ["none", "role", "specialist", "sealed", "ephemeral"])
 async def test_saved_results_are_authorized_at_each_read(nova_pilot_world, monkeypatch, change):
-    from dotrix_backend.core.errors import NotFound
-    from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    from kunl_backend.core.errors import NotFound
+    from kunl_backend.modules.intelligence.agent_definitions.repository import (
         AgentDefinitionRepository,
     )
-    from dotrix_backend.modules.intelligence.agents.service import AgentService
-    from dotrix_backend.modules.intelligence.agents.team_service import TeamService
-    from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+    from kunl_backend.modules.intelligence.agents.service import AgentService
+    from kunl_backend.modules.intelligence.agents.team_service import TeamService
+    from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+    from kunl_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     root, sessions, secrets = nova_pilot_world
 
@@ -357,7 +357,7 @@ async def test_saved_results_are_authorized_at_each_read(nova_pilot_world, monke
     if not visible:
         assert "Private" not in str(result)
     if change == "none":
-        from dotrix_backend.modules.intelligence.agents import router
+        from kunl_backend.modules.intelligence.agents import router
 
         async def stream(*_args):
             yield "delta", "Before permission change"
@@ -380,11 +380,11 @@ async def test_saved_results_are_authorized_at_each_read(nova_pilot_world, monke
 
 
 async def test_only_one_limit_continuation_can_reserve_a_specialist_session(nova_pilot_world):
-    from dotrix_backend.modules.intelligence.agents.service import continue_due_runs, resume_limited
-    from dotrix_backend.modules.intelligence.agents.specialist_sessions import SpecialistSessionBusy
-    from dotrix_backend.modules.intelligence.agents.team_service import TeamService
-    from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+    from kunl_backend.modules.intelligence.agents.service import continue_due_runs, resume_limited
+    from kunl_backend.modules.intelligence.agents.specialist_sessions import SpecialistSessionBusy
+    from kunl_backend.modules.intelligence.agents.team_service import TeamService
+    from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+    from kunl_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     root, sessions, secrets = nova_pilot_world
     dispatched = []
@@ -448,7 +448,7 @@ async def test_only_one_limit_continuation_can_reserve_a_specialist_session(nova
 @pytest.mark.parametrize("change", ["none", "role", "specialist"])
 @pytest.mark.parametrize("when", ["before", "after"])
 async def test_dependency_handoff_withholds_results_under_changed_permissions(nova_pilot_world, monkeypatch, agent_script, change, when):
-    from dotrix_backend.modules.intelligence.agent_definitions.repository import (
+    from kunl_backend.modules.intelligence.agent_definitions.repository import (
         AgentDefinitionRepository,
     )
 
@@ -492,7 +492,7 @@ async def test_dependency_handoff_withholds_results_under_changed_permissions(no
         dependent = await session.scalar(select(AgentRun).where(AgentRun.parent_run_id == root.id, AgentRun.task_key == "docs"))
         assert dependent.status is (RunStatus.QUEUED if change == "none" or when == "after" else RunStatus.BLOCKED)
         assert ("Private dependency evidence" in dependent.message) is (change == "none" or when == "after")
-        from dotrix_backend.modules.intelligence.agents.specialist_sessions import (
+        from kunl_backend.modules.intelligence.agents.specialist_sessions import (
             specialist_result_visible,
         )
 
@@ -590,7 +590,7 @@ async def test_a_permission_change_during_work_excludes_the_result_from_later_hi
 async def test_fx_nova_reuses_a_specialists_completed_work_in_the_same_conversation(
     nova_pilot_world, db_client, agent_script, outbox, storage, checkouts,
 ):
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
 
     if not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise the real libfx runtime")

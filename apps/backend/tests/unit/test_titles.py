@@ -1,6 +1,6 @@
 import pytest
 
-from dotrix_backend.modules.intelligence.agents.titles import title_from_message
+from kunl_backend.modules.intelligence.agents.titles import title_from_message
 
 
 @pytest.mark.parametrize(

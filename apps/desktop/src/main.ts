@@ -33,7 +33,7 @@ let kai: KaiBrowser; // Kai's use of the pane on a turn coding here
 let kaiTools: McpServer | null = null; // where that turn's coding tool reaches it
 let localActions: LocalActions;
 let devServers: DevServers; // the app Kai starts in its worktree, with the command a person saved
-// A runner hands its coding tool the pane's tools: where they are, and a token of its own folder's (dotrix_cli/runner.py).
+// A runner hands its coding tool the pane's tools: where they are, and a token of its own folder's (kunl_cli/runner.py).
 const runners = new Runners(
   API_URL,
   WEB_URL,

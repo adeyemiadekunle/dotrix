@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-from dotrix_engine.web import (
+from kunl_engine.web import (
     FakeSearch,
     PageFetcher,
     SearchHit,

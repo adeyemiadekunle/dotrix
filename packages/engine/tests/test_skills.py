@@ -1,8 +1,8 @@
 
 
 def test_every_default_skill_names_its_agents_and_they_exist() -> None:
-    from dotrix_engine.layout import AGENTS
-    from dotrix_engine.skills import SKILLS, describe_skill, skill_agents, skills_for
+    from kunl_engine.layout import AGENTS
+    from kunl_engine.skills import SKILLS, describe_skill, skill_agents, skills_for
 
     for name, text in SKILLS.items():
         agents = skill_agents(text)
@@ -16,7 +16,7 @@ def test_every_default_skill_names_its_agents_and_they_exist() -> None:
 
 
 def test_a_skill_s_words_pick_it_for_an_issue() -> None:
-    from dotrix_engine.skills import SKILLS, skill_matches
+    from kunl_engine.skills import SKILLS, skill_matches
 
     assert skill_matches(SKILLS["plan-a-schema-change"], "Add an index to the issues table")
     assert skill_matches(SKILLS["review-a-frontend-change"], "Fix the spacing in apps/web/src/Chat.tsx")
@@ -27,7 +27,7 @@ def test_a_skill_s_words_pick_it_for_an_issue() -> None:
 
 
 def test_a_change_s_files_and_diff_pick_its_review_skills() -> None:
-    from dotrix_engine.skills import review_skills
+    from kunl_engine.skills import review_skills
 
     assert review_skills("Add sign-in\n- apps/api/auth.py (+40 -2)\n+    token = issue_token(user)") == [
         "design-an-api", "review-a-backend-change", "security-review", "threat-model-a-feature"]
@@ -39,14 +39,14 @@ def test_a_change_s_files_and_diff_pick_its_review_skills() -> None:
 def test_skill_bundles_and_taxonomy_are_valid_and_pinned() -> None:
     import hashlib
 
-    from dotrix_engine.layout import AGENTS
-    from dotrix_engine.skill_bundles import (
+    from kunl_engine.layout import AGENTS
+    from kunl_engine.skill_bundles import (
         BUILTIN_SKILL_META,
         BUNDLED_SKILLS,
         SKILL_CATEGORIES,
         VALID_CATEGORY_IDS,
     )
-    from dotrix_engine.skills import (
+    from kunl_engine.skills import (
         SKILLS,
         describe_skill,
         skill_agents,
@@ -93,8 +93,8 @@ def test_skill_bundles_and_taxonomy_are_valid_and_pinned() -> None:
 
 
 def test_skill_registry_merges_builtins_bundles_and_workspace_skills() -> None:
-    from dotrix_engine.skill_bundles import BUNDLED_SKILLS
-    from dotrix_engine.skills import SKILLS, build_skill_registry
+    from kunl_engine.skill_bundles import BUNDLED_SKILLS
+    from kunl_engine.skills import SKILLS, build_skill_registry
 
     baseline = build_skill_registry()
     by_id = {item.id: item for item in baseline}

@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_engine.catalog import tool_id
-from dotrix_engine.code import build_code_tools
+from kunl_engine.catalog import tool_id
+from kunl_engine.code import build_code_tools
 
 
 def _git(root: Path, *args: str) -> None:
@@ -85,7 +85,7 @@ def test_git_runs_on_a_selector_loop_too(tmp_path) -> None:
     import asyncio
     import subprocess as sp
 
-    from dotrix_engine.code import git
+    from kunl_engine.code import git
 
     sp.run(["git", "init", "-q", str(tmp_path)], check=True)
     loop = asyncio.SelectorEventLoop()

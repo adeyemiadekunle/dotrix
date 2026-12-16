@@ -1,6 +1,6 @@
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 
 def projects_url(team: dict) -> str:
@@ -293,7 +293,7 @@ async def test_moving_needs_project_setup_rights_in_both_workspaces(
 async def test_moving_refuses_a_taken_key_or_repo_and_active_runs(
     signup, create_team, db_client: AsyncClient, agent_script
 ) -> None:
-    from dotrix_engine.testing import tool_call
+    from kunl_engine.testing import tool_call
 
     ada = await signup()
     one = await create_team(ada.headers, "One")

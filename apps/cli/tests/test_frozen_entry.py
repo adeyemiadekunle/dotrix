@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 
-from dotrix_cli import frozen_entry, fx_bridge, fx_native
+from kunl_cli import frozen_entry, fx_bridge, fx_native
 
 
 def test_the_bridge_command_hands_the_rest_of_the_arguments_to_the_bridge(monkeypatch):
@@ -24,7 +24,7 @@ def test_the_bridge_command_reports_the_versions_it_requires(monkeypatch, capsys
 
 
 def test_any_other_command_is_the_cli(monkeypatch):
-    from dotrix_cli import cli
+    from kunl_cli import cli
 
     ran = []
     monkeypatch.setattr(sys, "argv", ["dotrix", "whoami"])
@@ -34,13 +34,13 @@ def test_any_other_command_is_the_cli(monkeypatch):
 
 
 def test_a_frozen_build_starts_the_bridge_as_its_own_command(monkeypatch):
-    helper = Path("/bundle/_internal/dotrix_cli/fx_bridge.py")
+    helper = Path("/bundle/_internal/kunl_cli/fx_bridge.py")
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", "/bundle/dotrix")
     assert fx_native.bridge_argv(helper) == ["/bundle/dotrix", "_bridge"]
 
 
 def test_from_source_python_runs_the_bridge_file(monkeypatch):
-    helper = Path("/src/dotrix_cli/fx_bridge.py")
+    helper = Path("/src/kunl_cli/fx_bridge.py")
     monkeypatch.setattr(sys, "frozen", False, raising=False)
     assert fx_native.bridge_argv(helper) == [sys.executable, str(helper)]

@@ -88,7 +88,7 @@ test("each caller has a token of its own, and the tools know who calls", async (
 
 test("a session's own token names that session of its folder, and only its folder's token makes it", async () => {
   const session = "2f1c0e9a-6b0e-4d0b-9a59-0d3c1f6a7e21";
-  // The same construction as the runner's (dotrix_cli: runner.py `turn_token`): its ID, then HMAC-SHA256 of it in hex.
+  // The same construction as the runner's (kunl_cli: runner.py `turn_token`): its ID, then HMAC-SHA256 of it in hex.
   const mac = crypto.createHmac("sha256", "folder-secret").update(session).digest("hex");
   assert.equal(turnToken("folder-secret", session), `${session}.${mac}`);
   const other = server.tokenFor("/b");

@@ -10,9 +10,9 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from dotrix_cli import fx_wsl
-from dotrix_cli.fx_bridge import KAI_FX_VERSION
-from dotrix_cli.fx_local import allowed
+from kunl_cli import fx_wsl
+from kunl_cli.fx_bridge import KAI_FX_VERSION
+from kunl_cli.fx_local import allowed
 
 
 def _completed(stdout: bytes, code: int = 0) -> subprocess.CompletedProcess:
@@ -89,7 +89,7 @@ def test_another_fx_release_is_refused_naming_the_one_needed(wsl):
 
 
 def test_the_engine_is_named_only_in_the_workers_log(wsl, monkeypatch, capsys):
-    from dotrix_cli import fx_native
+    from kunl_cli import fx_native
 
     answers, _ = wsl
     answers["--list"] = _completed(_listing("* Ubuntu    Running    2"))
@@ -187,7 +187,7 @@ def test_another_name_for_a_host_owned_file_is_not_copied_back(tmp_path):
 
 
 async def test_a_worktree_path_with_spaces_reaches_the_sandbox_whole(tmp_path, monkeypatch):
-    from dotrix_cli import fx_native
+    from kunl_cli import fx_native
 
     monkeypatch.setattr(fx_wsl, "_ready", fx_wsl.Status(distro="Ubuntu", fx="/usr/local/bin/fx", system_dirs=("/usr",)))
     monkeypatch.setattr(fx_wsl, "_wsl_exe", lambda: "wsl.exe")

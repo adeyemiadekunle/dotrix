@@ -12,7 +12,7 @@
 #   docker build -f infra/docker/app/backend.Dockerfile --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-backend .
 FROM node:22-bookworm-slim AS fx-host
 WORKDIR /fx
-COPY packages/engine/src/dotrix_engine/runtimes/fx_host/package.json packages/engine/src/dotrix_engine/runtimes/fx_host/package-lock.json packages/engine/src/dotrix_engine/runtimes/fx_host/.npmrc ./
+COPY packages/engine/src/kunl_engine/runtimes/fx_host/package.json packages/engine/src/kunl_engine/runtimes/fx_host/package-lock.json packages/engine/src/kunl_engine/runtimes/fx_host/.npmrc ./
 RUN --mount=type=secret,id=kai_packages_token,required=true \
   NODE_AUTH_TOKEN="$(cat /run/secrets/kai_packages_token)" npm ci --omit=dev
 
@@ -32,7 +32,7 @@ RUN --mount=type=secret,id=kai_packages_token,required=true set -eu; \
   cd / && rm -rf "$work"
 
 FROM python:3.13-slim-bookworm AS fx-upstream-candidate
-COPY apps/cli/scripts/resolve_upstream_fx.py packages/engine/src/dotrix_engine/runtimes/upstream-fx.json /fx/
+COPY apps/cli/scripts/resolve_upstream_fx.py packages/engine/src/kunl_engine/runtimes/upstream-fx.json /fx/
 RUN python /fx/resolve_upstream_fx.py --cache /tmp/fx-cache --out /opt/kunl/fx-upstream
 
 FROM python:3.13-slim-bookworm
@@ -57,7 +57,7 @@ COPY apps/backend/pyproject.toml apps/backend/
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-workspace --package kunl-backend
 
 COPY packages/engine packages/engine
-COPY --from=fx-host /fx/node_modules packages/engine/src/dotrix_engine/runtimes/fx_host/node_modules
+COPY --from=fx-host /fx/node_modules packages/engine/src/kunl_engine/runtimes/fx_host/node_modules
 COPY packages/execution packages/execution
 COPY apps/backend apps/backend
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --package kunl-backend
@@ -67,4 +67,4 @@ RUN useradd --uid 10001 --create-home dotrix \
   && mkdir -p /data/code && chown dotrix:dotrix /data/code && chmod 700 /data/code
 USER dotrix
 EXPOSE 8000
-CMD ["python", "-m", "dotrix_backend.serve", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "kunl_backend.serve", "--host", "0.0.0.0", "--port", "8000"]

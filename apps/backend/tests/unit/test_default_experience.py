@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock
 import pytest
 from pydantic import ValidationError
 
-from dotrix_backend.modules.identity.auth.profile import ProfileService
-from dotrix_backend.modules.identity.auth.schemas import ProfileUpdate, UserRead
+from kunl_backend.modules.identity.auth.profile import ProfileService
+from kunl_backend.modules.identity.auth.schemas import ProfileUpdate, UserRead
 
 
 def test_user_read_and_profile_update_default_experience() -> None:

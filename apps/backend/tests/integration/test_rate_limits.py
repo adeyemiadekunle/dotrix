@@ -5,9 +5,9 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.core.email import OutboxEmailSender
-from dotrix_backend.core.ratelimit import MemoryRateLimiter
-from dotrix_backend.modules.identity.auth.schemas import TermsVersion
+from kunl_backend.core.email import OutboxEmailSender
+from kunl_backend.core.ratelimit import MemoryRateLimiter
+from kunl_backend.modules.identity.auth.schemas import TermsVersion
 
 
 @pytest.fixture

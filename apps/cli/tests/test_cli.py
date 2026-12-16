@@ -1,6 +1,6 @@
 from typer.testing import CliRunner
 
-from dotrix_cli.cli import app
+from kunl_cli.cli import app
 
 
 def test_help() -> None:

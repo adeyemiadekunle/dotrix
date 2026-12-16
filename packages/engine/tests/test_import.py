@@ -1,6 +1,6 @@
 def test_engine_imports() -> None:
-    import dotrix_engine
+    import kunl_engine
 
-    assert callable(dotrix_engine.ingest_doc)
-    assert callable(dotrix_engine.scaffold)
-    assert not hasattr(dotrix_engine, "build_agent")
+    assert callable(kunl_engine.ingest_doc)
+    assert callable(kunl_engine.scaffold)
+    assert not hasattr(kunl_engine, "build_agent")

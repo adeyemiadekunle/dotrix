@@ -2,8 +2,8 @@
 import asyncio
 import uuid
 
-from dotrix_backend.modules.intelligence.agents.streams import RunStreams, text_of, thinking_of
-from dotrix_engine.prompts import DECIDE_GUIDE
+from kunl_backend.modules.intelligence.agents.streams import RunStreams, text_of, thinking_of
+from kunl_engine.prompts import DECIDE_GUIDE
 
 
 def test_thinking_comes_from_anthropic_thinking_and_openai_reasoning_summaries() -> None:

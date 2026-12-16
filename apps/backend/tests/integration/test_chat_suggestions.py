@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.modules.intelligence.agents.models import (
     AgentRun,
     ChatRuntime,
     RunKind,

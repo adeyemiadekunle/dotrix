@@ -39,7 +39,7 @@ export function readCommands(raw: string | null): Record<string, DevCommand> {
 }
 
 // What the app's command gets in its environment: what it needs to run, and nothing of the app's, the runner's or
-// a provider's credentials (dotrix_cli/toolenv.py keeps the coding tool's the same way).
+// a provider's credentials (kunl_cli/toolenv.py keeps the coding tool's the same way).
 const EXECUTION_ENV = new Set([
   "PATH",
   "PATHEXT",

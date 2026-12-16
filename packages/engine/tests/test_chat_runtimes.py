@@ -7,14 +7,14 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_engine.runtimes import (
+from kunl_engine.runtimes import (
     AgentRuntimeConfig,
     ModelPolicy,
     ModelSelection,
     RuntimeTool,
     fx_configuration_digest,
 )
-from dotrix_engine.runtimes.fx import _prepare_local_dir
+from kunl_engine.runtimes.fx import _prepare_local_dir
 
 
 def test_duplicate_tools_are_rejected():
@@ -72,7 +72,7 @@ def _host(tmp_path, declared, installed=None, name=None):
 
 
 def test_the_fx_host_runs_only_an_admitted_libfx_artifact(tmp_path):
-    from dotrix_engine.runtimes.fx import LIBFX_ARTIFACTS, installed_libfx_version, libfx_version
+    from kunl_engine.runtimes.fx import LIBFX_ARTIFACTS, installed_libfx_version, libfx_version
 
     assert libfx_version() in LIBFX_ARTIFACTS  # the repository's own pin is admitted
     assert libfx_version(_host(tmp_path / "pinned", "0.0.16")) == "0.0.16"
@@ -85,7 +85,7 @@ def test_the_fx_host_runs_only_an_admitted_libfx_artifact(tmp_path):
 def test_the_kai_runtime_is_admitted_only_as_its_own_package(tmp_path):
     """The Kai runtime's versions are @kunemi-group/kai on GitHub Packages, installed under the name libfx; fx's
     releases are libfx on npm. A host naming either under the other's package is refused."""
-    from dotrix_engine.runtimes.fx import LIBFX_ARTIFACTS, installed_libfx_version, libfx_version
+    from kunl_engine.runtimes.fx import LIBFX_ARTIFACTS, installed_libfx_version, libfx_version
 
     assert LIBFX_ARTIFACTS["0.0.17-kai.1"] == ("0.0.16",)
     assert LIBFX_ARTIFACTS["0.0.17-kai.2"] == ("0.0.17-kai.1", "0.0.16")
@@ -108,8 +108,8 @@ def test_the_kai_runtime_is_admitted_only_as_its_own_package(tmp_path):
 
 
 async def test_the_fx_host_refuses_an_install_that_differs_from_its_pin(tmp_path, monkeypatch):
-    from dotrix_engine.runtimes import FxRuntime
-    from dotrix_engine.runtimes import fx as fx_module
+    from kunl_engine.runtimes import FxRuntime
+    from kunl_engine.runtimes import fx as fx_module
 
     monkeypatch.setattr(fx_module, "_HOST", _host(tmp_path, "0.0.16", installed="0.0.17"))
     with pytest.raises(RuntimeError, match="0.0.17 is installed but this host pins 0.0.16"):
@@ -118,7 +118,7 @@ async def test_the_fx_host_refuses_an_install_that_differs_from_its_pin(tmp_path
 
 @pytest.mark.parametrize("meter_refused", [False, True])
 async def test_close_keeps_a_model_meter_refusal_from_being_masked(monkeypatch, meter_refused):
-    from dotrix_engine.runtimes import FxRuntime
+    from kunl_engine.runtimes import FxRuntime
 
     process = SimpleNamespace(returncode=None, stdin=None, wait=AsyncMock())
     monkeypatch.setattr(FxRuntime, "_read", AsyncMock())
@@ -138,7 +138,7 @@ async def test_close_keeps_a_model_meter_refusal_from_being_masked(monkeypatch, 
 
 
 def test_the_configuration_digest_names_the_pinned_artifact(monkeypatch):
-    from dotrix_engine.runtimes import fx as fx_module
+    from kunl_engine.runtimes import fx as fx_module
 
     config = AgentRuntimeConfig("nova", "Answer.", ())
     pinned = fx_configuration_digest(config, model="m")
@@ -155,7 +155,7 @@ def test_the_fx_chat_host_uses_the_environment_s_proxy(tmp_path):
     import subprocess
     import threading
 
-    from dotrix_engine.runtimes.fx import host_env
+    from kunl_engine.runtimes.fx import host_env
 
     assert host_env()["NODE_USE_ENV_PROXY"] == "1" and host_env()["PATH"] == os.environ["PATH"]
     node = shutil.which("node")
@@ -202,9 +202,9 @@ async def test_fx_runtime_validates_and_propagates_correlation_id(tmp_path):
     import shutil
     import threading
 
-    from dotrix_engine.runtimes import FxRuntime
-    from dotrix_engine.runtimes.contracts import validate_correlation_id
-    from dotrix_engine.runtimes.fx import installed_libfx_version, libfx_version
+    from kunl_engine.runtimes import FxRuntime
+    from kunl_engine.runtimes.contracts import validate_correlation_id
+    from kunl_engine.runtimes.fx import installed_libfx_version, libfx_version
 
     validate_correlation_id("dotrix-run:42/step:1")
     for bad in ("", "x" * 257, "a\nb", "a\x7fb"):
@@ -266,8 +266,8 @@ async def test_fx_runtime_recovers_saved_write_once_and_preserves_correlation_id
     import shutil
     import threading
 
-    from dotrix_engine.runtimes import FxRuntime, RuntimeJournalSnapshot, RuntimeTool
-    from dotrix_engine.runtimes.fx import installed_libfx_version, libfx_version
+    from kunl_engine.runtimes import FxRuntime, RuntimeJournalSnapshot, RuntimeTool
+    from kunl_engine.runtimes.fx import installed_libfx_version, libfx_version
 
     node = shutil.which("node")
     if node is None or installed_libfx_version() != libfx_version():

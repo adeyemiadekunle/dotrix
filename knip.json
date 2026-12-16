@@ -42,7 +42,7 @@
     "infra/coding/fx-acp.mjs",
     "infra/coding/fx-host.mjs",
     "infra/coding/mcp-check.mjs",
-    "packages/engine/src/dotrix_engine/runtimes/fx_host/**"
+    "packages/engine/src/kunl_engine/runtimes/fx_host/**"
   ],
   "ignoreIssues": {
     "packages/api-client/src/schema.ts": ["types"]

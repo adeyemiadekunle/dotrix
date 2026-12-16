@@ -88,8 +88,8 @@ API replica's and worker's own figures live: memory, CPU, threads, start time an
 | --- | --- |
 | Backend image (`infra/docker/app/backend.Dockerfile`) | 1.17 GB. It was 2.37 GB with uv's download cache (533 MB) baked into a layer and the unused Docker CLI (40 MB), then 1.58 GB until document conversion dropped magika and pandas. |
 | Of which | Python packages 416 MB (334 MB of packages, the rest bytecode compiled at build time; 715 MB before), Node for the fx chat host 125 MB, Debian and Python 137 MB, git and its libraries 92 MB, the `uv` binary 64 MB, the fx host's packages 20 MB |
-| Document conversion | About 100 MB of the Python packages (pdfminer, pdfplumber, pypdfium2, pillow, lxml, python-pptx, openpyxl, mammoth). markitdown's converters are kept in `dotrix_engine/_vendor/markitdown` without its file-type model (magika on onnxruntime, sympy and numpy) and its pandas Excel reader: 208 MB fewer packages than before, and nothing of it loads until a document is converted |
-| API start to ready | 6.4 to 7.3 s (median of three, `python -m dotrix_backend.serve` to `/health/ready`), 0.5 to 1.3 s less than with markitdown loaded at start (6.9 to 8.5 s in the same runs); 8.3 to 10.3 s for `docker run` of the image before that change |
+| Document conversion | About 100 MB of the Python packages (pdfminer, pdfplumber, pypdfium2, pillow, lxml, python-pptx, openpyxl, mammoth). markitdown's converters are kept in `kunl_engine/_vendor/markitdown` without its file-type model (magika on onnxruntime, sympy and numpy) and its pandas Excel reader: 208 MB fewer packages than before, and nothing of it loads until a document is converted |
+| API start to ready | 6.4 to 7.3 s (median of three, `python -m kunl_backend.serve` to `/health/ready`), 0.5 to 1.3 s less than with markitdown loaded at start (6.9 to 8.5 s in the same runs); 8.3 to 10.3 s for `docker run` of the image before that change |
 | API memory | 269 MB resident at ready; 356 MB with markitdown (370 MB after the load below, 300 MiB as Docker counted it) |
 | Worker memory | 241 MB resident after starting; 322 MB with markitdown (272 MiB as Docker counted it) |
 | Idle CPU | API 0.2 %, worker 0.7 % of one core (its sweeps run every 15 seconds) |
@@ -166,7 +166,7 @@ The admin console (`admin.dotrix.cc`) has accounts of its own, separate from dot
 
 - **The first owner:** sign up in the console with `DOTRIX_ADMIN_BOOTSTRAP_TOKEN` (the form asks for it;
   without the variable, sign-up stays closed). Or create one from the server:
-  `docker compose exec api python -m dotrix_backend.admin_cli create --email … --name …`. Either way,
+  `docker compose exec api python -m kunl_backend.admin_cli create --email … --name …`. Either way,
   remove the bootstrap token afterwards.
 - **More admins:** an owner invites them from the console's Admins page. The invite is emailed when
   `DOTRIX_ADMIN_URL` is the console's address; otherwise the console shows the link to pass on. Owners
@@ -297,7 +297,7 @@ setup. If you put a firewall or an egress proxy in front of the VPS, allow HTTPS
 | `api.sendlyai.com` | Email |
 | `your private SearXNG service`, and the pages research reads | Web research (optional) |
 
-If the API and worker reach the internet only through a proxy (`HTTPS_PROXY`, `NO_PROXY`), embedded `libfx` Project Chat follows it: Dotrix starts that Node chat host with `NODE_USE_ENV_PROXY=1`, since Node's own `fetch` ignores those variables otherwise (requires Node 22.21 or newer in the backend image). Note that the default one-agent `fx acp` runtime spawns the `fx` binary directly with a restricted environment (`packages/engine/src/dotrix_engine/runtimes/fx_acp.py`) that does not pass `HTTPS_PROXY`, `NO_PROXY`, or `NODE_USE_ENV_PROXY`; operators whose VPS requires an HTTP egress proxy for model providers should set `DOTRIX_ONE_AGENT_ACP=false` to use embedded `libfx` until proxy passthrough is supported for `fx acp`.
+If the API and worker reach the internet only through a proxy (`HTTPS_PROXY`, `NO_PROXY`), embedded `libfx` Project Chat follows it: Dotrix starts that Node chat host with `NODE_USE_ENV_PROXY=1`, since Node's own `fetch` ignores those variables otherwise (requires Node 22.21 or newer in the backend image). Note that the default one-agent `fx acp` runtime spawns the `fx` binary directly with a restricted environment (`packages/engine/src/kunl_engine/runtimes/fx_acp.py`) that does not pass `HTTPS_PROXY`, `NO_PROXY`, or `NODE_USE_ENV_PROXY`; operators whose VPS requires an HTTP egress proxy for model providers should set `DOTRIX_ONE_AGENT_ACP=false` to use embedded `libfx` until proxy passthrough is supported for `fx acp`.
 
 Building the coding image (the `coding-image` workflow, not this VPS) needs Docker Hub, `registry.npmjs.org`,
 `npm.pkg.github.com` (Kai's fx command, with `KAI_PACKAGES_TOKEN`), Debian's package mirrors and Playwright's browser download.

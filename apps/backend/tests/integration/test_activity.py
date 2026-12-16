@@ -1,8 +1,8 @@
 """A project's activity feed: issues, documents, runs, and decisions, newest first."""
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import tool_call
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import tool_call
 
 
 async def test_project_activity(signup, create_team, add_member, db_client: AsyncClient) -> None:

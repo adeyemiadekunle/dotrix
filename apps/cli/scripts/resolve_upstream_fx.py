@@ -20,7 +20,7 @@ from pathlib import Path
 
 MANIFEST = Path(__file__).with_name("upstream-fx.json")
 if not MANIFEST.is_file():
-    MANIFEST = Path(__file__).resolve().parents[3] / "packages/engine/src/dotrix_engine/runtimes/upstream-fx.json"
+    MANIFEST = Path(__file__).resolve().parents[3] / "packages/engine/src/kunl_engine/runtimes/upstream-fx.json"
 FILES = {"fx", "LICENSE", "THIRD_PARTY_NOTICES.md"}
 MAX_ARCHIVE = 128 * 1024 * 1024
 MAX_EXTRACTED = 256 * 1024 * 1024

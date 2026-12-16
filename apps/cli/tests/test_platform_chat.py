@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fake_platform import PID, WS, FakePlatform, approval  # noqa: E402
 
-from dotrix_cli import cli as cli_module  # noqa: E402
-from dotrix_cli.agent_client import PlatformAgent  # noqa: E402
-from dotrix_cli.sync import LinkState  # noqa: E402
+from kunl_cli import cli as cli_module  # noqa: E402
+from kunl_cli.agent_client import PlatformAgent  # noqa: E402
+from kunl_cli.sync import LinkState  # noqa: E402
 
 DIFF = "--- a/dotrix/roadmap.md\n+++ b/dotrix/roadmap.md\n@@ -1 +1,2 @@\n # Roadmap\n+Phase 1: core\n"
 
@@ -260,7 +260,7 @@ def test_removed_local_engine_commands_require_linked_platform_repo(tmp_path: Pa
     import inspect
 
     source = inspect.getsource(cli_module)
-    assert "langgraph" not in source and "dotrix_engine.agent" not in source
+    assert "langgraph" not in source and "kunl_engine.agent" not in source
 
     for args in (
         ["brief", "--project", str(tmp_path)],

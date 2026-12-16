@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from dotrix_backend.core.process_stats import HISTORY_KEY, LATEST, ProcessStats, read_processes
+from kunl_backend.core.process_stats import HISTORY_KEY, LATEST, ProcessStats, read_processes
 
 
 def test_a_sample_reports_memory_cpu_threads_and_startup() -> None:

@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fake_platform import FakePlatform, coding_session  # noqa: E402
 
-from dotrix_cli import cli as cli_module  # noqa: E402
-from dotrix_cli.agent_client import PlatformAgent  # noqa: E402
-from dotrix_cli.sync import LinkState  # noqa: E402
+from kunl_cli import cli as cli_module  # noqa: E402
+from kunl_cli.agent_client import PlatformAgent  # noqa: E402
+from kunl_cli.sync import LinkState  # noqa: E402
 
 
 def chat(repo: Path, text: str, *args: str):

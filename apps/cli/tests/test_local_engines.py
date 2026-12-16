@@ -5,29 +5,29 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_cli.fx_local import (
+from kunl_cli.fx_local import (
     allowed,
     local_helper_requested,
     prepare_profile,
     save_refreshed_auth,
 )
-from dotrix_cli.runner import (
+from kunl_cli.runner import (
     Outcome,
     Tool,
     browser_tools,
     found_tools,
     parse_line,
 )
-from dotrix_cli.toolenv import tool_environment
+from kunl_cli.toolenv import tool_environment
 
 
 def test_only_safe_native_fx_is_advertised(monkeypatch, tmp_path):
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: False)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: False)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: False)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: False)
     assert found_tools() == []
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: True)
-    monkeypatch.setattr("dotrix_cli.bundled.fx", lambda: Path("/bin/fx"))
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: True)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: True)
+    monkeypatch.setattr("kunl_cli.bundled.fx", lambda: Path("/bin/fx"))
     assert found_tools() == ["fx"]
     assert browser_tools({"DOTRIX_BROWSER_MCP_URL": "http://127.0.0.1:123@evil.example/mcp", "DOTRIX_BROWSER_MCP_TOKEN": "secret"}) is None
 
@@ -57,7 +57,7 @@ def test_fx_copies_only_its_connection_and_auth_not_saved_full_access(tmp_path):
                                   "OPENAI_API_KEY": "other-provider-key", "GITHUB_TOKEN": "host-token", "NODE_OPTIONS": "host-hook"})
     assert env == {"HOME": str(source.parent), "PATH": "/bin", "MY_TEST_KEY": "own-provider-key"}
     argv = Tool.named("fx", profile=profile).argv
-    assert "dotrix_cli.fx_local" in argv and "--profile" in argv and "own-provider-key" not in " ".join(argv)
+    assert "kunl_cli.fx_local" in argv and "--profile" in argv and "own-provider-key" not in " ".join(argv)
     with pytest.raises(ValueError, match="Unknown coding tool"):
         Tool.named("codex", profile=profile)
     with pytest.raises(ValueError, match="private local profile"):
@@ -117,11 +117,11 @@ def test_fx_stream_keeps_browser_steps_failures_and_usage():
 
 
 async def test_native_fx_is_refused_before_any_engine_or_model_process(monkeypatch, tmp_path, capsys):
-    from dotrix_cli.fx_local import run
+    from kunl_cli.fx_local import run
 
-    monkeypatch.setattr("dotrix_cli.fx_native.available", lambda: False)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_available", lambda: False)
-    monkeypatch.setattr("dotrix_cli.fx_native.fx_refusal", lambda: None)
+    monkeypatch.setattr("kunl_cli.fx_native.available", lambda: False)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_available", lambda: False)
+    monkeypatch.setattr("kunl_cli.fx_native.fx_refusal", lambda: None)
 
     async def forbidden(*args, **kwargs):
         raise AssertionError("No engine process may start while the native network boundary is unverified")

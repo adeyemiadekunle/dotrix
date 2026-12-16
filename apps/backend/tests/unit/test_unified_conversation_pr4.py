@@ -7,19 +7,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from dotrix_backend.api.features import get_features
-from dotrix_backend.core.operations import Operations
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coordinator import RunCoordinator
-from dotrix_backend.modules.execution.models import RunDispatch
-from dotrix_backend.modules.intelligence.agents.coding_outcomes import start_ready_outcomes
-from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunKind, RunStatus
-from dotrix_backend.modules.workspace.projects.models import ProjectStatus
-from dotrix_backend.modules.workspace.projects.schemas import ProjectCreate, ProjectUpdate
-from dotrix_backend.modules.workspace.projects.service import ProjectService
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.api.features import get_features
+from kunl_backend.core.operations import Operations
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coordinator import RunCoordinator
+from kunl_backend.modules.execution.models import RunDispatch
+from kunl_backend.modules.intelligence.agents.coding_outcomes import start_ready_outcomes
+from kunl_backend.modules.intelligence.agents.models import AgentRun, RunKind, RunStatus
+from kunl_backend.modules.workspace.projects.models import ProjectStatus
+from kunl_backend.modules.workspace.projects.schemas import ProjectCreate, ProjectUpdate
+from kunl_backend.modules.workspace.projects.service import ProjectService
+from kunl_backend.modules.workspace.workspaces.models import Role
 
-_BACKEND_SRC = Path(__file__).resolve().parents[2] / "src" / "dotrix_backend"
+_BACKEND_SRC = Path(__file__).resolve().parents[2] / "src" / "kunl_backend"
 _FORBIDDEN_DIRECT_DISPATCH_NAMES = frozenset({
     "record_dispatch",
     "RunDispatcher",
@@ -37,7 +37,7 @@ def test_only_execution_module_uses_low_level_dispatch_primitives() -> None:
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=rel)
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module in (
-                "dotrix_backend.modules.execution.service",
+                "kunl_backend.modules.execution.service",
                 "execution.service",
             ):
                 imported = {alias.name for alias in node.names}
@@ -136,7 +136,7 @@ async def test_project_service_create_sets_flag_and_update_rolls_back_with_audit
     )  # type: ignore[assignment]
 
     user = SimpleNamespace(id=user_id)
-    with patch("dotrix_backend.modules.workspace.projects.service.scaffold_project", new=AsyncMock()):
+    with patch("kunl_backend.modules.workspace.projects.service.scaffold_project", new=AsyncMock()):
         proj_read = await service.create(
             ws_id,
             user,  # type: ignore[arg-type]
@@ -150,7 +150,7 @@ async def test_project_service_create_sets_flag_and_update_rolls_back_with_audit
     audits: list[tuple[str, dict]] = []
     fake_audit = SimpleNamespace(record=lambda **kw: audits.append((kw["action"], kw["details"])))
     actor = SimpleNamespace(user_id=user_id, role=Role.OWNER)
-    with patch("dotrix_backend.modules.workspace.projects.service.AuditLog", return_value=fake_audit):
+    with patch("kunl_backend.modules.workspace.projects.service.AuditLog", return_value=fake_audit):
         updated = await service.update(
             project_obj,
             ProjectUpdate(unified_conversation=False),

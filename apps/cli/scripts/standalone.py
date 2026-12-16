@@ -7,7 +7,7 @@ backend's) into a scratch environment with PyInstaller, and writes a folder
 (`apps/desktop/resources/dotrix/`, or `--out`) holding `dotrix` (`dotrix.exe` on Windows) and what
 it loads. Built on each platform for that platform: PyInstaller doesn't cross-compile. The desktop
 app finds it there (`apps/desktop/src/runner.ts`, `cliCommand`). With `--api-url`, that server is the
-CLI's default (a release's), written into the build as `dotrix_cli/_build.py`; the source never has it.
+CLI's default (a release's), written into the build as `kunl_cli/_build.py`; the source never has it.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[3]
 # Packages whose files beside the code (rules, templates and prompts) the CLI reads.
-COLLECT = ["dotrix_engine", "dotrix_cli"]
+COLLECT = ["kunl_engine", "kunl_cli"]
 
 
 PYINSTALLER = "pyinstaller==6.22.3"
@@ -55,13 +55,13 @@ def main() -> None:
             cli = work / "cli"
             shutil.copytree(ROOT / "apps" / "cli", cli, ignore=shutil.ignore_patterns("__pycache__", ".venv", "build"))
             origin = f"{urlsplit(args.api_url).scheme}://{urlsplit(args.api_url).netloc}"
-            (cli / "src" / "dotrix_cli" / "_build.py").write_text(f'API_URL = "{origin}"\n')
+            (cli / "src" / "kunl_cli" / "_build.py").write_text(f'API_URL = "{origin}"\n')
         # --no-sources: the engine comes from the path given here (a copied CLI is outside the workspace).
         subprocess.run([uv, "pip", "install", "--quiet", "--no-sources", "--python", str(python), "-r", str(requirements),
                         PYINSTALLER, str(ROOT / "packages" / "engine"), str(cli)], cwd=ROOT, check=True)
         entry = work / "dotrix.py"
-        # The CLI, and the native Code bridge its launchers start as `dotrix _bridge` (dotrix_cli/frozen_entry.py).
-        entry.write_text("from dotrix_cli.frozen_entry import main\n\nif __name__ == '__main__':\n    main()\n")
+        # The CLI, and the native Code bridge its launchers start as `dotrix _bridge` (kunl_cli/frozen_entry.py).
+        entry.write_text("from kunl_cli.frozen_entry import main\n\nif __name__ == '__main__':\n    main()\n")
         collect = [f"--collect-all={name}" for name in COLLECT]
         subprocess.run([str(python), "-m", "PyInstaller", str(entry), "--name", "dotrix", "--onedir", "--noconfirm",
                         "--clean", "--console", "--log-level", "WARN", "--distpath", str(work / "dist"),

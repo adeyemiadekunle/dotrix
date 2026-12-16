@@ -1,4 +1,4 @@
-"""Tests for dotrix_execution.providers (local, warm, docker_cloud, openshell, cloudflare skeleton)."""
+"""Tests for kunl_execution.providers (local, warm, docker_cloud, openshell, cloudflare skeleton)."""
 from __future__ import annotations
 
 import os
@@ -9,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from dotrix_execution.contracts import SandboxKind, SandboxProvider, SandboxSpec
-from dotrix_execution.engines import Fx, FxProvider
-from dotrix_execution.providers import (
+from kunl_execution.contracts import SandboxKind, SandboxProvider, SandboxSpec
+from kunl_execution.engines import Fx, FxProvider
+from kunl_execution.providers import (
     CloudflareSandboxError,
     CloudflareSandboxProvider,
     DockerCloudSandbox,

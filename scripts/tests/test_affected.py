@@ -20,7 +20,7 @@ boundaries = load('check_boundaries')
 
 class AffectedTests(unittest.TestCase):
     def test_engine_reaches_python_dependants_and_bundled_desktop(self):
-        result = affected.select(['packages/engine/src/dotrix_engine/agent.py'])
+        result = affected.select(['packages/engine/src/kunl_engine/agent.py'])
         self.assertEqual(result['components'], ['backend', 'cli', 'desktop', 'engine', 'execution'])
         self.assertTrue(result['e2e'])
         self.assertTrue(result['contract'])
@@ -40,14 +40,14 @@ class AffectedTests(unittest.TestCase):
         self.assertFalse(result['cli'])
 
     def test_backend_runs_contract_and_browser_but_no_node_app_units(self):
-        result = affected.select(['apps/backend/src/dotrix_backend/main.py'])
+        result = affected.select(['apps/backend/src/kunl_backend/main.py'])
         self.assertTrue(result['e2e'])
         self.assertTrue(result['contract'])
         self.assertEqual(result['python_paths'], ['apps/backend/tests'])
         self.assertFalse(result['node'])
 
     def test_cli_reaches_desktop_without_server_or_browser(self):
-        result = affected.select(['apps/cli/src/dotrix_cli/cli.py'])
+        result = affected.select(['apps/cli/src/kunl_cli/cli.py'])
         self.assertEqual(result['components'], ['cli', 'desktop'])
         self.assertFalse(result['e2e'])
         self.assertFalse(result['contract'])
@@ -65,11 +65,11 @@ class AffectedTests(unittest.TestCase):
             self.assertFalse(result[flag])
 
     def test_inventory_does_not_mask_runtime_changes(self):
-        result = affected.select(['scripts/inventory_namespaces.py', 'apps/cli/src/dotrix_cli/cli.py'])
+        result = affected.select(['scripts/inventory_namespaces.py', 'apps/cli/src/kunl_cli/cli.py'])
         self.assertEqual(result['components'], ['cli', 'desktop'])
 
     def test_execution_reaches_backend_without_cli_or_desktop(self):
-        result = affected.select(['packages/execution/src/dotrix_execution/fences.py'])
+        result = affected.select(['packages/execution/src/kunl_execution/fences.py'])
         self.assertEqual(result['components'], ['backend', 'execution'])
         self.assertTrue(result['python'])
         self.assertTrue(result['e2e'])
@@ -120,10 +120,10 @@ class AffectedTests(unittest.TestCase):
 
 class BoundaryTests(unittest.TestCase):
     def test_imports_and_dynamic_imports_are_checked_but_data_is_not(self):
-        source = 'from fastapi import FastAPI\nimport dotrix_backend.core\n__import__("typer")\nimportlib.import_module("dotrix_cli.cli")\nmessage = "import fastapi"\n'
-        self.assertEqual([name for _, name in boundaries.violations(source, {'fastapi', 'dotrix_backend', 'typer', 'dotrix_cli'})],
-                         ['fastapi', 'dotrix_backend.core', 'typer', 'dotrix_cli.cli'])
-        self.assertEqual(boundaries.violations('from dotrix_engine import agent', {'dotrix_backend'}), [])
+        source = 'from fastapi import FastAPI\nimport kunl_backend.core\n__import__("typer")\nimportlib.import_module("kunl_cli.cli")\nmessage = "import fastapi"\n'
+        self.assertEqual([name for _, name in boundaries.violations(source, {'fastapi', 'kunl_backend', 'typer', 'kunl_cli'})],
+                         ['fastapi', 'kunl_backend.core', 'typer', 'kunl_cli.cli'])
+        self.assertEqual(boundaries.violations('from kunl_engine import agent', {'kunl_backend'}), [])
 
 
 class LocalUpdates(unittest.TestCase):

@@ -8,9 +8,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding.local import ONLINE, LocalRunners
-from dotrix_backend.modules.execution.coding.service import CodingService
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding.local import ONLINE, LocalRunners
+from kunl_backend.modules.execution.coding.service import CodingService
 
 
 def _make_service(runners: object | list[object] | None, *, publishable_reason: str | None = None) -> CodingService:

@@ -118,7 +118,7 @@ services:
     <<: *dotrix
     environment:
       <<: *dotrix-env
-    command: ["python", "-m", "dotrix_backend.worker"]
+    command: ["python", "-m", "kunl_backend.worker"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       searxng: { condition: service_healthy }

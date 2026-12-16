@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
-from dotrix_cli.cli import _ChatSession
+from kunl_cli.cli import _ChatSession
 
 
 def _make_session(tmp_path: Path) -> _ChatSession:
@@ -58,7 +58,7 @@ def test_chat_slash_file_folder_and_skills(tmp_path: Path, capsys) -> None:
 
 
 def test_chat_session_resolves_registered_project_name(tmp_path: Path, monkeypatch) -> None:
-    import dotrix_cli.cli as cli_mod
+    import kunl_cli.cli as cli_mod
 
     repo = tmp_path / "linked-repo"
     (repo / "src").mkdir(parents=True)

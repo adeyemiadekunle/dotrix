@@ -6,13 +6,13 @@ import hashlib
 import httpx
 import pytest
 
-from dotrix_backend.core.errors import Unprocessable
-from dotrix_backend.modules.intelligence.rules.github_fetch import (
+from kunl_backend.core.errors import Unprocessable
+from kunl_backend.modules.intelligence.rules.github_fetch import (
     GitHubSkillUnavailable,
     fetch_github_skill,
     parse_github_skill_source,
 )
-from dotrix_backend.modules.intelligence.rules.schemas import MAX_RULE_CHARS
+from kunl_backend.modules.intelligence.rules.schemas import MAX_RULE_CHARS
 
 
 def test_parse_github_skill_source_variants() -> None:

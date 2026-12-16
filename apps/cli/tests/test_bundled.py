@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_cli import bundled
+from kunl_cli import bundled
 
 ROOT = Path(__file__).resolve().parents[3]
 PINS = json.loads((ROOT / "apps/cli/scripts/bundled-tools.json").read_text())
@@ -50,7 +50,7 @@ def test_a_release_without_one_program_falls_back_to_path_for_it(tmp_path, monke
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Bubblewrap is Linux only")
 def test_native_code_uses_the_first_bubblewrap_that_makes_the_sandbox(tmp_path, monkeypatch):
-    from dotrix_cli import fx_native
+    from kunl_cli import fx_native
 
     tried = []
 
@@ -70,7 +70,7 @@ def test_native_code_uses_the_first_bubblewrap_that_makes_the_sandbox(tmp_path, 
 
 
 def test_the_bundled_fx_is_the_kai_release_native_code_and_the_coding_image_pin():
-    from dotrix_cli.fx_bridge import KAI_FX_VERSION
+    from kunl_cli.fx_bridge import KAI_FX_VERSION
 
     pin = PINS["kai_fx"]
     assert pin["version"] == KAI_FX_VERSION

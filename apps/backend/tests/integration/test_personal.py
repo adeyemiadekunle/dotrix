@@ -9,10 +9,10 @@ from cryptography.fernet import Fernet
 from httpx import AsyncClient
 from sqlalchemy import update
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunStatus
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import ScriptedModel, tool_call
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.modules.intelligence.agents.models import AgentRun, RunStatus
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import ScriptedModel, tool_call
 
 ANTHROPIC = "sk-ant-team-" + "t" * 30 + "TEAM"
 BOBS = "sk-ant-bob-" + "b" * 30 + "BOB1"
@@ -24,7 +24,7 @@ class RateLimitError(Exception):
 
 class RateLimited(ScriptedModel):
     def reply_for(self, request):
-        from dotrix_engine.testing import ScriptedReply
+        from kunl_engine.testing import ScriptedReply
 
         return ScriptedReply(status_code=429, retry_after="30", error_body={"error": {"message": "Too many tokens per minute. Please try again in 30s.", "type": "rate_limit_error"}})
 

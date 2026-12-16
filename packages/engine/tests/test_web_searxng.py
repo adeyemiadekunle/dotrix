@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from dotrix_engine.web.search import SearchUnavailable
-from dotrix_engine.web.searxng import SearxngSearch
+from kunl_engine.web.search import SearchUnavailable
+from kunl_engine.web.searxng import SearxngSearch
 
 
 async def test_domain_filters_cannot_be_bypassed_by_search_results():

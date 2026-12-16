@@ -1,6 +1,6 @@
 import pytest
 
-from dotrix_backend.modules.workspace.projects.repo_urls import normalize_repo_url
+from kunl_backend.modules.workspace.projects.repo_urls import normalize_repo_url
 
 
 @pytest.mark.parametrize(

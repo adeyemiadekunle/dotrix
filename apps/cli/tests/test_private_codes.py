@@ -10,8 +10,8 @@ from typer.testing import CliRunner
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from dotrix_cli import cli as cli_module  # noqa: E402
-from dotrix_cli.platform import PlatformClient, PlatformError  # noqa: E402
+from kunl_cli import cli as cli_module  # noqa: E402
+from kunl_cli.platform import PlatformClient, PlatformError  # noqa: E402
 
 WS_ID = "01920000-0000-7000-8000-000000000001"
 SID = "0192abcd-0000-7000-8000-000000000001"

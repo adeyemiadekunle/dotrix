@@ -6,9 +6,9 @@
 !packages/
 !packages/engine/
 !packages/engine/src/
-!packages/engine/src/dotrix_engine/
-!packages/engine/src/dotrix_engine/runtimes/
-!packages/engine/src/dotrix_engine/runtimes/upstream-fx.json
+!packages/engine/src/kunl_engine/
+!packages/engine/src/kunl_engine/runtimes/
+!packages/engine/src/kunl_engine/runtimes/upstream-fx.json
 !infra/
 !infra/coding/
 !infra/coding/fx-acp.mjs

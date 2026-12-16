@@ -3,8 +3,8 @@ stage, findings deduplicated, and the triage and issue-review entry points."""
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.testing import ScriptedReply, assistant_message, tool_call
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.testing import ScriptedReply, assistant_message, tool_call
 
 
 @pytest.fixture

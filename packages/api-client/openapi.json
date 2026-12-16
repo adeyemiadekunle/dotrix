@@ -32887,7 +32887,7 @@
           "tools"
         ],
         "title": "AgentFields",
-        "description": "An agent's contract without its handle (the handle is in the path). Validated against\n`dotrix_engine.contracts.AgentSpec` on save (422 with the reason)."
+        "description": "An agent's contract without its handle (the handle is in the path). Validated against\n`kunl_engine.contracts.AgentSpec` on save (422 with the reason)."
       },
       "AgentPreferenceRead": {
         "properties": {
@@ -48490,7 +48490,7 @@
           "stage": {
             "type": "string",
             "title": "Stage",
-            "description": "A pipeline stage the agent reported (dotrix_engine.pipelines)"
+            "description": "A pipeline stage the agent reported (kunl_engine.pipelines)"
           },
           "input_tokens": {
             "type": "integer",
@@ -50563,7 +50563,7 @@
           "review"
         ],
         "title": "WorkMode",
-        "description": "How the person is working in the conversation (dotrix_engine.work_modes). Changes wait for\napproval in every mode; only Build engages Kai (agents/work_modes.py)."
+        "description": "How the person is working in the conversation (kunl_engine.work_modes). Changes wait for\napproval in every mode; only Build engages Kai (agents/work_modes.py)."
       },
       "WorkerRead": {
         "properties": {

@@ -17,18 +17,18 @@ from unittest.mock import AsyncMock
 import pytest
 from cryptography.fernet import Fernet
 
-from dotrix_backend.core.crypto import Secrets
-from dotrix_backend.core.errors import NotFound
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding.local import LeaseLost, LocalRunners
-from dotrix_backend.modules.execution.coding.models import CodingRunner
-from dotrix_backend.modules.execution.coding.schemas import (
+from kunl_backend.core.crypto import Secrets
+from kunl_backend.core.errors import NotFound
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding.local import LeaseLost, LocalRunners
+from kunl_backend.modules.execution.coding.models import CodingRunner
+from kunl_backend.modules.execution.coding.schemas import (
     WorkspaceCommandHeartbeat,
     WorkspaceCommandResult,
 )
-from dotrix_backend.modules.intelligence.agents import acp_host
-from dotrix_backend.modules.intelligence.agents import runner as runner_mod
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.modules.intelligence.agents import acp_host
+from kunl_backend.modules.intelligence.agents import runner as runner_mod
+from kunl_backend.modules.intelligence.agents.models import (
     AgentApproval,
     AgentRun,
     AgentRuntimeBinding,
@@ -41,23 +41,23 @@ from dotrix_backend.modules.intelligence.agents.models import (
     WorkMode,
     WorkspaceCommand,
 )
-from dotrix_backend.modules.intelligence.agents.repo_executor import CloudRepoExecutor
-from dotrix_backend.modules.intelligence.agents.service import AgentService, read_run
-from dotrix_backend.modules.intelligence.agents.usage import TokenBudgetExceeded, TokenUsage
-from dotrix_backend.modules.knowledge.code.checkouts import CodeCheckouts
-from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-from dotrix_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
-from dotrix_backend.modules.workspace.workspaces.models import (
+from kunl_backend.modules.intelligence.agents.repo_executor import CloudRepoExecutor
+from kunl_backend.modules.intelligence.agents.service import AgentService, read_run
+from kunl_backend.modules.intelligence.agents.usage import TokenBudgetExceeded, TokenUsage
+from kunl_backend.modules.knowledge.code.checkouts import CodeCheckouts
+from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+from kunl_backend.modules.workspace.workspaces.approval_modes import ApprovalMode
+from kunl_backend.modules.workspace.workspaces.models import (
     Membership,
     Role,
     Workspace,
     WorkspaceKind,
 )
-from dotrix_cli.runner import LocalRunner
-from dotrix_engine.builtins import builtin
-from dotrix_engine.contracts import PM_HANDLE
-from dotrix_engine.runtimes import RuntimeToolError
-from dotrix_execution.providers.local import LocalSandbox
+from kunl_cli.runner import LocalRunner
+from kunl_engine.builtins import builtin
+from kunl_engine.contracts import PM_HANDLE
+from kunl_engine.runtimes import RuntimeToolError
+from kunl_execution.providers.local import LocalSandbox
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -415,10 +415,10 @@ def _patch_common(
         return state["runs"][run_id]
 
     monkeypatch.setattr(acp_host, "admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.repo_executor.admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.chat_inputs.admit_runtime_run", fake_admit)
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.repo_executor.MembershipRepository.get", AsyncMock(return_value=state["membership"]))
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.repo_executor.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.runtime_sessions.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.chat_inputs.admit_runtime_run", fake_admit)
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.repo_executor.MembershipRepository.get", AsyncMock(return_value=state["membership"]))
     monkeypatch.setattr(acp_host.ProjectRepository, "get", AsyncMock(return_value=project))
     monkeypatch.setattr(
         acp_host.AgentDefinitionRepository,
@@ -652,7 +652,7 @@ async def test_slice3_local_runner_parity_and_fail_closed(
     )
     _patch_common(monkeypatch, state, project)
     monkeypatch.setattr(
-        "dotrix_backend.modules.execution.coding.local.authorized_project_requester",
+        "kunl_backend.modules.execution.coding.local.authorized_project_requester",
         AsyncMock(return_value=project),
     )
 
@@ -687,7 +687,7 @@ async def test_slice3_local_runner_parity_and_fail_closed(
             raise AssertionError(f"Unexpected path {path}")
 
     async def test_exec_runner(argv, *, cwd, env, timeout, cancel=None):
-        from dotrix_engine.repo_workspace import run_bounded_command
+        from kunl_engine.repo_workspace import run_bounded_command
 
         return await run_bounded_command(argv, cwd=cwd, env=env, timeout=timeout, cancel=cancel)
 
@@ -867,7 +867,7 @@ async def test_slice3_sandbox_guard_rules_ci_sensitive_secret_leak_and_cancel(
     )
     state["workspace_commands"].append(cmd)
     r2.status = RunStatus.RUNNING
-    from dotrix_backend.modules.intelligence.agents import service as service_mod
+    from kunl_backend.modules.intelligence.agents import service as service_mod
 
     monkeypatch.setattr(service_mod.ProjectRepository, "get", AsyncMock(return_value=project))
     monkeypatch.setattr(service_mod, "add_event", AsyncMock())
@@ -884,7 +884,7 @@ async def test_slice3_sandbox_guard_rules_ci_sensitive_secret_leak_and_cancel(
     svc = AgentService(StopFakeSession(), SimpleNamespace(stop=AsyncMock(return_value=False)))  # type: ignore[arg-type]
     # Patch _notify/AuditLog minimally on StopFakeSession
     monkeypatch.setattr(service_mod, "AuditLog", lambda _s: SimpleNamespace(record=lambda **_k: None))
-    monkeypatch.setattr("dotrix_backend.modules.intelligence.agents.chat_inputs.finish_steering", AsyncMock())
+    monkeypatch.setattr("kunl_backend.modules.intelligence.agents.chat_inputs.finish_steering", AsyncMock())
     stop_res = await svc.stop(ProjectAccess(project=project, member=member), r2.id)
     assert stop_res.status is RunStatus.CANCELLED
     assert cmd.stop_requested is True
@@ -894,11 +894,11 @@ async def test_slice3_sandbox_guard_rules_ci_sensitive_secret_leak_and_cancel(
 async def test_pr437_regressions_filtered_diff_pinned_base_and_review_revision(tmp_path: Path) -> None:
     import json
 
-    from dotrix_backend.modules.intelligence.agents.repo_executor import (
+    from kunl_backend.modules.intelligence.agents.repo_executor import (
         RepoExecutorError,
         _record_result_on_row,
     )
-    from dotrix_engine.repo_workspace import RepoDiffFile, RepoWorkspaceResult
+    from kunl_engine.repo_workspace import RepoDiffFile, RepoWorkspaceResult
 
     # 1. Filtered repo_diff(path=...) preserves existing multi-file diff_text/files_json and revision.
     now = datetime.now(UTC)
@@ -1048,7 +1048,7 @@ async def test_pr437_regressions_filtered_diff_pinned_base_and_review_revision(t
         run_id=uuid.uuid4(), checkout_path=checkout, saved_diff="", pinned_base_sha=sha1
     )
     try:
-        from dotrix_execution import RepoWorkspaceCommand, execute_repo_command_in_sandbox
+        from kunl_execution import RepoWorkspaceCommand, execute_repo_command_in_sandbox
 
         p1 = await execute_repo_command_in_sandbox(
             box1,
@@ -1068,7 +1068,7 @@ async def test_pr437_regressions_filtered_diff_pinned_base_and_review_revision(t
         pinned_base_sha=sha1,
     )
     try:
-        from dotrix_execution import RepoWorkspaceCommand, execute_repo_command_in_sandbox
+        from kunl_execution import RepoWorkspaceCommand, execute_repo_command_in_sandbox
 
         read2 = await execute_repo_command_in_sandbox(
             box2, RepoWorkspaceCommand("r2", "read", {"path": "src/app.py"})

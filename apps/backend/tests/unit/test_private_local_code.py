@@ -9,23 +9,23 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from dotrix_backend.modules.execution.coding.authorization import AUTHORITY_LOST
-from dotrix_backend.modules.execution.coding.local import LocalRunners
-from dotrix_backend.modules.execution.coding.models import (
+from kunl_backend.modules.execution.coding.authorization import AUTHORITY_LOST
+from kunl_backend.modules.execution.coding.local import LocalRunners
+from kunl_backend.modules.execution.coding.models import (
     CodingAgent,
     CodingLocation,
     CodingRunner,
     CodingRunStatus,
     CodingSessionState,
 )
-from dotrix_backend.modules.execution.coding.private_sessions import (
+from kunl_backend.modules.execution.coding.private_sessions import (
     PrivateTurnCreate,
     decide_turn,
     request_turn,
 )
-from dotrix_backend.modules.execution.coding.schemas import CodingDecision, RunnerResult
-from dotrix_backend.modules.execution.coding.service import CodingUnavailable
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.modules.execution.coding.schemas import CodingDecision, RunnerResult
+from kunl_backend.modules.execution.coding.service import CodingUnavailable
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 
 def _member(ws_id: uuid.UUID, user_id: uuid.UUID):
@@ -63,10 +63,10 @@ async def test_request_turn_local_fails_closed_without_online_runner() -> None:
 
     with (
         patch(
-            "dotrix_backend.modules.execution.coding.private_sessions._authorized",
+            "kunl_backend.modules.execution.coding.private_sessions._authorized",
             new=AsyncMock(return_value=(row, 123, 456)),
         ),
-        patch("dotrix_backend.modules.execution.coding.private_sessions.ConnectorService") as mock_conn,
+        patch("kunl_backend.modules.execution.coding.private_sessions.ConnectorService") as mock_conn,
         pytest.raises(CodingUnavailable, match="No online local runner"),
     ):
         mock_conn.return_value.repository_readiness = AsyncMock(return_value=source)
@@ -128,12 +128,12 @@ async def test_decide_turn_local_never_dispatches_cloud_job() -> None:
     )
 
     with (
-        patch("dotrix_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)),
+        patch("kunl_backend.modules.execution.coding.private_sessions._turn", new=AsyncMock(return_value=run)),
         patch(
-            "dotrix_backend.modules.execution.coding.private_sessions._local_readiness",
+            "kunl_backend.modules.execution.coding.private_sessions._local_readiness",
             new=AsyncMock(return_value=ready),
         ),
-        patch("dotrix_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
+        patch("kunl_backend.modules.execution.coding.private_sessions.AuditLog") as mock_audit,
     ):
         mock_audit.return_value.record = MagicMock()
         res = await decide_turn(coding, member, session_id, CodingDecision(decision="approve"))
@@ -203,10 +203,10 @@ async def test_local_runner_claim_private_turn_checks_repository_scope() -> None
     db.scalar = AsyncMock(side_effect=[runner, run])
     with (
         patch(
-            "dotrix_backend.modules.execution.coding.local.repository_scope",
+            "kunl_backend.modules.execution.coding.local.repository_scope",
             new=AsyncMock(return_value=SimpleNamespace(installation_id=456)),
         ),
-        patch("dotrix_backend.modules.execution.coding.local.add_events"),
+        patch("kunl_backend.modules.execution.coding.local.add_events"),
     ):
         claimed = await runners.claim(member, runner_id)
     assert claimed.run is not None
@@ -220,10 +220,10 @@ async def test_local_runner_claim_private_turn_checks_repository_scope() -> None
     db.scalar = AsyncMock(side_effect=[runner, run])
     with (
         patch(
-            "dotrix_backend.modules.execution.coding.local.repository_scope",
+            "kunl_backend.modules.execution.coding.local.repository_scope",
             new=AsyncMock(return_value=None),
         ),
-        patch("dotrix_backend.modules.execution.coding.local.finish_run") as mock_finish,
+        patch("kunl_backend.modules.execution.coding.local.finish_run") as mock_finish,
     ):
         denied = await runners.claim(member, runner_id)
     assert denied.run is None
@@ -273,14 +273,14 @@ async def test_local_runner_result_private_turn_stores_draft_without_cloud_push(
     runners._held = AsyncMock(return_value=(runner, run))
 
     with (
-        patch("dotrix_backend.modules.execution.coding.local.add_events"),
-        patch("dotrix_backend.modules.execution.coding.local.steer_states_in", new=AsyncMock()),
+        patch("kunl_backend.modules.execution.coding.local.add_events"),
+        patch("kunl_backend.modules.execution.coding.local.steer_states_in", new=AsyncMock()),
         patch(
-            "dotrix_backend.modules.execution.coding.local.patch_files",
+            "kunl_backend.modules.execution.coding.local.patch_files",
             new=AsyncMock(return_value=(["README.md"], [{"path": "README.md", "added": 1, "removed": 1}])),
         ),
-        patch("dotrix_backend.modules.execution.coding.local.finish_run") as mock_finish,
-        patch("dotrix_backend.modules.execution.coding.local.CodingService") as mock_coding_svc,
+        patch("kunl_backend.modules.execution.coding.local.finish_run") as mock_finish,
+        patch("kunl_backend.modules.execution.coding.local.CodingService") as mock_coding_svc,
     ):
         await runners.result(member, runner_id, session_id, payload)
 

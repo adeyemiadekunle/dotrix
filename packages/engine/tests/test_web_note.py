@@ -1,7 +1,7 @@
 """A research note rendered from a report and its sources (docs/architecture.md)."""
 from datetime import UTC, date, datetime
 
-from dotrix_engine.web.note import note_path, render_note
+from kunl_engine.web.note import note_path, render_note
 
 ITEMS = [
     {"data": {"claim": "VAT is 20%", "sources": ["S1"], "quotes": [{"source": "S1", "text": "x"}],

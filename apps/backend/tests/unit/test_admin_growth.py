@@ -7,8 +7,8 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.operations.admin.growth import GrowthMetrics
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.operations.admin.growth import GrowthMetrics
 
 
 def release(*assets: tuple[str, int], prerelease: bool = False) -> dict:

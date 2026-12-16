@@ -10,9 +10,9 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from fake_platform import PID, WS, FakePlatform, issue, sha  # noqa: E402
 
-from dotrix_cli.board import PlatformBoard  # noqa: E402
-from dotrix_cli.platform import Credential, PlatformError, device_login  # noqa: E402
-from dotrix_cli.sync import STATE_FILE, LinkState, pull  # noqa: E402
+from kunl_cli.board import PlatformBoard  # noqa: E402
+from kunl_cli.platform import Credential, PlatformError, device_login  # noqa: E402
+from kunl_cli.sync import STATE_FILE, LinkState, pull  # noqa: E402
 
 
 @pytest.fixture
@@ -143,8 +143,8 @@ def test_mirror_pulls_on_start_even_just_after_boot(
     platform: FakePlatform, state: LinkState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """time.monotonic() counts from boot on Linux; a freshly booted machine must still pull."""
-    from dotrix_cli import mcp_server
-    from dotrix_engine.config import ProjectConfig
+    from kunl_cli import mcp_server
+    from kunl_engine.config import ProjectConfig
 
     monkeypatch.setattr(mcp_server.time, "monotonic", lambda: 5.0)
     platform.put("project.md", "# Kunemi")
@@ -156,8 +156,8 @@ def test_mirror_pulls_on_start_even_just_after_boot(
 
 
 async def test_mcp_task_tools_use_the_platform_board(platform: FakePlatform, state: LinkState, tmp_path: Path) -> None:
-    from dotrix_cli.mcp_server import build_server
-    from dotrix_engine.config import ProjectConfig
+    from kunl_cli.mcp_server import build_server
+    from kunl_engine.config import ProjectConfig
 
     platform.put("project.md", "# Kunemi\nLogistics.")
     platform.issues = {"KUN-7": issue("KUN-7", title="Postcode lookup")}
@@ -181,7 +181,7 @@ async def test_mcp_task_tools_use_the_platform_board(platform: FakePlatform, sta
     assert "implements" in str(related) and "requirements/lookup.md" in str(related)
     doc = result(await server.call_tool("read_doc", {"path": "project.md"}))
     assert "Logistics." in str(doc)
-    from dotrix_cli.mcp_server import ToolError
+    from kunl_cli.mcp_server import ToolError
 
     with pytest.raises(ToolError, match="internal"):  # link state is never readable
         await server.call_tool("read_doc", {"path": STATE_FILE})
@@ -191,7 +191,7 @@ async def test_mcp_task_tools_use_the_platform_board(platform: FakePlatform, sta
 
 
 def test_follow_move_updates_the_link(platform: FakePlatform, state: LinkState, tmp_path: Path) -> None:
-    from dotrix_cli.sync import follow_move
+    from kunl_cli.sync import follow_move
 
     assert follow_move(platform.client(), state, tmp_path) is None  # still where it was
     assert state.workspace_id == WS
@@ -205,7 +205,7 @@ def test_follow_move_updates_the_link(platform: FakePlatform, state: LinkState, 
 
 
 def test_follow_move_leaves_a_project_it_cant_find(platform: FakePlatform, state: LinkState, tmp_path: Path) -> None:
-    from dotrix_cli.sync import follow_move
+    from kunl_cli.sync import follow_move
 
     platform.moved_to = {"id": "ws-2", "slug": "other", "name": "Other", "role": "member", "kind": "team", "projects": []}
     assert follow_move(platform.client(), state, tmp_path) is None
@@ -215,7 +215,7 @@ def test_follow_move_leaves_a_project_it_cant_find(platform: FakePlatform, state
 def test_commands_follow_a_moved_project(linked_repo: Path, platform: FakePlatform) -> None:
     from typer.testing import CliRunner
 
-    from dotrix_cli import cli as cli_module
+    from kunl_cli import cli as cli_module
 
     platform.moved_to = {"id": "ws-2", "slug": "acme", "name": "Acme", "role": "admin", "kind": "team",
                          "projects": [{"id": PID, "key": "KUN", "name": "Kunemi"}]}

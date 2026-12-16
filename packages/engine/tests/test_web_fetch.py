@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import pytest
 
-from dotrix_engine.web.fetch import (
+from kunl_engine.web.fetch import (
     BlockedAddress,
     FetchError,
     PageFetcher,

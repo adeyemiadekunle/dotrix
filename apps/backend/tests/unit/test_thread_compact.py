@@ -7,10 +7,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from dotrix_backend.core.errors import Conflict
-from dotrix_backend.modules.intelligence.agents.schemas import ThreadCompactRequest
-from dotrix_backend.modules.intelligence.agents.service import AgentService, compact_thread_summary
-from dotrix_backend.modules.workspace.workspaces.models import Role
+from kunl_backend.core.errors import Conflict
+from kunl_backend.modules.intelligence.agents.schemas import ThreadCompactRequest
+from kunl_backend.modules.intelligence.agents.service import AgentService, compact_thread_summary
+from kunl_backend.modules.workspace.workspaces.models import Role
 
 
 def test_compact_thread_summary_bounds_and_includes_focus_and_model() -> None:

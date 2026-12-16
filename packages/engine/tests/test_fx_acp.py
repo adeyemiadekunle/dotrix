@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from dotrix_engine.repo_workspace import RepoWorkspaceCommand, execute_repo_command_in_dir
-from dotrix_engine.runtimes import (
+from kunl_engine.repo_workspace import RepoWorkspaceCommand, execute_repo_command_in_dir
+from kunl_engine.runtimes import (
     AgentRuntimeConfig,
     FxAcpRuntime,
     RuntimeHandoff,
@@ -583,7 +583,7 @@ async def test_fx_acp_live_steering_mid_turn(tmp_path: Path) -> None:
 
 
 def test_inject_anthropic_cache_control_adds_breakpoints_within_limit() -> None:
-    from dotrix_engine.runtimes.fx_acp import inject_anthropic_cache_control
+    from kunl_engine.runtimes.fx_acp import inject_anthropic_cache_control
 
     payload = {
         "model": "claude-haiku-5-5",
@@ -611,7 +611,7 @@ def test_inject_anthropic_cache_control_adds_breakpoints_within_limit() -> None:
 
 
 def test_acp_protocol_and_google_settings() -> None:
-    from dotrix_engine.runtimes import acp_protocol_for
+    from kunl_engine.runtimes import acp_protocol_for
 
     assert acp_protocol_for("anthropic:claude-sonnet-4-6") == ("anthropic-messages", "x-api-key")
     assert acp_protocol_for("google_genai:gemini-3.8-flash") == ("google", None)

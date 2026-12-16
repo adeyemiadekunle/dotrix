@@ -5,19 +5,19 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 
-import dotrix_backend.db.models  # noqa: F401
-from dotrix_backend.core.settings import Settings
-from dotrix_backend.modules.execution.coding.admission import NOVA_KAI_PAUSED
-from dotrix_backend.modules.execution.coding.schemas import (
+import kunl_backend.db.models  # noqa: F401
+from kunl_backend.core.settings import Settings
+from kunl_backend.modules.execution.coding.admission import NOVA_KAI_PAUSED
+from kunl_backend.modules.execution.coding.schemas import (
     CodingFollowUp,
     CodingRunCreate,
     StandaloneCodingCreate,
 )
-from dotrix_backend.modules.execution.coding.service import CodingService, CodingUnavailable
-from dotrix_backend.modules.intelligence.agents.board_tools import BoardContext, build_board_tools
-from dotrix_backend.modules.intelligence.agents.models import WorkMode
-from dotrix_backend.modules.intelligence.agents.spawn import SpawnCoding, spawn_coding
-from dotrix_backend.modules.intelligence.agents.work_modes import (
+from kunl_backend.modules.execution.coding.service import CodingService, CodingUnavailable
+from kunl_backend.modules.intelligence.agents.board_tools import BoardContext, build_board_tools
+from kunl_backend.modules.intelligence.agents.models import WorkMode
+from kunl_backend.modules.intelligence.agents.spawn import SpawnCoding, spawn_coding
+from kunl_backend.modules.intelligence.agents.work_modes import (
     ModeContext,
     StartCoding,
     _start_coding,

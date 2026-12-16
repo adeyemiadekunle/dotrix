@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from dotrix_engine.dependencies import read_dependencies
+from kunl_engine.dependencies import read_dependencies
 
 
 def _write(root: Path, files: dict[str, str]) -> list[str]:

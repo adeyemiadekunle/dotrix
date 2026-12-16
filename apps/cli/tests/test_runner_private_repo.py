@@ -1,7 +1,7 @@
 """Unit tests for private repository remote matching in the CLI runner."""
 from __future__ import annotations
 
-from dotrix_cli.runner import _github_repo_from_remote
+from kunl_cli.runner import _github_repo_from_remote
 
 
 def test_github_repo_from_remote_parses_https_and_ssh() -> None:

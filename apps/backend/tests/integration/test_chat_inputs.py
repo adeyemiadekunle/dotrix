@@ -11,27 +11,27 @@ from sqlalchemy import select, update
 from uuid_utils.compat import uuid7
 
 from apps.backend.tests.integration.test_runtime_tools import model_server
-from dotrix_backend.core.errors import Conflict, Forbidden
-from dotrix_backend.modules.intelligence.agents import chat_inputs, fx_pilot
-from dotrix_backend.modules.intelligence.agents.models import (
+from kunl_backend.core.errors import Conflict, Forbidden
+from kunl_backend.modules.intelligence.agents import chat_inputs, fx_pilot
+from kunl_backend.modules.intelligence.agents.models import (
     AgentRun,
     ChatInput,
     ChatRuntime,
     RunStatus,
 )
-from dotrix_backend.modules.intelligence.agents.runner import (
+from kunl_backend.modules.intelligence.agents.runner import (
     AgentRunner,
 )
-from dotrix_backend.modules.intelligence.agents.schemas import ChatInputCreate
-from dotrix_backend.modules.workspace.projects.deps import ProjectAccess
-from dotrix_backend.modules.workspace.projects.models import Project
-from dotrix_backend.modules.workspace.workspaces.models import Membership, Role
+from kunl_backend.modules.intelligence.agents.schemas import ChatInputCreate
+from kunl_backend.modules.workspace.projects.deps import ProjectAccess
+from kunl_backend.modules.workspace.projects.models import Project
+from kunl_backend.modules.workspace.workspaces.models import Membership, Role
 
 pytest_plugins = ["apps.backend.tests.integration.test_runtime_tools"]
 
 
 def require_fx():
-    from dotrix_engine.runtimes.fx import _HOST
+    from kunl_engine.runtimes.fx import _HOST
     if not shutil.which("node") or not (_HOST / "node_modules" / "libfx").is_dir():
         pytest.skip("Install the optional fx host to exercise native steering")
 
@@ -88,7 +88,7 @@ async def test_steering_rechecks_access_and_lease_before_delivery(nova_pilot_wor
 async def test_fx_native_steering_reaches_the_model(nova_pilot_world, monkeypatch, durable, agent_script):
     require_fx()
     run, sessions, secrets = nova_pilot_world
-    from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
+    from kunl_backend.modules.intelligence.agents.delegation import DelegationService
 
     started, gate, requests = threading.Event(), threading.Event(), []
     if durable:
@@ -182,7 +182,7 @@ async def test_queue_rejects_revoked_access(nova_pilot_world, agent_script):
 
 
 async def test_stop_cancels_pending_inputs_and_approval_does_not_deliver_them(nova_pilot_world, agent_script):
-    from dotrix_backend.modules.intelligence.agents.service import AgentService
+    from kunl_backend.modules.intelligence.agents.service import AgentService
 
     run, sessions, secrets = nova_pilot_world
     agent_script.say("Done")
@@ -209,7 +209,7 @@ async def test_stop_cancels_pending_inputs_and_approval_does_not_deliver_them(no
 
 @pytest.mark.parametrize("error", [RuntimeError, Forbidden])
 async def test_queue_recovery_does_not_duplicate_a_committed_dispatch(nova_pilot_world, monkeypatch, error, agent_script):
-    from dotrix_backend.modules.execution.models import RunDispatch
+    from kunl_backend.modules.execution.models import RunDispatch
 
     run, sessions, secrets = nova_pilot_world
     item = await submit(sessions, run, kind="queue")
@@ -238,8 +238,8 @@ async def test_queue_recovery_does_not_duplicate_a_committed_dispatch(nova_pilot
 
 async def test_fx_steering_survives_restart_before_host_acknowledgement(nova_pilot_world, monkeypatch, agent_script):
     require_fx()
-    from dotrix_backend.modules.intelligence.agents.delegation import DelegationService
-    from dotrix_engine.runtimes import FxRuntime
+    from kunl_backend.modules.intelligence.agents.delegation import DelegationService
+    from kunl_engine.runtimes import FxRuntime
 
     run, sessions, secrets = nova_pilot_world
     async with sessions() as session:
@@ -323,8 +323,8 @@ async def test_input_racing_turn_completion_cannot_remain_pending(nova_pilot_wor
 
 
 async def test_new_message_retires_unconfirmed_steering_of_abandoned_limit_turn(nova_pilot_world, monkeypatch, agent_script):
-    from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
-    from dotrix_backend.modules.intelligence.agents.service import AgentService
+    from kunl_backend.modules.intelligence.agents.schemas import RunCreate
+    from kunl_backend.modules.intelligence.agents.service import AgentService
 
     run, sessions, secrets = nova_pilot_world
     item = await submit(sessions, run)
@@ -352,8 +352,8 @@ async def test_new_message_retires_unconfirmed_steering_of_abandoned_limit_turn(
 @pytest.mark.parametrize("runtime", [ChatRuntime.FX])
 @pytest.mark.parametrize("error_kind", ["model_limit", "interrupted"])
 async def test_only_resumable_failures_keep_follow_ups_waiting(nova_pilot_world, monkeypatch, runtime, error_kind, agent_script):
-    from dotrix_backend.modules.intelligence.agents.schemas import RunCreate
-    from dotrix_backend.modules.intelligence.agents.service import AgentService, ThreadBusy
+    from kunl_backend.modules.intelligence.agents.schemas import RunCreate
+    from kunl_backend.modules.intelligence.agents.service import AgentService, ThreadBusy
 
     run, sessions, secrets = nova_pilot_world
     first = await submit(sessions, run, "First follow-up", "queue", coding_location="local")

@@ -1,15 +1,15 @@
 """Approval modes: the lowest of what's asked, the workspace's cap, and the person's own right."""
 from types import SimpleNamespace
 
-from dotrix_backend.modules.intelligence.agents.unattended import accepting, audit_action
-from dotrix_backend.modules.workspace.workspaces.approval_modes import (
+from kunl_backend.modules.intelligence.agents.unattended import accepting, audit_action
+from kunl_backend.modules.workspace.workspaces.approval_modes import (
     ApprovalMode,
     cap_of,
     default_of,
     effective,
 )
-from dotrix_backend.modules.workspace.workspaces.models import Role, WorkspaceKind
-from dotrix_engine.builtins import builtin_specs
+from kunl_backend.modules.workspace.workspaces.models import Role, WorkspaceKind
+from kunl_engine.builtins import builtin_specs
 
 M, A, X = ApprovalMode.MANUAL, ApprovalMode.ACCEPT_EDITS, ApprovalMode.AUTO
 

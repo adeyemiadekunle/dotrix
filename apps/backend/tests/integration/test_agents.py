@@ -4,9 +4,9 @@ import uuid
 import pytest
 from httpx import AsyncClient
 
-from dotrix_backend.modules.workspace.workspaces.models import Role
-from dotrix_engine.builtins import DEFAULT_RUN_TOKEN_BUDGET
-from dotrix_engine.testing import ScriptedReply, assistant_message, tool_call
+from kunl_backend.modules.workspace.workspaces.models import Role
+from kunl_engine.builtins import DEFAULT_RUN_TOKEN_BUDGET
+from kunl_engine.testing import ScriptedReply, assistant_message, tool_call
 
 
 @pytest.fixture
@@ -34,7 +34,7 @@ async def run(client: AsyncClient, base: str, headers, message: str = "hello", *
 
 async def budget(client: AsyncClient, base: str, headers, tokens: int | None, agent: str = "project-manager") -> None:
     """Give a built-in agent a token budget for each run it leads (its contract's `budget_tokens`)."""
-    from dotrix_backend.modules.intelligence.agent_definitions.schemas import AgentFields
+    from kunl_backend.modules.intelligence.agent_definitions.schemas import AgentFields
 
     url = f"{base.split('/projects/')[0]}/agents/{agent}"
     current = (await client.get(url, headers=headers)).json()
@@ -64,8 +64,8 @@ async def read(client: AsyncClient, base: str, path: str, headers) -> str:
 
 @pytest.mark.parametrize("reason", ["max_tokens", "refusal", "cancelled", "unknown"])
 async def test_acp_does_not_complete_an_unsuccessful_turn(project, db_client, monkeypatch, reason):
-    from dotrix_backend.modules.intelligence.agents import acp_host
-    from dotrix_engine.runtimes import TurnResult
+    from kunl_backend.modules.intelligence.agents import acp_host
+    from kunl_engine.runtimes import TurnResult
 
     app = db_client._transport.app
     app.state.runner.settings.one_agent_acp = True
@@ -142,7 +142,7 @@ async def test_project_home_is_private_resumable_and_stable(
 ) -> None:
     from sqlalchemy import update
 
-    from dotrix_backend.modules.intelligence.agents.models import AgentRun, ChatRuntime
+    from kunl_backend.modules.intelligence.agents.models import AgentRun, ChatRuntime
 
     ada, team, base = await project()
     ws = f"/v1/workspaces/{team['id']}"
@@ -257,8 +257,8 @@ async def test_fx_never_records_empty_or_thinking_output_as_a_reply(project, db_
 
 
 async def test_thread_trace_present_only_for_kept_steps(project, db_client, db_session, agent_script) -> None:
-    from dotrix_backend.modules.intelligence.agents.events import add_event
-    from dotrix_backend.modules.intelligence.agents.models import AgentRun, RunEventKind
+    from kunl_backend.modules.intelligence.agents.events import add_event
+    from kunl_backend.modules.intelligence.agents.models import AgentRun, RunEventKind
 
     ada, _, base = await project()
     agent_script.say("A plain answer.")
@@ -839,7 +839,7 @@ async def test_the_budget_counts_every_step_of_a_run(project, db_client: AsyncCl
 
 
 async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncClient, agent_script, db_session, monkeypatch) -> None:
-    from dotrix_backend.modules.workspace.projects.models import Project
+    from kunl_backend.modules.workspace.projects.models import Project
 
     ada, _, base = await project()
     saved_project = await db_session.get(Project, uuid.UUID(base.rsplit("/", 1)[-1]))
@@ -860,8 +860,8 @@ async def test_specialists_can_run_on_a_cheaper_model(project, db_client: AsyncC
 
 async def test_read_only_specialist_reads_project_code(project, db_client, agent_script, db_session, monkeypatch):
     """A delegated read-only child gets its contract's code tool through the real scheduler."""
-    from dotrix_backend.modules.workspace.projects.models import Project
-    from dotrix_engine.tools import tool
+    from kunl_backend.modules.workspace.projects.models import Project
+    from kunl_engine.tools import tool
 
     ada, _, base = await project()
     runner = db_client._transport.app.state.runner
@@ -996,7 +996,7 @@ async def test_after_rereading_a_changed_page_the_agents_approved_write_goes_thr
 async def test_a_write_or_edit_fails_when_the_page_changed_after_the_agent_read_it(
     project, db_client: AsyncClient
 ) -> None:
-    from dotrix_backend.modules.intelligence.agents.storage_backend import PlatformKnowledgeBackend
+    from kunl_backend.modules.intelligence.agents.storage_backend import PlatformKnowledgeBackend
 
     ada, team, base = await project()
     project_id = uuid.UUID(base.rsplit("/", 1)[1])

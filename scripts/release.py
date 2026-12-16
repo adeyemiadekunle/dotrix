@@ -36,7 +36,7 @@ LEGACY_VERSION = "0.2.0"
 SEMVER = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
 PY_VERSION = re.compile(r'^(version\s*=\s*")([^"]+)(")', re.M)
 API = re.compile(r'^(API_VERSION\s*=\s*")([^"]+)(")', re.M)
-API_VERSION = "apps/backend/src/dotrix_backend/main.py"
+API_VERSION = "apps/backend/src/kunl_backend/main.py"
 UNRELEASED = "## [Unreleased]"
 
 

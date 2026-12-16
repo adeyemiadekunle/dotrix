@@ -6,8 +6,8 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from dotrix_backend.modules.intelligence.agents import scripts
-from dotrix_engine.runtimes.fx import FxRuntime
+from kunl_backend.modules.intelligence.agents import scripts
+from kunl_engine.runtimes.fx import FxRuntime
 
 
 def result_bytes(value: Any) -> int:

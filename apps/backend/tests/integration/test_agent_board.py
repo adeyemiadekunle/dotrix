@@ -3,7 +3,7 @@ per-agent rules decide who may create or edit what."""
 import pytest
 from httpx import AsyncClient
 
-from dotrix_engine.testing import tool_call
+from kunl_engine.testing import tool_call
 
 
 @pytest.fixture
@@ -162,11 +162,11 @@ async def test_service_refuses_specialist_edits_even_without_the_tool(
     """Defence in depth: if a specialist were ever handed update_issue, the service still refuses."""
     import uuid
 
-    from dotrix_backend.core.errors import Forbidden
-    from dotrix_backend.modules.planning.issues.schemas import IssueUpdate
-    from dotrix_backend.modules.planning.issues.service import IssueActor, IssueService
-    from dotrix_backend.modules.workspace.projects.repository import ProjectRepository
-    from dotrix_backend.modules.workspace.workspaces.repository import MembershipRepository
+    from kunl_backend.core.errors import Forbidden
+    from kunl_backend.modules.planning.issues.schemas import IssueUpdate
+    from kunl_backend.modules.planning.issues.service import IssueActor, IssueService
+    from kunl_backend.modules.workspace.projects.repository import ProjectRepository
+    from kunl_backend.modules.workspace.workspaces.repository import MembershipRepository
 
     ada, team, base = await project()
     await db_client.post(f"{base}/issues", json={"title": "Hub model"}, headers=ada.headers)

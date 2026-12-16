@@ -3,9 +3,9 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dotrix_backend.admin_cli import build_parser
-from dotrix_backend.core.errors import Conflict, Unprocessable
-from dotrix_backend.modules.operations.admin.accounts import (
+from kunl_backend.admin_cli import build_parser
+from kunl_backend.core.errors import Conflict, Unprocessable
+from kunl_backend.modules.operations.admin.accounts import (
     create_admin,
     list_admins,
     reset_admin_password,
@@ -78,7 +78,7 @@ def test_parser_lists_its_commands(capsys: pytest.CaptureFixture[str]) -> None:
 async def test_the_command_line_clears_a_second_factor(db_session: AsyncSession) -> None:
     from datetime import UTC, datetime
 
-    from dotrix_backend.admin_cli import execute
+    from kunl_backend.admin_cli import execute
 
     admin = await create_admin(db_session, email="one@example.com", name="One", password=PASSWORD)
     admin.totp_secret_encrypted, admin.totp_enabled_at, admin.totp_last_step = "x", datetime.now(UTC), 5
