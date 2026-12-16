@@ -5,6 +5,7 @@ import asyncio
 import os
 import signal
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 
 from dotrix_engine.repo_workspace import (
@@ -20,6 +21,13 @@ from .fx_native import build_command_sandbox_argv, connection
 
 BUNDLE_NAME = "kunl-upstream.bundle"
 CANDIDATE_ENV = "DOTRIX_LOCAL_FX_UPSTREAM_BIN"
+KUNL_CANDIDATE_ENV = "KUNL_LOCAL_FX_UPSTREAM_BIN"
+
+
+def candidate_binary(environ: Mapping[str, str] | None = None) -> str | None:
+    """Return the configured upstream fx binary path, preferring `KUNL_*` over `DOTRIX_*`."""
+    source = os.environ if environ is None else environ
+    return source.get(KUNL_CANDIDATE_ENV) or source.get(CANDIDATE_ENV) or None
 
 
 async def run(profile: Path, binary: str, *, resume: bool, pinned_digest: str | None, brief: str) -> int:

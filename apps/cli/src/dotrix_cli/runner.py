@@ -197,9 +197,9 @@ def found_tools() -> list[str]:
     from .fx_native import fx_available
 
     if sys.platform in {"darwin", "linux"}:
-        from .fx_upstream import CANDIDATE_ENV
+        from .fx_upstream import candidate_binary
 
-        if os.environ.get(CANDIDATE_ENV):
+        if candidate_binary():
             return ["fx"]
     if NATIVE_FX_POLICY_VALIDATED and (sys.platform == "win32" or bundled_fx() is not None) and fx_available():
         return ["fx"]
@@ -1081,11 +1081,11 @@ class LocalRunner:
                     restore_session_state,
                 )
                 from .fx_native import fx_available
-                from .fx_upstream import BUNDLE_NAME, CANDIDATE_ENV
+                from .fx_upstream import BUNDLE_NAME, candidate_binary
 
                 state = tree.with_suffix(".fx-session") if managed is not None else None
                 has_upstream_state = state is not None and (state / "sessions" / BUNDLE_NAME).exists()
-                candidate = os.environ.get(CANDIDATE_ENV)
+                candidate = candidate_binary()
                 if has_upstream_state or (candidate and state is not None and run.get("turn", 1) == 1 and not state.exists()):
                     if sys.platform not in {"darwin", "linux"} or not candidate:
                         await report("failed", base_sha=base_sha, error="The session's local runtime is unavailable")

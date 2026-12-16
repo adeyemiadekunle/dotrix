@@ -51,8 +51,16 @@ const RESTART_MS = [5_000, 15_000, 60_000];
 /** Where the bundled CLI is: in the packaged app's resources, else (developing) DOTRIX_CLI, the
  *  folder standalone.py builds into, or a `dotrix` on PATH. */
 function cliCommand(): string {
+  const kunlExe = process.platform === "win32" ? "kunl.exe" : "kunl";
   const exe = process.platform === "win32" ? "dotrix.exe" : "dotrix";
-  const candidates = [process.env.DOTRIX_CLI, path.join(process.resourcesPath ?? "", "dotrix", exe), path.join(__dirname, "..", "resources", "dotrix", exe)];
+  const candidates = [
+    process.env.KUNL_CLI,
+    process.env.DOTRIX_CLI,
+    path.join(process.resourcesPath ?? "", "dotrix", kunlExe),
+    path.join(process.resourcesPath ?? "", "dotrix", exe),
+    path.join(__dirname, "..", "resources", "dotrix", kunlExe),
+    path.join(__dirname, "..", "resources", "dotrix", exe),
+  ];
   return candidates.find((c): c is string => Boolean(c) && fs.existsSync(c as string)) ?? "dotrix";
 }
 
@@ -115,7 +123,13 @@ export class Runners {
 
   private env(folder?: string): NodeJS.ProcessEnv {
     // The CLI's own runtime picks the API from here.
-    return { ...process.env, ...(folder ? this.extraEnv(folder) : {}), DOTRIX_API_URL: this.apiUrl, PYTHONUNBUFFERED: "1" };
+    return {
+      ...process.env,
+      ...(folder ? this.extraEnv(folder) : {}),
+      KUNL_API_URL: this.apiUrl,
+      DOTRIX_API_URL: this.apiUrl,
+      PYTHONUNBUFFERED: "1",
+    };
   }
 
   private cli(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
@@ -237,8 +251,9 @@ export class Runners {
     const env = this.env(folder);
     if ((process.platform === "darwin" || process.platform === "linux") && path.isAbsolute(cli)) {
       const candidate = path.join(path.dirname(cli), "bin", "fx-upstream", "fx");
-      if (!env.DOTRIX_LOCAL_FX_UPSTREAM_BIN && fs.existsSync(candidate)) {
+      if (!env.KUNL_LOCAL_FX_UPSTREAM_BIN && !env.DOTRIX_LOCAL_FX_UPSTREAM_BIN && fs.existsSync(candidate)) {
         // The CLI verifies the executable against the pinned release before using it.
+        env.KUNL_LOCAL_FX_UPSTREAM_BIN = candidate;
         env.DOTRIX_LOCAL_FX_UPSTREAM_BIN = candidate;
       }
     }

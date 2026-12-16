@@ -43,15 +43,15 @@ class PlatformError(Exception):
 
 
 NO_KEYCHAIN_HINT = (
-    "This machine has no OS keychain (common on servers, CI, and containers), so dotrix can't "
-    "store a sign-in here. Set DOTRIX_TOKEN to an API token instead (create one in the web app, "
+    "This machine has no OS keychain (common on servers, CI, and containers), so Kunl can't "
+    "store a sign-in here. Set KUNL_TOKEN (or DOTRIX_TOKEN) to an API token instead (create one in the web app, "
     "or POST /v1/me/tokens), or install a keyring backend such as keyrings.alt."
 )
 
 
 class NotSignedIn(PlatformError):
     def __init__(self, url: str, *, no_keychain: bool = False) -> None:
-        detail = f"Not signed in to {url}. Run `dotrix login`."
+        detail = f"Not signed in to {url}. Run `kunl login`."
         if no_keychain:
             detail = f"Not signed in to {url}. {NO_KEYCHAIN_HINT}"
         super().__init__(401, "not_signed_in", detail)

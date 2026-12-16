@@ -14,5 +14,5 @@ function buildConfig(): { webUrl?: unknown; staging?: unknown } {
 }
 
 const build = buildConfig();
-export const webUrl = () => process.env.DOTRIX_WEB_URL || (typeof build.webUrl === "string" && build.webUrl) || DEV_SERVER;
+export const webUrl = () => process.env.KUNL_WEB_URL || process.env.DOTRIX_WEB_URL || (typeof build.webUrl === "string" && build.webUrl) || DEV_SERVER;
 export const stagingBuild = () => build.staging === true;
