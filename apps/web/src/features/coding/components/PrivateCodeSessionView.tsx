@@ -123,6 +123,7 @@ function PrivateTurnCard({
 
       <div className="row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         <span className={`badge ${tone}`}>{label}</span>
+        {turn.location === "local" && <span className="badge">Local</span>}
         {turn.model && (
           <span className="faint" style={{ fontSize: 12 }}>
             {modelName(turn.model)}
@@ -306,6 +307,7 @@ export function PrivateCodeSessionView({
   initialSession?: PrivateSession | null;
 }) {
   const [draft, setDraft] = useState("");
+  const [location, setLocation] = useState<"cloud" | "local">("cloud");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const sessionQ = usePrivateCodingSession(userId, workspaceId, sessionId, initialSession);
   const readinessQ = usePrivateCloudReadiness(userId, workspaceId, sessionId);
@@ -332,7 +334,7 @@ export function PrivateCodeSessionView({
     const message = draft.trim();
     if (!message || busy || startTurn.isPending) return;
     startTurn.mutate(
-      { message, afterRunId: latestTurn?.run_id ?? null },
+      { message, afterRunId: latestTurn?.run_id ?? null, location },
       {
         onSuccess: () => setDraft(""),
       },
@@ -414,6 +416,19 @@ export function PrivateCodeSessionView({
           />
         }
         sendButton={<ChatSendButton disabled={!draft.trim() || busy || startTurn.isPending || session.state === "closed"} aria-label="Send prompt" />}
+        footerActions={
+          <select
+            className="input"
+            aria-label="Execution location"
+            value={location}
+            onChange={(e) => setLocation(e.target.value as "cloud" | "local")}
+            disabled={busy || startTurn.isPending || session.state === "closed"}
+            style={{ width: "auto", minWidth: 96, height: 28, fontSize: 12, padding: "0 8px" }}
+          >
+            <option value="cloud">Cloud</option>
+            <option value="local">Local</option>
+          </select>
+        }
       />
     </div>
   );

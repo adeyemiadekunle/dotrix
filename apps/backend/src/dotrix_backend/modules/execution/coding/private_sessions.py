@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
@@ -37,6 +37,7 @@ from .models import (
     CodingOrigin,
     CodingRepositoryBinding,
     CodingRun,
+    CodingRunner,
     CodingRunStatus,
     CodingSession,
     CodingSessionState,
@@ -232,6 +233,7 @@ async def cloud_readiness(
 class PrivateTurnCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     message: str = Field(min_length=1, max_length=5000)
+    location: CodingLocation = CodingLocation.CLOUD
 
 
 class PrivateFollowUp(PrivateTurnCreate):
@@ -242,6 +244,7 @@ class PrivateTurnSummary(BaseModel):
     turn: int
     run_id: uuid.UUID
     status: CodingRunStatus
+    location: CodingLocation = CodingLocation.CLOUD
     model: str
     message: str
     summary: str | None
@@ -265,6 +268,7 @@ def _summary_fields(run: CodingRun) -> dict:
         turn=run.turn,
         run_id=run.id,
         status=run.status,
+        location=run.location,
         model=run.model or "",
         message=run.note or "",
         summary=run.summary,
@@ -327,12 +331,54 @@ def _cloud_enabled(coding: CodingService) -> None:
         raise CodingUnavailable("Private cloud coding is unavailable")
 
 
+_RUNNER_ONLINE = timedelta(minutes=2)
+
+
+async def _has_online_local_runner(db: AsyncSession, member: Membership) -> bool:
+    cutoff = datetime.now(UTC) - _RUNNER_ONLINE
+    rows = await db.scalars(
+        select(CodingRunner).where(
+            CodingRunner.workspace_id == member.workspace_id,
+            CodingRunner.user_id == member.user_id,
+            CodingRunner.revoked_at.is_(None),
+            CodingRunner.last_seen_at >= cutoff,
+        )
+    )
+    return any(CodingAgent.FX.value in (r.tools or ()) for r in rows)
+
+
+async def _local_readiness(
+    coding: CodingService, member: Membership, session_id: uuid.UUID,
+) -> CloudTurnReadiness:
+    """A fresh check for a local turn. Never falls back to cloud execution."""
+    row, repo_id, installation_id = await _authorized(coding, member, session_id)
+    if not row.initial_branch or not row.initial_sha or row.agent != CodingAgent.FX:
+        raise CodingUnavailable("Session source unavailable")
+    source = await ConnectorService(coding.session, coding.github).repository_readiness(
+        installation_id, repo_id, branch=row.initial_branch,
+    )
+    if not source.ready or not source.full_name or source.commit_sha != row.initial_sha:
+        raise CodingUnavailable("The starting branch changed. Start a new session.")
+    if not await _has_online_local_runner(coding.session, member):
+        raise CodingUnavailable("No online local runner is available. Start `kunl runner` or choose Cloud.")
+    return CloudTurnReadiness(
+        repository=source.full_name,
+        model=row.private_model or "local:fx",
+        approval_mode=effective(ApprovalMode(row.private_approval_mode or "manual"), member),
+        base_branch=row.initial_branch,
+        base_sha=row.initial_sha,
+    )
+
+
 async def request_turn(
     coding: CodingService, member: Membership, session_id: uuid.UUID, data: PrivateTurnCreate,
 ) -> PrivateTurnRead:
     if not can(member, Permission.APPROVE_ACTIONS):
         raise Forbidden("Approval permission required")
-    ready = await cloud_readiness(coding, member, session_id, require_execution=True)
+    if data.location == CodingLocation.LOCAL:
+        ready = await _local_readiness(coding, member, session_id)
+    else:
+        ready = await cloud_readiness(coding, member, session_id, require_execution=True)
     db = coding.session
     match = (await db.execute(
         _owned(coding, member).where(CodingSession.id == session_id).with_for_update(of=CodingSession)
@@ -359,11 +405,13 @@ async def request_turn(
     run_id = uuid7() if after else session_id
     contract = await coding_contract(db, member.workspace_id, None, member.user_id)
     now = datetime.now(UTC)
-    row.private_model, row.last_active_at = ready.model, now
+    if data.location == CodingLocation.CLOUD:
+        row.private_model = ready.model
+    row.last_active_at = now
     run = CodingRun(
         id=run_id, session_id=session_id, turn=number, workspace_id=member.workspace_id, requested_by_id=member.user_id,
         project_id=None, issue_key="", origin=CodingOrigin.FOLLOW_UP if after else CodingOrigin.START,
-        agent=CodingAgent.FX, location=CodingLocation.CLOUD,
+        agent=CodingAgent.FX, location=data.location,
         status=CodingRunStatus.AWAITING_APPROVAL, model=ready.model, approval_mode=ApprovalMode.MANUAL.value,
         note=data.message, brief=f"{data.message}\n\n{contract}", base_branch=ready.base_branch,
         source_sha=ready.base_sha, source_repo_id=repo_id, repo_full_name=ready.repository,
@@ -383,15 +431,20 @@ async def decide_turn(
     if not can(member, Permission.APPROVE_ACTIONS):
         raise Forbidden("Approval permission required")
     approve = data.decision == "approve"
+    run = await _turn(coding, member, session_id, run_id, lock=True)
     if approve:
-        ready = await cloud_readiness(coding, member, session_id, require_execution=True)
+        if run.location == CodingLocation.LOCAL:
+            ready = await _local_readiness(coding, member, session_id)
+            if ready.base_sha != run.source_sha or ready.repository != run.repo_full_name:
+                raise Conflict("The approved source or model changed")
+        else:
+            ready = await cloud_readiness(coding, member, session_id, require_execution=True)
+            if ready.model != run.model or ready.base_sha != run.source_sha or ready.repository != run.repo_full_name:
+                raise Conflict("The approved source or model changed")
     else:
         await _authorized(coding, member, session_id)
-    run = await _turn(coding, member, session_id, run_id, lock=True)
     if run.status != CodingRunStatus.AWAITING_APPROVAL:
         raise Conflict("This turn is no longer waiting for approval")
-    if approve and (ready.model != run.model or ready.base_sha != run.source_sha or ready.repository != run.repo_full_name):
-        raise Conflict("The approved source or model changed")
     run.decided_by_id, run.decided_at = member.user_id, datetime.now(UTC)
     run.decision_reason = data.reason
     run.status = CodingRunStatus.QUEUED if approve else CodingRunStatus.REJECTED
@@ -401,9 +454,10 @@ async def decide_turn(
         workspace_id=member.workspace_id, action="coding.approved" if approve else "coding.rejected",
         target=str(run.id), actor_type=AuthorType.USER, actor_user_id=member.user_id,
     )
-    dispatch = coding._dispatch(coding.session, run) if approve else None
+    cloud_dispatch = approve and run.location == CodingLocation.CLOUD
+    dispatch = coding._dispatch(coding.session, run) if cloud_dispatch else None
     await coding.session.commit()
-    if approve:
+    if cloud_dispatch:
         await coding._send(run, dispatch)
     return _receipt(run)
 

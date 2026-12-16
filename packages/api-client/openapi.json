@@ -35777,8 +35777,15 @@
             "title": "Run Id"
           },
           "project_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Project Id"
           },
           "session_id": {
@@ -35873,7 +35880,6 @@
         "type": "object",
         "required": [
           "run_id",
-          "project_id",
           "session_id",
           "lease_token",
           "lease_seconds",
@@ -43804,6 +43810,10 @@
             "minLength": 1,
             "title": "Message"
           },
+          "location": {
+            "$ref": "#/components/schemas/CodingLocation",
+            "default": "cloud"
+          },
           "after_run_id": {
             "type": "string",
             "format": "uuid",
@@ -43963,6 +43973,10 @@
             "maxLength": 5000,
             "minLength": 1,
             "title": "Message"
+          },
+          "location": {
+            "$ref": "#/components/schemas/CodingLocation",
+            "default": "cloud"
           }
         },
         "additionalProperties": false,
@@ -44102,6 +44116,10 @@
           "status": {
             "$ref": "#/components/schemas/CodingRunStatus"
           },
+          "location": {
+            "$ref": "#/components/schemas/CodingLocation",
+            "default": "cloud"
+          },
           "model": {
             "type": "string",
             "title": "Model"
@@ -44230,6 +44248,10 @@
           },
           "status": {
             "$ref": "#/components/schemas/CodingRunStatus"
+          },
+          "location": {
+            "$ref": "#/components/schemas/CodingLocation",
+            "default": "cloud"
           },
           "model": {
             "type": "string",
