@@ -2,7 +2,7 @@ import "@fontsource-variable/geist";
 import "@fontsource-variable/geist-mono";
 import "@kunl/ui/globals.css";
 import "./fonts.css";
-import "./dotrix.css";
+import "./kunl.css";
 
 import { applyPrefs } from "./core/theme";
 

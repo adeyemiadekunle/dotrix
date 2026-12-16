@@ -70,7 +70,7 @@ test("demo decisions open Inbox details and their sample conversations are reada
   await expect(page.getByText("requirements/navigation.md").first()).toBeVisible();
   await page.goto("/w/dotrix/chat?thread=th1");
   await expect(page.getByText("Sample conversation · Sign in to work with Nova.")).toBeVisible();
-  await expect(page.locator(".dotrix-message").first()).toBeVisible();
+  await expect(page.locator(".kunl-message").first()).toBeVisible();
   await page.goto("/w/dotrix/inbox?tab=needs");
   await expect(page).toHaveURL(/\/inbox\?tab=needs/);
   const needs = page.getByRole("tab", { name: /Needs you/ });

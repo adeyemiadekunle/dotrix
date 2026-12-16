@@ -33,7 +33,7 @@ export function Pick({
     options: rows.map(([value, label]) => ({ value, label })),
   }));
   return (
-    <span className={plain ? "dotrix-inline-picker" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+    <span className={plain ? "kunl-inline-picker" : undefined} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
       {lead}
       <Selector label={label} isLabelHidden value={value} onChange={onChange} options={choices} hasSearch={options.length > 8} size="sm" variant={variant} />
     </span>

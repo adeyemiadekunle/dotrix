@@ -725,7 +725,7 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
           </div>
         )}
         <ChatLayout
-          className="dotrix-chat-layout"
+          className="kunl-chat-layout"
           density={S.prefs.density === "compact" ? "compact" : "balanced"}
           composer={
             cs.draft_workspace && !busy ? (
@@ -743,7 +743,7 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
             ) : readOnly ? (
               <p className="faint chat-input">Past coding session · read only</p>
             ) : (
-              <div className="chat-input kt-input dotrix-composer-wrap">
+              <div className="chat-input kt-input kunl-composer-wrap">
                 {latest && <KaiBackground run={latest} kai={kai} />}
                 {working && (
                   <div className="chat-delivery-row">
@@ -790,7 +790,7 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
                       cancelling: cancelInput.isPending,
                     }))}
                 />
-                <div className="dotrix-composer-wrap" style={{ position: "relative" }}>
+                <div className="kunl-composer-wrap" style={{ position: "relative" }}>
                   {cmd !== null && followCommands.length > 0 && (
                     <>
                       <span className="pick-veil" aria-hidden onClick={() => setCmd(null)} />
@@ -830,7 +830,7 @@ export function Session({ cs, readOnly = false, inProjectDialog = false }: { cs:
                     }
                     input={
                       <textarea
-                        data-dotrix-control
+                        data-kunl-control
                         className="composer-textarea"
                         ref={box}
                         rows={1}

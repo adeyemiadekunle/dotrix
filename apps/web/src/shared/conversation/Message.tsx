@@ -119,7 +119,7 @@ export function Message({
         <ChatMessage
           data-sender="user"
           side="outgoing"
-          className="chat-msg dotrix-message"
+          className="chat-msg kunl-message"
           footer={
             <div className="chat-ask-meta">
               {!codeLayout && tag && <span className="badge">{tag}</span>}
@@ -153,7 +153,7 @@ export function Message({
   return (
     <ChatTranscriptReply
       data-sender="assistant"
-      className={codeLayout ? "chat-msg dotrix-message project-reply" : "chat-msg dotrix-message"}
+      className={codeLayout ? "chat-msg kunl-message project-reply" : "chat-msg kunl-message"}
       avatar={codeLayout ? undefined : <Face c={displayColor ?? "#57544E"} size={24} mood="idle" />}
       author={
         codeLayout ? (

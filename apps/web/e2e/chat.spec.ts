@@ -291,7 +291,7 @@ test("a specialist mention keeps Nova as the adviser", async ({ page }) => {
   await page.getByLabel("Message", { exact: true }).fill("@Vega Who else ships multi-zone?");
   await page.getByLabel("Message", { exact: true }).press("Enter");
   await expect(page.getByText(/Who else ships multi-zone/).last()).toBeVisible();
-  await expect(page.locator('.dotrix-message[data-sender="assistant"] .who b').last()).toHaveText("Nova", { timeout: 30_000 });
+  await expect(page.locator('.kunl-message[data-sender="assistant"] .who b').last()).toHaveText("Nova", { timeout: 30_000 });
 });
 
 test("the + menu opens and cancels without touching the draft", async ({ page }) => {
@@ -358,7 +358,7 @@ test("one conversation moves from Discuss to Plan to Build, and the plan is kept
   expect(runs.map((run) => run.work_mode)).toEqual(["discuss", "plan", "build"]);
   expect(runs[0]?.thread_id).toBeTruthy();
   expect(runs.map((run) => run.thread_id)).toEqual([runs[0].thread_id, runs[0].thread_id, runs[0].thread_id]);
-  await expect(page.locator('.dotrix-message[data-sender="user"] .badge')).toHaveCount(0);
+  await expect(page.locator('.kunl-message[data-sender="user"] .badge')).toHaveCount(0);
   await expectComposerMode(page, "Build");
 });
 

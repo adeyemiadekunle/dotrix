@@ -272,7 +272,7 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
         )}
       </div>
       <div className="ns-bottom">
-        <div className="dotrix-composer-wrap">
+        <div className="kunl-composer-wrap">
           <ChatComposer
             value={note}
             onSubmit={go_}
@@ -296,7 +296,7 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
             }
             input={
               <textarea
-                data-dotrix-control
+                data-kunl-control
                 className="composer-textarea"
                 ref={ref}
                 rows={1}
