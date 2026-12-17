@@ -1,0 +1,52 @@
+name: Mirror CI service images
+
+on:
+  push:
+    branches: [staging, main]
+    paths:
+      - ".github/workflows/mirror-ci-images.yml"
+  schedule:
+    - cron: "17 4 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to GitHub Container Registry
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Mirror Postgres and Redis images to GHCR
+        shell: bash
+        run: |
+          set -euo pipefail
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+
+          mirror() {
+            local src="$1"
+            local dst="$2"
+            local delay=10
+            for attempt in 1 2 3 4 5; do
+              if docker pull "$src"; then
+                docker tag "$src" "$dst"
+                docker push "$dst"
+                return 0
+              fi
+              if [[ "$attempt" -eq 5 ]]; then
+                echo "Failed to pull $src after 5 attempts" >&2
+                return 1
+              fi
+              echo "Pull failed for $src (attempt $attempt); retrying in ${delay}s..."
+              sleep "$delay"
+              delay=$((delay * 2))
+            done
+          }
+
+          mirror "pgvector/pgvector:pg17-trixie" "ghcr.io/${OWNER}/kunl-ci-pgvector:pg17-trixie"
+          mirror "redis:7" "ghcr.io/${OWNER}/kunl-ci-redis:7"
