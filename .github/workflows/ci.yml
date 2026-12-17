@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
@@ -72,7 +73,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg17-trixie # Postgres 17 + pgvector, like infra/docker-compose.yml
+        image: ghcr.io/adeyemiadekunle/kunl-ci-pgvector:pg17-trixie # Postgres 17 + pgvector, mirrored from Docker Hub
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         # Throwaway container reachable only from this runner: trust auth, no password.
         env:
           POSTGRES_USER: dotrix
@@ -85,7 +89,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7
+        image: ghcr.io/adeyemiadekunle/kunl-ci-redis:7
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
@@ -218,7 +225,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg17-trixie # Postgres 17 + pgvector, like infra/docker-compose.yml
+        image: ghcr.io/adeyemiadekunle/kunl-ci-pgvector:pg17-trixie # Postgres 17 + pgvector, mirrored from Docker Hub
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: dotrix
           POSTGRES_DB: dotrix
