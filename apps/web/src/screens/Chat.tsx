@@ -242,7 +242,7 @@ function Conversations({ search }: { search: URLSearchParams }) {
       <h1 className="sr-only">Chat</h1>
       {workspaceId && repoDialog?.projectId === activeProject.id && (
         <ProjectRepositoryDialog
-          key={activeProject.id}
+          key={`repo-${activeProject.id}`}
           project={activeProject}
           workspaceId={workspaceId}
           hint={repoDialog.hint}
