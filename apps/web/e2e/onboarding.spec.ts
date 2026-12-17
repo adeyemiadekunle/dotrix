@@ -177,7 +177,9 @@ test("later projects use the shared setup in the selected workspace and recover 
   expect(page.url()).toBe(savedUrl);
   expect(new URL(savedUrl).searchParams.get("mode")).toBe("project");
   await page.getByRole("button", { name: "Continue with documents only" }).click();
-  await expect(page).toHaveURL(new RegExp(`/w/${slug}/p/ONCE/(chat|overview)`));
+  await expect(page).toHaveURL(
+    (url) => url.pathname === `/w/${slug}/p/ONCE/overview` || (url.pathname === `/w/${slug}/chat` && url.searchParams.get("project") === "ONCE"),
+  );
   const projects = await page.evaluate(async (id) => await (await fetch(`/v1/workspaces/${id}/projects`)).json(), workspace.id);
   expect(projects).toHaveLength(1);
   expect(projects[0]).toMatchObject({ key: "ONCE", access: "workspace", description: "The server must confirm this project." });
@@ -300,7 +302,9 @@ test("an idea skips GitHub and a new codebase needs its goal, each with optional
   await page.getByLabel("Project name", { exact: true }).fill("Recipe app");
   await expect(page.getByLabel("Project key", { exact: true })).toHaveValue("RECIPEAPP");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/RECIPEAPP\/(chat|overview)$/);
+  await expect(page).toHaveURL(
+    (url) => url.pathname.endsWith("/p/RECIPEAPP/overview") || (url.pathname.endsWith("/chat") && url.searchParams.get("project") === "RECIPEAPP"),
+  );
   // A new codebase: the goal is required, then GitHub comes next and can be skipped.
   await page.goto(`/onboarding?mode=project&workspace=${workspace}`);
   await page.getByRole("radio", { name: "Start a new codebase", exact: true }).check();
@@ -310,7 +314,9 @@ test("an idea skips GitHub and a new codebase needs its goal, each with optional
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue with documents only", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/BILLINGSER\/(chat|overview)$/);
+  await expect(page).toHaveURL(
+    (url) => url.pathname.endsWith("/p/BILLINGSER/overview") || (url.pathname.endsWith("/chat") && url.searchParams.get("project") === "BILLINGSER"),
+  );
   const keys = await page.evaluate(
     async (id) => (await (await fetch(`/v1/workspaces/${id}/projects`)).json()).map((p: { key: string; source: string }) => `${p.key}:${p.source}`).sort(),
     workspace,

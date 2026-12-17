@@ -135,10 +135,7 @@ test("saving a personal key in Settings refreshes the mounted model notice", asy
   // Client navigation keeps ModelGate mounted: no reload or focus event can rescue a stale query.
   await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   await expect.poll(() => accessChecks).toBeGreaterThan(beforeSave);
-  await page
-    .getByRole("link", { name: /Kumove/ })
-    .first()
-    .click();
+  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Chat", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
   await expect(page.getByText("No model key connected.", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Main", exact: true })).toBeVisible();

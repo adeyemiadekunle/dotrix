@@ -183,7 +183,7 @@ export function Studio() {
     if (route === "project") {
       const p = projByKey(params.id);
       const tab = params.tab;
-      if (p) t = `${!tab || tab === "conversation" ? "Chat" : tab[0]!.toUpperCase() + tab.slice(1)} · ${p.name}`;
+      if (p) t = `${!tab || tab === "overview" ? "Overview" : tab === "conversation" ? "Chat" : tab[0]!.toUpperCase() + tab.slice(1)} · ${p.name}`;
     }
     if (route === "member") t = D().members.find((m) => m.id === params.id)?.name ?? t;
     document.title = `${t} · ${D().ws.name}`;

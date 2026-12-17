@@ -189,7 +189,7 @@ async function openKaiControls(page: Page) {
   await page.getByRole("group", { name: "Kai on TEST-1" }).getByRole("button", { name: "Work with Kai", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Work with Kai", exact: true });
   await expect(dialog).toBeVisible();
-  await expect(page).toHaveURL(/\/p\/TEST\/chat/);
+  await expect(page).toHaveURL((url) => url.pathname.endsWith("/chat") && url.searchParams.get("project") === "TEST");
   return dialog;
 }
 
@@ -507,7 +507,7 @@ for (const width of [390, 1440]) {
     const halted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/coding/runs/turn1/stop"));
     await stop.click();
     await halted;
-    await expect(page).toHaveURL(/\/p\/TEST\/chat/);
+    await expect(page).toHaveURL((url) => url.pathname.endsWith("/chat") && url.searchParams.get("project") === "TEST");
   });
 }
 
@@ -780,7 +780,9 @@ test("project Chat opens Kai changes and files without leaving the conversation"
   const dock = page.getByRole("complementary", { name: "Session panes" });
   await expect(dock).toBeVisible();
   await expect(dock.getByText(path, { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/p\/TEST\/chat\?.*coding=session1/);
+  await expect(page).toHaveURL(
+    (url) => url.pathname.endsWith("/chat") && url.searchParams.get("project") === "TEST" && url.searchParams.get("coding") === "session1",
+  );
   await card.getByRole("button", { name: "Files", exact: true }).click();
   await expect(paneTab(page, "Files")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByText("Kai is reviewing the navigation.", { exact: true })).toBeVisible();

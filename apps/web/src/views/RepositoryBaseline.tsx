@@ -100,10 +100,11 @@ export function BaselineReview({ scope, projectKey }: { scope: Scope | undefined
                 style={{ marginTop: 12 }}
                 onClick={() =>
                   go(
-                    "project",
-                    { id: projectKey, tab: "conversation" },
+                    "chat",
+                    {},
                     {
                       search: new URLSearchParams({
+                        project: projectKey,
                         mode: "plan",
                         q: "Use the reviewed repository baseline and shared goals to propose the next useful scope. Check its freshness, distinguish evidence from assumptions and ask about unresolved questions. Do not implement until I explicitly request Build mode.",
                       }).toString(),

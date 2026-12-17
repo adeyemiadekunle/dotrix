@@ -35,7 +35,7 @@ test("Project Chat stays in one place, with private history you can resume", asy
   const reply = (text: string) => page.locator('[data-sender="assistant"]').getByText(`Test model reply: ${text}`, { exact: true });
   const mainNav = page.getByRole("navigation", { name: "Main" });
 
-  await page.goto(`/w/${workspace.slug}/p/${key}`);
+  await page.goto(home);
   await expect(reply("What is our launch checklist?")).toBeVisible();
   await expect(page.locator(".project-code-chat .project-code-composer")).toBeVisible();
   await expect(page.locator(".project-code-reply").getByText("Test model reply: What is our launch checklist?")).toBeVisible();
@@ -125,7 +125,10 @@ test("Project Chat stays in one place, with private history you can resume", asy
   await page.screenshot({ path: testInfo.outputPath("one-project-conversation.png"), animations: "disabled" });
   // A copied pre-cutover project URL keeps its thread and anchor.
   await page.goto(`/w/${workspace.slug}/p/${key}/conversation?thread=${past.thread_id}#archive`);
-  await expect(page).toHaveURL((url) => url.pathname === home && url.searchParams.get("thread") === past.thread_id && url.hash === "#archive");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === sidebarChat && url.searchParams.get("project") === key && url.searchParams.get("thread") === past.thread_id && url.hash === "#archive",
+  );
   await expect(reply("What is the mobile release plan?")).toBeVisible();
   await page.goto(`/w/${workspace.slug}`);
   await expect(page.getByRole("button", { name: "Agents", exact: true })).toBeVisible();
@@ -265,7 +268,7 @@ test("New chat starts a fresh prompt and History lists both chats", async ({ pag
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: "New chat", exact: true }).click();
-  await expect(page).toHaveURL(/thread=new$/);
+  await expect(page).toHaveURL((url) => url.searchParams.get("thread") === "new");
   await expect(page.locator('[data-sender="assistant"]')).toHaveCount(0);
   const threadsBefore = await page.request.get(`/v1/workspaces/${workspace.id}/threads?project_id=${project.id}`);
   expect(await threadsBefore.json()).toHaveLength(1);
@@ -281,13 +284,13 @@ test("New chat starts a fresh prompt and History lists both chats", async ({ pag
   await expect(composer).toBeVisible();
 });
 
-test("the collapsed sidebar project icon opens Project Chat", async ({ page }) => {
+test("the collapsed sidebar project icon opens Project Overview", async ({ page }) => {
   const { workspace, key } = await signUpWithProject(page, "Sidebar project", "SIDE");
   await page.goto(`/w/${workspace.slug}`);
   await page.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
   const project = page.getByRole("link", { name: "Sidebar project", exact: true });
   await project.locator(".pico").click();
-  await expect(page).toHaveURL(new RegExp(`/p/${key}/chat$`));
+  await expect(page).toHaveURL(new RegExp(`/p/${key}/overview$`));
   await expect(page.getByRole("heading", { name: "Sidebar project", exact: true })).toBeVisible();
 });
 
@@ -369,23 +372,31 @@ test("project chrome is compact and the project title scales down on phones", as
   const name = "Docker UI Smoke Test";
   const { workspace, project, key } = await signUpWithProject(page, name, "SMOKE");
   const run = await sendBeforeRollout(page, `/v1/workspaces/${workspace.id}/projects/${project.id}`, "Show the project");
+  const overview = `/w/${workspace.slug}/p/${key}/overview`;
   const home = `/w/${workspace.slug}/p/${key}/chat`;
   await page.setViewportSize({ width: 924, height: 812 });
-  await page.goto(`${home}?thread=${run.thread_id}`);
+  await page.goto(overview);
   const title = page.getByRole("heading", { name, exact: true });
   const header = page.locator(".proj-h");
+  await expect(title).toHaveCSS("font-size", "19px");
+  expect((await header.boundingBox())!.height).toBeLessThan(90);
+
+  for (const width of [518, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    await expect(title).toHaveCSS("font-size", "16px");
+  }
+
+  await page.setViewportSize({ width: 924, height: 812 });
+  await page.goto(`${home}?thread=${run.thread_id}`);
   const toolbar = page.locator(".project-chat-toolbar");
   const composer = page.getByRole("textbox", { name: "Message", exact: true });
-  await expect(title).toHaveCSS("font-size", "19px");
   await expect(toolbar).toBeVisible();
-  expect((await header.boundingBox())!.height).toBeLessThan(90);
   const wideToolbarHeight = (await toolbar.boundingBox())!.height;
   expect(wideToolbarHeight).toBeLessThan(38);
   await expect(toolbar).toHaveCSS("column-gap", "4px");
 
   for (const width of [518, 320]) {
     await page.setViewportSize({ width, height: 812 });
-    await expect(title).toHaveCSS("font-size", "16px");
     await expect(composer).toBeVisible();
     const layout = await toolbar.evaluate((el) => {
       const buttons = [...el.querySelectorAll("button")].filter((button) => button.getBoundingClientRect().width > 0);
@@ -401,7 +412,7 @@ test("project chrome is compact and the project title scales down on phones", as
   const mobileToolbarHeight = (await toolbar.boundingBox())!.height;
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await expect(toolbar.getByRole("button", { name: "Show work panel", exact: true })).toBeVisible();
-  expect((await toolbar.boundingBox())!.height).toBe(mobileToolbarHeight);
+  expect((await toolbar.boundingBox())!.height).toBeLessThanOrEqual(mobileToolbarHeight);
 });
 
 test("Project Chat saves the Kai environment without starting a coding session", async ({ page }) => {

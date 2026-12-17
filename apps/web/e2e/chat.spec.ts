@@ -29,9 +29,8 @@ async function addProject(page: Page, name: string, key: string) {
 async function openChat(page: Page, search = "?project=KUM") {
   const params = new URLSearchParams(search);
   const project = params.get("project") ?? "KUM";
-  await page.goto(`/w/${slugOf(page)}/p/${project}/chat`);
-  await expect(page.getByRole("navigation", { name: "Project views" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Project views" }).getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
+  await page.goto(`/w/${slugOf(page)}/chat?project=${encodeURIComponent(project)}`);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
 }
 
 async function pickChatOption(page: Page, label: "Approvals", name: string | RegExp) {
@@ -94,7 +93,7 @@ test("the agents answer, and a change waits for approval before it happens", asy
   const box = page.getByLabel("Message", { exact: true });
   await box.fill("What's open?");
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/p\/KUM\/chat\?thread=/);
+  await expect(page).toHaveURL((url) => url.pathname.endsWith("/chat") && url.searchParams.get("project") === "KUM" && Boolean(url.searchParams.get("thread")));
   await expect(page.locator('[data-sender="assistant"] [data-slot="chat-message-bubble"]').getByText("Test model reply: What's open?")).toBeVisible({
     timeout: 30_000,
   });
@@ -179,6 +178,7 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
     expect(alert && composer && alert.y + alert.height < composer.y).toBe(true);
   }).toPass();
 
+  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   const bell = page.locator(".topbar").getByRole("button", { name: "Notifications", exact: true });
   const popover = page.getByRole("dialog", { name: "Notifications", exact: true });
   await bell.click();
@@ -199,6 +199,7 @@ test("Echo’s live approval appears in Inbox, opens the exact Chat card and cle
   await approval.getByRole("button", { name: "Approve", exact: true }).click();
   expect((await decided).ok()).toBe(true);
   await expect(specialist).toContainText("Done");
+  await page.getByRole("navigation", { name: "Main", exact: true }).getByRole("button", { name: "Home", exact: true }).click();
   await bell.click();
   await expect(popover.getByText("Nothing needs your approval.")).toBeVisible();
   await popover.getByRole("button", { name: "Open Inbox", exact: true }).click();

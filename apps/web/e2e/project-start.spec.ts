@@ -17,7 +17,9 @@ test("an idea needs only a working title and opens an editable Nova discussion w
   await page.getByLabel("Project name", { exact: true }).fill("Booking concept");
   await page.getByLabel("Project key", { exact: true }).fill("IDEA");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
-  await expect(page).toHaveURL(/\/p\/IDEA\/(chat|overview)$/);
+  await expect(page).toHaveURL(
+    (url) => url.pathname.endsWith("/p/IDEA/overview") || (url.pathname.endsWith("/chat") && url.searchParams.get("project") === "IDEA"),
+  );
   expect(githubRequests).toEqual([]);
   expect(agentRequests).toEqual([]);
   const slug = new URL(page.url()).pathname.split("/")[2]!;
@@ -63,7 +65,9 @@ test("new codebases require a goal before repository setup and restore their sav
   await page.getByRole("button", { name: "Continue setup", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connect GitHub", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Continue with documents only" }).click();
-  await expect(page).toHaveURL(/\/p\/NEW\/(chat|overview)$/);
+  await expect(page).toHaveURL(
+    (url) => url.pathname.endsWith("/p/NEW/overview") || (url.pathname.endsWith("/chat") && url.searchParams.get("project") === "NEW"),
+  );
   const project = await page.evaluate(async ({ workspace, project }) => (await fetch(`/v1/workspaces/${workspace}/projects/${project}`)).json(), {
     workspace: saved.searchParams.get("workspace"),
     project: saved.searchParams.get("project"),
