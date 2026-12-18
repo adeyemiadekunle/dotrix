@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: live-models
@@ -37,7 +38,10 @@ jobs:
     timeout-minutes: 90
     services:
       postgres:
-        image: pgvector/pgvector:pg17-trixie
+        image: ghcr.io/adeyemiadekunle/kunl-ci-pgvector:pg17-trixie
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         env:
           POSTGRES_USER: dotrix
           POSTGRES_DB: dotrix
@@ -49,7 +53,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
       redis:
-        image: redis:7
+        image: ghcr.io/adeyemiadekunle/kunl-ci-redis:7
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
