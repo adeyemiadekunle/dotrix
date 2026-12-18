@@ -91,7 +91,7 @@ const runs: Run[] = Array.from({ length: 36 }, (_, index) => {
     label: kind === "chat" ? "Launch planning" : "HBR-24 · Update release checklist",
     workspace,
     status: failed ? "failed" : index < 2 ? "running" : kind === "chat" ? "completed" : "pr_opened",
-    agent: kind === "chat" ? "Nova" : codingEngine,
+    agent: kind === "chat" ? "Agent" : codingEngine,
     model: kind === "chat" ? "gpt-5-mini" : "claude-sonnet-4-6",
     location: kind === "chat" ? null : index % 3 === 0 ? "local" : "cloud",
     input_tokens: 2_160 + index * 43,
@@ -115,7 +115,7 @@ const audit: AuditEvent[] = Array.from({ length: 32 }, (_, index) => {
     workspace: index % 3 === 0 ? "field-notes" : "harbor-studio",
     actor_type: actor,
     actor_user_id: actor === "user" ? "0190a4f2-8c1e-7b20-9a3d-4c8f1e2b7a90" : null,
-    agent: actor === "agent" ? (index % actions.length === 0 ? "Kai" : "Nova") : null,
+    agent: actor === "agent" ? "Agent" : null,
     created_at: ago(index * 95 + 4),
   };
 });

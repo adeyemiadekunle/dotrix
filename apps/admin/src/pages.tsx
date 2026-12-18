@@ -135,7 +135,7 @@ function checks(h: Health, now: number): Check[] {
     },
     {
       id: "nova-latency",
-      label: "Nova first event",
+      label: "Agent first event",
       icon: <HistoryIcon size={18} />,
       tone: "muted",
       value: ops?.first_nova_event_mean_ms_today == null ? "No samples" : duration(ops.first_nova_event_mean_ms_today / 1000),
@@ -318,7 +318,7 @@ export function Overview({ go }: { go: (page: string) => void }) {
               {h.environment} · v{h.version} · jobs {h.jobs} · sandbox {h.sandbox} · updated {ago(h.generated_at, now)}
             </>
           ) : (
-            "Is dotrix working, and how much is it used"
+            "Is Kunl working, and how much is it used"
           )
         }
       />
