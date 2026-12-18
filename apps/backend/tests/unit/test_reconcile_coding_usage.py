@@ -45,6 +45,7 @@ def test_summarize_report_aggregates_totals_and_flags_orphans():
         "potential_orphan_sandboxes": 1,
     }
     assert report["sessions_by_state"] == {"closed": 5, "idle": 1, "warm": 2}
+    assert "rejected" not in mod.EXECUTED_TERMINAL_STATUSES
     assert report["by_status_and_location"]["pr_opened:cloud"]["reported_cost_usd"] == 0.2512
     assert report["by_status_and_location"]["recovery_required:cloud"]["runs_missing_cost"] == 1
 

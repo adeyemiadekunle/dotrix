@@ -18,16 +18,14 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from kunl_backend.core.settings import get_database_settings
 from kunl_backend.db.session import create_engine
 
-# Terminal statuses where a cloud run is expected to have released its sandbox handle
-# once the session leaves WARM state.
-TERMINAL_STATUSES = (
+# Terminal statuses for runs that actually executed (excluding `rejected`, which never starts).
+EXECUTED_TERMINAL_STATUSES = (
     "draft_ready",
     "pr_opened",
     "no_changes",
     "failed",
     "recovery_required",
     "stopped",
-    "rejected",
 )
 
 
@@ -152,7 +150,7 @@ async def reconcile_usage(
         GROUP BY status, location
         ORDER BY status, location
     """)
-    run_params["terminal_statuses"] = list(TERMINAL_STATUSES)
+    run_params["terminal_statuses"] = list(EXECUTED_TERMINAL_STATUSES)
     run_rows = list((await connection.execute(run_query, run_params)).tuples().all())
 
     session_where, session_params = _build_filters(workspace_id=workspace_id, since=since, until=until)
