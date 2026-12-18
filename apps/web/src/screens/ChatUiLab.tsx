@@ -88,7 +88,7 @@ export default function ChatUiLab() {
           <ChatConversation scroll={scroll} label="Demo conversation" jumpLabel="Jump to latest" contentClassName="flex flex-col gap-5 py-4">
             <ChatDatePill className="mx-auto">Today</ChatDatePill>
 
-            <ChatMessage side="incoming" author="Nova" avatar={<Avatar>N</Avatar>} actions={<MessageActions />}>
+            <ChatMessage side="incoming" author="Agent" avatar={<Avatar>A</Avatar>} actions={<MessageActions />}>
               Morning! I pulled the thread history — the settings rework is the biggest remaining chunk. Want the breakdown?
             </ChatMessage>
 
@@ -96,8 +96,8 @@ export default function ChatUiLab() {
 
             <ChatMessage
               side="incoming"
-              author="Nova"
-              avatar={<Avatar>N</Avatar>}
+              author="Agent"
+              avatar={<Avatar>A</Avatar>}
               grouped
               actions={<MessageActions />}
               reactions={
@@ -122,13 +122,13 @@ export default function ChatUiLab() {
             </ChatMessage>
 
             <ChatTranscriptReply
-              author="Nova"
-              avatar={<Avatar>N</Avatar>}
+              author="Agent"
+              avatar={<Avatar>A</Avatar>}
               beforeBody={<ChatReplyReference author="You" preview="Yes please — start with the switch pilot." />}
               body={<ChatMessageText text="On it. I'll open a branch and keep the token mapping identical so nothing else shifts." />}
             />
 
-            <ChatTypingIndicator label="Nova is typing" visible />
+            <ChatTypingIndicator label="Agent is typing" visible />
           </ChatConversation>
         </div>
 
@@ -137,7 +137,7 @@ export default function ChatUiLab() {
             <h2 className="mb-3 text-muted-foreground text-xs font-medium uppercase tracking-wide">States</h2>
             <ChatEmptyState
               title="No conversations yet"
-              description="Start a chat with Nova to plan, research, or hand off to Kai."
+              description="Start a chat with Agent to plan, research, or hand off to Code."
               icon={<MessageSquareIcon className="size-4" />}
             />
           </section>
@@ -148,7 +148,7 @@ export default function ChatUiLab() {
           <section>
             <h2 className="mb-3 text-muted-foreground text-xs font-medium uppercase tracking-wide">Status bar</h2>
             <ChatStatusBar
-              title="Kai is working"
+              title="Agent is working"
               description="PR #412 · checks running"
               action={
                 <button className="btn btn-secondary btn-sm" type="button">

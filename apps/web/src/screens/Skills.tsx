@@ -707,7 +707,7 @@ const SAMPLE_REGISTRY: SkillRegistry = {
       sha256: "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
       source_repo: null,
       source_revision: "builtin",
-      license: "Dotrix",
+      license: "Kunl",
       content: "# Skill: write an ADR\nDescription: Record an architecture decision so it can be followed and later superseded.\n",
       updated_at: null,
     },

@@ -135,7 +135,7 @@ function Login({ onAuth }: { onAuth: () => void }) {
         <div>
           <h1>{first ? "Create the first admin account" : "Sign in to the console"}</h1>
           <p className="ad-auth-sub">{first ? "Operator account setup." : "Operator sign-in only."}</p>
-          {first && boot.data?.token_required && <p className="ad-auth-sub">Setup token required (DOTRIX_ADMIN_BOOTSTRAP_TOKEN).</p>}
+          {first && boot.data?.token_required && <p className="ad-auth-sub">Setup token required (KUNL_ADMIN_BOOTSTRAP_TOKEN).</p>}
         </div>
         {auth.isError && (
           <p className="ad-auth-error" role="alert">
