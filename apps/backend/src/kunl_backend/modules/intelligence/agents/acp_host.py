@@ -2228,7 +2228,7 @@ async def run_fx_acp_turn(
             runtime.prompt(
                 prompt_text,
                 on_event=checked_event,
-                correlation_id=f"kunl-run:{run_id}",
+                correlation_id=f"dotrix-run:{run_id}",
             )
         )
 
