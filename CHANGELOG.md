@@ -10,6 +10,8 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Added
+- E10 operational readiness tracker (`docs/kunl/E10.md`) and read-only `reconcile_coding_usage.py` aggregate cost and orphan-sandbox report (#543).
+- GHCR mirror workflow (`.github/workflows/mirror-ci-images.yml`) for CI Postgres (`pgvector`) and Redis service images (#540).
 - Added a Cloud Code preview that isolates repository configuration and preserves encrypted session history.
 - Swarm web UI (Slice 2): `/swarm` slash autocomplete and active mode badge in the Project Chat composer, auto-open Swarm right-dock tab (`ScratchWorkPanel`), live roster (`waiting · 0 tokens`, `working`, `killed`) with Kill/Stop controls, and ordered public message board timeline (`SwarmPane`).
 - Swarm backend (`DOTRIX_SWARM_ENABLED`): `/swarm` coordinator turns, disjoint `owned_paths` author admission, read-only `@verifier`, public team board, sleep/wake `fx acp` workers, host stall detection, and owner-scoped Swarm API endpoints (Slice 1).
@@ -18,6 +20,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Workspace Memory in Project Overview: save or forget a private project correction, and see package-manager evidence tied to the connected repository’s current index.
 
 ### Changed
+- Prepared for `fx v0.0.21`: accept renamed ACP/libfx usage token fields (`cachedReadTokens`, `cachedWriteTokens`, `thoughtTokens`) alongside legacy names and bump `upstream-fx.json` candidate pin to `0.0.21` (#546).
+- Switched CI and Live workflow service containers to pull `pgvector` and `redis` from the GHCR mirror to avoid Docker Hub rate limits (#541).
+- Replaced remaining user-facing `Dotrix` / `Nova` / `Kai` copy with `Kunl` / `Agent` in `apps/admin` and `apps/web` (#542).
 - Upgraded the Kai CLI and ACP to 0.0.19-kai.1. Legacy libfx Chat stays on 0.0.18-kai.2 to preserve native steering, restart recovery, and provider error handling.
 - Open pending approvals from the notification bell without leaving Project Chat. A dismissible approval card also appears throughout the workspace. Inbox keeps the full history.
 - Stream durable tool activity in Nova’s Project Chat for document reads, document changes, and issue creation.
@@ -39,6 +44,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Recheck the coding requester's project access and permissions before Kai executes or publishes, including recovery.
 
 ### Fixed
+- Included `stop_reason` and empty-reply detail in incomplete `fx` pilot reply errors (#545).
+- Installed the `fx` runtime host in `live.yml` via `scripts/ci_kai_artifact.py sdk`, matching `ci.yml` (#544).
+- Defaulted projects to Overview, redirected legacy `/p/{key}/chat` and `/conversation` URLs to workspace Chat, and fixed the duplicate sibling key in `Chat.tsx` that kept `Connect repository` open on Cancel (#538).
 - Preserve saved repository changes when an operation fails, and restore them when a stopped cloud workspace reconnects.
 - Chat interface & composer polish for Agent: attributed assistant replies and Workspace Chat empty-state copy to `Agent`, switched reply token details from hover to click-only popover, aligned New chat composer width/placeholder with active threads, stacked active Plan/Swarm chips on narrow composers, strengthened composer focus styling, matched toolbar icon sizing, removed the double search ring in Browse conversations, and fixed mobile Work panel top alignment and tab overflow fade.
 - Shell, Home, and Project Overview polish: hid the multi-agent floating launcher under One-Agent ACP, deduplicated the sidebar Projects link and desktop header avatar, cleared neutral empty-week and deadline states on Home, hydrated Project Overview conversations via `useThreads()`, removed duplicated project names and raw `/dotrix/` path prefixes from Recent activity, cleaned up collapsed Workspace Memory borders, and surfaced the connected repo name in the Project header.
