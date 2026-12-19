@@ -443,7 +443,7 @@ class CodingSharedSecret(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
 
 
 class CodingRunner(UUIDPrimaryKeyMixin, WorkspaceScopedMixin, Base):
-    """A person's computer that codes their local turns (`dotrix runner` in a checkout). It only ever
+    """A person's computer that codes their local turns (`kunl runner` in a checkout). It only ever
     claims its owner's runs, in the projects it serves, and never holds a provider key or GitHub
     token from the platform: it codes with the tools signed in on that machine and hands back a patch."""
 

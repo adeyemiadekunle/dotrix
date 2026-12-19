@@ -1,4 +1,4 @@
-// The seeded workspace's tasks and projects; dotrix's data is
+// The seeded workspace's tasks and projects; kunl's data is
 // added in ./seed-dotrix.ts. Tasks get an issue type here (bugs from the bug label).
 import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
 

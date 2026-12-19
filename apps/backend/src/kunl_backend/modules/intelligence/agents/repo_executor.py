@@ -571,7 +571,7 @@ class CloudRepoExecutor:
 
 
 class LocalRepoExecutor:
-    """Command-only executor dispatching bounded operations to a pinned `dotrix runner` via Postgres."""
+    """Command-only executor dispatching bounded operations to a pinned `kunl runner` via Postgres."""
 
     def __init__(self, *, poll_interval: float = LOCAL_COMMAND_POLL_SECONDS) -> None:
         self._poll_interval = poll_interval

@@ -36,7 +36,7 @@ if sys.platform == "linux":
 
 
 def refusal() -> str:
-    """Why native fx can't run here, saying how to install what is missing where Dotrix knows (WSL on Windows)."""
+    """Why native fx can't run here, saying how to install what is missing where Kunl knows (WSL on Windows)."""
     from .fx_native import fx_refusal
 
     return fx_refusal() or NATIVE_FX_REFUSAL

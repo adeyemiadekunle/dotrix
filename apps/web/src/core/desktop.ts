@@ -1,5 +1,5 @@
 // The desktop app's bridge (apps/desktop: preload.ts), when the web app runs inside it: its runners
-// (the bundled dotrix CLI's `dotrix runner`, one per folder a person picks), the live worktrees of
+// (the bundled kunl CLI's `kunl runner`, one per folder a person picks), the live worktrees of
 // the turns they code, the app's version and What's new, and its updates. In a browser there's none,
 // and every helper here says so; an older app has runners and worktrees but no updates.
 import { useEffect, useState, useSyncExternalStore } from "react";

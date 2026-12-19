@@ -1040,7 +1040,7 @@ export function ConversationComposer({
                 }
               }
               if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && atPicker.onKeyDown(event)) return;
-              // Enter sends through Dotrix's own path, which clears only
+              // Enter sends through Kunl's own path, which clears only
               // after the server accepts the message, retaining failed drafts.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
                 event.preventDefault();

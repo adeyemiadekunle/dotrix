@@ -56,7 +56,7 @@ Return a concise, factual summary grounded in tool outputs."""
 
 
 class SubagentRefused(RuntimeError):
-    """Raised when Dotrix admission refuses a subagent request (cap, scope, nesting, budget, or stopped parent)."""
+    """Raised when Kunl admission refuses a subagent request (cap, scope, nesting, budget, or stopped parent)."""
 
 
 def _now() -> datetime:
@@ -892,5 +892,5 @@ class AcpSubagentCoordinator:
         }
 
     async def gate_native_subagent(self, _tool_call: dict[str, Any]) -> bool:
-        """Fail-closed gate: native FX delegation is disabled so every helper runs under Dotrix admission."""
+        """Fail-closed gate: native FX delegation is disabled so every helper runs under Kunl admission."""
         return False

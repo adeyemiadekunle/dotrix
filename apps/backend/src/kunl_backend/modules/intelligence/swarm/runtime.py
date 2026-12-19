@@ -70,7 +70,7 @@ Complete only what you own under your brief; never claim tests or checks passed 
 
 
 class SwarmRefused(RuntimeError):
-    """Raised when Dotrix admission refuses a Swarm operation (name, overlap, cap, role, or stopped)."""
+    """Raised when Kunl admission refuses a Swarm operation (name, overlap, cap, role, or stopped)."""
 
 
 _ACTIVE_SWARMS: dict[uuid.UUID, SwarmRuntimeCoordinator] = {}

@@ -1,4 +1,4 @@
-"""ORM models for Dotrix Swarm sessions, sleeping/awake workers, and ordered board messages."""
+"""ORM models for Kunl Swarm sessions, sleeping/awake workers, and ordered board messages."""
 from __future__ import annotations
 
 import uuid

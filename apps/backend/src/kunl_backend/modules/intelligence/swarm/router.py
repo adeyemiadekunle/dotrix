@@ -1,4 +1,4 @@
-"""REST API endpoints for reading and controlling thread-scoped Dotrix Swarm sessions."""
+"""REST API endpoints for reading and controlling thread-scoped Kunl Swarm sessions."""
 from __future__ import annotations
 
 import uuid

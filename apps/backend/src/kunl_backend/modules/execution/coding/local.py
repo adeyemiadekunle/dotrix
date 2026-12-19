@@ -1,4 +1,4 @@
-"""Local coding: a person's own computer codes their turns (`dotrix runner` in a checkout).
+"""Local coding: a person's own computer codes their turns (`kunl runner` in a checkout).
 
 The platform keeps what it keeps for a cloud turn (the run, its approvals, events, and outcome), and
 pushes what's accepted itself, with the GitHub App, in the worker's publish-only pass: the runner

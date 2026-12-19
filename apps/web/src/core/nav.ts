@@ -1,4 +1,4 @@
-// go(route, params) as URLs (dotrix's /w/{workspace}/… scheme, so the API can be wired in
+// go(route, params) as URLs (kunl's /w/{workspace}/… scheme, so the API can be wired in
 // without changing addresses). Screens ask where they are with useRoute().
 import { useRouterState, type AnyRouter } from "@tanstack/react-router";
 

@@ -127,7 +127,7 @@ export const PrPill = ({ p }: { p: PriorityId | null }) => (
     <span>{PR[p || "none"].name}</span>
   </>
 );
-/** dotrix: an issue's type, as a small coloured icon. */
+/** kunl: an issue's type, as a small coloured icon. */
 export function TypeIcon({ type, s = 13 }: { type: IssueType; s?: number }) {
   const t = TY[type];
   return (

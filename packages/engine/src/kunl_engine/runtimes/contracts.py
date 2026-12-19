@@ -63,7 +63,7 @@ class RuntimeTool:
 
 @dataclass(frozen=True)
 class AgentRuntimeConfig:
-    """One Dotrix agent's runtime configuration. Credentials remain with the host."""
+    """One Kunl agent's runtime configuration. Credentials remain with the host."""
 
     name: str
     instructions: str

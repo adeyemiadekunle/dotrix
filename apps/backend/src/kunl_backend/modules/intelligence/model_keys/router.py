@@ -104,13 +104,13 @@ async def set_my_code_mode(data: CodeModeSave, user: CurrentUser, session: Sessi
 
 @me_router.get("/remote-control")
 async def get_my_remote_control(user: CurrentUser) -> RemoteControlRead:
-    """Whether remote control of local coding runners from Dotrix Web is enabled for your account."""
+    """Whether remote control of local coding runners from Kunl Web is enabled for your account."""
     return RemoteControlRead(enabled=user.remote_control_enabled)
 
 
 @me_router.put("/remote-control")
 async def set_my_remote_control(data: RemoteControlSave, user: CurrentUser, session: SessionDep) -> RemoteControlRead:
-    """Enable or disable remote control of local coding sessions from Dotrix Web."""
+    """Enable or disable remote control of local coding sessions from Kunl Web."""
     user.remote_control_enabled = data.enabled
     if not data.enabled:
         await session.execute(

@@ -182,7 +182,7 @@ def total_memory() -> int | None:
 
 
 def default_parallel(memory: int | None = None) -> int:
-    """How many turns a runner codes at once unless told (`dotrix runner --parallel`): one per `TURN_MEMORY` of this
+    """How many turns a runner codes at once unless told (`kunl runner --parallel`): one per `TURN_MEMORY` of this
     computer's memory, rounded (a "16 GB" machine reports a little less), from 1 to `MOST_TURNS` (8 GB: 2, 12 GB: 3,
     16 GB or more: 4)."""
     memory = total_memory() if memory is None else memory
@@ -1299,7 +1299,7 @@ def _env(tool: str = "fx") -> dict[str, str]:
 
 
 def _unknown_option(error: str) -> bool:
-    """Whether a tool refused an option on its command line (an older version than dotrix expects)."""
+    """Whether a tool refused an option on its command line (an older version than kunl expects)."""
     lowered = error.lower()
     return "unknown option" in lowered or "unrecognized option" in lowered
 

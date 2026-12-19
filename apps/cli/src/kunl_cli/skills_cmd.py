@@ -1,4 +1,4 @@
-"""`dotrix skills`: list, install from GitHub, and import local/npx skills into a workspace."""
+"""`kunl skills`: list, install from GitHub, and import local/npx skills into a workspace."""
 from __future__ import annotations
 
 import hashlib

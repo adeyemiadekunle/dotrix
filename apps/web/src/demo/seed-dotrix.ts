@@ -1,4 +1,4 @@
-// Demo workspace Dotrix extensions: sample threads, proposed changes, knowledge (.dotrix/),
+// Demo workspace Kunl extensions: sample threads, proposed changes, knowledge (.dotrix/),
 // coding sessions, audit events, and automations. Built-in identities come from ../core/team.
 import { AGENTS, CODING_AGENT, CODING_TOOLS } from "../core/team";
 import { minsAgo } from "../core/utils";

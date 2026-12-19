@@ -1,4 +1,4 @@
-/* dotrix's own surfaces (chat, proposed changes, diffs), on the design's tokens (design.css). */
+/* kunl's own surfaces (chat, proposed changes, diffs), on the design's tokens (design.css). */
 @layer components {
   .chat-main {
     display: flex;
@@ -249,7 +249,7 @@
     padding: 24px var(--gutter, 24px) 12px;
     width: 100%;
   }
-  /* Spacing for the shared transcript inside Dotrix conversations. */
+  /* Spacing for the shared transcript inside Kunl conversations. */
   .chat-msg {
     padding: 10px 0;
   }

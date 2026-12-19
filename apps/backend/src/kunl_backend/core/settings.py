@@ -171,7 +171,7 @@ class Settings(DatabaseSettings):
     # Console logs email in development. Select Cloudflare explicitly for its Email Sending API.
     # Unset retains the existing default: Sendly when its key is set, otherwise console.
     email_backend: Literal["console", "sendly", "cloudflare"] | None = None
-    # The From address, e.g. "dotrix <no-reply@yourdomain.com>", on a domain verified with the
+    # The From address, e.g. "kunl <no-reply@yourdomain.com>", on a domain verified with the
     # provider. Unset: the provider account's default (Sendly's shared address with a test key).
     email_from: str | None = None
     # Sendly API key: sk_test_… (validates and logs, never delivers) or sk_live_…
@@ -253,7 +253,7 @@ class Settings(DatabaseSettings):
     coding_antigravity_model: str | None = None  # Antigravity's default when unset
     # Antigravity (`agy`) is not installed in the default cloud coding image; enable only with a custom image containing `agy`.
     coding_antigravity_cloud_enabled: bool = False
-    # OpenCode's model, as everywhere in dotrix ("anthropic:claude-sonnet-5-5"): its provider decides
+    # OpenCode's model, as everywhere in kunl ("anthropic:claude-sonnet-5-5"): its provider decides
     # the key it runs on and the one host the sandbox lets it reach. Required for OpenCode.
     coding_opencode_model: str | None = None
     # fx as Kai's engine (infra/coding/fx-acp.mjs drives `fx acp` in the sandbox): chosen when a person picks it
@@ -360,7 +360,7 @@ class Settings(DatabaseSettings):
         "nvidia:poolside/laguna-xs-2.1",
     ]
     # Juno's reviews of Kai's PRs, and its look at their failed CI, posted on the PR as comments (never
-    # approvals); needs the GitHub App's Pull requests (write). Off: they stay in dotrix only.
+    # approvals); needs the GitHub App's Pull requests (write). Off: they stay in kunl only.
     github_pr_reviews: bool = True
     # Watch CI on Kai's PRs (check_suite deliveries): a failure starts Juno on it, with the failed jobs' logs
     # when the App has Actions (read). Off: CI is ignored.

@@ -76,7 +76,7 @@ SIZES = (1, 2, 4, 8, 16)  # CPUs; Docker pairs each with 2 GiB of memory per CPU
 CREDENTIAL_PERMISSIONS = ["sandboxesExec", "sandboxesFilesRead", "sandboxesFilesWrite"]
 
 
-PREFIX = "dotrix-run-"
+PREFIX = "kunl-run-"
 ORPHAN_AGE = 3600.0  # a stopped sandbox (or a secret) no session refers to, this old, is left over
 
 
@@ -456,7 +456,7 @@ class DockerCloudSandbox:
             "displayName": display_name(run_id),
             "imageRef": self.image,
             "resources": self.resources,
-            "labels": {"dotrix-run": str(run_id)},
+            "labels": {"kunl-run": str(run_id)},
             # Entries in the network policy's format (network.py): a non-default port goes as `host:port`, which
             # hasn't been checked against Docker's real API (a form it doesn't take allows nothing more).
             "networkPolicies": [{"mode": "denyAll", "allowNetworks": [h for h in (tool.api_host, *[h for h in allow if h != tool.api_host]) if h]}],
@@ -643,7 +643,7 @@ class DockerCloudSandbox:
                 await delete_secret(self.api, str(secret))
 
     async def sweep(self, keep: set[str], min_age: float = ORPHAN_AGE) -> int:
-        """Delete dotrix's stopped sandboxes no session refers to (`keep`: the sandbox ids sessions hold),
+        """Delete kunl's stopped sandboxes no session refers to (`keep`: the sandbox ids sessions hold),
         and dotrix's secrets whose sandbox is gone, all older than `min_age` seconds: what a crash or a
         deleted session left behind. Running sandboxes are never touched (a turn may be using one).
         Returns how many sandboxes were deleted."""

@@ -1,4 +1,4 @@
-"""Dotrix Swarm domain: public board coordination and sleep/wake workers on `fx acp`."""
+"""Kunl Swarm domain: public board coordination and sleep/wake workers on `fx acp`."""
 from .board import (
     MAX_SWARM_MEMBERS,
     detect_stall,

@@ -1,8 +1,8 @@
-// Vocabulary, with dotrix's additions marked.
+// Vocabulary, with kunl's additions marked.
 export type StatusId = "backlog" | "todo" | "progress" | "blocked" | "review" | "done";
 export type PriorityId = "urgent" | "high" | "medium" | "low" | "none";
 
-// dotrix adds Blocked (agents and people flag it); five otherwise.
+// kunl adds Blocked (agents and people flag it); five otherwise.
 export const STATUSES: { id: StatusId; name: string }[] = [
   { id: "backlog", name: "Backlog" },
   { id: "todo", name: "To Do" },
@@ -69,7 +69,7 @@ export const PICONS = [
 ];
 export const ROLES = ["Owner", "Admin", "Member", "Guest"] as const;
 export type Role = (typeof ROLES)[number];
-/* dotrix: issue types (the seed's tasks are all "task") */
+/* kunl: issue types (the seed's tasks are all "task") */
 export type IssueType = "epic" | "story" | "task" | "bug" | "spike" | "sub-task";
 export const TYPES: { id: IssueType; name: string; icon: string; c: string }[] = [
   { id: "epic", name: "Epic", icon: "zap", c: "var(--violet)" },

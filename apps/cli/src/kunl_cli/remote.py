@@ -1,4 +1,4 @@
-"""`dotrix remote`: bridge local coding sessions so they can be viewed and controlled on Dotrix Web.
+"""`kunl remote`: bridge local coding sessions so they can be viewed and controlled on Kunl Web.
 
 Reuses the authenticated `LocalRunner` protocol (no public ports or separate tunnels):
 1. Registers this machine as a local runner for the linked repository.
@@ -19,7 +19,7 @@ from .sync import LinkState
 
 
 def web_base_url(api_url: str, override: str | None = None) -> str:
-    """Derive the Dotrix Web origin from the linked API URL, unless overridden."""
+    """Derive the Kunl Web origin from the linked API URL, unless overridden."""
     explicit = (override or os.environ.get("KUNL_WEB_URL") or os.environ.get("DOTRIX_WEB_URL") or "").strip().rstrip("/")
     if explicit:
         return explicit
@@ -31,7 +31,7 @@ def web_base_url(api_url: str, override: str | None = None) -> str:
         web_host = "app." + host.removeprefix("api.")
         netloc = f"{web_host}:{parsed.port}" if parsed.port else web_host
     elif host in ("localhost", "127.0.0.1") and parsed.port == 8000:
-        # Local development serves Dotrix Web on port 3000 (apps/web/vite.config.ts) and proxies API on 8000.
+        # Local development serves Kunl Web on port 3000 (apps/web/vite.config.ts) and proxies API on 8000.
         netloc = f"{host}:3000"
     else:
         netloc = parsed.netloc
@@ -57,7 +57,7 @@ def resolve_workspace_slug(client: PlatformClient, workspace_id: str) -> str:
 
 
 def enable_remote_control(client: PlatformClient) -> None:
-    """Best-effort sync of the user's Remote Control toggle in Settings when `dotrix remote` runs."""
+    """Best-effort sync of the user's Remote Control toggle in Settings when `kunl remote` runs."""
     try:
         client.put("/me/remote-control", {"enabled": True})
     except (PlatformError, AttributeError):
@@ -65,7 +65,7 @@ def enable_remote_control(client: PlatformClient) -> None:
 
 
 def session_web_url(web_url: str, slug: str, project_key: str, session_id: str | None = None) -> str:
-    """Build the direct Dotrix Web URL for a project's Code page or a specific session."""
+    """Build the direct Kunl Web URL for a project's Code page or a specific session."""
     params: dict[str, str] = {"project": project_key}
     if session_id:
         params["session"] = session_id

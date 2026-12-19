@@ -1,5 +1,5 @@
 // The Browser pane beside a coding session, in the desktop app only: tabs of web pages (your running app,
-// documentation, an issue tracker) in a profile of their own, apart from dotrix and from your everyday
+// documentation, an issue tracker) in a profile of their own, apart from kunl and from your everyday
 // browser. Each tab is a <webview> the app checks before it exists (apps/desktop: browser.ts): web addresses
 // only, no permissions, no downloads, and a page that asks for a new window gets a new tab here.
 // A person chooses whether that profile's cookies outlive the app, and can clear what it saved.

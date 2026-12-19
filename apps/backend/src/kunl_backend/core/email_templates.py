@@ -1,4 +1,4 @@
-"""Email templates: distinct transactional layouts for each email dotrix sends, in HTML and plain text.
+"""Email templates: distinct transactional layouts for each email kunl sends, in HTML and plain text.
 
 Each email kind uses its own visual accent, category badge, optional metadata card or item list,
 one clear action button (with the full URL written out for clients that block buttons), and a

@@ -1,4 +1,4 @@
-"""dotrix engine: agents, issues, contracts, ingestion, runtimes, and the .dotrix/ layout.
+"""kunl engine: agents, issues, contracts, ingestion, runtimes, and the .dotrix/ layout.
 
 Exports are loaded lazily, so importing a light module (layout, permissions)
 doesn't pull in heavier runtime dependencies.

@@ -177,7 +177,7 @@ class OpenShellSandbox:
             policy = scratch / "policy.yaml"
             policy.write_text(json.dumps(sandbox_policy(allow, [s.entry for s in secrets]), indent=2))  # JSON is YAML
             await self.cli("sandbox", "create", "--name", name, "--from", self.image, "--policy", str(policy),
-                           *attach, "--label", f"dotrix-run={run_id}", "--detach",
+                           *attach, "--label", f"kunl-run={run_id}", "--detach",
                            "--", "sleep", "infinity")
             await self.cli("sandbox", "upload", name, str(source), str(Path(REPO_DIR).parent), "--no-git-ignore")
         except BaseException:

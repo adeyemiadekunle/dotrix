@@ -1,4 +1,4 @@
-// Built-in Dotrix agent identities shared across live workspaces and onboarding.
+// Built-in Kunl agent identities shared across live workspaces and onboarding.
 import type { Agent } from "../data/types";
 
 export const AGENTS: Agent[] = [

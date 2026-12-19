@@ -1,6 +1,6 @@
 import { ActionButton } from "@kunl/ui/components/action-button";
 import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
-// dotrix's Codes: Kai's sessions, apart from Chat's conversations. The list holds every coding session
+// kunl's Codes: Kai's sessions, apart from Chat's conversations. The list holds every coding session
 // you can see in one list (pinned first, then the latest); one started from a conversation is marked,
 // links back to it, and still shows as a card there. Stopping, archiving, or deleting a session here leaves the
 // conversation alone, and the other way round.

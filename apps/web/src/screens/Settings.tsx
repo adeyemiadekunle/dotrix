@@ -2,7 +2,7 @@ import { PRODUCT_NAME } from "@kunl/ui/lib/brand";
 import { ActionButton } from "@kunl/ui/components/action-button";
 import { SelectField } from "@kunl/ui/components/select";
 // Settings: a left nav of sections, each a set of rows.
-// dotrix adds the agents' sections (owners and admins): Agents, Rules and skills, Automations,
+// kunl adds the agents' sections (owners and admins): Agents, Rules and skills, Automations,
 // GitHub, What members can do, Audit log; and Devices and tokens (the CLI) under Security.
 
 import { openPop, setPref } from "../core/actions";

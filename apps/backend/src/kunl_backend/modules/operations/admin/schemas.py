@@ -170,7 +170,7 @@ class StuckRun(BaseModel):
 
 
 class DependencyCheck(BaseModel):
-    """One thing dotrix depends on, as the console shows it."""
+    """One thing kunl depends on, as the console shows it."""
 
     id: str = Field(description="redis, workers, storage, email, github")
     state: Literal["ok", "degraded", "down", "off"] = Field(description="off: not configured here, which is allowed")
