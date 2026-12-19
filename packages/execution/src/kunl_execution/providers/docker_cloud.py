@@ -77,6 +77,8 @@ CREDENTIAL_PERMISSIONS = ["sandboxesExec", "sandboxesFilesRead", "sandboxesFiles
 
 
 PREFIX = "kunl-run-"
+LEGACY_PREFIX = "dotrix-run-"
+_SWEEP_PREFIXES = (PREFIX, LEGACY_PREFIX)
 ORPHAN_AGE = 3600.0  # a stopped sandbox (or a secret) no session refers to, this old, is left over
 
 
@@ -653,7 +655,7 @@ class DockerCloudSandbox:
         deleted = 0
         for sandbox in sandboxes:
             core = sandbox.get("core") or {}
-            if (not str(sandbox.get("displayName") or "").startswith(PREFIX) or _id(sandbox) in keep
+            if (not str(sandbox.get("displayName") or "").startswith(_SWEEP_PREFIXES) or _id(sandbox) in keep
                     or core.get("status") != "stopped" or _created(core.get("createdAt")) > cutoff):
                 continue
             await delete_sandbox(self.api, _id(sandbox))
@@ -661,7 +663,7 @@ class DockerCloudSandbox:
             deleted += 1
         for secret in await self._all("/v1/secrets", "secrets"):
             name = str(secret.get("displayName") or "")
-            if name.startswith(PREFIX) and name not in names and _created(secret.get("createdAt")) <= cutoff:
+            if name.startswith(_SWEEP_PREFIXES) and name not in names and _created(secret.get("createdAt")) <= cutoff:
                 await delete_secret(self.api, str(secret.get("name") or ""))
         return deleted
 
