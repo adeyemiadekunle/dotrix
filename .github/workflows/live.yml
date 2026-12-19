@@ -8,7 +8,7 @@ name: Live models
 # Each provider's key is a secret of the `live-models` environment, read only for the provider picked:
 # DOTRIX_LIVE_NVIDIA_API_KEY, DOTRIX_LIVE_ANTHROPIC_API_KEY, DOTRIX_LIVE_OPENAI_API_KEY, and
 # DOTRIX_LIVE_GOOGLE_API_KEY (chat). A test whose key isn't set skips.
-# KAI_ARTIFACTS_TOKEN installs the Kai runtime for fx via scripts/ci_kai_artifact.py, as in CI.
+# Chat's fx host installs official libfx from npmjs; no private package token is required for it.
 on:
   workflow_dispatch:
     inputs:
@@ -93,9 +93,7 @@ jobs:
           fi
       - run: uv sync --locked
       - name: Install the fx runtime's host
-        env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
-        run: python3 scripts/ci_kai_artifact.py sdk
+        run: npm ci --omit=dev --prefix packages/engine/src/kunl_engine/runtimes/fx_host
       - name: Check available NVIDIA models
         if: inputs.provider == 'nvidia' || inputs.provider == 'all'
         env:

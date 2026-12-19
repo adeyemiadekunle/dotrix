@@ -10,11 +10,11 @@
 # read:packages, passed as a build secret so it stays out of the image's layers:
 #
 #   docker build -f infra/docker/app/backend.Dockerfile --secret id=kai_packages_token,env=KAI_PACKAGES_TOKEN -t dotrix-backend .
+# Chat's fx host installs official libfx from npmjs (no private package token needed).
 FROM node:22-bookworm-slim AS fx-host
 WORKDIR /fx
-COPY packages/engine/src/kunl_engine/runtimes/fx_host/package.json packages/engine/src/kunl_engine/runtimes/fx_host/package-lock.json packages/engine/src/kunl_engine/runtimes/fx_host/.npmrc ./
-RUN --mount=type=secret,id=kai_packages_token,required=true \
-  NODE_AUTH_TOKEN="$(cat /run/secrets/kai_packages_token)" npm ci --omit=dev
+COPY packages/engine/src/kunl_engine/runtimes/fx_host/package.json packages/engine/src/kunl_engine/runtimes/fx_host/package-lock.json ./
+RUN npm ci --omit=dev
 
 FROM node:22-bookworm-slim AS fx-cli
 ARG KAI_CLI_VERSION=0.0.19-kai.1
