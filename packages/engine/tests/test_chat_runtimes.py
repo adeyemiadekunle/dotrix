@@ -206,7 +206,7 @@ async def test_fx_runtime_validates_and_propagates_correlation_id(tmp_path):
     from kunl_engine.runtimes.contracts import validate_correlation_id
     from kunl_engine.runtimes.fx import installed_libfx_version, libfx_version
 
-    validate_correlation_id("dotrix-run:42/step:1")
+    validate_correlation_id("kunl-run:42/step:1")
     for bad in ("", "x" * 257, "a\nb", "a\x7fb"):
         with pytest.raises(ValueError, match="Correlation ID"):
             validate_correlation_id(bad)

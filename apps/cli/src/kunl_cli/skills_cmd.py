@@ -13,7 +13,7 @@ import typer
 from .platform import PlatformClient, PlatformError
 
 skills_app = typer.Typer(
-    help="List, install from GitHub, and import local skills (.agents/skills, .claude/skills) into your workspace.",
+    help="List, install from GitHub, and import local skills (.fx/skills, .agents/skills, .claude/skills) into your workspace.",
     no_args_is_help=True,
 )
 
@@ -57,7 +57,7 @@ def _read_skill_file(path: Path) -> LocalSkill:
 
 
 def discover_local_skills(target: Path) -> list[LocalSkill]:
-    """Find `SKILL.md` files under a repo (`.agents/skills`, `.claude/skills`), a skills folder, or a single file."""
+    """Find `SKILL.md` files under a repo (`.fx/skills`, `.agents/skills`, `.claude/skills`), a skills folder, or a single file."""
     resolved = target.expanduser().resolve()
     if not resolved.exists():
         raise ValueError(f"Path not found: {target}")
@@ -65,7 +65,7 @@ def discover_local_skills(target: Path) -> list[LocalSkill]:
         return [_read_skill_file(resolved)]
 
     candidates: list[Path] = []
-    for rel in (".agents/skills", ".claude/skills"):
+    for rel in (".fx/skills", ".agents/skills", ".claude/skills"):
         folder = resolved / rel
         if folder.is_dir():
             candidates.extend(sorted(folder.glob("*/SKILL.md")))
