@@ -77,9 +77,12 @@ KNOWN: dict[str, Effort] = {
     "anthropic:claude-sonnet-5-5": Effort(_ANTHROPIC_LEVELS, "high"),
     "anthropic:claude-haiku-5-5": Effort(_ANTHROPIC_LEVELS, "medium"),
     # OpenAI's reasoning models (`reasoning.effort` / `reasoning_effort`).
+    "openai:gpt-6.3-astra": Effort(("low", "medium", "high", "xhigh", "max"), "medium"),
+    "openai:gpt-6.3-astra-fast": Effort(("low", "medium", "high", "xhigh", "max"), "medium"),
     "openai:gpt-5.5": Effort(("low", "medium", "high", "xhigh"), "medium"),
     "openai:gpt-5.4-mini": Effort(("low", "medium", "high"), "medium"),
-    # Gemini 4 & Gemini 3 thinking levels (`thinking_level`).
+    # Gemini 4, Helium & Gemini 3 thinking levels (`thinking_level`).
+    "google_genai:gemini-helium": Effort(("minimal", "low", "medium", "high", "xhigh"), "high"),
     "google_genai:gemini-4-carbon": Effort(("low", "medium", "high", "xhigh"), "high"),
     "google_genai:gemini-4-neon": Effort(("minimal", "low", "medium", "high"), "high"),
     "google_genai:gemini-4-hydrogen": Effort(("minimal", "low", "medium", "high"), "medium"),

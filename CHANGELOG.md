@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Added
+- Added `google_genai:gemini-helium` (`minimal`–`xhigh`, default `high`), `openai:gpt-6.3-astra`, and `openai:gpt-6.3-astra-fast` (`low`–`max`, default `medium`) to fallback model and thinking-effort catalogs.
 - E10 operational readiness tracker (`docs/kunl/E10.md`) and read-only `reconcile_coding_usage.py` aggregate cost and orphan-sandbox report (#543).
 - GHCR mirror workflow (`.github/workflows/mirror-ci-images.yml`) for CI Postgres (`pgvector`) and Redis service images (#540).
 - Added a Cloud Code preview that isolates repository configuration and preserves encrypted session history.

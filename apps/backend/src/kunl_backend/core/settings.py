@@ -332,6 +332,7 @@ class Settings(DatabaseSettings):
     # Models a conversation can be started on; only those whose provider has a key are offered.
     models: list[str] = [
         "google_genai:gemini-3.8-flash",
+        "google_genai:gemini-helium",
         "google_genai:gemini-4-hydrogen",
         "google_genai:gemini-4-neon",
         "google_genai:gemini-4-carbon",
@@ -342,6 +343,8 @@ class Settings(DatabaseSettings):
         "anthropic:claude-sonnet-5",
         "anthropic:claude-haiku-5-5",
         "anthropic:claude-haiku-4-5-20251001",
+        "openai:gpt-6.3-astra",
+        "openai:gpt-6.3-astra-fast",
         "openai:gpt-5.5",
         "openai:gpt-5.4-mini",
         "xai:grok-4.7",
