@@ -468,10 +468,20 @@ class FxRuntime:
             finally:
                 self._active.discard(session_id)
         usage = result.get("usage")
-        normalized = ({key: usage[source] for key, source in (
-            ("input_tokens", "inputTokens"), ("output_tokens", "outputTokens"),
-            ("cached_input_tokens", "cacheReadTokens"), ("reasoning_tokens", "reasoningTokens"),
-        ) if source in usage} if usage else None)
+        normalized = (
+            {
+                key: next(usage[s] for s in sources if s in usage)
+                for key, sources in (
+                    ("input_tokens", ("inputTokens",)),
+                    ("output_tokens", ("outputTokens",)),
+                    ("cached_input_tokens", ("cachedReadTokens", "cacheReadTokens")),
+                    ("reasoning_tokens", ("thoughtTokens", "reasoningTokens")),
+                )
+                if any(s in usage for s in sources)
+            }
+            if usage
+            else None
+        )
         return TurnResult(text=result["text"], stop_reason=result["stopReason"], usage=normalized,
                           tools=tuple(result["tools"]), message_id=result.get("messageId"),
                           repeated=result.get("repeated", False), handoff=result.get("handoff"),

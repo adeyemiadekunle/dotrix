@@ -141,6 +141,21 @@ def test_fx_lines_become_steps_terminal_output_and_tokens() -> None:
     assert (usage.input_tokens, usage.output_tokens) == (120, 35)
 
 
+def test_fx_parses_v0021_usage_token_names() -> None:
+    tool = Fx(FX_PROVIDERS["openai"])
+    usage = Usage()
+    tool.parse(
+        json.dumps({
+            "type": "done",
+            "stopReason": "end_turn",
+            "final": "Done.",
+            "usage": {"inputTokens": 100, "cachedReadTokens": 20, "cachedWriteTokens": 10, "outputTokens": 30, "thoughtTokens": 5},
+        }),
+        usage,
+    )
+    assert (usage.cached_input_tokens, usage.cache_write_tokens, usage.input_tokens, usage.output_tokens) == (20, 10, 130, 35)
+
+
 def test_fx_turns_that_end_early_say_why() -> None:
     tool = Fx(FX_PROVIDERS["openai"])
     assert tool.parse(json.dumps({"type": "done", "stopReason": "cancelled"}), Usage()).failed == "Stopped"

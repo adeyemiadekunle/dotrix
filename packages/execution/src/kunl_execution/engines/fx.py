@@ -255,10 +255,12 @@ class Fx:
                     out.steps.append(Step("error", _clip(f"{usage._tools.get(ref) or 'A tool'}: {detail}")))
             case "done":
                 totals = event.get("usage") or {}
-                usage.cached_input_tokens = int(totals.get("cacheReadTokens") or 0)
-                usage.cache_write_tokens = int(totals.get("cacheWriteTokens") or 0)
+                usage.cached_input_tokens = int(totals.get("cachedReadTokens") or totals.get("cacheReadTokens") or 0)
+                usage.cache_write_tokens = int(totals.get("cachedWriteTokens") or totals.get("cacheWriteTokens") or 0)
                 usage.input_tokens = int(totals.get("inputTokens") or 0) + usage.cached_input_tokens + usage.cache_write_tokens
-                usage.output_tokens = int(totals.get("outputTokens") or 0) + int(totals.get("reasoningTokens") or 0)
+                usage.output_tokens = int(totals.get("outputTokens") or 0) + int(
+                    totals.get("thoughtTokens") or totals.get("reasoningTokens") or 0
+                )
                 reason = str(event.get("stopReason") or "end_turn")
                 if reason != "end_turn":
                     out.failed = FX_STOPS.get(reason, f"{CODING_AGENT_NAME} stopped ({reason})")
