@@ -358,9 +358,6 @@ class Settings(DatabaseSettings):
         "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
         "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
         "nvidia:nvidia/nemotron-3.5-bolt-e4b",
-        "nvidia:mistralai/mistral-large-4-1t-a52b",
-        "nvidia:google/gemma-4-31b-it",
-        "nvidia:poolside/laguna-xs-2.1",
     ]
     # Juno's reviews of Kai's PRs, and its look at their failed CI, posted on the PR as comments (never
     # approvals); needs the GitHub App's Pull requests (write). Off: they stay in dotrix only.
