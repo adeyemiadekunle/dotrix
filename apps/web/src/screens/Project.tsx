@@ -1,7 +1,7 @@
 import { allowed, canManageIssues } from "../core/can";
 import { ActionButton } from "@kunl/ui/components/action-button";
 // Project page: header and a tab per view, saved views as
-// extra tabs. dotrix adds Knowledge (the project's documents the agents read and keep current).
+// extra tabs. kunl adds Knowledge (the project's documents the agents read and keep current).
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { Ic } from "../core/icons";

@@ -1,5 +1,5 @@
 // Shell: sidebar, top bar, the page, and on phones a
-// bottom bar. dotrix adds Chat to the Workspace group; the Inbox holds people's items and the
+// bottom bar. kunl adds Chat to the Workspace group; the Inbox holds people's items and the
 // agents' (approvals, plans, findings).
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 

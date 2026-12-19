@@ -549,7 +549,7 @@ async def stop_private_follow_up(session_id: uuid.UUID, run_id: uuid.UUID, membe
 
 @workspace_router.post("/runners", responses=errors(403, 422))
 async def register_coding_runner(data: CodingRunnerCreate, member: Instructor, runners: Runners) -> CodingRunnerRead:
-    """Register this computer to code your local turns (`dotrix runner`), or update it (the same name):
+    """Register this computer to code your local turns (`kunl runner`), or update it (the same name):
     its coding tools, whether it isolates them (`srt`), and the projects it has checkouts of (those
     you can't see are left out). It claims only your turns. People who may instruct the coding agent."""
     return await runners.register(member, data)

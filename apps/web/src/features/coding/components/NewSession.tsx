@@ -72,7 +72,7 @@ export function NewSession({ issue0 }: { issue0: string | null }) {
   const avail = useCodingAvailability(scope).data;
   const workspaceModels = useModels(liveSession ? ws : undefined).data;
   const [chosenModel, setChosenModel] = useState<string | null>(null);
-  // On the platform, or on your own computer when one of yours runs `dotrix runner` for this project.
+  // On the platform, or on your own computer when one of yours runs `kunl runner` for this project.
   const [where, setWhere] = useState<"cloud" | "local" | null>(null);
   const location = where ?? (avail && !avail.available && avail.local_available ? "local" : "cloud");
   // Kai codes on the model you pick here, your default model to start with. The engine that runs it follows from

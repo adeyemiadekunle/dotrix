@@ -1,4 +1,4 @@
-// Home, with dotrix's "Waiting for a decision": what the
+// Home, with kunl's "Waiting for a decision": what the
 // agents ask you to approve or steer, first in the right column. The workspace's Overview and
 // Activity pages folded into this: its stats, workload, and milestones sit here, and the
 import { useEffect, useRef, useState, type CSSProperties } from "react";

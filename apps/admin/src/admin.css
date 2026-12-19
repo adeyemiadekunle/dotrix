@@ -738,7 +738,7 @@ body {
   overflow: hidden;
   isolation: isolate;
 }
-/* A faint dot grid, fading out from the middle: quiet, and dotrix's own pattern. */
+/* A faint dot grid, fading out from the middle: quiet, and kunl's own pattern. */
 .ad-auth-bg {
   position: absolute;
   inset: 0;

@@ -1,4 +1,4 @@
-"""Code mode for dotrix's own agents: `run_script`.
+"""Code mode for kunl's own agents: `run_script`.
 
 Instead of one tool call per model step, Nova can write a short script (a subset of Python) that calls the
 project tools it already has, chains their results, runs independent calls at once (`asyncio.gather`) and

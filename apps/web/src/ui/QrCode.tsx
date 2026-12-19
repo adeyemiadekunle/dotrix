@@ -1,6 +1,6 @@
 /**
  * Minimal, zero-dependency ISO/IEC 18004 QR Code (Byte mode, ECC Level L, Versions 1–10) SVG renderer.
- * Supports up to 271 UTF-8 bytes — plenty for Dotrix Web session and workspace URLs.
+ * Supports up to 271 UTF-8 bytes — plenty for Kunl Web session and workspace URLs.
  */
 import { useMemo } from "react";
 

@@ -1,4 +1,4 @@
-"""Talking to the dotrix platform: credentials, the HTTP client, and device login.
+"""Talking to the kunl platform: credentials, the HTTP client, and device login.
 
 Credentials live in the OS keychain (Windows Credential Manager, macOS Keychain,
 Secret Service on Linux) via `keyring`, keyed by API URL. They are never written

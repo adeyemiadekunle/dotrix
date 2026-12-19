@@ -1264,7 +1264,7 @@ class FxAcpRuntime:
         options = params.get("options") or []
         allow_opt = next((o for o in options if o.get("kind") == "allow_once"), None)
         reject_opt = next((o for o in options if o.get("kind") == "reject_once"), None)
-        # Fail-closed: ONLY server-authorized Dotrix MCP tools (`mcp_dotrix_*`) may proceed.
+        # Fail-closed: ONLY server-authorized Kunl MCP tools (`mcp_dotrix_*`) may proceed.
         self._reply_permission(
             rpc_id,
             allowed=self._mcp.accepting_calls and name.startswith("mcp_dotrix_"),

@@ -81,7 +81,7 @@ export function SessionRow({ cs, on, onPick }: { cs: CodingSession; on: boolean;
 }
 
 /** Where a new session codes, as Claude Code's environment menu: this computer (its folder for the
- *  project, or a computer running `dotrix runner`), the cloud sandbox, and, in the desktop app, a folder to
+ *  project, or a computer running `kunl runner`), the cloud sandbox, and, in the desktop app, a folder to
  *  add. */
 export function WhereItCodes({
   location,

@@ -1,4 +1,4 @@
-// Search results. dotrix adds the projects' documents.
+// Search results. kunl adds the projects' documents.
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import type { CSSProperties, ReactNode } from "react";
 

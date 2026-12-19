@@ -39,7 +39,7 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     default_coding_tool: Mapped[str | None] = mapped_column(String(20))
     # Personal opt-out; the server must also enable scripts. Sampled once per Nova turn.
     code_mode_enabled: Mapped[bool] = mapped_column(default=True, server_default=true())
-    # Personal opt-in for remote control of local coding runners from Dotrix Web / QR pairing.
+    # Personal opt-in for remote control of local coding runners from Kunl Web / QR pairing.
     remote_control_enabled: Mapped[bool] = mapped_column(default=False, server_default=false())
     # When their photo last changed (null: no photo); clients add it to the photo's address.
     avatar_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,4 +1,4 @@
-// The seeded workspace's shape (tasks and projects, plus dotrix's agents, chat, knowledge, coding).
+// The seeded workspace's shape (tasks and projects, plus kunl's agents, chat, knowledge, coding).
 // When the API is wired, these become views over the API's schemas.
 import type { IssueType, PriorityId, ProjectStatusId, Role, StatusId } from "../core/constants";
 
@@ -35,7 +35,7 @@ export interface Project {
   last: number;
   private?: boolean;
   archived?: boolean;
-  /** dotrix: the connected repo, and the agents' model */
+  /** kunl: the connected repo, and the agents' model */
   repo?: string;
   model?: string;
   unifiedConversation?: boolean;
@@ -87,7 +87,7 @@ export interface Task {
   est?: string;
   age?: number;
   upd?: number;
-  /** dotrix */
+  /** kunl */
   type: IssueType;
   parent?: string | null;
 }
@@ -116,7 +116,7 @@ export interface Notif {
   by: string | null;
   task?: string;
   project?: string;
-  /** dotrix: the chat thread an agent item belongs to */
+  /** kunl: the chat thread an agent item belongs to */
   thread?: string;
   /** the agent run it's about (a run stopped at its model's limit can continue) */
   run?: string;
@@ -141,7 +141,7 @@ export interface FileItem {
   by: string;
   at: number;
   task?: string;
-  /** dotrix: converted to Markdown into the project's knowledge */
+  /** kunl: converted to Markdown into the project's knowledge */
   converted?: "ready" | "converting" | "failed";
 }
 interface SavedView {
@@ -164,11 +164,11 @@ export interface Workspace {
   brand?: boolean;
   /** a real workspace's address (/w/{slug}); the demo has none */
   slug?: string;
-  /** dotrix: personal workspaces never invite */
+  /** kunl: personal workspaces never invite */
   kind?: "personal" | "team";
 }
 
-/* ---------- dotrix ---------- */
+/* ---------- kunl ---------- */
 
 export interface Agent {
   handle: string; // "auto", "product", ...
@@ -313,7 +313,7 @@ export interface Data {
   recentSearches: string[];
   sessions: { id: string; dev: string; loc: string; at: string; cur?: boolean }[];
   notifPrefs: Record<string, boolean>;
-  /* dotrix */
+  /* kunl */
   agents: Agent[];
   threads: Thread[];
   knowledge: KnowledgeFile[];

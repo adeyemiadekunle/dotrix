@@ -5734,7 +5734,7 @@ export interface paths {
         put?: never;
         /**
          * Register Coding Runner
-         * @description Register this computer to code your local turns (`dotrix runner`), or update it (the same name):
+         * @description Register this computer to code your local turns (`kunl runner`), or update it (the same name):
          *     its coding tools, whether it isolates them (`srt`), and the projects it has checkouts of (those
          *     you can't see are left out). It claims only your turns. People who may instruct the coding agent.
          */
@@ -6064,12 +6064,12 @@ export interface paths {
         };
         /**
          * Get My Remote Control
-         * @description Whether remote control of local coding runners from Dotrix Web is enabled for your account.
+         * @description Whether remote control of local coding runners from Kunl Web is enabled for your account.
          */
         get: operations["get_my_remote_control"];
         /**
          * Set My Remote Control
-         * @description Enable or disable remote control of local coding sessions from Dotrix Web.
+         * @description Enable or disable remote control of local coding sessions from Kunl Web.
          */
         put: operations["set_my_remote_control"];
         post?: never;
@@ -9293,7 +9293,7 @@ export interface components {
         };
         /**
          * DependencyCheck
-         * @description One thing dotrix depends on, as the console shows it.
+         * @description One thing kunl depends on, as the console shows it.
          */
         DependencyCheck: {
             /**
@@ -14591,7 +14591,7 @@ export interface components {
         };
         /**
          * WorkspaceCommandClaim
-         * @description One bounded workspace command leased by a `dotrix runner`.
+         * @description One bounded workspace command leased by a `kunl runner`.
          */
         WorkspaceCommandClaim: {
             /**

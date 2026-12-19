@@ -245,7 +245,7 @@ async def test_a_sandbox_holds_the_repo_reaches_only_the_model_api_and_streams_c
     assert body["imageRef"] == IMAGE and body["resources"] == {"cpus": 2, "memoryMib": 4096}
     assert body["networkPolicies"] == [{"mode": "denyAll", "allowNetworks": ["api.anthropic.com"]}]
     assert body["features"]["timeouts"] == {"timeout": f"{(30 + 15 + 10) * 60}s", "onTimeout": "stop"}
-    assert body["labels"] == {"dotrix-run": str(run_id)}
+    assert body["labels"] == {"kunl-run": str(run_id)}
     # The key is a secret Docker writes into the model API's requests: the sandbox holds a placeholder.
     [secret] = fake.secrets.values()
     assert secret["custom"]["value"] == KEY and secret["custom"]["injection"] == {

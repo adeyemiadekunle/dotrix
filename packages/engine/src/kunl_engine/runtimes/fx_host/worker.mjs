@@ -1,4 +1,4 @@
-// Private stdio bridge: no listener, Dotrix tools execute in the parent process.
+// Private stdio bridge: no listener, Kunl tools execute in the parent process.
 import { createInterface } from "node:readline";
 import { createRequire } from "node:module";
 import { createFxAgent, createFxEngine, FxFencedError, memory } from "libfx";
@@ -96,7 +96,7 @@ async function meteredFetch(input, init) {
     const retryAfter = response.headers.get("retry-after");
     const delay = retryAfter && /^\d+(?:\.\d+)?$/.test(retryAfter) ? `. Try again in ${retryAfter}s` : "";
     providerLimit = `The provider returned HTTP 429 (rate limit)${delay}`;
-    // Leave the turn resumable for Dotrix’s Continue action, as with approval handoffs.
+    // Leave the turn resumable for Kunl’s Continue action, as with approval handoffs.
     activeTurn?.cancel({ reason: "handoff" });
   }
   return response;

@@ -28646,7 +28646,7 @@
           "coding"
         ],
         "summary": "Register Coding Runner",
-        "description": "Register this computer to code your local turns (`dotrix runner`), or update it (the same name):\nits coding tools, whether it isolates them (`srt`), and the projects it has checkouts of (those\nyou can't see are left out). It claims only your turns. People who may instruct the coding agent.",
+        "description": "Register this computer to code your local turns (`kunl runner`), or update it (the same name):\nits coding tools, whether it isolates them (`srt`), and the projects it has checkouts of (those\nyou can't see are left out). It claims only your turns. People who may instruct the coding agent.",
         "operationId": "register_coding_runner",
         "security": [
           {
@@ -30391,7 +30391,7 @@
           "models"
         ],
         "summary": "Get My Remote Control",
-        "description": "Whether remote control of local coding runners from Dotrix Web is enabled for your account.",
+        "description": "Whether remote control of local coding runners from Kunl Web is enabled for your account.",
         "operationId": "get_my_remote_control",
         "responses": {
           "200": {
@@ -30426,7 +30426,7 @@
           "models"
         ],
         "summary": "Set My Remote Control",
-        "description": "Enable or disable remote control of local coding sessions from Dotrix Web.",
+        "description": "Enable or disable remote control of local coding sessions from Kunl Web.",
         "operationId": "set_my_remote_control",
         "requestBody": {
           "content": {
@@ -38536,7 +38536,7 @@
           "detail"
         ],
         "title": "DependencyCheck",
-        "description": "One thing dotrix depends on, as the console shows it."
+        "description": "One thing kunl depends on, as the console shows it."
       },
       "DependencyRead": {
         "properties": {
@@ -50994,7 +50994,7 @@
           "op"
         ],
         "title": "WorkspaceCommandClaim",
-        "description": "One bounded workspace command leased by a `dotrix runner`."
+        "description": "One bounded workspace command leased by a `kunl runner`."
       },
       "WorkspaceCommandClaimed": {
         "properties": {

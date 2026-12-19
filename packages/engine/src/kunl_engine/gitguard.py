@@ -35,7 +35,7 @@ CHAINED_HOOK = "pre-commit.pre-dotrix"
 
 HOOK_SCRIPT = f"""#!/bin/sh
 {HOOK_TAG}: refuses commits that include dotrix project knowledge.
-# Installed by `dotrix protect`. Safe to delete if you stop using dotrix.
+# Installed by `kunl protect`. Safe to delete if you stop using dotrix.
 
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 
@@ -55,7 +55,7 @@ for f in {' '.join(HANDOFF_FILES)}; do
   fi
 done
 
-# Run whatever pre-commit hook existed before dotrix's, if any.
+# Run whatever pre-commit hook existed before kunl's, if any.
 hook_dir=$(dirname "$0")
 if [ -x "$hook_dir/{CHAINED_HOOK}" ]; then
   exec "$hook_dir/{CHAINED_HOOK}" "$@"

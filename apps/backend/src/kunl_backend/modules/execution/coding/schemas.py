@@ -534,7 +534,7 @@ class SharedCodingOutcomeRead(BaseModel):
 
 
 class WorkspaceCommandClaim(BaseModel):
-    """One bounded workspace command leased by a `dotrix runner`."""
+    """One bounded workspace command leased by a `kunl runner`."""
 
     command_id: uuid.UUID
     project_id: uuid.UUID

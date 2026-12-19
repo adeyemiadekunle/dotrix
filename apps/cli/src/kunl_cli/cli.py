@@ -1190,7 +1190,7 @@ def _when(iso: str) -> str:
 
 
 class _ChatSession:
-    """One `dotrix chat` on the platform: the conversation, who answers, its work and approval
+    """One `kunl chat` on the platform: the conversation, who answers, its work and approval
     modes, and the run to continue after a model limit."""
 
     def __init__(self, project: str, thread: str | None, *, agent: str, model: str | None, work_mode: str | None,

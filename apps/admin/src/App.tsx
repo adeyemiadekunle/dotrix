@@ -1,4 +1,4 @@
-// dotrix admin: the console for whoever operates dotrix. It has its own accounts and sign-in
+// kunl admin: the console for whoever operates dotrix. It has its own accounts and sign-in
 // (/v1/admin/*, never the web app's session) and reads the whole platform's health and use, across
 // every workspace, without what people wrote.
 import {

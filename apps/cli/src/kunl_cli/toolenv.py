@@ -1,4 +1,4 @@
-"""What a coding tool started by `dotrix runner` gets in its environment: what it needs to run, and
+"""What a coding tool started by `kunl runner` gets in its environment: what it needs to run, and
 its own provider's settings, never the rest of this machine's credentials."""
 from __future__ import annotations
 

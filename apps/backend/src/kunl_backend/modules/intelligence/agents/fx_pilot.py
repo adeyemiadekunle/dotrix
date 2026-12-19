@@ -1,4 +1,4 @@
-"""Nova and specialist turns on libfx, for admitted Dotrix runs.
+"""Nova and specialist turns on libfx, for admitted Kunl runs.
 
 Reads use the shared read-only builders (`runtime_tools.py`, `workspace_runs.py`); changes go through
 `fx_tools.py` with the same approval rules. Every turn keeps an encrypted journal (`runtime_journal.py`),

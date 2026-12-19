@@ -1,4 +1,4 @@
-"""`dotrix codes`: Kai's coding sessions on the platform, as the web app's Code page shows them.
+"""`kunl codes`: Kai's coding sessions on the platform, as the web app's Code page shows them.
 
 List them, show a session's turns (the request, what Kai did folded into one line, its summary,
 the files it changed, the pull request and its checks), follow up with another turn, decide a
