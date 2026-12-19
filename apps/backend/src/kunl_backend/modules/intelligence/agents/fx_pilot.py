@@ -421,7 +421,9 @@ async def _run_fx_session(
         if result.stop_reason == "handoff" and result.handoff:
             return result
         if result.stop_reason != "end_turn" or not result.text.strip():
-            raise RuntimeError("The fx pilot did not complete a reply")
+            reason = result.stop_reason or "unknown"
+            detail = "empty reply" if not result.text.strip() else "incomplete turn"
+            raise RuntimeError(f"The fx pilot did not complete a reply (stop_reason={reason}, {detail})")
         return result
     finally:
         if runtime is not None:
