@@ -113,9 +113,7 @@ jobs:
         run: uv sync --locked
       - name: Install the fx runtime's host
         if: contains(fromJSON(needs.changes.outputs.components), 'engine') || contains(fromJSON(needs.changes.outputs.components), 'backend')
-        env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
-        run: python3 scripts/ci_kai_artifact.py sdk
+        run: npm ci --omit=dev --prefix packages/engine/src/kunl_engine/runtimes/fx_host
       - run: uv run ruff check apps packages
         if: matrix.group == 'unit'
       - name: Test affected Python packages (${{ matrix.group }})
@@ -254,9 +252,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Install the fx runtime's host
-        env:
-          GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
-        run: python3 scripts/ci_kai_artifact.py sdk
+        run: npm ci --omit=dev --prefix packages/engine/src/kunl_engine/runtimes/fx_host
       - run: pnpm --filter @kunl/api-client build
       - name: Install the browser
         # --with-deps adds fonts with apt; when Ubuntu's mirror can't be reached that fails the job before any
