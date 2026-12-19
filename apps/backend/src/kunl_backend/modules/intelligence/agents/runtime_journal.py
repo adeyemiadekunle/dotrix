@@ -150,9 +150,12 @@ class RuntimeJournal:
                 source = fields if isinstance(fields, dict) else {}
                 reported = set(usage.get("fx_usage_fields", []))
                 present = set()
-                for key, field in (("input_tokens", "inputTokens"), ("output_tokens", "outputTokens"),
-                                   ("cached_input_tokens", "cacheReadTokens")):
-                    value = source.get(field)
+                for key, fields_in in (
+                    ("input_tokens", ("inputTokens",)),
+                    ("output_tokens", ("outputTokens",)),
+                    ("cached_input_tokens", ("cachedReadTokens", "cacheReadTokens")),
+                ):
+                    value = next((source[f] for f in fields_in if f in source), None)
                     if type(value) is int and 0 <= value < 2**31:
                         setattr(run, key, (getattr(run, key) or 0) + value)
                         present.add(key)

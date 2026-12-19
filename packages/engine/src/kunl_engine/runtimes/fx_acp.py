@@ -1335,10 +1335,10 @@ class FxAcpRuntime:
             cache_read, cache_write = self._cache_proxy.turn_usage(self._cache_proxy_token)
             if cache_read > 0 or cache_write > 0:
                 merged = dict(usage or {})
-                if cache_read > int(merged.get("cacheReadTokens") or 0):
-                    merged["cacheReadTokens"] = cache_read
-                if cache_write > int(merged.get("cacheWriteTokens") or 0):
-                    merged["cacheWriteTokens"] = cache_write
+                if cache_read > int(merged.get("cachedReadTokens") or merged.get("cacheReadTokens") or 0):
+                    merged["cachedReadTokens"] = cache_read
+                if cache_write > int(merged.get("cachedWriteTokens") or merged.get("cacheWriteTokens") or 0):
+                    merged["cachedWriteTokens"] = cache_write
                 usage = merged
         turn = TurnResult(
             text="".join(self._text),

@@ -1,25 +1,25 @@
 {
-  "version": "0.0.20",
+  "version": "0.0.21",
   "status": "candidate",
   "artifacts": {
     "linux-x64": {
-      "sha256": "20bd61ac3d0558344d540f114d05088fc9f9f4cfeacfed394e785c9ac5af684a",
-      "executable_sha256": "8856f021ef2800962296f8771951b0582644b57d58dc7d32d4df8d0d2c66572d",
+      "sha256": "60aed37d851e524c262187e4b7a3403ed6a85581f0dbf735a1f71b01467a22b1",
+      "executable_sha256": "eb30e1246d8dd1b3a14441ae27c9c5584b9ff33d54a5ecfea904532090c35e9f",
       "archive": "fx-linux-x86_64.tar.gz"
     },
     "linux-arm64": {
-      "sha256": "cbe0e41a57e031d841f333a83ca18acc3dd0a33943ecbe91a428420a6adb72c8",
-      "executable_sha256": "7fc84ae39b590d58d2a4d6f854aec90b6a048c164fc2ff0279d93a68d2d57c56",
+      "sha256": "4577b9ee7bdd052a4ff77301b7205ddf39fad1ad7060a1535e9a9b18ef015bfa",
+      "executable_sha256": "58617842358381fc1aa2af323c61bb6b9cf5a4c4607618eab0e6a959a4f209b7",
       "archive": "fx-linux-aarch64.tar.gz"
     },
     "darwin-x64": {
-      "sha256": "d79075bcc168e15dcb79463dd4b067e1202809f927507f36f980a57962f76ec6",
-      "executable_sha256": "79d27edf4527ed47f3af760afcf1153c69341cf950d9e62ffab3bfb54c38005a",
+      "sha256": "5b839e25648152e8d434f834e93652a48e1c6ab0dd8be6ee838b6212f7097997",
+      "executable_sha256": "d41db76c441e4f73282f521c5c98f2219d66df98a45abe00e31ce789128b6537",
       "archive": "fx-macos-x86_64.tar.gz"
     },
     "darwin-arm64": {
-      "sha256": "b0a2a869349ddbbefd6d1002e2a80f14ee89ab9e9d4c310a400fbd6a23260b65",
-      "executable_sha256": "76a259490ded4102280618a0b710cfc16224197c29ca22c68afc24f070a8201c",
+      "sha256": "a1f799cb78d43198de20aa1eca492fdbcc9a291dbfa24b2a183a2f80fa81d3eb",
+      "executable_sha256": "1e1110a90e22f8314dd547f3178cb7bcd554682ed69fdc6ea89e45c8c2547760",
       "archive": "fx-macos-aarch64.tar.gz"
     }
   }
