@@ -96,6 +96,31 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.KAI_ARTIFACTS_TOKEN }}
         run: python3 scripts/ci_kai_artifact.py sdk
+      - name: Check available NVIDIA models
+        if: inputs.provider == 'nvidia' || inputs.provider == 'all'
+        env:
+          NVIDIA_KEY: ${{ secrets.DOTRIX_LIVE_NVIDIA_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          key = os.environ.get("NVIDIA_KEY", "")
+          if not key:
+              print("No NVIDIA key configured")
+              raise SystemExit(0)
+          req = urllib.request.Request(
+              "https://integrate.api.nvidia.com/v1/models",
+              headers={"Authorization": f"Bearer {key}", "Accept": "application/json"},
+          )
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              data = json.loads(resp.read().decode())
+          ids = sorted(m.get("id", "") for m in data.get("data", []) if isinstance(m, dict))
+          print(f"Total NVIDIA models listed: {len(ids)}")
+          interesting = [i for i in ids if any(k in i.lower() for k in ("nemotron", "mistral", "gemma", "deepseek", "llama", "qwen", "laguna", "gpt-oss"))]
+          print(f"Matching chat/coding models ({len(interesting)}):")
+          for mid in interesting:
+              print("  -", mid)
+          print("nemotron-3-ultra-550b-a55b present:", "nvidia/nemotron-3-ultra-550b-a55b" in ids)
+          PY
       - name: Nova on real models
         if: inputs.suite != 'coding'
         run: uv run pytest -v -rs apps/backend/tests/integration/test_live_chat.py

@@ -44,6 +44,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Recheck the coding requester's project access and permissions before Kai executes or publishes, including recovery.
 
 ### Fixed
+- Included a clipped refusal/reply snippet alongside `stop_reason` in incomplete `fx` pilot reply errors and added a live NVIDIA model availability check to `live.yml` (#476).
 - Included `stop_reason` and empty-reply detail in incomplete `fx` pilot reply errors (#545).
 - Installed the `fx` runtime host in `live.yml` via `scripts/ci_kai_artifact.py sdk`, matching `ci.yml` (#544).
 - Defaulted projects to Overview, redirected legacy `/p/{key}/chat` and `/conversation` URLs to workspace Chat, and fixed the duplicate sibling key in `Chat.tsx` that kept `Connect repository` open on Cancel (#538).
