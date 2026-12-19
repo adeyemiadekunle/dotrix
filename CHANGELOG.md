@@ -49,6 +49,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Recheck the coding requester's project access and permissions before Kai executes or publishes, including recovery.
 
 ### Fixed
+- Avoid leaking private `fx` reply text into audit logs on incomplete turns (keep only `stop_reason` and HTTP status code when present), removed invalid `openai:gpt-6.3-astra-fast` model ID, and preserved `dotrix-run:` ACP run correlation IDs for resumed runs (review follow-up for #548, #549, #551).
 - Included a clipped refusal/reply snippet alongside `stop_reason` in incomplete `fx` pilot reply errors and added a live NVIDIA model availability check to `live.yml` (#476).
 - Included `stop_reason` and empty-reply detail in incomplete `fx` pilot reply errors (#545).
 - Installed the `fx` runtime host in `live.yml` via `scripts/ci_kai_artifact.py sdk`, matching `ci.yml` (#544).

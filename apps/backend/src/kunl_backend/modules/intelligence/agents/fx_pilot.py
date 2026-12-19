@@ -9,6 +9,7 @@ import asyncio
 import html
 import inspect
 import json
+import re
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -422,8 +423,13 @@ async def _run_fx_session(
             return result
         if result.stop_reason != "end_turn" or not result.text.strip():
             reason = result.stop_reason or "unknown"
-            snippet = " ".join(result.text.split())[:200]
-            detail = f"reply={snippet!r}" if snippet else "empty reply"
+            http_match = re.match(r"^\s*HTTP\s+(\d{3})\b", result.text)
+            if http_match:
+                detail = f"HTTP {http_match.group(1)}"
+            elif not result.text.strip():
+                detail = "empty reply"
+            else:
+                detail = "incomplete turn"
             raise RuntimeError(f"The fx pilot did not complete a reply (stop_reason={reason}, {detail})")
         return result
     finally:

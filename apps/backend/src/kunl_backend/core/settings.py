@@ -344,7 +344,6 @@ class Settings(DatabaseSettings):
         "anthropic:claude-haiku-5-5",
         "anthropic:claude-haiku-4-5-20251001",
         "openai:gpt-6.3-astra",
-        "openai:gpt-6.3-astra-fast",
         "openai:gpt-5.5",
         "openai:gpt-5.4-mini",
         "xai:grok-4.7",
