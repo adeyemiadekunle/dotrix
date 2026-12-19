@@ -20,6 +20,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Workspace Memory in Project Overview: save or forget a private project correction, and see package-manager evidence tied to the connected repository’s current index.
 
 ### Changed
+- Renamed ACP/fx run correlation ID prefix from `dotrix-run:` to `kunl-run:` and added `.fx/skills` discovery to `kunl skills import`.
 - Prepared for `fx v0.0.21`: accept renamed ACP/libfx usage token fields (`cachedReadTokens`, `cachedWriteTokens`, `thoughtTokens`) alongside legacy names and bump `upstream-fx.json` candidate pin to `0.0.21` (#546).
 - Switched CI and Live workflow service containers to pull `pgvector` and `redis` from the GHCR mirror to avoid Docker Hub rate limits (#541).
 - Replaced remaining user-facing `Dotrix` / `Nova` / `Kai` copy with `Kunl` / `Agent` in `apps/admin` and `apps/web` (#542).
