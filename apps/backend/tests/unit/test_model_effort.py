@@ -69,6 +69,20 @@ def test_the_providers_report_wins_over_the_table_and_a_model_without_levels_get
     assert model_effort.label("xhigh") == "Extra high" and model_effort.label("turbo") == "Turbo"
 
 
+def test_gemini_helium_and_openai_astra_effort_levels() -> None:
+    table = efforts(["google_genai:gemini-helium", "openai:gpt-6.3-astra", "openai:gpt-6.3-astra-fast"])
+    assert table["google_genai:gemini-helium"] == Effort(("minimal", "low", "medium", "high", "xhigh"), "medium")
+    assert table["openai:gpt-6.3-astra"] == Effort(("low", "medium", "high", "xhigh", "max"), "medium")
+    assert table["openai:gpt-6.3-astra-fast"] == Effort(("low", "medium", "high", "xhigh", "max"), "medium")
+    for model, effort in model_effort.KNOWN.items():
+        assert effort.default == "medium", model
+    overridden = efforts(
+        ["anthropic:claude-sonnet-5"],
+        {"anthropic": {"claude-sonnet-5": {"levels": ["low", "medium", "high"], "default": "high"}}},
+    )
+    assert overridden["anthropic:claude-sonnet-5"] == Effort(("low", "medium", "high"), "medium")
+
+
 def test_fetch_reads_every_page_with_the_persons_key_and_a_failure_keeps_nothing() -> None:
     seen: list[httpx.Request] = []
 

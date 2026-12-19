@@ -238,7 +238,7 @@ async def test_the_models_that_can_run(db_client: AsyncClient, create_team, sign
         "name": "gemini-3.8-flash",
         "source": "personal",
     }
-    assert models[0]["effort"]["default"] == "high"
+    assert models[0]["effort"]["default"] == "medium"
     assert [level["name"] for level in models[0]["effort"]["levels"]] == ["minimal", "low", "medium", "high"]
     outsider = await signup(email="eve@example.com", name="Eve")
     assert (await db_client.get(f"/v1/workspaces/{team['id']}/models", headers=outsider.headers)).status_code == 404

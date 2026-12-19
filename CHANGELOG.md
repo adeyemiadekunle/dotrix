@@ -10,6 +10,7 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 ## [Unreleased]
 
 ### Added
+- Added `google_genai:gemini-helium` (`minimal`–`xhigh`), `openai:gpt-6.3-astra`, and `openai:gpt-6.3-astra-fast` (`low`–`max`) to fallback model and thinking-effort catalogs, and defaulted all models supporting `medium` effort to `medium` (user-selectable) (#549).
 - E10 operational readiness tracker (`docs/kunl/E10.md`) and read-only `reconcile_coding_usage.py` aggregate cost and orphan-sandbox report (#543).
 - GHCR mirror workflow (`.github/workflows/mirror-ci-images.yml`) for CI Postgres (`pgvector`) and Redis service images (#540).
 - Added a Cloud Code preview that isolates repository configuration and preserves encrypted session history.
@@ -40,6 +41,9 @@ publishes the GitHub release. See [Branches and releases](CLAUDE.md#branches-and
 - Retired the DeepAgents interactive Chat runtime selector (`apps/web`, `dotrix chat --runtime`), deleted `DeepAgentsRuntime` (`packages/engine/src/dotrix_engine/runtimes/deepagents.py`), removed `settings.chat_default_runtime`, and rejected explicit `chat_runtime="deepagents"` admission on new interactive project conversations while keeping historical `deepagents` threads readable and retaining internal non-interactive graph paths until PR B2 (Retirement PR B1).
 - Retired legacy local coding engines (`claude-code`, `codex`, `opencode`, and `antigravity` / `agy`) and Docker Sandboxes (`sbx`) from `apps/cli` (`dotrix_cli`), `packages/engine` (`coding_helpers.py`), and `apps/desktop/src/runner.ts`, deleting `agy_local.py`, `claude_local.py`, `codex_local.py`, and their Anthropic relay/CLI options so local Kai coding runs solely through `fx` (`fx_local` / `fx_native`) (Retirement PR A2).
 - Retired the legacy coding engine adapters (`claude-code`, `codex`, `opencode`, and `antigravity` / `agy`) in favor of running Kai coding exclusively on Kai runtime (`fx`) across `packages/execution`, `apps/backend`, `infra/coding/Dockerfile`, and Web Settings (`AgentsSettings`), removing the legacy adapter modules, personal default coding engine selector, and non-`fx` CLI installs from the coding image while rejecting retired engines at admission and preserving historical `coding_runs`/`coding_sessions`/`issues`/`audit_events` database compatibility (Retirement PR A1).
+
+### Removed
+- Removed deprecated NVIDIA models (`mistralai/mistral-large-4-1t-a52b`, `google/gemma-4-31b-it`, `poolside/laguna-xs-2.1`) from the fallback model list in `settings.py` (#549).
 
 ### Security
 - Recheck the coding requester's project access and permissions before Kai executes or publishes, including recovery.

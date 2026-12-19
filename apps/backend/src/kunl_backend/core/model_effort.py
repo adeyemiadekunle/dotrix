@@ -71,20 +71,23 @@ def _effort(levels: Any, default: Any = None) -> Effort | None:
 
 # From each provider's documentation (2026-11). Anthropic's stand in until the person's key has been read.
 KNOWN: dict[str, Effort] = {
-    "anthropic:claude-fable-5-2": Effort(_ANTHROPIC_LEVELS, "high"),
+    "anthropic:claude-fable-5-2": Effort(_ANTHROPIC_LEVELS, "medium"),
     "anthropic:claude-opus-5-5": Effort(_ANTHROPIC_LEVELS, "medium"),
-    "anthropic:claude-sonnet-5": Effort(_ANTHROPIC_LEVELS, "high"),
-    "anthropic:claude-sonnet-5-5": Effort(_ANTHROPIC_LEVELS, "high"),
+    "anthropic:claude-sonnet-5": Effort(_ANTHROPIC_LEVELS, "medium"),
+    "anthropic:claude-sonnet-5-5": Effort(_ANTHROPIC_LEVELS, "medium"),
     "anthropic:claude-haiku-5-5": Effort(_ANTHROPIC_LEVELS, "medium"),
     # OpenAI's reasoning models (`reasoning.effort` / `reasoning_effort`).
+    "openai:gpt-6.3-astra": Effort(("low", "medium", "high", "xhigh", "max"), "medium"),
+    "openai:gpt-6.3-astra-fast": Effort(("low", "medium", "high", "xhigh", "max"), "medium"),
     "openai:gpt-5.5": Effort(("low", "medium", "high", "xhigh"), "medium"),
     "openai:gpt-5.4-mini": Effort(("low", "medium", "high"), "medium"),
-    # Gemini 4 & Gemini 3 thinking levels (`thinking_level`).
-    "google_genai:gemini-4-carbon": Effort(("low", "medium", "high", "xhigh"), "high"),
-    "google_genai:gemini-4-neon": Effort(("minimal", "low", "medium", "high"), "high"),
+    # Gemini 4, Helium & Gemini 3 thinking levels (`thinking_level`).
+    "google_genai:gemini-helium": Effort(("minimal", "low", "medium", "high", "xhigh"), "medium"),
+    "google_genai:gemini-4-carbon": Effort(("low", "medium", "high", "xhigh"), "medium"),
+    "google_genai:gemini-4-neon": Effort(("minimal", "low", "medium", "high"), "medium"),
     "google_genai:gemini-4-hydrogen": Effort(("minimal", "low", "medium", "high"), "medium"),
-    "google_genai:gemini-3.1-pro-preview": Effort(("low", "medium", "high"), "high"),
-    "google_genai:gemini-3.8-flash": Effort(("minimal", "low", "medium", "high"), "high"),
+    "google_genai:gemini-3.1-pro-preview": Effort(("low", "medium", "high"), "medium"),
+    "google_genai:gemini-3.8-flash": Effort(("minimal", "low", "medium", "high"), "medium"),
     # Groq's gpt-oss (`reasoning_effort`).
     "groq:openai/gpt-oss-120b": Effort(("low", "medium", "high"), "medium"),
     "openrouter:openai/gpt-5.5": Effort(("low", "medium", "high", "xhigh"), "medium"),
@@ -210,7 +213,8 @@ def efforts(models: list[str], fetched: dict[str, dict[str, Any]] | None = None)
         else:
             effort = KNOWN.get(model)
         if effort and effort.levels:
-            out[model] = effort
+            default = "medium" if "medium" in effort.levels else effort.default
+            out[model] = Effort(effort.levels, default)
     return out
 
 

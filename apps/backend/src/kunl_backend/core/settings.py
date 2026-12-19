@@ -332,6 +332,7 @@ class Settings(DatabaseSettings):
     # Models a conversation can be started on; only those whose provider has a key are offered.
     models: list[str] = [
         "google_genai:gemini-3.8-flash",
+        "google_genai:gemini-helium",
         "google_genai:gemini-4-hydrogen",
         "google_genai:gemini-4-neon",
         "google_genai:gemini-4-carbon",
@@ -342,6 +343,8 @@ class Settings(DatabaseSettings):
         "anthropic:claude-sonnet-5",
         "anthropic:claude-haiku-5-5",
         "anthropic:claude-haiku-4-5-20251001",
+        "openai:gpt-6.3-astra",
+        "openai:gpt-6.3-astra-fast",
         "openai:gpt-5.5",
         "openai:gpt-5.4-mini",
         "xai:grok-4.7",
@@ -355,9 +358,6 @@ class Settings(DatabaseSettings):
         "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
         "nvidia:nvidia/nemotron-3.5-lightning-30b-a3b",
         "nvidia:nvidia/nemotron-3.5-bolt-e4b",
-        "nvidia:mistralai/mistral-large-4-1t-a52b",
-        "nvidia:google/gemma-4-31b-it",
-        "nvidia:poolside/laguna-xs-2.1",
     ]
     # Juno's reviews of Kai's PRs, and its look at their failed CI, posted on the PR as comments (never
     # approvals); needs the GitHub App's Pull requests (write). Off: they stay in dotrix only.
